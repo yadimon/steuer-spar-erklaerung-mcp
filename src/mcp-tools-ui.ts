@@ -130,9 +130,8 @@ export function registerUiTools(registry: McpRegistry): void {
       title: "Tabellenzeile anlegen",
       description:
         "Legt eine neue Tabellenzeile als gepruefte Transaktion an. Exakte Seite und Seitensumme vor der Aktion sind Pflicht; " +
-        "expectedAfter ist optional. Die freie Zielzeile wird geometrisch an genau diese Summenzeile und " +
-        "die davorliegende Summengrenze gebunden; auf Seiten mit mehreren Tabellen kann daher nicht die " +
-        "Leerzeile eines anderen Abschnitts gewaehlt werden. Profilierte ComboBoxen binden Seite, Summenregion und Spalte. " +
+        "expectedAfter ist optional. Die freie Zielzeile muss zur gebundenen Summenregion gehoeren. " +
+        "Profilierte ComboBoxen binden Seite, Summenregion und Spalte. " +
         "Auch als UIA-DataItem wird nur per InvokePattern und exakt popupgebundenem SelectionItem gewaehlt. " +
         "comboExpectedBefore ist Pflicht; interner, visueller und Pruefer-Readback laufen vor den Textzellen. " +
         "Sichtbarer ValuePattern-Text allein ist nie ein Commit-Beweis. Textzellen werden rueckgelesen; Nachsumme und " +
@@ -140,7 +139,8 @@ export function registerUiTools(registry: McpRegistry): void {
         "werden alle eigenen Zellwerte rueckwaerts wiederhergestellt und die Ausgangssumme bestaetigt. " +
         "Bei fremder Eingabe oder veraenderter Fensterlage gibt es keinen blinden Rollback, sondern einen " +
         "strukturierten Interference-Stopp. " +
-        "Ist die Leerzeile virtualisiert, wird sie vom Tabellenende aus rein navigierend gesucht. " +
+        "Bei virtueller Leerzeile und gesetztem expectedAfter nutzt die API fuer Text/Betrag das Grid-Modell. " +
+        "Typisierte Zeilen nutzen den bewachten Cursorlauf. " +
         "'werte' ist eine Liste in SPALTENREIHENFOLGE (meist: Nr., Datum, Bezeichnung, ..., Betrag); " +
         "leere Eintraege werden uebersprungen. " +
         "AENDERT STEUERDATEN: vorher sse_backup_cases. Betraege deutsch mit Komma ('2.340,00').",
@@ -153,14 +153,15 @@ export function registerUiTools(registry: McpRegistry): void {
     {
       title: "Mehrere Tabellenzeilen in einem Auftrag anlegen",
       description:
-        "Bevorzugt ab zwei neuen Zeilen: legt 1 bis 50 Zeilen in einem Arbeitsprozess an. Bindung ueber Seite, " +
+        "Legt 1 bis 50 Zeilen in einem Arbeitsprozess an. Bindung ueber Seite, " +
         "Kontrollsumme und Modellkoordinaten statt sichtbarer Geometrie: auch Zeilen jenseits des angezeigten " +
         "Ausschnitts entstehen ohne Scrollen, Zeiger, Tasten oder Cursorlauf. Nach Erfolg sind alle Zeilen im " +
         "vollstaendigen Modell nachgewiesen, fruehere Zeilen unveraendert. Eine normale Abweichung (Zellwert, " +
         "Zeilenzahl, Nachsumme, Pruefermeldung) setzt die eigenen Werte zurueck; die geleerten Zeilen bleiben " +
         "stehen. Fremde Eingabe stoppt " +
         "ohne blinden Rollback; resultingState=unknown verlangt sse_table_read mit readMode:'grid'. Nur " +
-        "Text-/Betragszellen, nur sichtbarer Desktop; sonst sse_table_add. AENDERT STEUERDATEN: vorher sse_backup_cases.",
+        "Text und Betrag am sichtbaren Desktop. Kfz braucht die passende Kontrollsumme und expectedAfter. " +
+        "SSE berechnet Netto und prueft es gegen die Vorgabe. AENDERT STEUERDATEN: vorher sse_backup_cases.",
     },
     { timeoutMs: 300_000 },
   );

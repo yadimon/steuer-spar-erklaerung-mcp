@@ -6367,6 +6367,42 @@ function Resolve-SSECheckerStartNode($Tree, $Policy, [IntPtr]$Hwnd) {
   [pscustomobject]@{ok=$true;node=$nodes[0]}
 }
 
+function Read-SSECheckerToolbarTree([IntPtr]$Hwnd, $Window) {
+  # Bind the toolbar independently of the form. Qt can expose a sibling cycle
+  # inside the UStVA content while the command and its own toolbar are intact.
+  $failure=[pscustomobject]@{ok=$false;kind='checker-incomplete';error='Pruefer-Toolbar nicht vollstaendig und frisch gebunden.';reason='toolbar-window'}
+  try {
+    $root=$script:AE::FromHandle($Hwnd)
+    $state=$root.Current
+    $binding=[pscustomobject]@{aid=[string]$state.AutomationId;rid=($root.GetRuntimeId() -join '.');processId=[int]$Window.pid}
+    if (-not $binding.aid -or -not $binding.rid -or [int]$state.ProcessId -ne $binding.processId -or
+        [int64]$state.NativeWindowHandle -ne [int64]$Hwnd) { return $failure }
+    $failure.reason='toolbar-anchor'
+    $aid=$binding.aid+'.MainToolBar'
+    $toolbar=Find-ExactAutomationElement $Hwnd '.MainToolBar' -VisibleOnly
+    $before=Convert-ExactElementToNode $toolbar
+    if (-not $before -or -not $before.rid -or $before.aid -cne $aid -or -not $before.on) {
+      return $failure
+    }
+    $failure.reason='toolbar-owner'
+    if (-not (Test-SSEMainContentAncestry $Hwnd $toolbar $binding)) { return $failure }
+
+    $failure.reason='toolbar-walk'
+    $tree=Get-UiSnapshot $Hwnd 256 5 10 -RootElement $toolbar
+    if (-not $tree.stats -or $tree.stats.truncated -or $tree.stats.depthLimited -or
+        [int]$tree.stats.err -ne 0 -or [int]$tree.stats.cyc -ne 0) { return $failure }
+    $failure.reason='toolbar-rebind'
+    $after=Convert-ExactElementToNode $toolbar
+    if (-not $after -or $after.rid -cne $before.rid -or $after.aid -cne $aid -or -not $after.on -or
+        -not (Test-SSEMainContentAncestry $Hwnd $toolbar $binding)) { return $failure }
+    # DescribeElement emits the root's children; the root itself is omitted.
+    $failure.reason='toolbar-command'
+    $commands=@($tree.nodes | Where-Object { $_.aid -ceq ($aid+'.tb_pruefer') })
+    if ($commands.Count -ne 1 -or [int]$commands[0].p -ne -1) { return $failure }
+    [pscustomobject]@{ok=$true;tree=$tree}
+  } catch { $failure }
+}
+
 function Invoke-SSECheckerStart([IntPtr]$Hwnd, $Window, $Tree, $Policy) {
   $resolved = Resolve-SSECheckerStartNode $Tree $Policy $Hwnd
   if (-not $resolved.ok) { return $resolved }
@@ -10090,19 +10126,28 @@ function Get-SSETableComboModelCellProof {
         -not (Test-SSETableComboRowProfileBinding $row $TableProfile ([string]$State.region.scopePrefix)) -or
         $State.cell.rid -cne $row[3].rid -or $State.cell.aid -cne $root.aid -or
         [string](Get-SSETableRowSnapshotValues $row)[3] -cne $ExpectedValue) {return $reject}
+    $reject.reason='category-column-viewport'
     $headers=@($State.tree.nodes | Where-Object {$_.p -eq $root.i -and $_.type -ceq 'Header' -and
       $_.on -and [string]$_.name -and $_.w -gt 0 -and $_.h -gt 0} | Sort-Object x)
     $cell=$row[3]
-    if ($headers.Count -ne 6 -or $headers[3].name -cne 'Kategorie' -or
-        $cell.x -ne $headers[3].x -or $cell.w -ne $headers[3].w -or
-        $cell.x -lt $root.x -or $cell.y -lt $headers[3].y+$headers[3].h -or
-        $cell.x+$cell.w -gt $root.x+$root.w -or $cell.y+$cell.h -gt $root.y+$root.h) {return $reject}
+    if ($headers.Count -ne 6 -or $headers[3].name -cne 'Kategorie') {
+      $reject.reason='category-header-unbound';return $reject
+    }
+    if (-not (Test-SSETableCellColumnEdges $cell $headers[3])) {
+      $reject.reason='category-column-edges';return $reject
+    }
+    if ($cell.x -lt $root.x -or $cell.y -lt $headers[3].y+$headers[3].h -or
+        $cell.x+$cell.w -gt $root.x+$root.w -or $cell.y+$cell.h -gt $root.y+$root.h) {
+      $reject.reason='category-cell-clipped';return $reject
+    }
+    $reject.reason='category-grid-item'
     $live=Get-SSETableReadUncachedElement $Hwnd $ProcessId $cell.rid $cell.aid 'DataItem';$pattern=$null
     if (-not $live.ok -or -not $live.element.TryGetCurrentPattern([System.Windows.Automation.GridItemPattern]::Pattern,[ref]$pattern)) {return $reject}
     $current=$live.element.Current;$bounds=$current.BoundingRectangle;$grid=$pattern.Current;$container=$grid.ContainingGrid
+    $reject.reason='category-live-model-cell'
     if ([int]$current.ProcessId -ne $ProcessId -or $current.ControlType -ne [System.Windows.Automation.ControlType]::DataItem -or
         ($live.element.GetRuntimeId() -join '.') -cne $cell.rid -or [string]$current.AutomationId -cne $cell.aid -or
-        $bounds.X -ne $cell.x -or $bounds.Y -ne $cell.y -or $bounds.Width -ne $cell.w -or $bounds.Height -ne $cell.h -or
+        -not (Test-SSETableCellSnapshotRectangle $bounds $cell) -or
         [string](Get-SSETableComboCellValue $live.element $null) -cne $ExpectedValue -or
         $grid.Row -isnot [int] -or $grid.Row -lt 0 -or $grid.Row -ge 1000 -or
         $grid.Column -isnot [int] -or $grid.Column -lt 3 -or $grid.Column -ge 100 -or
@@ -10132,11 +10177,20 @@ function Get-SSETableTypedEditorFocusProof {
       $cell=$row[$column]
       $matches=@($Tree.nodes | Where-Object {$_.type -ceq 'DataItem' -and $_.rid -ceq $cell.rid -and
         $_.aid -ceq $TableAid -and $_.p -eq $state.table.i -and $_.on})
-      if ($matches.Count -ne 1 -or $matches[0].x -ne $headers[$column].x -or $matches[0].w -ne $headers[$column].w -or
-          $matches[0].x -ne $cell.x -or $matches[0].y -ne $cell.y -or
-          $matches[0].w -ne $cell.w -or $matches[0].h -ne $cell.h -or
-          [string]@(Get-SSETableRowSnapshotValues @($matches[0]))[0] -cne $Authority.rowValues[$column]) {
-        $reject.reason='typed-editor-full-row-changed';return $reject
+      if ($matches.Count -ne 1) {
+        $reject.reason="typed-editor-full-row-cell-identity ($column/$($matches.Count))";return $reject
+      }
+      $observed=$matches[0]
+      if (-not (Test-SSETableCellColumnEdges $observed $headers[$column])) {
+        $edgeLeft=$observed.x-$headers[$column].x
+        $edgeRight=($observed.x+$observed.w)-($headers[$column].x+$headers[$column].w)
+        $reject.reason="typed-editor-full-row-cell-column-edges ($column/$edgeLeft/$edgeRight)";return $reject
+      }
+      if ($observed.x -ne $cell.x -or $observed.y -ne $cell.y -or $observed.w -ne $cell.w -or $observed.h -ne $cell.h) {
+        $reject.reason="typed-editor-full-row-cell-moved ($column)";return $reject
+      }
+      if ([string]@(Get-SSETableRowSnapshotValues @($observed))[0] -cne $Authority.rowValues[$column]) {
+        $reject.reason="typed-editor-full-row-cell-value-changed ($column)";return $reject
       }
     }
     $cell=$row[3]
@@ -10155,7 +10209,7 @@ function Get-SSETableTypedEditorFocusProof {
         -not $container -or [int]$container.Current.ProcessId -ne $ProcessId -or
         $container.Current.ControlType -notin @([System.Windows.Automation.ControlType]::Table,[System.Windows.Automation.ControlType]::DataGrid) -or
         ($container.GetRuntimeId() -join '.') -cne $TableRid -or [string]$container.Current.AutomationId -cne $TableAid -or
-        $cellBounds.X -ne $cell.x -or $cellBounds.Y -ne $cell.y -or $cellBounds.Width -ne $cell.w -or $cellBounds.Height -ne $cell.h -or
+        -not (Test-SSETableCellSnapshotRectangle $cellBounds $cell) -or
         [string](Get-SSETableComboCellValue $live.element $null) -cne $Authority.wanted) {
       $reject.reason='typed-editor-category-grid-or-value-changed';return $reject
     }
@@ -11182,7 +11236,11 @@ function Complete-SSETableComboEditor {
       focusAttempted=[bool]$footer.focusAttempted;sourceReason=$footer.sourceReason;
       uncachedReason=$footer.uncachedReason;exceptionType=$footer.exceptionType;
       exceptionMessage=$footer.exceptionMessage;errorRecord=$footer.errorRecord;sourceEvidence=$footer.sourceEvidence}
-    if (-not $footer.ok) {$reject.reason='profiled-footer-focus-not-proven: '+[string]$footer.reason;return $reject}
+    if (-not $footer.ok) {
+      $reasons=@($footer.reason,$footer.sourceReason,$footer.sourceEvidence.typedEditorReason | Where-Object {$_})
+      $reject.reason='profiled-footer-focus-not-proven: '+($reasons -join ' / ')
+      return $reject
+    }
     Start-Sleep -Milliseconds 100
     $fresh=Read-SSETableComboCellState $Hwnd $ExpectedPage $SumLabel $SumOccurrence ([int]$Row[0].y) $ColumnIndex $TableProfile
     $proof=Resolve-SSETableComboSelectedRow $InitialState $fresh $TableProfile $ExpectedCurrent $Wanted $ColumnIndex
@@ -11247,9 +11305,11 @@ function Test-SSETableReadKeyboardTarget([IntPtr]$Hwnd, [int]$ProcessId, $Snapsh
     if (-not @($binding.headers).Count) {$failure.reason='keyboard-column-headers-missing';return $false}
     foreach ($header in @($binding.headers)) {
       $liveHeader=Get-LiveElement $Hwnd $header.rid $header.aid
+      # The snapshot flattens Qt's multiline header names before this live rebind.
       if (-not $liveHeader -or [int]$liveHeader.Current.ProcessId -ne $ProcessId -or
           [string]$liveHeader.Current.AutomationId -cne [string]$header.aid -or
-          [string]$liveHeader.Current.Name -cne [string]$header.name -or
+          (([string]$liveHeader.Current.Name -replace '\s+',' ').Trim() -cne
+            ([string]$header.name -replace '\s+',' ').Trim()) -or
           $liveHeader.Current.ControlType -ne [System.Windows.Automation.ControlType]::Header) {
         $failure.reason='keyboard-column-header-unbound';return $false
       }
@@ -11422,7 +11482,8 @@ function Invoke-SSETableComboSelection {
       [SW]::GetForegroundWindow() -ne $Hwnd -or (Get-CurrentHeading $Hwnd) -cne $ExpectedPage -or
       (Get-SSEInteractionWindowSet $ProcessId $Hwnd).fingerprint -cne $interactionBefore.fingerprint) {
     return [pscustomobject]@{ok=$false;interference=$true;mutationStarted=$false;editorClosed=$false;
-      error='Kategorie-Modellzelle ist vor der eigenen typisierten Auswahl nicht exakt gebunden.'}
+      error=('Kategorie-Modellzelle ist vor der eigenen typisierten Auswahl nicht exakt gebunden ('+
+        $(if ($ownModelCell.ok) {'context-changed'} else {$ownModelCell.reason})+').')}
   }
   $windowIdsBefore = @((Get-Windows 'SSE' | Where-Object { [int]$_.pid -eq $ProcessId }) | ForEach-Object { [int64]$_.hwnd })
   $openMethod = 'invoke'
@@ -19133,7 +19194,13 @@ function Invoke-SSEWorkerOperation([string]$Operation, $Arguments) {
     }
     $startPolicy = Get-SSECheckerStartPolicy $checkerWindow (Get-SSEPageObjects)
     if (-not $startPolicy.ok) { Emit $startPolicy }
-    $started = Invoke-SSECheckerStart $hwnd $checkerWindow $before $startPolicy.policy
+    $startTree = $before
+    if ($startPolicy.policy.id -ceq 'business_checker_toolbar') {
+      $scoped = Read-SSECheckerToolbarTree $hwnd $checkerWindow
+      if (-not $scoped.ok) { Emit $scoped }
+      $startTree = $scoped.tree
+    }
+    $started = Invoke-SSECheckerStart $hwnd $checkerWindow $startTree $startPolicy.policy
     if (-not $started.ok) { Emit $started }
 
     $after = $null
@@ -22480,7 +22547,8 @@ function Invoke-SSEWorkerOperation([string]$Operation, $Arguments) {
         $se = Get-LiveElement $hwnd $suchfeld.rid
         $svp = $null
         if ($se -and $se.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$svp)) {
-          $svp.SetValue($ziel)
+          $trefferTitel = $(if ($knownTarget.page.searchResultTitle) { [string]$knownTarget.page.searchResultTitle } else { $ziel })
+          $svp.SetValue($trefferTitel)
           # Warten, BIS das Suchfeld den Wert meldet, statt pauschal 350 ms.
           # Der Lesezugriff auf ValuePattern kostet rund zwei Millisekunden;
           # ueblicherweise steht der Wert sofort. Die alte Frist bleibt als
@@ -22490,7 +22558,7 @@ function Invoke-SSEWorkerOperation([string]$Operation, $Arguments) {
           while ($wertUhr.ElapsedMilliseconds -lt 350) {
             $gelesen = $null
             try { $gelesen = [string]$svp.Current.Value } catch { $gelesen = $null }
-            if ($gelesen -ceq $ziel) { break }
+            if ($gelesen -ceq $trefferTitel) { break }
             Start-Sleep -Milliseconds 10
           }
           $lupe = @($ts.nodes | Where-Object { $_.type -eq 'Button' -and -not $_.name -and
@@ -22524,17 +22592,17 @@ function Invoke-SSEWorkerOperation([string]$Operation, $Arguments) {
           # ('Sonstige Werbungskosten/Fahrten Eva'); dann entscheidet ohne
           # exakten Titel dieselbe Regel wie auf der Zielseite.
           # Ein blosser Zaehler bindet auch in Suchtreffern keine Seitenart.
-          $titelRegel = $(if ($knownTarget -and
+          $titelRegel = $(if ($knownTarget -and $trefferTitel -ceq $ziel -and
               [string]$knownTarget.page.headingPrefix -notmatch '^[1-9][0-9]*\.\s*$') {
             { param($titel) Test-KnownPageHeading $titel $knownTarget.page }
           } else { $null })
-          $genau = Select-SSESearchHit $tt.nodes $ziel -Accept $titelRegel
+          $genau = Select-SSESearchHit $tt.nodes $trefferTitel -Accept $titelRegel
           $searchResultListExpanded=$false
           if(-not $genau){
             $searchListInputTick=Get-SSELastInputTick
             try {
-              $searchResultList=Resolve-SSESearchResultList $hwnd $ziel $searchListInputTick $gotoPid `
-                -ReadSnapshot {Get-SSESearchActivationSnapshot $hwnd $ziel $titelRegel $searchListInputTick -AllowMissingHit} `
+              $searchResultList=Resolve-SSESearchResultList $hwnd $trefferTitel $searchListInputTick $gotoPid `
+                -ReadSnapshot {Get-SSESearchActivationSnapshot $hwnd $trefferTitel $titelRegel $searchListInputTick -AllowMissingHit} `
                 -ExpandLayout {param($snapshot,$button) Invoke-SSESearchListExpansion $hwnd $snapshot $button $searchListInputTick}
               $tt=$searchResultList.snapshot.tree
               $genau=$searchResultList.snapshot.layout.hit
@@ -22601,10 +22669,10 @@ function Invoke-SSEWorkerOperation([string]$Operation, $Arguments) {
               try {
                 # One click already opens the form and can collapse the list.
                 # A second click at the old point would hit the underlying page.
-                $searchPrepared = Resolve-SSEVisibleSearchActivation $hwnd $ziel $titelRegel $searchInputTick `
+                $searchPrepared = Resolve-SSEVisibleSearchActivation $hwnd $trefferTitel $titelRegel $searchInputTick `
                   -ExpectedProcessId $gotoPid `
                   -LayoutAlreadyExpanded:$searchResultListExpanded `
-                  -ReadSnapshot { Get-SSESearchActivationSnapshot $hwnd $ziel $titelRegel $searchInputTick } `
+                  -ReadSnapshot { Get-SSESearchActivationSnapshot $hwnd $trefferTitel $titelRegel $searchInputTick } `
                   -ExpandLayout { param($snapshot,$button) Invoke-SSESearchListExpansion $hwnd $snapshot $button $searchInputTick }
                 $searchPrepared.expanded=[bool]($searchPrepared.expanded -or $searchResultListExpanded)
                 $null = Invoke-SSESearchHitClick $hwnd $searchPrepared $searchInputTick
@@ -24264,20 +24332,23 @@ function Invoke-SSEWorkerOperation([string]$Operation, $Arguments) {
     $foreignForegroundIsolation=[bool]$focus.foreignForegroundIsolation
     $guardUserInput=[bool]$focus.guardUserInput; $inputBaseline=$focus.inputBaseline
     $navigationVersuche = 0
-    # An offscreen append row is materialized only by the API executor's
-    # guarded table cursor journey. Clicking a date cell can open an editor;
-    # HOME/DOWN must never be sent by the append preflight.
+    # The API executor can bind an offscreen input slot by Grid coordinate or,
+    # for a typed row, perform its guarded cursor journey. This preflight
+    # only reports what it proved without sending any input.
     $nachY = $freeRead.byY
     $freie = @($freeRead.free)
     if (-not $freie.Count) {
       $befund = Get-TableStructureEvidence $freeRead
+      $gridAppendEligible=[bool](-not $script:DESKTOP_NAME -and $expectedAfter -and
+        -not $freeRead.profileMappingId -and -not @($freeRead.tableProfile.columns | Where-Object { $_ }).Count -and
+        -not @($werte | Where-Object { $_ -match '^(?i:true|false)$' }).Count)
       $defaultEvidence=@($freeRead.byY.Keys | Sort-Object | ForEach-Object {
         Get-SSETableRowDefaultEvidence $freeRead.byY[$_] $freeRead.tableProfile $a
       })
       Emit ([pscustomobject]@{
         ok=$false; kind='not-found'; mutationStarted=$false; resultingState='unchanged'
         physicalInputAttempted=$false; physicalInputUsed=$false; outcomeUnknown=$false
-        rowDefaultEvidence=$defaultEvidence
+        rowDefaultEvidence=$defaultEvidence; gridAppendEligible=$gridAppendEligible
         error=("Keine freie Tabellenzeile gefunden. Die gebundene Tabellenregion zeigte " +
             "$([int]$befund.rowCount) Zeilen, davon $([int]$befund.populatedRowCount) belegt; " +
             "die Tabellenend-Navigation lief $navigationVersuche Schritte. Zeigt die Tabelle im " +
@@ -25187,6 +25258,7 @@ function Invoke-SSEWorkerOperation([string]$Operation, $Arguments) {
         continue
       }
       $toggleRequested = $null
+      $physicalCheckbox = $null
       if ($requested -match '^(?i:true|false)$') { $toggleRequested = $requested.ToLowerInvariant() -eq 'true' }
       $tp = $null
       if ($null -ne $toggleRequested -and $el.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref]$tp)) {
@@ -25198,6 +25270,7 @@ function Invoke-SSEWorkerOperation([string]$Operation, $Arguments) {
         $support=Get-SSETableBooleanWriteSupport $hwnd $cell $old ($requested.ToLowerInvariant()) ([pscustomobject]@{guard=$guardUserInput;tick=$inputBaseline})
         if (-not $support.ok) {Emit ([pscustomobject]@{ok=$false;kind=$support.kind;error=$support.error;mutationStarted=$false;resultingState='unchanged';physicalInputAttempted=$false;physicalInputUsed=$false;outcomeUnknown=$false})}
         $mode = 'toggle'
+        $physicalCheckbox = $support.physicalCell
       } else {
         $vp = $null
         if (-not $el.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$vp) -or $vp.Current.IsReadOnly) {
@@ -25208,7 +25281,7 @@ function Invoke-SSEWorkerOperation([string]$Operation, $Arguments) {
       }
       $null = $prepared.Add([pscustomobject]@{
         spalte=$i; requested=$(if ($mode -eq 'toggle') { $requested.ToLowerInvariant() } else { $requested })
-        before=[string]$old; cell=$cell; mode=$mode
+        before=[string]$old; cell=$cell; mode=$mode; physicalCheckbox=$physicalCheckbox
       })
     }
     if ($unsupportedComboCells.Count) {
@@ -25346,7 +25419,7 @@ function Invoke-SSEWorkerOperation([string]$Operation, $Arguments) {
         $null = $changed.Add($entry)
         if ($entry.mode -eq 'toggle') {
           $booleanInput=[pscustomobject]@{guard=$guardUserInput;tick=$inputBaseline}
-          $booleanResult=Invoke-SSETableBooleanWrite $hwnd $entry.cell ([string]$liveBefore) ([string]$entry.requested) $booleanInput
+          $booleanResult=Invoke-SSETableBooleanWrite $hwnd $entry.cell ([string]$liveBefore) ([string]$entry.requested) $booleanInput $entry.physicalCheckbox
           if ($guardUserInput) {$inputBaseline=$booleanInput.tick}
           $entry | Add-Member -NotePropertyName mutationMethod -NotePropertyValue $booleanResult.method
         } else {
@@ -25539,7 +25612,7 @@ function Invoke-SSEWorkerOperation([string]$Operation, $Arguments) {
               $actualRollback=[string]$comboRollback.after
             } elseif ($item.entry.mode -eq 'toggle') {
               $booleanInput=[pscustomobject]@{guard=$guardUserInput;tick=$inputBaseline}
-              $booleanResult=Invoke-SSETableBooleanWrite $hwnd $item.entry.cell ([string]$item.current) ([string]$item.entry.before) $booleanInput
+              $booleanResult=Invoke-SSETableBooleanWrite $hwnd $item.entry.cell ([string]$item.current) ([string]$item.entry.before) $booleanInput $item.entry.physicalCheckbox
               if ($guardUserInput) {$inputBaseline=$booleanInput.tick}
               $actualRollback=[string]$booleanResult.after
             } else {

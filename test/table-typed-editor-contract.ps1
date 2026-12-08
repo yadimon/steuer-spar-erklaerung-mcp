@@ -141,10 +141,12 @@ function Get-UiSnapshot($Window,$MaxNodes,$TimeoutSec,$MaxDepth,$RootElement) {
   [pscustomobject]@{stats=$stats.PSObject.Copy();nodes=$liveNodes}
 }
 function Get-SSEPageCheckerMessages {param($Tree,$Window) @()}
-foreach ($case in @('completion','snapshot-editor-remains','live-editor-remains','post-row-changed','post-sum-changed',
+foreach ($case in @('completion','category-column-edge-changed','snapshot-editor-remains','live-editor-remains','post-row-changed','post-sum-changed',
   'post-category-changed','post-window-changed','completion-source-unknown')) {
   $script:mode=$case;$script:tick=10;$script:focusCalls=0;$script:completionReads=0;$script:sourceSnapshotReads=0
   $tree.stats=$stats.PSObject.Copy();$tree.stats.truncated=$false
+  # Qt's column header includes the gridline; live bounds can also be fractional.
+  $headers[3].w=$cells[3].w+2
   $tree.nodes=@($categoryTableNode,$footer)+$cells+$headers
   $script:table=New-Element $categoryTableNode;$script:table.parent=$root
   $script:button=New-Element $footer;$script:button.parent=$root
@@ -162,6 +164,7 @@ foreach ($case in @('completion','snapshot-editor-remains','live-editor-remains'
     sumRead=[pscustomobject]@{selected=[pscustomobject]@{aid=$categoryAid+'.Sum'};value='0,00'}}
   $initial | Add-Member NoteProperty cell $beforeCells[3]
   $script:categoryLive.valuePattern.Current.Value='Synthetic category A'
+  $script:categoryLive.Current.BoundingRectangle.Width=[double]$cells[3].w+0.25
   $ownModelCell=Get-SSETableComboModelCellProof ([IntPtr]111) 7 $initial $categoryProfile 'Synthetic category A'
   if (-not $ownModelCell.ok) {throw 'Initial complete-row model-column authority was not derived.'}
   $script:categoryLive.valuePattern.Current.Value=$categoryWanted
@@ -173,6 +176,7 @@ foreach ($case in @('completion','snapshot-editor-remains','live-editor-remains'
     region=[pscustomobject]@{ok=$true;scopePrefix='';cells=$postCells};sumRead=$initial.sumRead}
   $script:freshSourceTree=$tree.PSObject.Copy();$script:freshSourceTree.nodes=@($tree.nodes | ForEach-Object {$_.PSObject.Copy()})
   switch ($case) {
+    'category-column-edge-changed' {$headers[3].w=$cells[3].w+3}
     'snapshot-editor-remains' {$script:completionPost.tree.nodes+=@($comboNode)}
     'post-row-changed' {$postCells[2].name='Changed other column';$postCells[2].val='Changed other column'}
     'post-sum-changed' {$script:completionPost.sumRead=[pscustomobject]@{selected=$initial.sumRead.selected;value='1,00'}}
@@ -187,7 +191,7 @@ foreach ($case in @('completion','snapshot-editor-remains','live-editor-remains'
     'Synthetic category A' $categoryWanted 3 'Synthetic page' 'Synthetic sum' 1 10 'stable' $popup $ownModelCell
   $success=$case -ceq 'completion'
   if ($result.ok -ne $success -or $result.editorClosed -ne $success -or
-      $script:focusCalls -ne [int]($case -cne 'completion-source-unknown')) {
+      $script:focusCalls -ne [int]($case -cnotin @('completion-source-unknown','category-column-edge-changed'))) {
     throw "$case`: complete wanted-row/editorfree proof failed: $($result | ConvertTo-Json -Depth 4 -Compress)"
   }
   if ($success -and @($result.row).Count -ne 6) {throw 'Successful completion lost its independent whole-row return.'}

@@ -472,6 +472,7 @@ test("11 UStVA manual flag gates mutation and settlement recomputation", async (
       value: "50,00",
       expectedAfter: "50,00",
       manualInputConfirmed: true,
+      acknowledgeSharedManualAmounts: true,
       expectedCaseRef: "cases:synthetic.Gew2025",
       expectedCaseHash: hash,
     });
@@ -491,6 +492,7 @@ test("11 UStVA manual flag gates mutation and settlement recomputation", async (
       value: "50,00",
       expectedAfter: "50,00",
       manualInputConfirmed: true,
+      acknowledgeSharedManualAmounts: true,
       expectedCaseRef: "cases:synthetic.Gew2025",
       expectedCaseHash: hash,
     });
@@ -658,7 +660,7 @@ test("16 one scenario processes Einkommensteuer, Freiberufler and UStVA and writ
           operation: "ustva_change_value",
           args: {
             field: "taxable_19_base", expectedBefore: "1.000,00", value: "50,00", expectedAfter: "50,00",
-            manualInputConfirmed: true, expectedCaseRef: "cases:synthetic.Gew2025",
+            manualInputConfirmed: true, acknowledgeSharedManualAmounts: true, expectedCaseRef: "cases:synthetic.Gew2025",
             expectedCaseHash: "$steps.gew_hash.result.sha256",
           },
           capture: ["ustva.effects.taxDataChanged"], expect: { "ustva.effects.taxDataChanged": true },

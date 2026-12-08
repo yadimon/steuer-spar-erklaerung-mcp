@@ -322,6 +322,21 @@
       "documentType": "GewErfass2026",
       "fields": {}
     },
+    "gew.kfz_sonstige_kosten": {
+      "heading": "Sonstige Kfz-Kosten",
+      "headingPrefix": "Sonstige Kfz-Kosten: ",
+      "headingAutomationIdRelative": ".centralWidget.SearchSplitter.TopLevelHSplitter.RedThreadContent.ClientFrameSSE.ClientHeader.QLabel",
+      "navigationTreeItemName": "Sonstige Kfz-Kosten",
+      "searchResultTitle": "Sonstige Kfz-Kosten",
+      "fields": {}
+    },
+    "gew.umsatzsteuerzahlungen_erstattungen": {
+      "heading": "Umsatzsteuerzahlungen/-Erstattungen",
+      "headingAutomationIdRelative": ".centralWidget.SearchSplitter.TopLevelHSplitter.RedThreadContent.ClientFrameSSE.ClientHeader.QLabel",
+      "navigationTreeItemName": "Umsatzsteuerzahlungen",
+      "searchResultTitle": "Umsatzsteuerzahlungen",
+      "fields": {}
+    },
     "gew.innergem_erwerb_13b_einfuhr": {
       "heading": "Innergem. Erwerb, § 13b UStG und Einfuhr",
       "headingAutomationIdRelative": ".centralWidget.SearchSplitter.TopLevelHSplitter.RedThreadContent.ClientFrameSSE.ClientHeader.QLabel",

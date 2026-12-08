@@ -147,10 +147,11 @@ export async function executeQtNativeGoto(
       if (fields.length > 1) throw new GotoError("The exact catalogue search field is ambiguous.", "ambiguous");
       if (fields.length === 1) {
         phase = "search-edit";
+        const resultTitle = typeof page?.searchResultTitle === "string" ? page.searchResultTitle : target;
         const field = fields[0]!;
-        await dispatch(snapshot, field, "replace-edit-text", { expectedValue: field.val, value: target });
+        await dispatch(snapshot, field, "replace-edit-text", { expectedValue: field.val, value: resultTitle });
         snapshot = await read();
-        const entered = snapshot.nodes.filter(node => node.rid === field.rid && node.aid === field.aid && node.val === target && node.on && node.ro === false);
+        const entered = snapshot.nodes.filter(node => node.rid === field.rid && node.aid === field.aid && node.val === resultTitle && node.on && node.ro === false);
         if (entered.length !== 1) throw new GotoError("The bound search field did not report the exact target text.", "stale");
         const searchButtons = containerDescendants(snapshot.nodes, suffix, "Button").filter(node => !node.name && node.on
           && node.w > 0 && node.h > 0 && node.x > entered[0]!.x && Math.abs(node.y - entered[0]!.y) <= 12);
@@ -166,9 +167,10 @@ export async function executeQtNativeGoto(
         } while (performance.now() < deadline);
         if (!findContainerNode(snapshot.nodes, "DialogSearchResultsTableView", "Table"))
           throw new GotoError("The search result table did not become ready.");
-        const searchPage = page && !/^[1-9][0-9]*\.\s*$/u.test(String(page.headingPrefix ?? "")) ? page : undefined;
-        const hit = selectSearchHit(snapshot.nodes, target, searchPage);
-        path.push(`Suche nach '${target}'`);
+        const searchPage = page && resultTitle === target
+          && !/^[1-9][0-9]*\.\s*$/u.test(String(page.headingPrefix ?? "")) ? page : undefined;
+        const hit = selectSearchHit(snapshot.nodes, resultTitle, searchPage);
+        path.push(`Suche nach '${resultTitle}'`);
         if (hit) {
           phase = "search-hit";
           await dispatch(snapshot, hit, "activate-table-cell"); steps++;

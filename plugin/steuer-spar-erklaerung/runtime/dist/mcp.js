@@ -21402,6 +21402,9 @@ var init_mcp_schemas_interaction = __esm({
         value: external_exports.string().describe("Neuer fachlicher Betragswert"),
         expectedAfter: external_exports.string().describe("Exakt erwarteter formatierter Wert nach Readback"),
         manualInputConfirmed: external_exports.literal(true).optional().describe("Fuer manuelle Haupt-, §13b- und Vorsteuerwerte nur nach bewusster manueller Eingabeentscheidung true"),
+        acknowledgeSharedManualAmounts: external_exports.literal(true).optional().describe(
+          "Manuelle Betraege koennen beim Periodenwechsel wieder erscheinen. Nur true setzen, wenn der konkrete fallbezogene Vorwert bewusst geaendert werden soll."
+        ),
         hwnd: WINDOW_HANDLE.optional(),
         pid: PROCESS_ID.optional(),
         expectedCaseRef: CASE_REF(),
@@ -23963,6 +23966,13 @@ var init_result_contract = __esm({
         taxYear: OPTIONAL_NON_NEGATIVE_NUMBER,
         period: OPTIONAL_USTVA_PERIOD,
         flags: OPTIONAL_USTVA_FLAGS,
+        amountsSource: external_exports.object({
+          mode: external_exports.enum(["calculated", "manual", "unknown"]).describe("Herkunft der angezeigten Betraege"),
+          sourcePeriod: external_exports.string().nullable().describe("Periodenschluessel bei berechneten Betraegen, sonst null"),
+          mayReuseManualAmounts: external_exports.boolean().nullable().describe(
+            "Ob SSE manuell erfasste Betraege beim Zeitraumwechsel wiederverwenden kann"
+          )
+        }).optional().describe("Herkunft und belegter Zeitraum der UStVA-Betraege"),
         amounts: OPTIONAL_OBJECT,
         sections: OPTIONAL_STRING_ARRAY,
         transmission: OPTIONAL_USTVA_TRANSMISSION,
@@ -44687,7 +44697,7 @@ function registerInteractionTools(registry2) {
     "sse_ustva_read",
     {
       title: "Umsatzsteuer-Voranmeldung strukturiert lesen",
-      description: "Liest die UStVA-Uebersicht sowie die gebundenen §13b- und Vorsteuer-Detailseiten 2025/2026 als stabile Fachstruktur: Zeitraum, Kennzeichen, Bemessungsgrundlagen, Steuerbetraege, Vorsteuer und Zahllast/Erstattung. Die Operation ist read-only, speichert nicht und uebermittelt niemals per ELSTER."
+      description: "Liest die UStVA-Uebersicht sowie die gebundenen §13b- und Vorsteuer-Detailseiten 2025/2026 als stabile Fachstruktur: Zeitraum, Kennzeichen, Bemessungsgrundlagen, Steuerbetraege, Vorsteuer, Zahllast/Erstattung und Herkunft der Uebersichtswerte. Die Operation ist read-only, speichert nicht und uebermittelt niemals per ELSTER."
     }
   );
   registerApiTool(
@@ -44708,7 +44718,7 @@ function registerInteractionTools(registry2) {
     "sse_ustva_change_value",
     {
       title: "UStVA-Wert transaktional aendern",
-      description: "Aendert ein katalogisiertes UStVA-Betrags- oder Korrekturfeld im gebundenen, zuvor hashverifiziert gesicherten Arbeitsfall mit exaktem Vorwert, Qt-Commit und Readback. Normal berechnete Summen bleiben geschuetzt; manuell erfassbare Hauptbetraege verlangen zusaetzlich manualInputConfirmed=true und eine zuvor bewusst aktivierte manuelle Erfassung. Speichert und sendet nicht."
+      description: "Aendert ein katalogisiertes UStVA-Betrags- oder Korrekturfeld im gebundenen, zuvor hashverifiziert gesicherten Arbeitsfall mit exaktem Vorwert, Qt-Commit und Readback. Normal berechnete Summen bleiben geschuetzt; manuell erfassbare Betraege verlangen manualInputConfirmed=true, acknowledgeSharedManualAmounts=true und die bewusst aktivierte manuelle Erfassung. Speichert und sendet nicht."
     },
     { timeoutMs: 9e4 }
   );
@@ -45256,7 +45266,7 @@ function registerUiTools(registry2) {
     "sse_table_add",
     {
       title: "Tabellenzeile anlegen",
-      description: "Legt eine neue Tabellenzeile als gepruefte Transaktion an. Exakte Seite und Seitensumme vor der Aktion sind Pflicht; expectedAfter ist optional. Die freie Zielzeile wird geometrisch an genau diese Summenzeile und die davorliegende Summengrenze gebunden; auf Seiten mit mehreren Tabellen kann daher nicht die Leerzeile eines anderen Abschnitts gewaehlt werden. Profilierte ComboBoxen binden Seite, Summenregion und Spalte. Auch als UIA-DataItem wird nur per InvokePattern und exakt popupgebundenem SelectionItem gewaehlt. comboExpectedBefore ist Pflicht; interner, visueller und Pruefer-Readback laufen vor den Textzellen. Sichtbarer ValuePattern-Text allein ist nie ein Commit-Beweis. Textzellen werden rueckgelesen; Nachsumme und seitenweite neue Pruefermeldungen bilden gemeinsam den Kontrollvertrag. Bei einer normalen Nachbedingungsabweichung werden alle eigenen Zellwerte rueckwaerts wiederhergestellt und die Ausgangssumme bestaetigt. Bei fremder Eingabe oder veraenderter Fensterlage gibt es keinen blinden Rollback, sondern einen strukturierten Interference-Stopp. Ist die Leerzeile virtualisiert, wird sie vom Tabellenende aus rein navigierend gesucht. 'werte' ist eine Liste in SPALTENREIHENFOLGE (meist: Nr., Datum, Bezeichnung, ..., Betrag); leere Eintraege werden uebersprungen. AENDERT STEUERDATEN: vorher sse_backup_cases. Betraege deutsch mit Komma ('2.340,00')."
+      description: "Legt eine neue Tabellenzeile als gepruefte Transaktion an. Exakte Seite und Seitensumme vor der Aktion sind Pflicht; expectedAfter ist optional. Die freie Zielzeile muss zur gebundenen Summenregion gehoeren. Profilierte ComboBoxen binden Seite, Summenregion und Spalte. Auch als UIA-DataItem wird nur per InvokePattern und exakt popupgebundenem SelectionItem gewaehlt. comboExpectedBefore ist Pflicht; interner, visueller und Pruefer-Readback laufen vor den Textzellen. Sichtbarer ValuePattern-Text allein ist nie ein Commit-Beweis. Textzellen werden rueckgelesen; Nachsumme und seitenweite neue Pruefermeldungen bilden gemeinsam den Kontrollvertrag. Bei einer normalen Nachbedingungsabweichung werden alle eigenen Zellwerte rueckwaerts wiederhergestellt und die Ausgangssumme bestaetigt. Bei fremder Eingabe oder veraenderter Fensterlage gibt es keinen blinden Rollback, sondern einen strukturierten Interference-Stopp. Bei virtueller Leerzeile und gesetztem expectedAfter nutzt die API fuer Text/Betrag das Grid-Modell. Typisierte Zeilen nutzen den bewachten Cursorlauf. 'werte' ist eine Liste in SPALTENREIHENFOLGE (meist: Nr., Datum, Bezeichnung, ..., Betrag); leere Eintraege werden uebersprungen. AENDERT STEUERDATEN: vorher sse_backup_cases. Betraege deutsch mit Komma ('2.340,00')."
     },
     { timeoutMs: 3e5 }
   );
@@ -45264,7 +45274,7 @@ function registerUiTools(registry2) {
     "sse_table_add_rows",
     {
       title: "Mehrere Tabellenzeilen in einem Auftrag anlegen",
-      description: "Bevorzugt ab zwei neuen Zeilen: legt 1 bis 50 Zeilen in einem Arbeitsprozess an. Bindung ueber Seite, Kontrollsumme und Modellkoordinaten statt sichtbarer Geometrie: auch Zeilen jenseits des angezeigten Ausschnitts entstehen ohne Scrollen, Zeiger, Tasten oder Cursorlauf. Nach Erfolg sind alle Zeilen im vollstaendigen Modell nachgewiesen, fruehere Zeilen unveraendert. Eine normale Abweichung (Zellwert, Zeilenzahl, Nachsumme, Pruefermeldung) setzt die eigenen Werte zurueck; die geleerten Zeilen bleiben stehen. Fremde Eingabe stoppt ohne blinden Rollback; resultingState=unknown verlangt sse_table_read mit readMode:'grid'. Nur Text-/Betragszellen, nur sichtbarer Desktop; sonst sse_table_add. AENDERT STEUERDATEN: vorher sse_backup_cases."
+      description: "Legt 1 bis 50 Zeilen in einem Arbeitsprozess an. Bindung ueber Seite, Kontrollsumme und Modellkoordinaten statt sichtbarer Geometrie: auch Zeilen jenseits des angezeigten Ausschnitts entstehen ohne Scrollen, Zeiger, Tasten oder Cursorlauf. Nach Erfolg sind alle Zeilen im vollstaendigen Modell nachgewiesen, fruehere Zeilen unveraendert. Eine normale Abweichung (Zellwert, Zeilenzahl, Nachsumme, Pruefermeldung) setzt die eigenen Werte zurueck; die geleerten Zeilen bleiben stehen. Fremde Eingabe stoppt ohne blinden Rollback; resultingState=unknown verlangt sse_table_read mit readMode:'grid'. Nur Text und Betrag am sichtbaren Desktop. Kfz braucht die passende Kontrollsumme und expectedAfter. SSE berechnet Netto und prueft es gegen die Vorgabe. AENDERT STEUERDATEN: vorher sse_backup_cases."
     },
     { timeoutMs: 3e5 }
   );

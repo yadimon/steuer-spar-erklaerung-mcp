@@ -61,9 +61,11 @@ UStVA-Änderung.
      „(Steuersatzauswahl)“ eine typisierte Auswahl (0/7/19). `Reisekosten` ist
      ein Formular je Reise, keine flache Tabelle.
    - Qt zeigt bei manchen Tabellen nur sechs Zeilen zugleich im UIA-Baum.
-     Das ist keine Höchstzahl der Datensätze. `sse_table_add` sucht die freie
-     Anlegezeile innerhalb derselben gebundenen Tabelle. Fehlt eine eindeutig
-     sichtbare Zeile oder Optionsliste, stoppe und lies den Teilstand frisch;
+     Auch außerhalb des sichtbaren Ausschnitts liegen Datensätze.
+     Mit bestätigtem `expectedAfter` kann `sse_table_add` eine freie Zeile
+     für Text- und Betragswerte im gebundenen Grid-Modell anlegen.
+     Typisierte Zeilen verwenden den bewachten Cursorlauf. Fehlt der Nachweis
+     für Anlegezeile oder Optionsliste, stoppe und lies den Teilstand frisch;
      lege deshalb keine zusätzliche Position oder Tabelle an und wiederhole
      einen fehlgeschlagenen Schreibaufruf nicht blind.
      Für eine vollständige Inventur mit verifiziertem Qt-Backend verwende
@@ -82,8 +84,7 @@ UStVA-Änderung.
      sichtbare Zielzeile; ein vollständiger Gridread beweist nur die Daten,
      keine Sichtbarkeit oder Materialisierung. Lies Ziel und Sichtbarkeit
      frisch, bevor du eine notwendige gebundene UIA-Vorbereitung wählst.
-     `sse_table_add` besitzt seinen eigenen einmaligen bewachten Suchlauf.
-     `sse_table_update` und `sse_table_delete` benötigen bereits sichtbare,
+     `sse_table_update` und `sse_table_delete` benötigen im UIA-Pfad bereits sichtbare,
      frisch gebundene Zielzeilen; sie navigieren nicht selbst zur Zeile.
      Bei bestätigtem Rollback die gesonderten Änderungsmarkierungen beachten;
      wiederhergestellte Werte erlauben kein automatisches Speichern.
@@ -132,7 +133,12 @@ UStVA-Änderung.
    Periodeninventar. `manual_input` ist nur ein begründeter Fallback, wenn eine
    belegte Position trotz korrekter Buchung nicht fachlich abbildbar ist.
    Aktiviere es und ändere manuelle Hauptbeträge nur nach ausdrücklicher
-   Freigabe; dokumentiere Ursache sowie jeden Vor-/Nachwert. Eine unvollständig
+   Freigabe. Die SSE kann manuelle Beträge beim Zeitraumwechsel wiederverwenden.
+   `sse_ustva_read` kennzeichnet sie mit `amountsSource.mode: "manual"` und
+   `sourcePeriod: null`. Gleiche die Beträge mit dem gewählten Zeitraum ab.
+   Bestätige diese Prüfung bei Änderungen mit `acknowledgeSharedManualAmounts: true`
+   sowie `manualInputConfirmed: true`. Dokumentiere Ursache und Vor-/Nachwert.
+   Eine unvollständig
    vorgefüllte Gewinn-Erfassung darf nicht durch bloßes Übertragen von Summen in
    die UStVA kaschiert werden.
 10. Speichere nur nach vollständigem Readback und gesonderter Freigabe mit dem

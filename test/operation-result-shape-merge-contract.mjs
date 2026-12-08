@@ -52,6 +52,21 @@ assert.deepEqual(
   ["synthetic"],
   "Offene String-Schemas brauchen keine schemaabhaengigen Werte.",
 );
+const amountsSource = SSE_API_RESULT_OUTPUT_SCHEMAS.ustva_read.shape.amountsSource;
+for (const observed of [
+  { mode: "manual", sourcePeriod: null, mayReuseManualAmounts: true },
+  { mode: "calculated", sourcePeriod: "january", mayReuseManualAmounts: false },
+  { mode: "unknown", sourcePeriod: null, mayReuseManualAmounts: null },
+]) {
+  const tag = resultTypeTag(observed);
+  const samples = samplesForResultTypeTagWithSchemaLiteral(tag, amountsSource);
+  assert(samples.some((sample) => amountsSource.safeParse(sample).success));
+  assert(samples.every((sample) => resultTypeTag(sample) === tag));
+}
+const badSourceTag = resultTypeTag({ mode: true, sourcePeriod: null, mayReuseManualAmounts: true });
+assert(samplesForResultTypeTagWithSchemaLiteral(badSourceTag, amountsSource)
+  .every((sample) => !amountsSource.safeParse(sample).success), "An incompatible observed enum type must still fail.");
+
 const numericRecords = z.array(z.object({ count: z.number().int().nonnegative(), ms: z.number().nonnegative() }).strict())
   .max(16).nullable().optional();
 for (const tag of ["array-one:object", "array-many:object"]) {

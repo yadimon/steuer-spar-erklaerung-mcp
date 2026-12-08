@@ -278,17 +278,24 @@ function normalizeUstvaPage(page: WorkerResult): WorkerResult {
     additional_information: "Ergänzende Angaben zur Umsatzsteuer-Voranmeldung",
     manual_input: "Beträge für die Umsatzsteuer-Voranmeldung manuell erfassen",
   }).map(([key, label]) => [key, flagValue(fields, label)]));
+  const period = semanticPeriod(
+    typeof frequencyDisplay === "string" ? frequencyDisplay : null,
+    typeof monthDisplay === "string" ? monthDisplay : typeof quarterDisplay === "string" ? quarterDisplay : null,
+  );
+  const manual = flags.manual_input;
 
   return {
     ok: true,
     pageKind: "overview",
     taxYear: heading.taxYear,
     page: heading.page,
-    period: semanticPeriod(
-      typeof frequencyDisplay === "string" ? frequencyDisplay : null,
-      typeof monthDisplay === "string" ? monthDisplay : typeof quarterDisplay === "string" ? quarterDisplay : null,
-    ),
+    period,
     flags,
+    amountsSource: {
+      mode: manual === true ? "manual" : manual === false ? "calculated" : "unknown",
+      sourcePeriod: manual === false ? period.key : null,
+      mayReuseManualAmounts: manual,
+    },
     amounts: {
       taxable19: pair(fields, "Lieferungen/Leistungen zu 19%"),
       taxable7: pair(fields, "Lieferungen/Leistungen zu 7%"),

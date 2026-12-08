@@ -18,13 +18,13 @@
     },
     {
       "path": "dist/api.js",
-      "sha256": "ed4ca13d88b8f0a4f8fd232201d7ce227e38a5ce3eccec9155885d26a28243db",
-      "size": 1794797
+      "sha256": "21bbd1957466a5935bcdbaf797d532f88d5e4b1cfa36706aff9fd7dedffdd247",
+      "size": 1798082
     },
     {
       "path": "dist/mcp.js",
-      "sha256": "d24a4be4f2261197ab05af09b4bf41920a597d331fce439ecad46f712a5152b4",
-      "size": 1815376
+      "sha256": "4b202a3d16f97679a7e5fe3004d6835636898c60827645e4c47e92a215e0444a",
+      "size": 1816220
     },
     {
       "path": "powershell/akad-parser.ps1",
@@ -103,8 +103,8 @@
     },
     {
       "path": "powershell/sse-worker.ps1",
-      "sha256": "103abcfa5aa91a182fcae245b78b8d79fe48da1e6892b6aff92def82f67a0506",
-      "size": 1715568
+      "sha256": "04ae817be7e86747ede2c8f9cf1f4b097517c5dbef6bac52598585b0415706b7",
+      "size": 1719654
     },
     {
       "path": "powershell/structure-binding.ps1",
@@ -113,13 +113,13 @@
     },
     {
       "path": "powershell/table-boolean.ps1",
-      "sha256": "2edbeb3d3d2cf52c4a37bf029ce22b89958b17f5d38df1a31ebd395b8fda868f",
-      "size": 7549
+      "sha256": "009986f7c8a592bb4c260a82bf0fbaa09c697845ad818da0595a7d62f894898e",
+      "size": 9635
     },
     {
       "path": "powershell/table-combobox.ps1",
-      "sha256": "c001e5bfef9146a5d827f4b6865a658afe0d50f6a5e70af5e4495d4a5e0a7cb8",
-      "size": 47096
+      "sha256": "ec7d148ada1445e6824885c68244d5d571aaabd78dda19bfa3a240a05f20dd4c",
+      "size": 47781
     },
     {
       "path": "powershell/table-cursor-lease.ps1",
@@ -148,13 +148,13 @@
     },
     {
       "path": "powershell/table-uia-append.ps1",
-      "sha256": "8ac1ff4276d9e6c9f70e2f5dd336b43e7bbfc4ccd2c4ed2be46f8f0378fbde91",
-      "size": 24920
+      "sha256": "bfe3f82f9da10c23b4e76cce830e357c764fa186f6fcef2e61c3df9497134a0e",
+      "size": 29685
     },
     {
       "path": "powershell/table-uia-delete.ps1",
-      "sha256": "2a0dad05aa618c8d004bf31892d1e3d0cf1451b487d45ba41e00711f33879f29",
-      "size": 45937
+      "sha256": "826fea43a0b548a28a245142dc3d234a13f192b00ff8988143db28dc1227867b",
+      "size": 46010
     },
     {
       "path": "powershell/table-values.ps1",
@@ -193,8 +193,8 @@
     },
     {
       "path": "profiles/2025/page-objects.json",
-      "sha256": "1c9ecd5a157e5024b9489abe417dbdd405f28e08f7ddbbe3c03e564f56c60981",
-      "size": 148642
+      "sha256": "f2b3c3933784b6d9ebf6cc5682f76b039aaa907142a64586f538abb5429dfdaa",
+      "size": 149413
     },
     {
       "path": "profiles/2025/profile.json",

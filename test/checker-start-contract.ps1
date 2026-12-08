@@ -3,7 +3,7 @@ $workerPath=Join-Path $PSScriptRoot '..\powershell\sse-worker.ps1'
 $errors=$null
 $ast=[Management.Automation.Language.Parser]::ParseFile($workerPath,[ref]$null,[ref]$errors)
 if ($errors.Count) {throw 'Worker syntax is invalid.'}
-foreach ($name in @('Get-SSECaseFileMatch','Get-SSECheckerStartPolicy','Test-SSECheckerStartCaption','Resolve-SSECheckerStartNode','Invoke-SSECheckerStart')) {
+foreach ($name in @('Get-SSECaseFileMatch','Get-SSECheckerStartPolicy','Test-SSECheckerStartCaption','Resolve-SSECheckerStartNode','Read-SSECheckerToolbarTree','Invoke-SSECheckerStart')) {
   $definition=@($ast.FindAll({param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $name},$true))
   if ($definition.Count -ne 1) {throw 'Productive checker helper is absent or ambiguous.'}
   . ([scriptblock]::Create($definition[0].Extent.Text))
@@ -143,6 +143,55 @@ Assert-Equal $unknown.retryable $false 'Unknown dispatch permitted a replay.'
 Assert-Equal $script:toggles 0 'Unknown dispatch used Toggle instead of the command.'
 Assert-Equal $script:invocations 1 'Unknown dispatch was retried.'
 Write-Output 'Checker start: exact case/profile, page/toolbar, stale/ambiguous/off-state and unknown-no-replay contracts passed.'
+
+# A scoped native walk emits direct children with parent=-1 and omits the
+# toolbar root. A global form cycle must not weaken that scoped evidence.
+& {
+  Add-Type @'
+using System;
+public static class SyntheticCheckerElements {
+  public static object Root;
+  public static object FromHandle(IntPtr hwnd) { return hwnd.ToInt64() == 111 ? Root : null; }
+}
+'@
+  $script:AE=[SyntheticCheckerElements]
+  [SyntheticCheckerElements]::Root=[pscustomobject]@{Current=[pscustomobject]@{AutomationId='Synthetic';ProcessId=7;NativeWindowHandle=111}}
+  [SyntheticCheckerElements]::Root | Add-Member ScriptMethod GetRuntimeId {@(10,0)}
+  $script:toolbar=[pscustomobject]@{aid='Synthetic.MainToolBar';rid='10.1';on=$true}
+  function Find-ExactAutomationElement {
+    param([IntPtr]$Hwnd,[string]$RelativeId,[switch]$VisibleOnly)
+    if ($Hwnd -ne [IntPtr]111 -or $RelativeId -cne '.MainToolBar' -or -not $VisibleOnly) {throw 'Wrong toolbar lookup'}
+    $script:toolbar
+  }
+  function Convert-ExactElementToNode($Element) { $Element.PSObject.Copy() }
+  function Test-SSEMainContentAncestry($Hwnd,$Element,$Binding) {
+    $Hwnd -eq [IntPtr]111 -and $Element -eq $script:toolbar -and $Binding.rid -ceq '10.0' -and $Binding.processId -eq 7
+  }
+  function Get-UiSnapshot {
+    param($Window,$MaxNodes,$Timeout,$Depth,$RootElement)
+    if ($Window -ne [IntPtr]111 -or $RootElement -ne $script:toolbar) {throw 'Walk escaped the exact toolbar'}
+    if ($script:toolbarMode -ceq 'replaced') {$script:toolbar.rid='10.9'}
+    $script:scopedTree
+  }
+  $command=[pscustomobject]@{p=-1;aid='Synthetic.MainToolBar.tb_pruefer';rid='10.2';name=$business.policy.name;type='CheckBox';on=$true;w=25;h=25}
+  $script:scopedTree=[pscustomobject]@{nodes=@($command);stats=[pscustomobject]@{err=0;cyc=0;valErr=0;truncated=$false;depthLimited=$false}}
+  $fullTree=[pscustomobject]@{nodes=@($command);stats=[pscustomobject]@{err=0;cyc=1;valErr=0;truncated=$false;depthLimited=$false}}
+  Assert-Equal (Resolve-SSECheckerStartNode $fullTree $business.policy 111).ok $false 'Unscoped cycle was accepted.'
+  $scoped=Read-SSECheckerToolbarTree 111 $window
+  Assert-Equal $scoped.ok $true 'An intact toolbar with a root-omitting projection was refused.'
+  Assert-Equal (Resolve-SSECheckerStartNode $scoped.tree $business.policy 111).ok $true 'Intact scoped command was refused.'
+  $script:scopedTree.stats.cyc=1
+  Assert-Equal (Read-SSECheckerToolbarTree 111 $window).reason 'toolbar-walk' 'Toolbar cycle escaped the scoped guard.'
+  $script:scopedTree.stats.cyc=0
+  $command.p=0
+  Assert-Equal (Read-SSECheckerToolbarTree 111 $window).reason 'toolbar-command' 'Nested lookalike was accepted.'
+  $command.p=-1
+  $script:scopedTree.nodes=@($command,$command)
+  Assert-Equal (Read-SSECheckerToolbarTree 111 $window).reason 'toolbar-command' 'Duplicate commands were accepted.'
+  $script:scopedTree.nodes=@($command)
+  $script:toolbarMode='replaced'
+  Assert-Equal (Read-SSECheckerToolbarTree 111 $window).reason 'toolbar-rebind' 'Changed toolbar identity was accepted.'
+}
 
 # The earlier engine uses its explicit global toolbar for both supported
 # manufacturer case types. It must not borrow the newer income-tax page route.

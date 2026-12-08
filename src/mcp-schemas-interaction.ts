@@ -249,6 +249,9 @@ export const SSE_MCP_INTERACTION_SCHEMAS = {
     expectedAfter: z.string().describe("Exakt erwarteter formatierter Wert nach Readback"),
     manualInputConfirmed: z.literal(true).optional()
       .describe("Fuer manuelle Haupt-, §13b- und Vorsteuerwerte nur nach bewusster manueller Eingabeentscheidung true"),
+    acknowledgeSharedManualAmounts: z.literal(true).optional().describe(
+      "Manuelle Betraege koennen beim Periodenwechsel wieder erscheinen. Nur true setzen, wenn der konkrete fallbezogene Vorwert bewusst geaendert werden soll.",
+    ),
     hwnd: WINDOW_HANDLE.optional(),
     pid: PROCESS_ID.optional(),
     expectedCaseRef: CASE_REF(),

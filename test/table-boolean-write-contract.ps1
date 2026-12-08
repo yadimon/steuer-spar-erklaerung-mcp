@@ -12,10 +12,10 @@ using System;
 public static class SW {
  public static int Entries,Restores;
  public static long Foreground=100;
- public static bool DpiAvailable=true;
+ public static bool DpiAvailable=true, PhysicalContext;
  public static IntPtr GetForegroundWindow(){return new IntPtr(Foreground);}
- public static IntPtr EnterPhysicalDpiContext(){if(!DpiAvailable)return IntPtr.Zero;Entries++;return new IntPtr(-1);}
- public static bool RestoreDpiContext(IntPtr previous){Restores++;return previous==new IntPtr(-1);}
+ public static IntPtr EnterPhysicalDpiContext(){if(!DpiAvailable)return IntPtr.Zero;Entries++;PhysicalContext=true;return new IntPtr(-1);}
+ public static bool RestoreDpiContext(IntPtr previous){Restores++;PhysicalContext=false;return previous==new IntPtr(-1);}
 }
 public static class TableBooleanPoint {
  public static object Element;
@@ -26,13 +26,21 @@ $script:AE=[TableBooleanPoint]
 $script:WLK=[pscustomobject]@{}
 $script:WLK | Add-Member ScriptMethod GetParent {param($Element) $Element.parent}
 function Get-SSEPointObstruction($Window,$X,$Y) { $script:lastPoint=@($X,$Y);[pscustomobject]@{isBoundTarget=(-not $script:obstructed)} }
-function Get-LiveElement { $script:element }
+function Get-LiveElement {
+  if ($script:scaledBounds) {
+    $script:element.Current.BoundingRectangle=$(if ([SW]::PhysicalContext) {$script:scaledBounds} else {$script:logicalBounds})
+  }
+  $script:element
+}
 function Test-SSELastInputUnchanged($Expected) { $Expected -eq $script:tick }
 function Get-SSELastInputTick { if($script:nullTick){return $null};$script:tick }
 function Start-Sleep {}
 function Click-VerifiedPoint {
  [CmdletBinding()]param($Window,$Node,$ExpectedInputTick,[switch]$RequireForeground,[int]$ForegroundAttempts,[string]$ExpectedRuntimeId,[switch]$ThrowOnFailure,$BeforeClickCheck,$BeforeClickBinding)
  if($ExpectedInputTick -ne $script:tick -or -not $RequireForeground -or -not $ThrowOnFailure -or $ForegroundAttempts -ne 1 -or $ExpectedRuntimeId -cne $script:cell.rid){throw 'Click lost its exact input/field binding.'}
+ if($script:scaledBounds -and ($Node.x -ne 210 -or $Node.y -ne 120 -or $Node.w -ne 24 -or $Node.h -ne 20)){
+  throw 'Logical coordinates were used for the physical click.'
+ }
  if(-not (& $BeforeClickCheck $Window $BeforeClickBinding 25 32)){throw 'Last checkbox state binding failed.'}
  $script:clicks++;$script:tick++
  if($script:clickError){throw 'Intentional last-point rejection.'}
@@ -45,13 +53,14 @@ function Reset-Case {
  $script:testInputState=[pscustomobject]@{guard=$true;tick=10}
  $script:DESKTOP_NAME='';$script:tick=10;$script:clicks=0;$script:nullTick=$false;$script:loseFocus=$false
  $script:clickError=$false;$script:moveAfterClick=$false;$script:afterClick='On';$script:patternAvailable=$true
- $script:obstructed=$false
+ $script:obstructed=$false;$script:scaledBounds=$null;[SW]::PhysicalContext=$false
  [SW]::Foreground=100;[SW]::Entries=0;[SW]::Restores=0;[SW]::DpiAvailable=$true
  $script:cell=[pscustomobject]@{rid='row-cell';aid='table';x=10;y=20;w=30;h=25;source='uia'}
  $script:current=[pscustomobject]@{ToggleState='Off'}
  $script:pattern=[pscustomobject]@{Current=$script:current}
  $script:pattern|Add-Member ScriptMethod Toggle {throw 'Programmatic Toggle must not be used as a table write.'}
- $script:element=[pscustomobject]@{Current=[pscustomobject]@{IsEnabled=$true;BoundingRectangle=(New-Object Windows.Rect(10,20,30,25))}}
+ $script:element=[pscustomobject]@{Current=[pscustomobject]@{AutomationId='table';IsEnabled=$true;BoundingRectangle=(New-Object Windows.Rect(10,20,30,25))}}
+ $script:element|Add-Member ScriptMethod GetRuntimeId {@('row-cell')}
  $script:element|Add-Member ScriptMethod TryGetCurrentPattern {
   param($Requested,$Output)
   if($Requested -ne [System.Windows.Automation.TogglePattern]::Pattern){throw 'A Boolean cell must never use ValuePattern.'}
@@ -125,6 +134,15 @@ Reject {Invoke-SSETableBooleanWrite ([IntPtr]100) $script:cell 'false' 'true' $t
 Reset-Case
 $support=Get-SSETableBooleanWriteSupport ([IntPtr]100) $script:cell 'false' 'true' $testInputState
 if(-not $support.ok -or $script:clicks -ne 0 -or [SW]::Entries -ne [SW]::Restores){throw 'Visible checkbox preflight changed input or leaked DPI.'}
+$script:logicalBounds=New-Object Windows.Rect(10,20,30,25)
+$script:scaledBounds=New-Object Windows.Rect(210,120,24,20)
+$support=Get-SSETableBooleanWriteSupport ([IntPtr]100) $script:cell 'false' 'true' $testInputState
+if(-not $support.ok -or ($script:lastPoint -join ',') -cne '222,130'){throw 'Mixed-DPI preflight used the snapshot rectangle.'}
+$scaled=Invoke-SSETableBooleanWrite ([IntPtr]100) $script:cell 'false' 'true' $testInputState
+if($scaled.after -cne 'true' -or $script:clicks -ne 1 -or [SW]::Entries -ne [SW]::Restores){
+  throw 'Mixed-DPI write lost its same-cell readback or DPI context.'
+}
+Reset-Case
 $script:pointElement.rid='different-cell'
 $support=Get-SSETableBooleanWriteSupport ([IntPtr]100) $script:cell 'false' 'true' $testInputState
 if($support.ok -or $support.kind -cne 'offscreen' -or $script:clicks -ne 0){throw 'Partly clipped Qt checkbox was accepted as clickable.'}
@@ -145,7 +163,20 @@ Reset-Case
 if((Get-SSETableBooleanWriteSupport ([IntPtr]100) $script:cell 'false' 'true' $testInputState).kind -cne 'stale'){throw 'Null point was treated as append clipping.'}
 Reset-Case
 $script:current.ToggleState='On'
-if((Get-SSETableBooleanWriteSupport ([IntPtr]100) $script:cell 'false' 'true' $testInputState).kind -cne 'precondition-failed'){throw 'Changed checkbox state was accepted for seek.'}
+$support=Get-SSETableBooleanWriteSupport ([IntPtr]100) $script:cell 'false' 'true' $testInputState
+if($support.kind -cne 'precondition-failed' -or $support.error -cnotlike '*aenderte sich*'){throw 'Changed checkbox state was not identified.'}
+Reset-Case
+$script:element.Current.BoundingRectangle=New-Object Windows.Rect(40,20,30,25)
+$support=Get-SSETableBooleanWriteSupport ([IntPtr]100) $script:cell 'false' 'true' $testInputState
+if($support.kind -cne 'precondition-failed' -or $support.error -cnotlike '*Geometrie*'){throw 'Changed checkbox geometry was not identified.'}
+Reset-Case
+$script:patternAvailable=$false
+$support=Get-SSETableBooleanWriteSupport ([IntPtr]100) $script:cell 'false' 'true' $testInputState
+if($support.kind -cne 'precondition-failed' -or $support.error -cnotlike '*TogglePattern*'){throw 'Missing checkbox pattern was not identified.'}
+Reset-Case
+$script:element=$null
+$support=Get-SSETableBooleanWriteSupport ([IntPtr]100) $script:cell 'false' 'true' $testInputState
+if($support.kind -cne 'precondition-failed' -or $support.error -cnotlike '*nicht mehr eindeutig gebunden*'){throw 'Missing checkbox element was not identified.'}
 Reset-Case
 $script:cell.x=1778;$script:cell.y=691;$script:cell.w=55;$script:cell.h=32
 $script:element.Current.BoundingRectangle=New-Object Windows.Rect(1778,691,55,32)

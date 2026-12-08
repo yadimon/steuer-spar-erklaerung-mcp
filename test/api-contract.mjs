@@ -207,6 +207,24 @@ const execute = createApiExecutor(config, async (operation, args, timeoutMs, sig
   return { ok: true, operation, args, stable: "same-result" };
 });
 
+for (const name of ["Einnahmen/Ausgaben", "Gewinnermittlung"]) {
+  const routed = await execute("goto", { name, hwnd: 42, useSearch: true });
+  assert.equal(routed.ok, true);
+  assert.equal(calls.at(-1).operation, "goto");
+  assert.equal(calls.at(-1).args.pageId, "gew_erfass.einnahmen_ausgaben");
+  assert.equal(calls.at(-1).args.hwnd, 42);
+  assert.equal(calls.at(-1).args.viaSuche, true);
+  assert.equal(Object.hasOwn(calls.at(-1).args, "ziel"), false);
+}
+await execute("goto", { name: "Einnahmen/Ausgaben", useSearch: false });
+assert.equal(calls.at(-1).args.ziel, "Einnahmen/Ausgaben");
+assert.equal(calls.at(-1).args.viaSuche, false);
+assert.equal(Object.hasOwn(calls.at(-1).args, "pageId"), false);
+
+await execute("goto", { name: "Werbung und Reklame" });
+assert.equal(calls.at(-1).args.ziel, "Werbung und Reklame");
+assert.equal(Object.hasOwn(calls.at(-1).args, "pageId"), false);
+
 const server = createSseApiServer({
   execute,
   instanceId: API_INSTANCE_ID,

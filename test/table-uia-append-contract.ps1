@@ -327,7 +327,7 @@ Assert (-not $result.ok -and $result.kind -ceq 'interference' -and $result.resul
 New-Fixture;$script:table.ExtraWindowAtWrite=3;$script:table.ForeignValueAtWrite=3
 $result=Invoke-Append (New-Rows 3)
 Assert (-not $result.ok -and $result.kind -ceq 'interference' -and $result.resultingState -ceq 'unknown' -and -not $result.retryable -and
-  $result.rollback.zustandsbeweis -like '*no longer shows*') 'A completed row with a foreign value was reported as a proven partial state.'
+  $result.rollback.zustandsbeweis -like '*zeigt im Abschlussmodell*') 'A completed row with a foreign value was reported as a proven partial state.'
 New-Fixture;$script:table.WindowGoneAtWrite=3
 $result=Invoke-Append (New-Rows 3)
 Assert (-not $result.ok -and $result.kind -ceq 'interference' -and $result.resultingState -ceq 'unknown' -and $result.outcomeUnknown -and
@@ -351,3 +351,25 @@ $result=Invoke-Append (New-Rows 3) '99,99'
 Assert (-not $result.ok -and $result.resultingState -ceq 'unknown' -and $result.rollback.versucht -and -not $result.rollback.werteWiederhergestellt -and
   $script:table.Names.Count -eq 6) 'A summary that differs after the restore was reported as restored.'
 Write-Output 'append: a changed former row, a lost window, an incomplete row, a foreign cell value, a value that stays and a differing summary remain unknown without a blind restore.'
+
+$vehicle=[pscustomobject]@{
+  scan=[pscustomobject]@{headers=@('Nr.','Datum','Bezeichnung','Betrag','%','Netto' | ForEach-Object {[pscustomobject]@{name=$_;visible=$true}})}
+  region=[pscustomobject]@{profileMappingId='vehicle_costs_without_input_tax'}
+}
+$untaxed=@([pscustomobject]@{werte=@('','19.11.2026','Synthetic car cost','11,90','0','11,90')})
+$prepared=@(Get-SSEUiaAppendVehicleRows $vehicle $untaxed '31,90')
+Assert ($prepared.Count -eq 1 -and $prepared[0].werte.Count -eq 5 -and $prepared[0].net -ceq '11,90') 'Kfz append must verify the derived net and leave it off the write list.'
+$taxed=@([pscustomobject]@{werte=@('','19.11.2026','Synthetic taxable car cost','11,90','19','10,00')})
+foreach($bad in @(
+    @{row=$taxed;sum='30,00'},
+    @{row=$untaxed;sum=''},
+    @{row=@([pscustomobject]@{werte=@('','19.11.2026','Synthetic net mismatch','11,90','0','10,00')});sum='30,00'}
+  )){
+  $caught=$null
+  try{$null=Get-SSEUiaAppendVehicleRows $vehicle $bad.row $bad.sum}catch{$caught=$_.Exception.Data['kind']}
+  Assert ($caught -ceq 'bad-args') 'A Kfz write with a mismatched rate, absent total or mismatched net was planned.'
+}
+$vehicle.region.profileMappingId='vehicle_costs_with_input_tax'
+$prepared=@(Get-SSEUiaAppendVehicleRows $vehicle $taxed '30,00')
+Assert ($prepared[0].werte[4] -ceq '19' -and $prepared[0].net -ceq '10,00') 'The taxable Kfz plan lost the rate or expected net.'
+Write-Output 'append: Kfz rows require the matching VAT rate and total, and the derived net is readback-only.'

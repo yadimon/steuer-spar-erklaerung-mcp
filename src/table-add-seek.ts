@@ -21,6 +21,22 @@ export async function executeTableAddSeek(original: WorkerResult, args: Record<s
     ...(cursor ?? { cleanupRequired: false, physicalInputAttempted: false, physicalInputUsed: false }),
     ok: false, kind: signal?.aborted ? "aborted" : "timeout", phase, proofCheck: "cursor-deadline", outcomeUnknown: false,
   });
+  if (original.gridAppendEligible === true) {
+    const gridBudget = remaining();
+    if (gridBudget < TABLE_WRITE_MINIMUM_BUDGET_MS || signal?.aborted) return deadline("append-deadline-reserve");
+    const { werte, comboExpectedBefore: _combo, ...binding } = args;
+    const appended = await worker("table_add_rows", { ...binding, zeilen: [{ werte }] }, gridBudget, signal);
+    const rows = Array.isArray(appended.zeilen) ? appended.zeilen : [];
+    const cells = rows[0]?.zellen;
+    if (appended.ok !== true) return appended;
+    if (appended.completedCount !== 1 || rows.length !== 1 || !Array.isArray(cells)) {
+      return { ...appended, ok: false, verified: false, kind: "postcondition-failed",
+        outcomeUnknown: true, reconciliationRequired: true, retryable: false,
+        error: "Grid-Zeilenanlage ohne eindeutigen Nachweis fuer genau eine neue Zeile." };
+    }
+    return { ...appended, zellen: cells, geaenderteSpalten: cells.map(cell => cell.spalte) };
+  }
+
   const cursorBudget = remaining();
   if (cursorBudget < TABLE_WRITE_MINIMUM_BUDGET_MS + TABLE_TARGET_SEEK_ALLOWANCE_MS || signal?.aborted) return deadline("prebind");
   const scrolled = await executeTableCursorRead(readArgs, worker, dependencies, cursorBudget, signal, true)
