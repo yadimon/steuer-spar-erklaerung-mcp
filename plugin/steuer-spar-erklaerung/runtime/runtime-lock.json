@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
   "packageName": "steuer-spar-erklaerung-mcp",
-  "packageVersion": "0.1.0-beta.62",
+  "packageVersion": "0.1.0-beta.63",
   "apiPackageName": "@yadimon/steuer-spar-erklaerung-api",
   "mcpPackageName": "@yadimon/steuer-spar-erklaerung-mcp",
   "pluginName": "steuer-spar-erklaerung",
-  "pluginVersion": "0.1.0-beta.62",
+  "pluginVersion": "0.1.0-beta.63",
   "entries": {
     "mcp": "dist/mcp.js",
     "api": "dist/api.js"
@@ -18,12 +18,12 @@
     },
     {
       "path": "dist/api.js",
-      "sha256": "21bbd1957466a5935bcdbaf797d532f88d5e4b1cfa36706aff9fd7dedffdd247",
+      "sha256": "f82262f147660bd78bdc192b3ba4612624501b71a7190e00edcd100741a33fc9",
       "size": 1798082
     },
     {
       "path": "dist/mcp.js",
-      "sha256": "4b202a3d16f97679a7e5fe3004d6835636898c60827645e4c47e92a215e0444a",
+      "sha256": "7a7cc82d64d1280c3780cc55b990dcf9c258ad8bbb964cf2bdbbb586cb4cb27e",
       "size": 1816220
     },
     {
