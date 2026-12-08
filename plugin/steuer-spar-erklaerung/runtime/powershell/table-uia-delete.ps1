@@ -198,7 +198,8 @@ function Read-SSEUiaDeleteState {
   if($headers.Count -ne $visible.Count){throw 'The observed Grid headers differ from the bound table.'}
   for($column=0;$column -lt $headers.Count;$column++){
     $header=$headers[$column];$node=$visible[$column]
-    if($header.name -cne $node.name -or $header.rid -cne $node.rid -or $header.rect.empty -or
+    $snapshotName=([string]$header.name -replace "`r|`n|`t",' ').Trim()
+    if($snapshotName -cne $node.name -or $header.rid -cne $node.rid -or $header.rect.empty -or
         [Math]::Abs($header.rect.x-$node.x) -gt 1 -or [Math]::Abs($header.rect.y-$node.y) -gt 1 -or
         [Math]::Abs($header.rect.width-$node.w) -gt 1 -or [Math]::Abs($header.rect.height-$node.h) -gt 1){
       throw 'A bound Grid header changed name, identity or geometry.'

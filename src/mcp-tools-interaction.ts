@@ -207,7 +207,7 @@ export function registerInteractionTools(registry: McpRegistry): void {
       description:
         "Liest die UStVA-Uebersicht sowie die gebundenen §13b- und Vorsteuer-Detailseiten 2025/2026 " +
         "als stabile Fachstruktur: Zeitraum, Kennzeichen, Bemessungsgrundlagen, Steuerbetraege, " +
-        "Vorsteuer und Zahllast/Erstattung. " +
+        "Vorsteuer, Zahllast/Erstattung und Herkunft der Uebersichtswerte. " +
         "Die Operation ist read-only, speichert nicht und uebermittelt niemals per ELSTER.",
     },
   );
@@ -243,8 +243,8 @@ export function registerInteractionTools(registry: McpRegistry): void {
       description:
         "Aendert ein katalogisiertes UStVA-Betrags- oder Korrekturfeld im gebundenen, zuvor " +
         "hashverifiziert gesicherten Arbeitsfall mit exaktem Vorwert, Qt-Commit und Readback. Normal berechnete Summen bleiben " +
-        "geschuetzt; manuell erfassbare Hauptbetraege verlangen zusaetzlich manualInputConfirmed=true " +
-        "und eine zuvor bewusst aktivierte manuelle Erfassung. Speichert und sendet nicht.",
+        "geschuetzt; manuell erfassbare Betraege verlangen manualInputConfirmed=true, " +
+        "acknowledgeSharedManualAmounts=true und die bewusst aktivierte manuelle Erfassung. Speichert und sendet nicht.",
     },
     { timeoutMs: 90_000 },
   );

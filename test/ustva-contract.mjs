@@ -173,6 +173,8 @@ try {
   assert.equal(calls.at(-1).args.internalUstvaPage, true);
   assert.equal(read.ok, true);
   assert.equal(read.taxYear, 2025);
+  assert.equal(read.amountsSource.mode, "calculated");
+  assert.equal(read.amountsSource.sourcePeriod, read.period.key);
   assert.deepEqual(read.period, {
     frequency: "monthly", frequencyDisplay: "monatlich", selector: "month", key: "july", display: "Juli",
   });
@@ -202,7 +204,7 @@ try {
   assert.equal(normalizeUstvaCurrentPage(originalFailure), originalFailure);
   const incompleteCalls = [];
   const incompleteRead = await executeUstvaOperation("ustva_change_value", {
-    hwnd: 42, field: "taxable_19_base", value: "1,00", manualInputConfirmed: true,
+    hwnd: 42, field: "taxable_19_base", value: "1,00", manualInputConfirmed: true, acknowledgeSharedManualAmounts: true,
     expectedCaseRef: "cases:arbeit.Gew2025", expectedCaseHash: hash,
   }, 5_000, undefined, async operation => {
     incompleteCalls.push(operation);
@@ -219,7 +221,7 @@ try {
   for (const [operation, args] of [
     ["ustva_select_period", { selector: "month", value: "october", expectedCurrent: "july" }],
     ["ustva_set_flag", { flag: "documents", value: true, expectedBefore: false, expectedAfter: true }],
-    ["ustva_change_value", { field: "taxable_19_base", value: "1,00", manualInputConfirmed: true }],
+    ["ustva_change_value", { field: "taxable_19_base", value: "1,00", manualInputConfirmed: true, acknowledgeSharedManualAmounts: true }],
     ["ustva_open_section", { section: "input_tax" }],
   ]) {
     const preparationCalls = [];
@@ -340,7 +342,7 @@ try {
 
   const blockedManual = await execute("ustva_change_value", {
     field: "taxable_19_base", expectedBefore: "0,00", value: "100,00", expectedAfter: "100,00",
-    manualInputConfirmed: true,
+    manualInputConfirmed: true, acknowledgeSharedManualAmounts: true,
     expectedCaseRef: "cases:arbeit.Gew2025", expectedCaseHash: hash,
   }, 5_000);
   assert.equal(blockedManual.ok, false);
@@ -348,9 +350,24 @@ try {
   assert.equal(calls.at(-1).operation, "page");
 
   fields.find((field) => field.aid === "ManuelleEingabe").wert = true;
+  const manualRead = await execute("ustva_read", { hwnd: 42 }, 5_000);
+  assert.deepEqual(manualRead.amountsSource, { mode: "manual", sourcePeriod: null, mayReuseManualAmounts: true });
+  const unrelatedPeriod = normalizeUstvaCurrentPage({
+    ...overviewWorkerPage(),
+    felder: fields.map(field => field.label === "Auswahl Monat" ? { ...field, wert: "November" } : field),
+  });
+  assert.equal(unrelatedPeriod.period.key, "november");
+  assert.deepEqual(unrelatedPeriod.amountsSource, manualRead.amountsSource);
+  const scopeCallCount = calls.length;
+  const scopeUnconfirmed = await execute("ustva_change_value", {
+    field: "taxable_19_base", expectedBefore: "0,00", value: "100,00", expectedAfter: "100,00",
+    manualInputConfirmed: true, expectedCaseRef: "cases:arbeit.Gew2025", expectedCaseHash: hash,
+  }, 5_000);
+  assert.equal(scopeUnconfirmed.kind, "manual-amount-scope-unconfirmed");
+  assert.equal(calls.length, scopeCallCount);
   const manualChange = await execute("ustva_change_value", {
     field: "taxable_19_base", expectedBefore: "0,00", value: "100,00", expectedAfter: "100,00",
-    manualInputConfirmed: true,
+    manualInputConfirmed: true, acknowledgeSharedManualAmounts: true,
     expectedCaseRef: "cases:arbeit.Gew2025", expectedCaseHash: hash,
   }, 5_000);
   assert.equal(manualChange.ok, true);
@@ -424,7 +441,7 @@ try {
       expectedBefore: "0,00",
       value: "0,00",
       expectedAfter: "0,00",
-      ...(definition.manualOnly ? { manualInputConfirmed: true } : {}),
+      ...(definition.manualOnly ? { manualInputConfirmed: true, acknowledgeSharedManualAmounts: true } : {}),
       expectedCaseRef: "cases:arbeit.Gew2025",
       expectedCaseHash: hash,
     }, 5_000);
@@ -558,7 +575,7 @@ try {
     "ustva_change_value",
     {
       field: "taxable_19_base", expectedBefore: "1.234,00", value: "1.300,00",
-      expectedAfter: "1.300,00", manualInputConfirmed: true, expectedPage: UEBERSICHT,
+      expectedAfter: "1.300,00", manualInputConfirmed: true, acknowledgeSharedManualAmounts: true, expectedPage: UEBERSICHT,
     },
     10_000,
     undefined,
@@ -583,7 +600,7 @@ try {
     "ustva_change_value",
     {
       field: "taxable_19_base", expectedBefore: "1.234,00", value: "1.300,00",
-      expectedAfter: "1.300,00", manualInputConfirmed: true, expectedPage: "Umsatzsteuer-Voranmeldungen 2024",
+      expectedAfter: "1.300,00", manualInputConfirmed: true, acknowledgeSharedManualAmounts: true, expectedPage: "Umsatzsteuer-Voranmeldungen 2024",
     },
     10_000,
     undefined,

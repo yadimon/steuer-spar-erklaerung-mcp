@@ -154,7 +154,8 @@ foreach ($operation in @('goto', 'goto_tree')) {
     $node -is [Management.Automation.Language.SwitchStatementAst] -and
     @($node.Clauses | Where-Object { $_.Item1.Extent.Text -ceq "'$operation'" }).Count -eq 1
   }, $true))[0].Clauses | Where-Object { $_.Item1.Extent.Text -ceq "'$operation'" })[0].Item2.Extent.Text
-  Assert-True ($clause.Contains('$genau = Select-SSESearchHit $tt.nodes $ziel')) "$operation waehlt Suchtreffer nicht ueber Select-SSESearchHit."
+  $target = $(if ($operation -ceq 'goto') { '$trefferTitel' } else { '$ziel' })
+  Assert-True ($clause.Contains('$genau = Select-SSESearchHit $tt.nodes ' + $target)) "$operation waehlt Suchtreffer nicht ueber Select-SSESearchHit."
   Assert-True (-not $clause.Contains('-like "*$ziel*"') -and -not $clause.Contains('"*$($_.name)*"')) `
     "$operation vergleicht Ueberschriften wieder mit Platzhaltern."
 }
@@ -184,7 +185,7 @@ $gotoClause = @(@($ast.FindAll({
   $node -is [Management.Automation.Language.SwitchStatementAst] -and
   @($node.Clauses | Where-Object { $_.Item1.Extent.Text -ceq "'goto'" }).Count -eq 1
 }, $true))[0].Clauses | Where-Object { $_.Item1.Extent.Text -ceq "'goto'" })[0].Item2.Extent.Text
-Assert-True ($gotoClause.Contains('$genau = Select-SSESearchHit $tt.nodes $ziel -Accept $titelRegel')) `
+Assert-True ($gotoClause.Contains('$genau = Select-SSESearchHit $tt.nodes $trefferTitel -Accept $titelRegel')) `
   'goto uebergibt die ermittelte Titelregel nicht an die produktive Trefferauswahl.'
 
 # The search activation flag predates closing the search panel. Execute the
@@ -198,6 +199,12 @@ $gotoBody = @(@($ast.FindAll({
 
 # Execute the actual dispatcher rule assignment and its actual selector call.
 # A bare ordinal identifies neither an asset nor another page family.
+$titleAssignments = @($gotoBody.FindAll({ param($node)
+  $node -is [Management.Automation.Language.AssignmentStatementAst] -and
+  $node.Left.Extent.Text -ceq '$trefferTitel'
+}, $true))
+Assert-True ($titleAssignments.Count -eq 1) 'Die produktive Titelbindung fehlt.'
+$titleAssignment = [scriptblock]::Create($titleAssignments[0].Extent.Text)
 $ruleAssignments = @($gotoBody.FindAll({ param($node)
   $node -is [Management.Automation.Language.AssignmentStatementAst] -and
   $node.Left.Extent.Text -ceq '$titelRegel'
@@ -205,7 +212,7 @@ $ruleAssignments = @($gotoBody.FindAll({ param($node)
 $hitAssignments = @($gotoBody.FindAll({ param($node)
   $node -is [Management.Automation.Language.AssignmentStatementAst] -and
   $node.Left.Extent.Text -ceq '$genau' -and
-  $node.Right.Extent.Text -ceq 'Select-SSESearchHit $tt.nodes $ziel -Accept $titelRegel'
+  $node.Right.Extent.Text -ceq 'Select-SSESearchHit $tt.nodes $trefferTitel -Accept $titelRegel'
 }, $true))
 Assert-True ($ruleAssignments.Count -eq 1 -and $hitAssignments.Count -eq 1) 'Die produktive Suchregel und Auswahl sind nicht eindeutig.'
 Assert-True ([object]::ReferenceEquals($ruleAssignments[0].Parent, $hitAssignments[0].Parent)) 'Suchregel und Auswahl gehoeren nicht zum selben produktiven Ablauf.'
@@ -222,12 +229,26 @@ $hitAssignment = [scriptblock]::Create($hitAssignments[0].Extent.Text)
 function Invoke-GotoSearchSelection($Page, [string]$Target, $Nodes, [switch]$FreeTarget) {
   $knownTarget = $(if ($FreeTarget) { $null } else { [pscustomobject]@{ page=$Page } }); $ziel=$Target
   $tt=[pscustomobject]@{nodes=$Nodes}; $titelRegel=$null; $genau=$null
+  . $titleAssignment
   . $ruleAssignment
   Assert-True (-not $FreeTarget -or $null -eq $titelRegel) 'Ein freies Ziel erhielt eine Seitenobjektregel.'
   . $hitAssignment
   $genau
 }
 $catalog = Get-Content -LiteralPath (Join-Path $root 'profiles\2025\page-objects.json') -Raw | ConvertFrom-Json
+$payments = $catalog.pages.'gew.umsatzsteuerzahlungen_erstattungen'
+$paymentResults = SearchPage $payments.heading @(
+  (Row @('Einnahmen/Ausgaben', 'A')),
+  (Row @($payments.searchResultTitle, 'B'))
+)
+Assert-True ((Invoke-GotoSearchSelection $payments $payments.heading $paymentResults).name -ceq $payments.searchResultTitle) `
+  'Der exakte katalogisierte Suchtreffer muss auf die separat gepruefte Formularueberschrift zeigen.'
+$duplicatePayments = SearchPage $payments.heading @(
+  (Row @($payments.searchResultTitle, 'A')),
+  (Row @($payments.searchResultTitle, 'B'))
+)
+Assert-True ($null -eq (Invoke-GotoSearchSelection $payments $payments.heading $duplicatePayments)) `
+  'Mehrere gleichnamige Suchtreffer duerfen kein profiliertes Ziel aktivieren.'
 $assetPage = $catalog.pages.'gew.anlagevermoegen_wirtschaftsgut'
 Assert-True ($assetPage.headingPrefix -ceq '1. ') 'Der reale Katalog-Gegenfall fuer einen blossen Zaehler fehlt.'
 $ordinalRows = SearchPage '1. ' @((Row @('1. Reise', 'A')), (Row @('1. Fahrzeug: Synthetic', 'B')))
@@ -328,7 +349,7 @@ function Test-MissingHitPreparation([string]$Mode='revealed') {
     'foreign-process' {$script:listFresh.processId=124}
     'visible' {$script:listFresh=SearchListSnapshot (SearchLayout 170)}
   }
-  $hwnd=[IntPtr]4242;$gotoPid=123;$ziel='Zielseite';$start='Startseite';$titelRegel=$null
+  $hwnd=[IntPtr]4242;$gotoPid=123;$ziel='Zielseite';$trefferTitel=$ziel;$start='Startseite';$titelRegel=$null
   $tt=[pscustomobject]@{nodes=@('old observation')};$genau=$null;$searchResultListExpanded=$false
   function Get-SSELastInputTick {19}
   function Test-SSELastInputUnchanged($Tick) {$Tick -eq 19 -and -not ($Mode -ceq 'input-drift' -and $script:listExpansions -gt 0)}
@@ -434,7 +455,7 @@ function Test-VisibleSearchActivation([string]$HeadingAfter, [switch]$HiddenDesk
     'input-change' {}
   }
   $script:DESKTOP_NAME = $(if ($HiddenDesktop) { 'synthetic.desktop' } else { $null })
-  $hwnd = [IntPtr]4242; $start = 'Startseite'; $ziel = 'Zielseite'
+  $hwnd = [IntPtr]4242; $start = 'Startseite'; $ziel = 'Zielseite'; $trefferTitel = $ziel
   $gotoPid=123
   $aktiviert = $false; $suchSeiteGeoeffnet = $false
   $genau = $script:searchFresh.layout.hit;$titelRegel=$null;$nachSuche=$null

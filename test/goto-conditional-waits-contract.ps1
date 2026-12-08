@@ -65,8 +65,9 @@ if ($feste900 -ne 0) {
 if ($workerSource -notmatch [regex]::Escape('$wertUhr.ElapsedMilliseconds -lt 350')) {
   throw 'Das Warten auf den Suchfeldwert ist nicht mehr auf die alten 350 ms begrenzt.'
 }
-if ($workerSource -notmatch [regex]::Escape('if ($gelesen -ceq $ziel) { break }')) {
-  throw 'Das Warten auf den Suchfeldwert vergleicht nicht mehr zeichengenau gegen das Ziel.'
+if ($workerSource -notmatch [regex]::Escape('$svp.SetValue($trefferTitel)') -or
+    $workerSource -notmatch [regex]::Escape('if ($gelesen -ceq $trefferTitel) { break }')) {
+  throw 'Das Warten auf den Suchfeldwert vergleicht nicht mehr zeichengenau gegen den gesetzten Suchbegriff.'
 }
 
 # Ein Seitenaufbau darf zwischen zwei Lesungen fertig werden. Fuehre die

@@ -760,7 +760,7 @@ Operation: `table_add` (destruktiv, drift-gesperrt).
 
 **Mehrere Tabellenzeilen in einem Auftrag anlegen**
 
-Bevorzugt ab zwei neuen Zeilen: legt 1 bis 50 Zeilen in einem Arbeitsprozess an.
+Legt 1 bis 50 Zeilen in einem Arbeitsprozess an.
 
 Operation: `table_add_rows` (destruktiv, drift-gesperrt).
 
@@ -848,7 +848,7 @@ Operation: `ustva_open_section` (zustandsaendernd, drift-gesperrt).
 
 **Umsatzsteuer-Voranmeldung strukturiert lesen**
 
-Liest die UStVA-Uebersicht sowie die gebundenen §13b- und Vorsteuer-Detailseiten 2025/2026 als stabile Fachstruktur: Zeitraum, Kennzeichen, Bemessungsgrundlagen, Steuerbetraege, Vorsteuer und Zahllast/Erstattung.
+Liest die UStVA-Uebersicht sowie die gebundenen §13b- und Vorsteuer-Detailseiten 2025/2026 als stabile Fachstruktur: Zeitraum, Kennzeichen, Bemessungsgrundlagen, Steuerbetraege, Vorsteuer, Zahllast/Erstattung und Herkunft der Uebersichtswerte.
 
 Operation: `ustva_read` (lesend).
 

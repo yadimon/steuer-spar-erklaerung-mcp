@@ -362,6 +362,13 @@ const CORE_OPERATION_RESULT_FIELDS = {
     taxYear: OPTIONAL_NON_NEGATIVE_NUMBER,
     period: OPTIONAL_USTVA_PERIOD,
     flags: OPTIONAL_USTVA_FLAGS,
+    amountsSource: z.object({
+      mode: z.enum(["calculated", "manual", "unknown"]).describe("Herkunft der angezeigten Betraege"),
+      sourcePeriod: z.string().nullable().describe("Periodenschluessel bei berechneten Betraegen, sonst null"),
+      mayReuseManualAmounts: z.boolean().nullable().describe(
+        "Ob SSE manuell erfasste Betraege beim Zeitraumwechsel wiederverwenden kann",
+      ),
+    }).optional().describe("Herkunft und belegter Zeitraum der UStVA-Betraege"),
     amounts: OPTIONAL_OBJECT,
     sections: OPTIONAL_STRING_ARRAY,
     transmission: OPTIONAL_USTVA_TRANSMISSION,

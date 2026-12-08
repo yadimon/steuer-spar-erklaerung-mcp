@@ -333,7 +333,7 @@ Same $keyboardFunction.Count 1 'Exact keyboard-target helper is missing.'
 . ([scriptblock]::Create($keyboardFunction[0].Extent.Text))
 $WLK=[pscustomobject]@{}
 $WLK | Add-Member -MemberType ScriptMethod -Name GetParent -Value { param($node) $node.parent }
-foreach ($change in @('none','empty-value-pattern','different-value-pattern','header-aid','header-name','header-type','summary-aid','summary-value','summary-missing','root-missing')) {
+foreach ($change in @('none','empty-value-pattern','different-value-pattern','header-aid','header-name','header-whitespace','header-whitespace-wrong-name','header-type','summary-aid','summary-value','summary-missing','root-missing')) {
   $table=[pscustomobject]@{Current=[pscustomobject]@{ProcessId=7;AutomationId='Synthetic.Table';ControlType='Table'};parent=$null}
   $focused=[pscustomobject]@{Current=[pscustomobject]@{ProcessId=7;AutomationId='Synthetic.Cell';HasKeyboardFocus=$true};parent=$table}
   $script:summaryNode=[pscustomobject]@{Current=[pscustomobject]@{ProcessId=7;AutomationId='Synthetic.Sum';Name='20,00'}}
@@ -357,6 +357,14 @@ foreach ($change in @('none','empty-value-pattern','different-value-pattern','he
     'focus-flag' {$focused.Current.HasKeyboardFocus=$false}
     'header-aid' {$script:headerNode.Current.AutomationId='Other.Header'}
     'header-name' {$script:headerNode.Current.Name='Other'}
+    'header-whitespace' {
+      $proof.headers[0].name='For  2026'
+      $script:headerNode.Current.Name="For`r`n2026"
+    }
+    'header-whitespace-wrong-name' {
+      $proof.headers[0].name='For  2026'
+      $script:headerNode.Current.Name="For`r`n2025"
+    }
     'header-type' {$script:headerNode.Current.ControlType='Edit'}
     'summary-aid' {$script:summaryNode.Current.AutomationId='Other.Sum'}
     'summary-value' {$script:summaryNode.Current.Name='21,00'}
@@ -368,7 +376,7 @@ foreach ($change in @('none','empty-value-pattern','different-value-pattern','he
   function Get-LiveElement($Window,$Rid,$Aid) {
     if ($Aid -ceq 'Synthetic.Header') { $script:headerNode } else { $script:summaryNode }
   }
-  Same (Test-SSETableReadKeyboardTarget ([IntPtr]111) 7 ([pscustomobject]@{navigationBinding=$proof})) ($change -in @('none','empty-value-pattern')) `
+  Same (Test-SSETableReadKeyboardTarget ([IntPtr]111) 7 ([pscustomobject]@{navigationBinding=$proof})) ($change -in @('none','empty-value-pattern','header-whitespace')) `
     "$change`: exact focused table and summary binding returned the wrong outcome."
 }
 # Exercise the real final focus checkpoint without allowing any UIA read.

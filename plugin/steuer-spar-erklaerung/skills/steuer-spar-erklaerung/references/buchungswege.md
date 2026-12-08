@@ -23,8 +23,11 @@ läuft dagegen nach wenigen Zeilen in die langsame Suche nach der Anlegezeile.
   von `kopf` aus `sse_table_read`; nicht beschriebene Spalten bleiben `""`.
 - `expectedBefore` kommt aus `sse_table_read`. `expectedAfter` weglassen,
   solange die Nachsumme nicht sicher vorhergesagt ist.
-- Nur Text- und Betragsspalten. Zeilen mit Auswahlliste oder Checkbox und
-  Tabellen mit eigenem Zeilenvertrag weiter einzeln mit `sse_table_add`.
+- Nur Text- und Betragsspalten. Zeilen mit Auswahlliste oder Checkbox weiter
+  einzeln mit `sse_table_add`.
+- Für „Sonstige Kfz-Kosten“ die zum Steuersatz passende Summe und
+  `expectedAfter` angeben. SSE berechnet `Netto`. Der Wert kann für das
+  Rücklesen angegeben werden. Die zweite Kfz-Summe wird mitgeprüft.
 - Danach mit `sse_table_read` und `readMode: "grid"` nachlesen: Nur dieses
   Inventar zeigt auch Zeilen außerhalb des angezeigten Ausschnitts.
 - `resultingState: "values-restored"` heißt: Werte und Summe stehen wie

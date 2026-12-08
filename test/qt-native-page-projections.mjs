@@ -822,7 +822,8 @@ export async function testNativePageProjections() {
       ["ustva_change_value", { ...caseBinding, field: "input_tax_adjustment", value: "1,00", expectedBefore: "0,00", expectedAfter: "1,00" }, "tracked_set_value"],
       ["ustva_open_section", { section: "input_tax", hwnd: 42 }, "click"],
       ["ustva_change_value", { field: "taxable_19_base", value: "1,00", expectedBefore: "0,00", expectedAfter: "1,00",
-        ...caseBinding, manualInputConfirmed: true, expectedPage: "Umsatzsteuer-Voranmeldungen 2025" }, "tracked_set_value"],
+        ...caseBinding, manualInputConfirmed: true, acknowledgeSharedManualAmounts: true,
+        expectedPage: "Umsatzsteuer-Voranmeldungen 2025" }, "tracked_set_value"],
     ];
     for (const provider of ["qtNativeClient", "qtNativeClientFor"]) {
       const createPreparation = selectedNodes => {

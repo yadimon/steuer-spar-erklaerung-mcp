@@ -97,16 +97,34 @@ export function samplesForResultTypeTag(tag) {
 
 export function samplesForResultTypeTagWithSchemaLiteral(tag, schema) {
   const samples = samplesForResultTypeTag(tag);
+  const definition = unwrappedSchema(schema);
   const literal = unwrappedSchemaLiteral(schema);
-  if (literal.found && resultTypeTag(literal.value) === tag && !samples.some((sample) => Object.is(sample, literal.value))) {
-    samples.push(literal.value);
+  const declaredValues = definition?._def?.type === "enum" ? Object.values(definition._def.entries)
+    : literal.found ? [literal.value] : [];
+  for (const value of declaredValues) {
+    if (resultTypeTag(value) === tag && !samples.some((sample) => Object.is(sample, value))) samples.push(value);
   }
+
+  // Object tags retain the observed keys and value categories. Sample each
+  // declared property so an enum can be checked without recording its value.
+  const fields = parseResultObjectTag(tag);
+  if (fields && definition?._def?.type === "object") {
+    const record = {};
+    for (const [field, fieldTag] of Object.entries(fields)) {
+      const fieldSchema = definition.shape[field];
+      const values = samplesForResultTypeTagWithSchemaLiteral(fieldTag, fieldSchema);
+      const value = values.find((candidate) => !fieldSchema || fieldSchema.safeParse(candidate).success);
+      if (value === undefined) return samples;
+      record[field] = value;
+    }
+    if (resultTypeTag(record) === tag && schema.safeParse(record).success) samples.push(record);
+  }
+
   // Array tags retain the element type, not object keys. Structured records
   // need their declared keys instead of the generic { name } sample.
   const array = /^array-(one|many):object$/u.exec(tag);
-  const arraySchema = unwrappedSchema(schema);
-  if (array && arraySchema?._def?.type === "array") {
-    const element = unwrappedSchema(arraySchema._def.element);
+  if (array && definition?._def?.type === "array") {
+    const element = unwrappedSchema(definition._def.element);
     if (element?._def?.type === "object") {
       const record = declaredSchemaSample(element);
       const candidate = array[1] === "one" ? [record] : [record, { ...record }];

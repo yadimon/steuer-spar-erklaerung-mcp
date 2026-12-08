@@ -20869,6 +20869,13 @@ function pageBindingFieldIds(page) {
   if (!Array.isArray(ids) || ids.length === 0 || new Set(ids).size !== ids.length || !ids.every((id) => typeof id === "string" && id.trim().length > 0 && Object.hasOwn(fields2, id))) return null;
   return ids;
 }
+function bindGotoTarget(args, catalog) {
+  const { ziel, ...route } = args;
+  if (typeof ziel !== "string" || args.viaSuche === false) return args;
+  const matchingPages = Object.entries(catalog.pages).filter(([, page]) => page.heading === ziel || page.navigationTreeItemName === ziel);
+  const match = matchingPages[0];
+  return matchingPages.length === 1 && match?.[1].navigationTreeItemName ? { ...route, pageId: match[0] } : args;
+}
 function resolvePageObjectDefinition(catalog, pageId) {
   if (Object.hasOwn(catalog.pages, pageId)) {
     return { status: "found", page: catalog.pages[pageId] };
@@ -21047,6 +21054,7 @@ var init_product_profiles = __esm({
       heading: external_exports.string().min(1),
       headingNumberedTitle: external_exports.literal(true).optional(),
       navigationTreeItemName: external_exports.string().regex(/\S/u).optional(),
+      searchResultTitle: external_exports.string().regex(/\S/u).optional(),
       bindingFieldIds: external_exports.array(external_exports.string().regex(/\S/u)).nonempty().optional(),
       fields: external_exports.record(external_exports.string(), external_exports.unknown()).optional(),
       tables: external_exports.record(external_exports.string(), pageObjectTableSchema).optional()
@@ -21937,6 +21945,9 @@ var init_mcp_schemas_interaction = __esm({
         value: external_exports.string().describe("Neuer fachlicher Betragswert"),
         expectedAfter: external_exports.string().describe("Exakt erwarteter formatierter Wert nach Readback"),
         manualInputConfirmed: external_exports.literal(true).optional().describe("Fuer manuelle Haupt-, §13b- und Vorsteuerwerte nur nach bewusster manueller Eingabeentscheidung true"),
+        acknowledgeSharedManualAmounts: external_exports.literal(true).optional().describe(
+          "Manuelle Betraege koennen beim Periodenwechsel wieder erscheinen. Nur true setzen, wenn der konkrete fallbezogene Vorwert bewusst geaendert werden soll."
+        ),
         hwnd: WINDOW_HANDLE.optional(),
         pid: PROCESS_ID.optional(),
         expectedCaseRef: CASE_REF(),
@@ -23307,7 +23318,7 @@ var init_version = __esm({
     "use strict";
     SSE_PACKAGE_NAME = "steuer-spar-erklaerung-mcp";
     SSE_API_PACKAGE_NAME = "@yadimon/steuer-spar-erklaerung-api";
-    SSE_PACKAGE_VERSION = "0.1.0-beta.62";
+    SSE_PACKAGE_VERSION = "0.1.0-beta.63";
   }
 });
 
@@ -25599,16 +25610,23 @@ function normalizeUstvaPage(page) {
     additional_information: "Ergänzende Angaben zur Umsatzsteuer-Voranmeldung",
     manual_input: "Beträge für die Umsatzsteuer-Voranmeldung manuell erfassen"
   }).map(([key, label]) => [key, flagValue(fields2, label)]));
+  const period = semanticPeriod(
+    typeof frequencyDisplay === "string" ? frequencyDisplay : null,
+    typeof monthDisplay === "string" ? monthDisplay : typeof quarterDisplay === "string" ? quarterDisplay : null
+  );
+  const manual = flags.manual_input;
   return {
     ok: true,
     pageKind: "overview",
     taxYear: heading2.taxYear,
     page: heading2.page,
-    period: semanticPeriod(
-      typeof frequencyDisplay === "string" ? frequencyDisplay : null,
-      typeof monthDisplay === "string" ? monthDisplay : typeof quarterDisplay === "string" ? quarterDisplay : null
-    ),
+    period,
     flags,
+    amountsSource: {
+      mode: manual === true ? "manual" : manual === false ? "calculated" : "unknown",
+      sourcePeriod: manual === false ? period.key : null,
+      mayReuseManualAmounts: manual
+    },
     amounts: {
       taxable19: pair(fields2, "Lieferungen/Leistungen zu 19%"),
       taxable7: pair(fields2, "Lieferungen/Leistungen zu 7%"),
@@ -25980,6 +25998,14 @@ async function executeUstvaOperation(operation, args, timeoutMs, signal, execute
         throw new ExecutorArgumentError(
           `UStVA-Feld '${field}' ist nur bei bewusst aktivierter manueller Erfassung erlaubt; manualInputConfirmed=true fehlt.`
         );
+      }
+      if (definition.manualOnly && args.acknowledgeSharedManualAmounts !== true) {
+        return {
+          ok: false,
+          kind: "manual-amount-scope-unconfirmed",
+          error: "SSE kann manuelle Betraege in mehreren Perioden anzeigen. Die bewusste Aenderung des gegebenen Vorwerts erfordert acknowledgeSharedManualAmounts=true.",
+          effects: mutationEffects(false)
+        };
       }
       const brauchtLebendesKennzeichen = definition.manualOnly && definition.page === "overview";
       let ueberschrift;
@@ -33672,10 +33698,11 @@ async function executeQtNativeGoto(client, input2, timeoutMs, signal, profile) {
       if (fields2.length > 1) throw new GotoError("The exact catalogue search field is ambiguous.", "ambiguous");
       if (fields2.length === 1) {
         phase = "search-edit";
+        const resultTitle = typeof page?.searchResultTitle === "string" ? page.searchResultTitle : target;
         const field = fields2[0];
-        await dispatch(snapshot, field, "replace-edit-text", { expectedValue: field.val, value: target });
+        await dispatch(snapshot, field, "replace-edit-text", { expectedValue: field.val, value: resultTitle });
         snapshot = await read();
-        const entered = snapshot.nodes.filter((node2) => node2.rid === field.rid && node2.aid === field.aid && node2.val === target && node2.on && node2.ro === false);
+        const entered = snapshot.nodes.filter((node2) => node2.rid === field.rid && node2.aid === field.aid && node2.val === resultTitle && node2.on && node2.ro === false);
         if (entered.length !== 1) throw new GotoError("The bound search field did not report the exact target text.", "stale");
         const searchButtons = containerDescendants(snapshot.nodes, suffix, "Button").filter((node2) => !node2.name && node2.on && node2.w > 0 && node2.h > 0 && node2.x > entered[0].x && Math.abs(node2.y - entered[0].y) <= 12);
         if (searchButtons.length !== 1) throw new GotoError("The exact search button is not uniquely bound.", "ambiguous");
@@ -33690,9 +33717,9 @@ async function executeQtNativeGoto(client, input2, timeoutMs, signal, profile) {
         } while (performance.now() < deadline);
         if (!findContainerNode(snapshot.nodes, "DialogSearchResultsTableView", "Table"))
           throw new GotoError("The search result table did not become ready.");
-        const searchPage = page && !/^[1-9][0-9]*\.\s*$/u.test(String(page.headingPrefix ?? "")) ? page : void 0;
-        const hit = selectSearchHit(snapshot.nodes, target, searchPage);
-        path.push(`Suche nach '${target}'`);
+        const searchPage = page && resultTitle === target && !/^[1-9][0-9]*\.\s*$/u.test(String(page.headingPrefix ?? "")) ? page : void 0;
+        const hit = selectSearchHit(snapshot.nodes, resultTitle, searchPage);
+        path.push(`Suche nach '${resultTitle}'`);
         if (hit) {
           phase = "search-hit";
           await dispatch(snapshot, hit, "activate-table-cell");
@@ -36216,6 +36243,28 @@ async function executeTableAddSeek(original, args, readArgs, worker, dependencie
     proofCheck: "cursor-deadline",
     outcomeUnknown: false
   });
+  if (original.gridAppendEligible === true) {
+    const gridBudget = remaining();
+    if (gridBudget < TABLE_WRITE_MINIMUM_BUDGET_MS || signal?.aborted) return deadline("append-deadline-reserve");
+    const { werte, comboExpectedBefore: _combo, ...binding } = args;
+    const appended = await worker("table_add_rows", { ...binding, zeilen: [{ werte }] }, gridBudget, signal);
+    const rows = Array.isArray(appended.zeilen) ? appended.zeilen : [];
+    const cells = rows[0]?.zellen;
+    if (appended.ok !== true) return appended;
+    if (appended.completedCount !== 1 || rows.length !== 1 || !Array.isArray(cells)) {
+      return {
+        ...appended,
+        ok: false,
+        verified: false,
+        kind: "postcondition-failed",
+        outcomeUnknown: true,
+        reconciliationRequired: true,
+        retryable: false,
+        error: "Grid-Zeilenanlage ohne eindeutigen Nachweis fuer genau eine neue Zeile."
+      };
+    }
+    return { ...appended, zellen: cells, geaenderteSpalten: cells.map((cell) => cell.spalte) };
+  }
   const cursorBudget = remaining();
   if (cursorBudget < TABLE_WRITE_MINIMUM_BUDGET_MS + TABLE_TARGET_SEEK_ALLOWANCE_MS || signal?.aborted) return deadline("prebind");
   const scrolled = await executeTableCursorRead(readArgs, worker, dependencies, cursorBudget, signal, true).catch(() => ({
@@ -36329,6 +36378,7 @@ function createApiExecutor(config2, rawWorker, dependencies = {}) {
         }
       }
       args = internalCheckerClick ? parseCheckerReadOnlyClickArgs(args) : parseApiOperationArgs(operation, args);
+      if (operation === "goto") args = bindGotoTarget(args, profile.pageObjectsCatalog);
       if (operation === "table_read" && args.readMode === "grid" && args.noKeys === false) {
         return operationError("readMode:grid ist ein reiner Leser und kann nicht mit noKeys:false kombiniert werden.", "bad-args");
       }
@@ -38053,6 +38103,13 @@ var init_result_contract = __esm({
         taxYear: OPTIONAL_NON_NEGATIVE_NUMBER,
         period: OPTIONAL_USTVA_PERIOD,
         flags: OPTIONAL_USTVA_FLAGS,
+        amountsSource: external_exports.object({
+          mode: external_exports.enum(["calculated", "manual", "unknown"]).describe("Herkunft der angezeigten Betraege"),
+          sourcePeriod: external_exports.string().nullable().describe("Periodenschluessel bei berechneten Betraegen, sonst null"),
+          mayReuseManualAmounts: external_exports.boolean().nullable().describe(
+            "Ob SSE manuell erfasste Betraege beim Zeitraumwechsel wiederverwenden kann"
+          )
+        }).optional().describe("Herkunft und belegter Zeitraum der UStVA-Betraege"),
         amounts: OPTIONAL_OBJECT,
         sections: OPTIONAL_STRING_ARRAY,
         transmission: OPTIONAL_USTVA_TRANSMISSION,

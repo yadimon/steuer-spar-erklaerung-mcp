@@ -241,6 +241,14 @@ export async function executeUstvaOperation(
           `UStVA-Feld '${field}' ist nur bei bewusst aktivierter manueller Erfassung erlaubt; manualInputConfirmed=true fehlt.`,
         );
       }
+      if (definition.manualOnly && args.acknowledgeSharedManualAmounts !== true) {
+        return {
+          ok: false,
+          kind: "manual-amount-scope-unconfirmed",
+          error: "SSE kann manuelle Betraege in mehreren Perioden anzeigen. Die bewusste Aenderung des gegebenen Vorwerts erfordert acknowledgeSharedManualAmounts=true.",
+          effects: mutationEffects(false),
+        };
+      }
       // Manuelle Uebersichtsfelder brauchen den LIVE gelesenen Nachweis, dass
       // das Kennzeichen 'manuelle Erfassung' aktiv ist. Diese Lesung ist keine
       // blosse Ueberschriftenbeschaffung und darf deshalb nicht entfallen -

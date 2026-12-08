@@ -24889,6 +24889,19 @@
               "success"
             ]
           },
+          "amountsSource": {
+            "types": [
+              "object:{\"mayReuseManualAmounts\":\"boolean\",\"mode\":\"string-other\",\"sourcePeriod\":\"null\"}",
+              "object:{\"mayReuseManualAmounts\":\"boolean\",\"mode\":\"string-other\",\"sourcePeriod\":\"string-other\"}"
+            ],
+            "labels": [
+              "stateful-mock",
+              "ustva-mock"
+            ],
+            "outcomes": [
+              "success"
+            ]
+          },
           "blocked": {
             "types": [
               "boolean"

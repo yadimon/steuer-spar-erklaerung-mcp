@@ -46,6 +46,86 @@ function Get-SSEUiaAppendPlan {
   [pscustomobject]@{slot=$slot;visible=$visible;rows=@($planned)}
 }
 
+# Both Kfz totals refer to the same Grid. Bind the other total via the
+# matching profile section, so routing a row to the wrong sum cannot pass.
+function Get-SSEUiaAppendVehiclePeer {
+  param($State,$Binding)
+  if($State.region.profileMappingId -cnotin @('vehicle_costs_with_input_tax','vehicle_costs_without_input_tax')){
+    throw (New-SSEUiaAppendRefusal 'Diese Tabelle hat keinen unterstuetzten Zeilenvertrag.' 'unsupported-table-cell')
+  }
+  $profiles=@((Get-SSEPageObjects).tableRegionBindings | Where-Object {
+    $_.id -cin @('vehicle_costs_with_input_tax','vehicle_costs_without_input_tax')
+  })
+  $selected=@($profiles | Where-Object {$_.id -ceq $State.region.profileMappingId -and $_.sumLabel -ceq $Binding.sumLabel})
+  $peer=@($profiles | Where-Object {$_.id -cne $State.region.profileMappingId})
+  if($selected.Count -ne 1 -or $peer.Count -ne 1 -or $Binding.sumOccurrence -ne 1 -or
+      -not $selected[0].summaryAidSuffix -or -not $peer[0].summaryAidSuffix -or
+      -not $State.summaryAid.EndsWith([string]$selected[0].summaryAidSuffix,[StringComparison]::Ordinal)){
+    throw (New-SSEUiaAppendRefusal 'Diese Tabelle hat keinen unterstuetzten Zeilenvertrag.' 'unsupported-table-cell')
+  }
+  $section=$State.summaryAid.Substring(0,$State.summaryAid.Length-$selected[0].summaryAidSuffix.Length)
+  $read=Read-LabeledValueFromTree $State.tree $Binding.hwnd $peer[0].sumLabel
+  if($read.candidateCount -ne 1 -or $read.selected.label -cne $peer[0].sumLabel -or
+      $read.selected.aid -cne ($section+$peer[0].summaryAidSuffix) -or
+      $null -eq (ConvertTo-SSETableNumber $read.value)){
+    throw (New-SSEUiaAppendRefusal 'Die zweite Kfz-Kontrollsumme ist nicht eindeutig gebunden.' 'precondition-failed')
+  }
+  $read.selected
+}
+
+function Get-SSEUiaAppendVehicleRows {
+  param($State,[object[]]$Rows,[string]$ExpectedAfter)
+  $headers=@($State.scan.headers | Where-Object {$_.visible})
+  if(($headers.name -join '|') -cne 'Nr.|Datum|Bezeichnung|Betrag|%|Netto'){
+    throw (New-SSEUiaAppendRefusal 'Die Kfz-Tabelle zeigt nicht die erwartete Spaltenfolge.' 'table-profile-mismatch')
+  }
+  if($null -eq (ConvertTo-SSETableNumber $ExpectedAfter)){
+    throw (New-SSEUiaAppendRefusal 'Fuer Kfz-Kosten ist eine erwartete Nachsumme erforderlich.' 'bad-args')
+  }
+  $withoutTax=$State.region.profileMappingId -ceq 'vehicle_costs_without_input_tax'
+  foreach($row in $Rows){
+    $values=@($row.werte)
+    $amount=ConvertTo-SSETableNumber $values[3]
+    $rate=ConvertTo-SSETableNumber $values[4]
+    if($values.Count -ne 6 -or $values[0] -or -not ([string]$values[2]).Trim() -or
+        $values[1] -notmatch '^\d{1,2}\.\d{1,2}\.\d{4}$' -or
+        -not (Test-SSETableCellEquivalent $values[1] $values[1]) -or
+        $null -eq $amount -or $null -eq $rate -or $rate -lt 0 -or $rate -gt 100 -or
+        $withoutTax -ne ($rate -eq 0)){
+      throw (New-SSEUiaAppendRefusal 'Die Kfz-Zeile benoetigt Datum, Bezeichnung, Betrag und einen zur Kontrollsumme passenden Steuersatz.' 'bad-args')
+    }
+    $net=[string]$values[5]
+    if($withoutTax){
+      if($net -and -not (Test-SSEScalarEqual $net $values[3])){
+        throw (New-SSEUiaAppendRefusal 'Bei Kfz-Kosten ohne Vorsteuerabzug muss der Nettobetrag dem Betrag entsprechen.' 'bad-args')
+      }
+      $net=[string]$values[3]
+    }
+    if($net -and $null -eq (ConvertTo-SSETableNumber $net)){
+      throw (New-SSEUiaAppendRefusal 'Der erwartete Kfz-Nettobetrag ist ungueltig.' 'bad-args')
+    }
+    [pscustomobject]@{werte=@($values[0..4]);net=$net}
+  }
+}
+
+function Assert-SSEUiaAppendRowValues {
+  param($State,$Entry)
+  $offset=[int]$Entry.row*[int]$State.scan.columns
+  foreach($cell in $Entry.cells){
+    $shown=[string]$State.scan.cells[$offset+[int]$cell.column].name
+    if(-not (Test-SSETableCellEquivalent $shown ([string]$cell.requested))){
+      throw (New-SSEUiaAppendRefusal "Zeile $($Entry.index+1), Spalte $($cell.spalte) zeigt im Abschlussmodell '$shown' statt '$($cell.requested)'." 'postcondition-failed')
+    }
+  }
+  if($Entry.derivedNet){
+    $shown=[string]$State.scan.cells[$offset+[int]$Entry.derivedNet.column].name
+    if($null -eq (ConvertTo-SSETableNumber $shown) -or
+        ($Entry.derivedNet.expected -and -not (Test-SSEScalarEqual $shown $Entry.derivedNet.expected))){
+      throw (New-SSEUiaAppendRefusal "Zeile $($Entry.index+1) zeigt einen unerwarteten Kfz-Nettobetrag." 'postcondition-failed')
+    }
+  }
+}
+
 function Get-SSEUiaAppendCell {
   param($State,$Grid,[int]$ProcessId,[int]$Row,[int]$Column)
   $cell=$Grid.GetItem($Row,$Column);$item=$null
@@ -123,7 +203,7 @@ function Write-SSEUiaAppendRow {
     }
   }
   $record=[pscustomobject]@{row=$Row;index=[int]$Planned.index;cells=@($Planned.cells);restore=@($restore);zellen=(New-Object System.Collections.ArrayList)
-    begun=$false;complete=$false}
+    derivedNet=$Planned.derivedNet;begun=$false;complete=$false}
   # From here on the row belongs to the transaction, whatever a write reports.
   $null=$Transaction.written.Add($record)
   foreach($cell in $Planned.cells){
@@ -218,11 +298,10 @@ function Read-SSEUiaAppendStoppedState {
   if((Get-SSEGridAppendOutcome $Initial.model $observed.model $rowsDone.Count) -cne 'appended-exact'){
     throw 'The stopped model does not show exactly the completed rows.'
   }
-  foreach($entry in $rowsDone){
-    foreach($cell in $entry.cells){
-      $shown=[string]$observed.scan.cells[[int]$entry.row*[int]$observed.scan.columns+[int]$cell.column].name
-      if(-not (Test-SSETableCellEquivalent $shown ([string]$cell.requested))){throw 'A completed row no longer shows its written value.'}
-    }
+  foreach($entry in $rowsDone){Assert-SSEUiaAppendRowValues $observed $entry}
+  if($Transaction.vehiclePeer -and
+      -not (Test-SSEScalarEqual (Get-SSEUiaAppendVehiclePeer $observed $observer).value $Transaction.vehiclePeer.value)){
+    throw 'The other vehicle cost total changed.'
   }
   [pscustomobject]@{completed=[int]$rowsDone.Count;summary=$observed.summary;dirty=$observed.dirty}
 }
@@ -234,7 +313,7 @@ function Invoke-SSEUiaTableAppendRows {
   # person's input is evidence of anything. The binding only says that the
   # same live window with the same set of program windows is still there;
   # what was written is decided by reading the complete table state.
-  $transaction=[pscustomobject]@{started=$false;touched=$false;windows=$null;phase='initial';editorEvidence=$null;
+  $transaction=[pscustomobject]@{started=$false;touched=$false;windows=$null;phase='initial';editorEvidence=$null;vehiclePeer=$null;
     written=(New-Object System.Collections.ArrayList)}
   $binding=[pscustomobject]@{hwnd=$Hwnd;processId=$ProcessId;sumLabel=[string](Arg $Arguments 'sumLabel');
     expectedPage=[string](Arg $Arguments 'expectedPage');expectedBefore=[string](Arg $Arguments 'expectedBefore');
@@ -288,9 +367,17 @@ function Invoke-SSEUiaTableAppendRows {
       throw (New-SSEUiaAppendRefusal "$($profile.reason) Tabellenprofil '$($profile.pageId)/$($profile.tableId)' nicht gebunden." 'table-profile-mismatch')
     }
     if($initial.region.profileMappingId){
-      throw (New-SSEUiaAppendRefusal 'Diese Tabelle hat einen eigenen Zeilenvertrag. Ihre Zeilen einzeln mit sse_table_add anlegen.' 'unsupported-table-cell')
+      $transaction.vehiclePeer=Get-SSEUiaAppendVehiclePeer $initial $binding
+      $vehicleRows=@(Get-SSEUiaAppendVehicleRows $initial $rows $expectedAfter)
+      $plan=Get-SSEUiaAppendPlan $initial $vehicleRows $profile
+      foreach($planned in $plan.rows){
+        $planned | Add-Member NoteProperty derivedNet ([pscustomobject]@{
+          column=[int]$plan.visible[5].column;expected=$vehicleRows[$planned.index].net
+        })
+      }
+    }else{
+      $plan=Get-SSEUiaAppendPlan $initial $rows $profile
     }
-    $plan=Get-SSEUiaAppendPlan $initial $rows $profile
     $checkerBefore=@(Get-SSEPageCheckerMessages $initial.tree $Hwnd)
     if(-not $initial.table.TryGetCurrentPattern([Windows.Automation.GridPattern]::Pattern,[ref]$grid)){throw 'The bound table lost its Grid pattern.'}
     $transaction.phase='write'
@@ -303,13 +390,10 @@ function Invoke-SSEUiaTableAppendRows {
     if($outcome -cne 'appended-exact'){
       throw (New-SSEUiaAppendRefusal 'Das vollstaendige Modell zeigt nicht genau die angeforderten neuen Zeilen ueber einer unveraenderten Anlegezeile.' 'postcondition-failed')
     }
-    foreach($entry in $transaction.written){
-      foreach($cell in $entry.cells){
-        $shown=[string]$final.scan.cells[[int]$entry.row*[int]$final.scan.columns+[int]$cell.column].name
-        if(-not (Test-SSETableCellEquivalent $shown ([string]$cell.requested))){
-          throw (New-SSEUiaAppendRefusal "Zeile $($entry.index+1), Spalte $($cell.spalte) zeigt im Abschlussmodell '$shown' statt '$($cell.requested)'." 'postcondition-failed')
-        }
-      }
+    foreach($entry in $transaction.written){Assert-SSEUiaAppendRowValues $final $entry}
+    if($transaction.vehiclePeer -and
+        -not (Test-SSEScalarEqual (Get-SSEUiaAppendVehiclePeer $final $binding).value $transaction.vehiclePeer.value)){
+      throw (New-SSEUiaAppendRefusal 'Die andere Kfz-Kontrollsumme hat sich veraendert.' 'postcondition-failed')
     }
     if($expectedAfter -and -not (Test-SSEScalarEqual $final.summary $expectedAfter)){
       throw (New-SSEUiaAppendRefusal "Nachsumme '$($binding.sumLabel)' ist '$($final.summary)', erwartet '$expectedAfter'." 'postcondition-failed')
@@ -349,6 +433,8 @@ function Invoke-SSEUiaTableAppendRows {
       $restoreOutcome=Get-SSEGridAppendRestoreOutcome $initial.model $restored.model $transaction.written.Count
       if($restoreOutcome -cnotin @('unchanged','emptied-exact') -or
           -not (Test-SSEScalarEqual $restored.summary $initial.summary) -or
+          ($transaction.vehiclePeer -and
+            -not (Test-SSEScalarEqual (Get-SSEUiaAppendVehiclePeer $restored $binding).value $transaction.vehiclePeer.value)) -or
           @(Compare-SSEPageCheckerMessages $checkerBefore @(Get-SSEPageCheckerMessages $restored.tree $Hwnd)).Count){
         throw 'The original values, summary or checker state were not proved after the restore.'
       }

@@ -278,6 +278,37 @@ async function appendWithCursor(cursor, retried = { ok: true, verified: true, su
   return { result: await execute("table_add", appendArgs, 30_000), calls };
 }
 
+test("an offscreen append with a Grid plan writes once and exposes the single-row readback", async () => {
+  const calls = [];
+  const zellen = [{ spalte: 2, gewuenscht: "Synthetic expense", ist: "Synthetic expense", ok: true }];
+  const batchResult = { ok: true, verified: true, completedCount: 1, zeilen: [{ index: 0, modelRow: 8, zellen }],
+    sumBefore: "1,00", sumAfter: "2,00", mutationStarted: true, physicalInputUsed: false };
+  const makeExecutor = (batch) => createApiExecutor(config, async (operation, args) => {
+    calls.push(operation);
+    if (operation === "table_add") return { ...missingAppendRow, gridAppendEligible: true };
+    assert.equal(operation, "table_add_rows");
+    assert.deepEqual(args.zeilen, [{ werte: appendArgs.werte }]);
+    for (const key of ["expectedPage", "sumLabel", "sumOccurrence", "expectedBefore", "expectedAfter", "hwnd"]) {
+      assert.equal(args[key], appendArgs[key]);
+    }
+    assert.equal(args.werte, undefined);
+    return batch;
+  });
+  const result = await makeExecutor(batchResult)("table_add", appendArgs, 30_000);
+  assert.deepEqual(calls, ["table_add", "table_add_rows"]);
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.zellen, zellen);
+  assert.deepEqual(result.geaenderteSpalten, [2]);
+  assert.equal(result.physicalInputUsed, false);
+
+  calls.length = 0;
+  const unproven = await makeExecutor({ ...batchResult, completedCount: 0 })("table_add", appendArgs, 30_000);
+  assert.deepEqual(calls, ["table_add", "table_add_rows"]);
+  assert.equal(unproven.ok, false);
+  assert.equal(unproven.reconciliationRequired, true);
+  assert.equal(unproven.retryable, false);
+});
+
 test("clipped checkbox preparation seeks once before any write and never loops on a second rejection", async () => {
   const clipped = { ok: false, kind: "not-found",
     error: "Keine freie Tabellenzeile mit vollstaendig sichtbarer Checkbox; nichts geschrieben.",

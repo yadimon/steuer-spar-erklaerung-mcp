@@ -488,6 +488,19 @@ function Get-SSETableRowRoot {
   $roots[0]
 }
 
+function Test-SSETableCellColumnEdges($Cell,$Header) {
+  # Qt can omit the right gridline from a cell and quantize its edge
+  # separately from the header. Each left edge still binds within one pixel.
+  $rightDelta=($Cell.x+$Cell.w)-($Header.x+$Header.w)
+  [bool]([Math]::Abs($Cell.x-$Header.x) -le 1 -and $rightDelta -ge -2 -and $rightDelta -le 1)
+}
+
+function Test-SSETableCellSnapshotRectangle($Bounds,$Cell) {
+  # The snapshot serializes integral bounds, while the live provider uses doubles.
+  [bool]([Math]::Abs($Bounds.X-$Cell.x) -lt 1 -and [Math]::Abs($Bounds.Y-$Cell.y) -lt 1 -and
+    [Math]::Abs($Bounds.Width-$Cell.w) -lt 1 -and [Math]::Abs($Bounds.Height-$Cell.h) -lt 1)
+}
+
 function Resolve-SSETableComboEditorAuthority {
   param($State,$Row,$TableProfile,$Popup,[string]$Wanted,[int]$ColumnIndex,$ModelCell)
   $reject=[pscustomobject]@{ok=$false;reason='typed-editor-authority-unbound'}

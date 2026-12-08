@@ -21,7 +21,7 @@ import {
   EXPERIMENTAL_PROFILE_BASE_OPERATIONS,
   EXPERIMENTAL_PROFILE_VERIFICATION_OPERATIONS,
 } from "./profile-operation-policy.js";
-import { defaultProfilesRoot, loadProductProfile } from "./product-profiles.js";
+import { bindGotoTarget, defaultProfilesRoot, loadProductProfile } from "./product-profiles.js";
 import { executeLocalPageObjects } from "./page-objects-executor.js";
 import type { ScenarioExecutor } from "./scenario.js";
 import { executeUstvaOperation, isUstvaOperation } from "./ustva-executor.js";
@@ -183,6 +183,7 @@ export function createApiExecutor(
       args = internalCheckerClick
         ? parseCheckerReadOnlyClickArgs(args)
         : parseApiOperationArgs(operation, args);
+      if (operation === "goto") args = bindGotoTarget(args, profile.pageObjectsCatalog);
       if (operation === "table_read" && args.readMode === "grid" && args.noKeys === false) {
         return operationError("readMode:grid ist ein reiner Leser und kann nicht mit noKeys:false kombiniert werden.", "bad-args");
       }

@@ -164,6 +164,7 @@ const pageObjectSchema = z.object({
   heading: z.string().min(1),
   headingNumberedTitle: z.literal(true).optional(),
   navigationTreeItemName: z.string().regex(/\S/u).optional(),
+  searchResultTitle: z.string().regex(/\S/u).optional(),
   bindingFieldIds: z.array(z.string().regex(/\S/u)).nonempty().optional(),
   fields: z.record(z.string(), z.unknown()).optional(),
   tables: z.record(z.string(), pageObjectTableSchema).optional(),
@@ -277,6 +278,15 @@ export type PageObjectResolution =
   | { status: "found"; page: PageObjectDefinition }
   | { status: "missing" }
   | { status: "ambiguous" };
+
+export function bindGotoTarget(args: Record<string, unknown>, catalog: PageObjectsCatalog): Record<string, unknown> {
+  const { ziel, ...route } = args;
+  if (typeof ziel !== "string" || args.viaSuche === false) return args;
+  const matchingPages = Object.entries(catalog.pages)
+    .filter(([, page]) => page.heading === ziel || page.navigationTreeItemName === ziel);
+  const match = matchingPages[0];
+  return matchingPages.length === 1 && match?.[1].navigationTreeItemName ? { ...route, pageId: match[0] } : args;
+}
 
 export function resolvePageObjectDefinition(
   catalog: PageObjectsCatalog,
