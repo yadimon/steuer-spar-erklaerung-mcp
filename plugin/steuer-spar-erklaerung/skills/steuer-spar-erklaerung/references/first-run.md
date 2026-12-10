@@ -54,6 +54,13 @@ nichts.
 
 ## 3. Vollständige Belegquellen
 
+Für Vorauszahlungen mit `sse_workspace_files` im freigegebenen Dokumentenbereich
+suchen. `nameContains` findet etwa „Vorauszahlung“ oder „Bescheid“ im Dateinamen.
+Gespeicherte SSE-Briefe mit `sse_workspace_read_text` und `format="rtf"` lesen,
+gescannte Bescheide mit `format="pdf-ocr"` und `pageNumber` ab Seite 1.
+Den Antrag am Brief, die Festsetzung am Bescheid und eine tatsächliche Zahlung
+am Kontoauszug belegen. Bei OCR Beträge und Daten am Original gegenprüfen.
+
 Wenn der Auftrag einen Belegabgleich verlangt, frage nach der vollständigen
 Liste der freigegebenen Belegordner beziehungsweise nach der ausdrücklichen
 Bestätigung „keine Belege“. Eine bereits vollständige Angabe nicht erneut
