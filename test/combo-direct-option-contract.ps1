@@ -311,3 +311,49 @@ foreach($case in @(
   $stopped.collapses -eq $case.collapses -and $stopped.shows -eq 1 -and $stopped.checkpoint -eq 7) ('Unsafe combo expansion: '+$case.scenario)
 }
 Write-Output 'combo_select: foreground before Expand, fresh binding, original epoch and no retry passed.'
+
+# Run the final readback with a replacement widget. Qt can rebuild the combo
+# after closing its popup while keeping the same AutomationId.
+$start = @($statements | Where-Object { $_.Extent.Text.StartsWith('$afterTree = Walk-Tree') })
+$end = @($statements | Where-Object { $_.Extent.Text.StartsWith('$rollbackAttempted =') })
+Assert-True ($start.Count -eq 1 -and $end.Count -eq 1) 'Final combo readback is not uniquely bounded.'
+$finalRead = [scriptblock]::Create((@($statements | Where-Object {
+  $_.Extent.StartOffset -ge $start[0].Extent.StartOffset -and $_.Extent.EndOffset -le $end[0].Extent.StartOffset
+} | ForEach-Object { $_.Extent.Text }) -join [Environment]::NewLine))
+function Invoke-FinalComboRead($Value, [bool]$Closed) {
+  $hwnd = [IntPtr]4242
+  $expectedPage = 'Synthetic page'; $expectedAfter = 'Juli'; $freshValue = $expectedAfter
+  $combo = [pscustomobject]@{ aid='Synthetic.Period'; rid='old' }
+  $interactionBefore = [pscustomobject]@{fingerprint='same'}
+  $guardUserInput = $false
+  $script:finalReadResult = $null
+  function Walk-Tree { [pscustomobject]@{nodes=@()} }
+  function Get-CurrentHeading { $expectedPage }
+  function Resolve-Nodes { [pscustomobject]@{aid=$combo.aid;rid='replacement'} }
+  function Get-SSEInteractionWindowSet { $interactionBefore }
+  function Get-SSELastInputTick { 1 }
+  function Wait-SSEComboExpansionState { $Closed }
+  function Get-LiveElement($Window,$RuntimeId,$AutomationId) {
+    Assert-True ($RuntimeId -ceq 'replacement' -and $AutomationId -ceq $combo.aid) 'Old combo supplied as final evidence.'
+    $live = [pscustomobject]@{ observed=$Value }
+    $live | Add-Member ScriptMethod TryGetCurrentPattern {
+      param($Pattern,$Out)
+      $Out.Value = [pscustomobject]@{Current=[pscustomobject]@{Value=$this.observed}}
+      $true
+    }
+    $live
+  }
+  function Emit($Object) { $script:finalReadResult=$Object; throw 'end-of-combo-readback' }
+  try { . $finalRead } catch {
+    if ($_.Exception.Message -cne 'end-of-combo-readback') { throw }
+  }
+  [pscustomobject]@{ result=$script:finalReadResult; observed=$freshValue }
+}
+$final = Invoke-FinalComboRead 'Juli' $true
+Assert-True ($final.result.verified -and $final.result.combo.rid -ceq 'replacement') 'Closed replacement and exact value must be verified.'
+$drift = Invoke-FinalComboRead 'August' $true
+Assert-True ($null -eq $drift.result -and $drift.observed -ceq 'August') 'An earlier matching value must not confirm a changed replacement.'
+foreach ($unknown in @((Invoke-FinalComboRead $null $true),(Invoke-FinalComboRead 'Juli' $false))) {
+  Assert-True ($unknown.result.kind -ceq 'postcondition-failed' -and $null -eq $unknown.result.after -and
+    -not $unknown.result.rollback.versucht) 'Unreadable value or open popup confirmed success or authorized rollback.'
+}

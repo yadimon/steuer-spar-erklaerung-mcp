@@ -103,8 +103,8 @@
     },
     {
       "path": "powershell/sse-worker.ps1",
-      "sha256": "04ae817be7e86747ede2c8f9cf1f4b097517c5dbef6bac52598585b0415706b7",
-      "size": 1719654
+      "sha256": "67fc90e450d9ae06b7f7f1dfd4497a0a5454ffb639b8cb61f991bf1fb2c6be59",
+      "size": 1721022
     },
     {
       "path": "powershell/structure-binding.ps1",

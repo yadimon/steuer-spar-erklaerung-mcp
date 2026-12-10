@@ -9030,17 +9030,19 @@ function Test-SSEComboOptionPoint([IntPtr]$Window, $Binding, [int]$X, [int]$Y) {
 function Wait-SSEComboValue([IntPtr]$Hwnd, $Combo, [string]$Wanted, [int]$TimeoutMs) {
   $wait = [Diagnostics.Stopwatch]::StartNew()
   do {
-    Start-Sleep -Milliseconds 50
     $current = $null
     try {
       $element = Get-LiveElement $Hwnd $Combo.rid $Combo.aid
       $pattern = $null
       if ($element -and $element.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$pattern)) {
-        $current = [string]$pattern.Current.Value
+        $current = $pattern.Current.Value
       }
     } catch { $current = $null }
-    if ($current -ceq $Wanted) { return $true }
-  } while ($wait.ElapsedMilliseconds -lt $TimeoutMs)
+    if ($current -is [string] -and $current -ceq $Wanted) { return $true }
+    $remaining = $TimeoutMs - $wait.ElapsedMilliseconds
+    if ($remaining -le 0) { break }
+    Start-Sleep -Milliseconds ([Math]::Min(50, $remaining))
+  } while ($true)
   $false
 }
 
@@ -17042,7 +17044,7 @@ function Invoke-SSEWorkerOperation([string]$Operation, $Arguments) {
     })
     if ($dialogsBefore.Count) { Fail 'Ein modaler Dialog ist offen; Auswahl nicht begonnen.' 'precondition-failed' }
 
-    $tree = Walk-Tree $hwnd -WithValues
+    $tree = Walk-Tree $hwnd
     $headingBefore = Get-CurrentHeading $hwnd $tree
     if ($headingBefore -ne $expectedPage) {
       Fail "Vorbedingung verletzt: aktuelle Seite ist '$headingBefore', erwartet '$expectedPage'. NICHT geaendert." 'precondition-failed'
@@ -17062,11 +17064,11 @@ function Invoke-SSEWorkerOperation([string]$Operation, $Arguments) {
     }
     $element = Get-LiveElement $hwnd $combo.rid $combo.aid
     if (-not $element) { Fail 'ComboBox ist nicht mehr greifbar.' 'stale' }
-    $vp = $null; $before = $combo.val
+    $vp = $null; $before = $null
     if ($element.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$vp)) {
       $before = $vp.Current.Value
     }
-    if ("$before" -ne $expectedCurrent) {
+    if ($before -isnot [string] -or $before -ne $expectedCurrent) {
       Fail "Vorbedingung verletzt: ComboBox zeigt '$before', erwartet '$expectedCurrent'. NICHT geaendert." 'precondition-failed'
     }
     $guardUserInput = [bool](-not $script:DESKTOP_NAME)
@@ -17462,15 +17464,29 @@ function Invoke-SSEWorkerOperation([string]$Operation, $Arguments) {
         }
       }
     }
-    Start-Sleep -Milliseconds 250
-    $afterTree = Walk-Tree $hwnd -WithValues
+    $afterTree = Walk-Tree $hwnd
     $headingAfter = Get-CurrentHeading $hwnd $afterTree
+    $afterCombos = @(Resolve-Nodes $afterTree $selector)
+    $bindingChanged = [bool]($afterCombos.Count -ne 1 -or $afterCombos[0].aid -cne $combo.aid)
+    $freshValue = $null
+    $collapsed = $false
+    if (-not $bindingChanged) {
+      try {
+        $finalCombo = Get-LiveElement $hwnd $afterCombos[0].rid $afterCombos[0].aid
+        $finalEc = $null; $finalVp = $null
+        if ($finalCombo -and
+            $finalCombo.TryGetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$finalEc)) {
+          $collapsed = Wait-SSEComboExpansionState $finalEc $false 250
+        }
+        if ($collapsed -and $finalCombo.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$finalVp)) {
+          $freshValue = $finalVp.Current.Value
+        }
+      } catch { $freshValue = $null }
+    }
     $interactionAfter = Get-SSEInteractionWindowSet $targetPid $hwnd
     $inputChanged = [bool]($guardUserInput -and -not (Test-SSELastInputUnchanged $inputBaseline))
     $windowChanged = [bool]($interactionAfter.fingerprint -ne $interactionBefore.fingerprint)
     $pageChanged = [bool]($headingAfter -ne $expectedPage)
-    $afterCombos = @(Resolve-Nodes $afterTree $selector)
-    $bindingChanged = [bool]($afterCombos.Count -ne 1 -or $afterCombos[0].aid -ne $combo.aid)
     if ($inputChanged -or $windowChanged -or $pageChanged -or $bindingChanged) {
       Emit ([pscustomobject]@{
         ok=$false; kind='interference'
@@ -17483,7 +17499,15 @@ function Invoke-SSEWorkerOperation([string]$Operation, $Arguments) {
         rollback=[pscustomobject]@{ versucht=$false; grund='Kein blinder Rollback nach Eingabe-, Fenster-, Seiten- oder Binding-Interferenz.' }
       })
     }
-    if ("$freshValue" -eq $expectedAfter) {
+    if (-not $collapsed -or $freshValue -isnot [string]) {
+      Emit ([pscustomobject]@{
+        ok=$false; kind='postcondition-failed'; page=$headingAfter
+        error='Geschlossener Zustand oder aktueller Wert der erneut gebundenen ComboBox ist nicht lesbar.'
+        before=$before; selected=$wanted; after=$null; expectedAfter=$expectedAfter; method=$method
+        rollback=[pscustomobject]@{ versucht=$false; grund='Kein Rollback bei unbekanntem Zustand.' }
+      })
+    }
+    if ($freshValue -eq $expectedAfter) {
       Emit ([pscustomobject]@{
         ok=$true; before=$before; selected=$wanted; after=$freshValue; expectedAfter=$expectedAfter
         page=$headingAfter; method=$method; verified=$true
@@ -22227,35 +22251,6 @@ function Invoke-SSEWorkerOperation([string]$Operation, $Arguments) {
     $FOLGE = Get-SSEPagingOrder $script:SSE_TAX_YEAR
     $iZiel = [array]::IndexOf($FOLGE, $ziel)
 
-    # Ein geratener Seitenname liess das Programm durch das ganze Formular
-    # blaettern, und am Ende stand nur, dass die Seite nicht erreicht wurde.
-    # Wer daneben arbeitet, sieht dabei zu.
-    #
-    # Hart abzuweisen ging nicht: Weder die bekannte Blaetterfolge noch der
-    # Seitenkatalog noch der sichtbare Baum kennen alle Seiten - dynamische
-    # wie 'Sonstige Kfz-Kosten: <Fahrzeug>' oder 'Umsatzsteuer-Voranmeldungen
-    # 2026' fehlen in allen dreien und sind trotzdem erreichbar. Eine Pruefung
-    # dagegen haette funktionierende Navigation gebrochen.
-    #
-    # Deshalb wird gesammelt, nicht gesperrt: Fehlt jeder Beleg, laeuft die
-    # Suche wie bisher, aber die Fehlermeldung nennt am Ende naheliegende
-    # Namen. Das ist der Unterschied zwischen 'nicht erreicht' und 'meintest
-    # du Werbung und Reklame?'.
-    $zielBelegt = $true
-    $bekannteNamen = @($FOLGE)
-    if (-not $pageId -and $iZiel -lt 0) {
-      $folgeTreffer = @($FOLGE | Where-Object { $ziel.StartsWith($_) -or $_.StartsWith($ziel) })
-      if (-not $folgeTreffer.Count) {
-        try {
-          $vorbaum = Walk-Tree $hwnd 1800
-          $baumNamen = @($vorbaum.nodes | Where-Object { $_.type -eq 'TreeItem' -and [string]$_.name } |
-            ForEach-Object { [string]$_.name })
-          $bekannteNamen = @($bekannteNamen) + @($baumNamen)
-          $zielBelegt = [bool](@($baumNamen | Where-Object { $ziel.StartsWith($_) -or $_.StartsWith($ziel) }).Count)
-        } catch { $zielBelegt = $false }
-      }
-    }
-
     function AktuelleUeberschrift {
       param([IntPtr]$h)
       if ($knownTarget) { return (Get-KnownPageHeading $h $knownTarget) }
@@ -22881,11 +22876,20 @@ function Invoke-SSEWorkerOperation([string]$Operation, $Arguments) {
         richtung = 'spaete Gegenprobe'; weg = @($weg); fokusfrei = $false })
     }
     $vorschlagsText = ''
-    if (-not $zielBelegt) {
-      $vorschlaege = Get-SSEPageSuggestions $ziel (@($bekannteNamen) + @($besucht))
-      if ($vorschlaege.Count) {
-        $vorschlagsText = " Der Name ist weder in der bekannten Blaetterfolge noch im sichtbaren " +
-          "Navigationsbaum belegt. Naheliegend: $((@($vorschlaege)) -join ' | ')."
+    # Dynamische Seiten koennen in statischen Katalogen fehlen. Den sichtbaren
+    # Baum fuer Namensvorschlaege erst nach dem letzten Zielnachweis lesen.
+    if (-not $pageId -and $iZiel -lt 0 -and
+        -not @($FOLGE | Where-Object { $ziel.StartsWith($_) -or $_.StartsWith($ziel) }).Count) {
+      try {
+        $baum = Walk-Tree $hwnd 1800
+        $baumNamen = @($baum.nodes | Where-Object { $_.type -eq 'TreeItem' -and [string]$_.name } |
+          ForEach-Object { [string]$_.name })
+      } catch { $baumNamen = @() }
+      if (-not @($baumNamen | Where-Object { $ziel.StartsWith($_) -or $_.StartsWith($ziel) }).Count) {
+        $vorschlaege = Get-SSEPageSuggestions $ziel (@($FOLGE) + $baumNamen + @($besucht))
+        if ($vorschlaege.Count) {
+          $vorschlagsText = " Naheliegende Seitennamen: $((@($vorschlaege)) -join ' | ')."
+        }
       }
     }
     Fail ("Seite '$ziel' in $($weg.Count) Schritten nicht erreicht. Zuletzt: '$spaet'.$vorschlagsText " +
@@ -26825,7 +26829,7 @@ function Invoke-SSEWorkerOperation([string]$Operation, $Arguments) {
     $blockingBefore = @(Get-DialogInventory $targetPid | Where-Object { $_.kind -in @('native-dialog','qt-dialog') })
     if ($blockingBefore.Count) { Fail 'Ein modaler SSE-Dialog blockiert die BelegManager-Lesung.' 'precondition-failed' }
     $windowSetBefore = Get-SSEReceiptManagerWindowSet $targetPid
-    $stateBefore = Get-SSEReceiptManagerState $toolHwnd $policy
+    $stateBefore = Get-SSEReceiptManagerState $toolHwnd $policy -WithValues
     $listBefore = Get-SSEReceiptManagerListProjection $stateBefore $policy
     if ([string]$listBefore.listFingerprint -cne $expectedListFingerprint) {
       Fail 'BelegManager-Liste hat sich seit sse_receipt_manager_list geaendert; NICHT geklickt.' 'stale'
@@ -26837,19 +26841,15 @@ function Invoke-SSEWorkerOperation([string]$Operation, $Arguments) {
     $dirtyBefore = Get-DirtyStateFast $mainHwnd
     if ($null -eq $dirtyBefore) { Fail 'Dirty-State des zugehoerigen Hauptfensters ist nicht lesbar.' 'precondition-failed' }
 
-    $inputTick = Get-SSELastInputTick
-    $freshState = Get-SSEReceiptManagerState $toolHwnd $policy
-    $freshList = Get-SSEReceiptManagerListProjection $freshState $policy
-    if ([string]$freshState.fingerprint -cne [string]$stateBefore.fingerprint -or
-        [string]$freshList.listFingerprint -cne $expectedListFingerprint) {
+    $detailState = Get-SSEReceiptManagerState $toolHwnd $policy -WithValues
+    $detailList = Get-SSEReceiptManagerListProjection $detailState $policy
+    if ([string]$detailState.fingerprint -cne [string]$stateBefore.fingerprint -or
+        [string]$detailList.listFingerprint -cne $expectedListFingerprint) {
       Fail 'BelegManager-Zustand hat sich unmittelbar vor der Zeilenauswahl geaendert.' 'stale'
     }
     $openDetail = $null
-    $detailState = Get-SSEReceiptManagerState $toolHwnd $policy -WithValues
-    $detailList = Get-SSEReceiptManagerListProjection $detailState $policy
-    $detailFields = @(Get-SSEReceiptManagerDetailProjection $detailState)
     $detailFingerprint = Get-SSEReceiptManagerDetailBindingFingerprint $detailState $policy
-    if ([string]$detailList.listFingerprint -ceq $expectedListFingerprint -and $detailFingerprint) {
+    if ($detailFingerprint) {
       $openDetail = Get-SSEReceiptManagerOpenDetailBinding `
         $detailState $policy $rows[0] $detailFingerprint
     }
@@ -26858,18 +26858,16 @@ function Invoke-SSEWorkerOperation([string]$Operation, $Arguments) {
         state=$detailState; list=$detailList; node=$null; detailOpened=$true
         method='already-open-detail'; attempts=0; preparationClickBinding=$null
       }
-      $freshState = $detailState; $freshList = $detailList
       $clickBinding = [pscustomobject]@{ method='already-open-detail'; clickCount=0 }
       $stateAfter = $detailState; $detailFields = @($openDetail.fields); $noSelection = $false
+      $editableProjection = [pscustomobject]@{complete=$true; values=$openDetail.values}
     } else {
       try {
         $visibleTarget = Resolve-SSEReceiptManagerVisibleRowTarget `
-          $toolHwnd $freshState $freshList $rows[0] $policy
+          $toolHwnd $detailState $detailList $rows[0] $policy
       } catch {
         Fail "Gebundene Belegzeile konnte nicht sicher sichtbar gemacht werden: $($_.Exception.Message)" 'stale'
       }
-      $freshState = $visibleTarget.state
-      $freshList = $visibleTarget.list
       $freshTarget = $visibleTarget.node
       if ([bool]$visibleTarget.detailOpened) {
         $clickBinding = $visibleTarget.preparationClickBinding
@@ -26879,26 +26877,32 @@ function Invoke-SSEWorkerOperation([string]$Operation, $Arguments) {
       }
 
       $deadline = [DateTime]::UtcNow.AddMilliseconds($waitMs)
-      $stateAfter = $null; $detailFields = @(); $noSelection = $true
+      $expectedTitle = Get-SSEReceiptManagerDetailIdentityTitle $rows[0] $policy
       do {
-        Start-Sleep -Milliseconds 200
+        $stateAfter = $null; $detailFields = @(); $noSelection = $true; $editableProjection = $null
         try {
-          $stateAfter = Get-SSEReceiptManagerState $toolHwnd $policy -WithValues
-          $noSelection = @($stateAfter.nodes | Where-Object {
-            $_.type -eq 'Text' -and [string]$_.name -ceq 'Kein Beleg ausgewählt' -and $_.w -gt 0 -and $_.h -gt 0
-          }).Count -gt 0
-          $detailFields = @(Get-SSEReceiptManagerDetailProjection $stateAfter)
-        } catch { $stateAfter = $null; $detailFields = @(); $noSelection = $true }
-        if ($stateAfter -and -not $noSelection -and $detailFields.Count) { break }
+          $observation = Get-SSEReceiptManagerState $toolHwnd $policy -WithValues -ReturnFailure
+          if ($observation.ok -ne $false) {
+            $stateAfter = $observation
+            $noSelection = @($stateAfter.nodes | Where-Object {
+              $_.type -eq 'Text' -and [string]$_.name -ceq 'Kein Beleg ausgewählt' -and $_.w -gt 0 -and $_.h -gt 0
+            }).Count -gt 0
+            $detailFields = @(Get-SSEReceiptManagerDetailProjection $stateAfter)
+            $editableProjection = Get-SSEReceiptManagerEditableValues $stateAfter $policy
+          }
+        } catch { $stateAfter = $null; $detailFields = @(); $noSelection = $true; $editableProjection = $null }
+        if (-not $noSelection -and $detailFields.Count -and $editableProjection.complete -and
+            [string]$editableProjection.values.title -ceq $expectedTitle -and
+            (-not [string]$rows[0].documentNumber -or
+              [string]$editableProjection.values.documentNumber -ceq [string]$rows[0].documentNumber)) { break }
+        $remaining = ($deadline - [DateTime]::UtcNow).TotalMilliseconds
+        if ($remaining -gt 0) { Start-Sleep -Milliseconds ([int][Math]::Min(200, $remaining)) }
       } while ([DateTime]::UtcNow -lt $deadline)
     }
 
     $detailFingerprint = $(if ($stateAfter) {
       Get-SSEReceiptManagerDetailBindingFingerprint $stateAfter $policy
     } else { $null })
-    $editableProjection = $(if ($stateAfter -and $detailFields.Count) {
-      Get-SSEReceiptManagerEditableValues $stateAfter $policy
-    } else { [pscustomobject]@{ complete=$false; values=$null } })
     $closePolicy = $policy.controls.detailClose
     $closeNodes = @($(if ($stateAfter) { @($stateAfter.nodes | Where-Object {
       $_.type -eq 'Button' -and [string]$_.aid -and
@@ -26909,10 +26913,13 @@ function Invoke-SSEWorkerOperation([string]$Operation, $Arguments) {
       Fail "$($closeNodes.Count) exakt profilierte Schalter zum Schliessen der Belegdetails gefunden." 'postcondition-failed'
     }
     $freshClose = Convert-ExactElementToNode (Get-LiveElement $toolHwnd $closeNodes[0].rid $closeNodes[0].aid)
-    if (-not $freshClose -or -not [bool]$freshClose.on -or $freshClose.w -le 0 -or $freshClose.h -le 0) {
+    if (-not $freshClose -or [string]$freshClose.rid -cne [string]$closeNodes[0].rid -or
+        [string]$freshClose.aid -cne [string]$closeNodes[0].aid -or [string]$freshClose.type -cne 'Button' -or
+        [string]$freshClose.name -cne [string]$closePolicy.expectedName -or
+        -not [bool]$freshClose.on -or $freshClose.w -le 0 -or $freshClose.h -le 0) {
       Fail 'Der profilierte Schalter zum Schliessen der Belegdetails ist nicht mehr sichtbar.' 'stale'
     }
-    $closeBinding = Click-VerifiedPoint $toolHwnd $freshClose (Get-SSELastInputTick) -RequireForeground
+    $closeBinding = Click-VerifiedPoint $toolHwnd $freshClose (Get-SSELastInputTick) -RequireForeground -ExpectedRuntimeId ([string]$freshClose.rid)
 
     # Qt entfernt bei offener Detailansicht insbesondere die letzte sichtbare
     # Tabellenzeile aus der UIA-Projektion. Nach dem reinen Detail-Read wird die
@@ -26928,18 +26935,27 @@ function Invoke-SSEWorkerOperation([string]$Operation, $Arguments) {
     $restoreDeadline = [DateTime]::UtcNow.AddMilliseconds($waitMs)
     $restoredState = $null; $listAfter = $null
     do {
-      Start-Sleep -Milliseconds 200
+      $listAfter = $null; $detailClosed = $false
       try {
-        $restoredState = Get-SSEReceiptManagerState $toolHwnd $policy
-        $listAfter = Get-SSEReceiptManagerListProjection $restoredState $policy
+        $restoredState = Get-SSEReceiptManagerState $toolHwnd $policy -ReturnFailure
+        if ([string]$restoredState.state -ceq 'list') {
+          $listAfter = Get-SSEReceiptManagerListProjection $restoredState $policy -ReturnFailure
+          if ($listAfter.ok -eq $false) { $listAfter = $null }
+          $detailClosed = @($restoredState.nodes | Where-Object {
+            $_.type -eq 'Button' -and [string]$_.aid -and
+            ([string]$_.aid).EndsWith([string]$closePolicy.automationIdSuffix, [StringComparison]::Ordinal)
+          }).Count -eq 0
+        }
       } catch { $restoredState = $null; $listAfter = $null }
       $actualSemanticRows = @($(if ($listAfter) {
         @($listAfter.rows | ForEach-Object { [string]$_.contentFingerprint } | Sort-Object)
       } else { @() }))
-      if ($listAfter -and [bool]$listAfter.rowsComplete -and
+      if ($detailClosed -and $listAfter -and [bool]$listAfter.rowsComplete -and
           [int]$listAfter.count -eq [int]$listBefore.count -and
           ($actualSemanticRows | ConvertTo-Json -Compress) -ceq
             ($expectedSemanticRows | ConvertTo-Json -Compress)) { break }
+      $remaining = ($restoreDeadline - [DateTime]::UtcNow).TotalMilliseconds
+      if ($remaining -gt 0) { Start-Sleep -Milliseconds ([int][Math]::Min(200, $remaining)) }
     } while ([DateTime]::UtcNow -lt $restoreDeadline)
     $windowSetAfter = Get-SSEReceiptManagerWindowSet $targetPid
     $windowSetUnchanged = [bool]($windowSetAfter.fingerprint -eq $windowSetBefore.fingerprint)
@@ -26966,7 +26982,7 @@ function Invoke-SSEWorkerOperation([string]$Operation, $Arguments) {
       @($listAfter.rows | ForEach-Object { [string]$_.contentFingerprint } | Sort-Object)
     } else { @() }))
     $semanticListUnchanged = [bool](
-      $listAfter -and [bool]$listAfter.rowsComplete -and
+      $detailClosed -and $listAfter -and [bool]$listAfter.rowsComplete -and
       [int]$listAfter.count -eq [int]$listBefore.count -and
       ($actualSemanticRows | ConvertTo-Json -Compress) -ceq
         ($expectedSemanticRows | ConvertTo-Json -Compress) -and
