@@ -134,7 +134,7 @@ export function registerDiagnosticTools(registry: McpRegistry): void {
       title: "SSE-Arbeitsdateien auflisten",
       description:
         "Listet maschinenneutrale Dateireferenzen, Groesse und SHA256 in einem konfigurierten API-Ressourcenbereich. " +
-        "nameContains sucht vor dem Hashen nach Teiltexten im Dateinamen, auch in Unterordnern. " +
+        "nameContains sucht vor dem Hashen nach Teiltexten im Dateinamen. templates:. listet die installierten SSE-Musterbriefe. " +
         "truncated zeigt an, ob weitere passende Dateien hinter dem Limit liegen. " +
         "Absolute Pfade, Pfadwechsel und symbolische Links aus dem Arbeitsbereich heraus sind gesperrt.",
     },
@@ -147,7 +147,8 @@ export function registerDiagnosticTools(registry: McpRegistry): void {
       description:
         "Liest UTF-8-Text, SSE-Briefe im RTF-Format oder eine gescannte PDF-Seite mit lokaler Windows-OCR. " +
         "UTF-8 und format='rtf' sind auf 1 MiB begrenzt, format='pdf-ocr' auf 16 MiB. ocr nennt Seite, Seitenzahl und Erkennungssprache. " +
-        "expectedSourceHash bindet auch mehrere Seitenlesungen an dieselbe Quelldatei. Betrag, Datum und Aktenzeichen aus OCR am Original pruefen. " +
+        "templates:Briefname.rtf liest einen installierten SSE-Musterbrief direkt. expectedSourceHash bindet die Ausgabe an die Quelldatei. " +
+        "Betrag, Datum und Aktenzeichen aus OCR am Original pruefen. " +
         "Greift nie ueber einen frei angegebenen PC-Pfad zu. Enthaltene lokale Pfade werden sichtbar redigiert; " +
         "textRedigiert=true sperrt einen unveraenderten Schreib-Roundtrip.",
     },

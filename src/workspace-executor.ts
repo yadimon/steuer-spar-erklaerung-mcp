@@ -12,6 +12,8 @@ import {
 import { runScenario, type ScenarioExecutor } from "./scenario.js";
 import { decodeWorkspaceUtf8, listWorkspaceFilesBounded, readWorkspaceBytes, writeWorkspaceText } from "./workspace.js";
 import { extractWorkspaceDocument } from "./workspace-document.js";
+import { assertInstalledLetterPath } from "./product-letters.js";
+import { PRODUCT_LETTER_FILENAME } from "./operation-schema-primitives.js";
 
 const WORKSPACE_EXECUTOR_OPERATIONS = [
   "workspace_file_list",
@@ -49,6 +51,7 @@ function resourceArgument(
 
 export interface WorkspaceExecutorContext {
   roots: ResourceRoots;
+  productLetterDirectory: (timeoutMs: number, signal?: AbortSignal) => Promise<string>;
   workspaceDir: string;
   resultDir: string;
   timeoutMs: number | undefined;
@@ -75,15 +78,31 @@ export async function executeWorkspaceOperation(
     }
     return undefined;
   };
+  const readResource = async (ref: string) => {
+    if (!ref.startsWith("templates:") && args.area !== "templates") {
+      return resourceArgument(roots, ref, args.area, "workspace", ["cases", "documents", "workspace", "results", "backups"]);
+    }
+    if (ref.includes(":") && args.area !== undefined) throw new ExecutorArgumentError("Vorlagenreferenz und area duerfen nicht kombiniert werden.");
+    const name = ref.startsWith("templates:") ? ref.slice("templates:".length) : ref;
+    if (operation === "workspace_file_list" ? name !== "." : !PRODUCT_LETTER_FILENAME.test(name)) {
+      throw new ExecutorArgumentError("Der Vorlagenkatalog erwartet templates:. oder den exakten Namen eines RTF-Musterbriefs.");
+    }
+    if ((args.format !== undefined && args.format !== "rtf") || args.pageNumber !== undefined) {
+      throw new ExecutorArgumentError("Installierte SSE-Musterbriefe werden als RTF-Klartext gelesen.");
+    }
+    const budget = Math.floor(effectiveTimeoutMs - (now() - startedAt));
+    if (budget < 1) throw Object.assign(new Error("Zeitbudget fuer die Vorlagenpruefung ist aufgebraucht."), { kind: "timeout" });
+    const root = await context.productLetterDirectory(budget, signal);
+    assertInstalledLetterPath(root, name);
+    return { area: "templates" as const, root, relativePath: name, ref: `templates:${name}` };
+  };
   switch (operation) {
     case "workspace_file_list": {
-      const ref = typeof args.ref === "string" ? args.ref : "workspace:.";
+      const ref = typeof args.ref === "string" ? args.ref : ".";
       const limit = args.limit === undefined ? 500 : Number(args.limit);
       const beforeList = stopped("die Workspace-Dateiliste");
       if (beforeList) return redactPaths(beforeList);
-      const resource = resourceArgument(roots, ref, args.area, "workspace", [
-        "cases", "documents", "workspace", "results", "backups",
-      ]);
+      const resource = await readResource(ref);
       const remainingTimeoutMs = Math.max(0, effectiveTimeoutMs - (now() - startedAt));
       const listing = await listWorkspaceFilesBounded(
         resource.root,
@@ -94,14 +113,16 @@ export async function executeWorkspaceOperation(
           timeoutMs: remainingTimeoutMs,
           ...(signal ? { signal } : {}),
           ...(args.nameContains ? { nameContains: args.nameContains as string[] } : {}),
+          ...(resource.area === "templates" ? { topLevelFiles: PRODUCT_LETTER_FILENAME } : {}),
         },
       );
+      if (resource.area === "templates") assertInstalledLetterPath(resource.root, ".");
       return redactPaths({
         ok: true,
         ref: resource.ref,
         files: listing.files.map((file) => ({
           ...file,
-          ref: formatResourceReference(resource.area, file.ref),
+          ref: resource.area === "templates" ? `templates:${file.ref}` : formatResourceReference(resource.area, file.ref),
         })),
         truncated: listing.truncated,
       });
@@ -109,19 +130,19 @@ export async function executeWorkspaceOperation(
     case "workspace_file_read_text": {
       const beforeRead = stopped("das Lesen der Workspace-Textdatei");
       if (beforeRead) return redactPaths(beforeRead);
-      const resource = resourceArgument(roots, String(args.ref), args.area, "workspace", [
-        "cases", "documents", "workspace", "results", "backups",
-      ]);
+      const resource = await readResource(String(args.ref));
       if (args.pageNumber !== undefined && args.format !== "pdf-ocr") {
         throw new ExecutorArgumentError("pageNumber gehoert ausschliesslich zu format='pdf-ocr'.");
       }
       const { info, buffer } = readWorkspaceBytes(resource.root, resource.relativePath,
         args.format === "pdf-ocr" ? MAX_WORKSPACE_PDF_BYTES : undefined);
+      if (resource.area === "templates") assertInstalledLetterPath(resource.root, resource.relativePath);
       if (typeof args.expectedSourceHash === "string" && args.expectedSourceHash.toLowerCase() !== info.sha256) {
         return operationError("Der SHA256 der Quelldatei stimmt nicht mehr mit expectedSourceHash überein.", "precondition-failed");
       }
-      const document = args.format === "rtf" || args.format === "pdf-ocr"
-        ? await extractWorkspaceDocument(buffer, args.format, Number(args.pageNumber ?? 1),
+      const format = resource.area === "templates" ? "rtf" : args.format;
+      const document = format === "rtf" || format === "pdf-ocr"
+        ? await extractWorkspaceDocument(buffer, format, Number(args.pageNumber ?? 1),
           Math.floor(effectiveTimeoutMs - (now() - startedAt)), signal)
         : { text: decodeWorkspaceUtf8(buffer) };
       const afterRead = stopped("das Lesen der Workspace-Textdatei");

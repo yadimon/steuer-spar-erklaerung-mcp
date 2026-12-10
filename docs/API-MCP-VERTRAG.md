@@ -1288,6 +1288,12 @@ großzügiger. Bekannt und gewollt:
   `expectedSourceHash` aus der Dateiliste oder einer vorherigen Seitenlesung
   bindet die Ausgabe an diese Dateifassung. Bei einer Abweichung liefert die
   API `precondition-failed` und keinen Text.
+- Für die mit SSE installierten Mustertexte liest `sse_workspace_files`
+  den Katalog `templates:.`, etwa mit `nameContains: ["Stundung", "Herabsetzung"]`.
+  Die zurückgegebene RTF-Referenz und ihr SHA256 können direkt an
+  `sse_workspace_read_text` gehen. Der Katalog stammt aus dem Vorlagenordner
+  der verifizierten SSE-Installation. Er enthält ausschließlich reguläre
+  RTF-Dateien auf dieser Ordnerebene. Das Lesen öffnet keinen Steuerfall.
 - Die historischen `*Path`-/`dir`-Argumente mit absolutem Windows-Pfad sind
   ebenfalls API-only; MCP kennt ausschließlich Ressourcenreferenzen.
   Insbesondere bleibt `case_hash.path` für vertrauenswürdige lokale

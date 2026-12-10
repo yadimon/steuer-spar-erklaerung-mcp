@@ -52,6 +52,8 @@ interface WorkspaceWalkItem {
 
 export interface BoundedWorkspaceListOptions {
   nameContains?: readonly string[];
+  /** For the installed letter catalogue, only matching files in the root itself are in scope. */
+  topLevelFiles?: RegExp;
   signal?: AbortSignal;
   timeoutMs?: number;
   maxDirectories?: number;
@@ -244,6 +246,7 @@ function* walkWorkspaceFiles(
   maxDirectories: number,
   maxTotalHashBytes: number,
   nameContains?: readonly string[],
+  topLevelFiles?: RegExp,
 ): Generator<WorkspaceWalkItem> {
   if (!Number.isInteger(limit) || limit < 1 || limit > 2_000) {
     throw new Error("Dateilimit muss eine ganze Zahl zwischen 1 und 2000 sein.");
@@ -292,7 +295,7 @@ function* walkWorkspaceFiles(
     for (const entry of entries) {
       try {
         const path = resolve(current, entry.name);
-        if (entry.isSymbolicLink()) {
+        if (entry.isSymbolicLink() || (topLevelFiles && (!entry.isFile() || !topLevelFiles.test(entry.name)))) {
           yield {};
           continue;
         }
@@ -320,7 +323,12 @@ function* walkWorkspaceFiles(
         if (!inside(realRoot, file)) {
           throw new Error("Dateiliste folgt einer ausgetauschten Datei ausserhalb des Arbeitsbereichs.");
         }
-        const bytes = statSync(file).size;
+        const stats = statSync(file);
+        if (topLevelFiles && (stats.nlink !== 1 || relative(path, file) !== "")) {
+          yield {};
+          continue;
+        }
+        const bytes = stats.size;
         if (emittedFiles >= limit) {
           yield { truncated: true };
           return;
@@ -401,6 +409,7 @@ export async function listWorkspaceFilesBounded(
     options.maxDirectories ?? MAX_LIST_DIRECTORIES,
     maxTotalHashBytes,
     options.nameContains,
+    options.topLevelFiles,
   );
   try {
     while (true) {

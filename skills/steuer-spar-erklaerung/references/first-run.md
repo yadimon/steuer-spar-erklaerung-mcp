@@ -59,6 +59,9 @@ suchen. `nameContains` findet etwa „Vorauszahlung“ oder „Bescheid“ im Da
 Gespeicherte SSE-Briefe mit `sse_workspace_read_text` und `format="rtf"` lesen,
 gescannte Bescheide mit `format="pdf-ocr"` und `pageNumber` ab Seite 1.
 Den SHA256 aus der Trefferliste als `expectedSourceHash` für alle Seiten übergeben.
+Wird erst ein Muster für einen Antrag gesucht, in `templates:.` nach „Stundung“
+oder „Herabsetzung“ suchen und die RTF-Referenz direkt lesen. Für einen Versand
+oder eine Entscheidung den zugehörigen Nachweis heranziehen.
 Den Antrag am Brief, die Festsetzung am Bescheid und eine tatsächliche Zahlung
 am Kontoauszug belegen. Bei OCR Beträge und Daten am Original gegenprüfen.
 

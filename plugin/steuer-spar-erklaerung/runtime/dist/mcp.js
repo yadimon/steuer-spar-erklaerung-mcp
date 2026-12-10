@@ -20798,7 +20798,7 @@ var init_api_transport_failure = __esm({
 });
 
 // src/operation-schema-primitives.ts
-var SSE_START_MODES, SSE_CLICK_PATTERNS, SSE_API_CLICK_PATTERNS, SSE_DIALOG_BUTTONS, SSE_START_MODE, WINDOWS_DEVICE_SEGMENT, RESOURCE_PATH, RESOURCE_REF, CASE_REF, CASE_COPY_TARGET_REF, RESULT_REF, WORKSPACE_REF, TEXT_WRITE_REF, BACKUP_REF, BARE_RESOURCE_REF, VERIFY_SOURCE_REF, SHA256, SSE_OPERATION_LIMITS, WINDOW_HANDLE, PROCESS_ID, UI_WAIT_MS, UI_OCCURRENCE, UI_COORDINATE, GOTO_MAX_STEPS, TABLE_MAX_ROWS, SNAPSHOT_MAX_NODES, USTVA_PERIOD_KEY;
+var SSE_START_MODES, SSE_CLICK_PATTERNS, SSE_API_CLICK_PATTERNS, SSE_DIALOG_BUTTONS, SSE_START_MODE, WINDOWS_DEVICE_SEGMENT, RESOURCE_PATH, PRODUCT_LETTER_NAME, PRODUCT_LETTER_FILENAME, PRODUCT_LETTER_REF, RESOURCE_REF, CASE_REF, CASE_COPY_TARGET_REF, RESULT_REF, WORKSPACE_REF, TEXT_WRITE_REF, BACKUP_REF, BARE_RESOURCE_REF, VERIFY_SOURCE_REF, SHA256, SSE_OPERATION_LIMITS, WINDOW_HANDLE, PROCESS_ID, UI_WAIT_MS, UI_OCCURRENCE, UI_COORDINATE, GOTO_MAX_STEPS, TABLE_MAX_ROWS, SNAPSHOT_MAX_NODES, USTVA_PERIOD_KEY;
 var init_operation_schema_primitives = __esm({
   "src/operation-schema-primitives.ts"() {
     "use strict";
@@ -20836,6 +20836,9 @@ var init_operation_schema_primitives = __esm({
     SSE_START_MODE = external_exports.enum(SSE_START_MODES).describe("Fachlicher SSE-Startmodus");
     WINDOWS_DEVICE_SEGMENT = "(?!(?:[^/]+/)*(?:[Cc][Oo][Nn]|[Pp][Rr][Nn]|[Aa][Uu][Xx]|[Nn][Uu][Ll]|[Cc][Oo][Mm][1-9]|[Ll][Pp][Tt][1-9])(?:\\.[^/]*)?(?:/|$))";
     RESOURCE_PATH = WINDOWS_DEVICE_SEGMENT + '(?!(?:[\\\\/]|[A-Za-z]:))(?!\\.\\.(?:/|$))(?!.*\\/\\.\\.(?:/|$))[^\\\\:*?"<>|\\x00-\\x1f]+';
+    PRODUCT_LETTER_NAME = WINDOWS_DEVICE_SEGMENT + '[^./\\\\:*?"<>|\\x00-\\x20][^/\\\\:*?"<>|\\x00-\\x1f]{0,180}\\.[Rr][Tt][Ff]';
+    PRODUCT_LETTER_FILENAME = new RegExp(`^${PRODUCT_LETTER_NAME}$`, "u");
+    PRODUCT_LETTER_REF = external_exports.string().regex(new RegExp(`^templates:${PRODUCT_LETTER_NAME}$`, "u")).describe("RTF-Musterbrief der verifizierten Produktinstallation im Format templates:Briefname.rtf");
     RESOURCE_REF = () => external_exports.string().regex(
       new RegExp(`^(?:cases|documents|workspace|results|backups):${RESOURCE_PATH}$`),
       "Ressourcenreferenz im Format bereich:relativer/pfad erwartet"
@@ -21057,13 +21060,13 @@ var init_mcp_schemas_diagnostics = __esm({
       }).strict(),
       "sse_workspace_status": external_exports.object({}).strict(),
       "sse_workspace_files": external_exports.object({
-        ref: RESOURCE_REF().optional().describe("Bereich und Unterordner; Vorgabe workspace:."),
+        ref: external_exports.union([RESOURCE_REF(), external_exports.literal("templates:.")]).optional().describe("Bereich und Unterordner oder templates:. fuer die installierten SSE-Musterbriefe; Vorgabe workspace:."),
         limit: external_exports.number().int("'limit' muss eine ganze Zahl sein.").min(1).max(2e3).optional().describe("Maximale Zahl gelisteter Dateien; Vorgabe 500, Maximum 2000"),
         includeHashes: external_exports.boolean().optional().describe("SHA256 berechnen; Vorgabe true, false fuer besonders schnelle Listen"),
         nameContains: external_exports.array(external_exports.string().trim().min(1).max(128)).min(1).max(16).optional().describe("Nur Dateinamen mit mindestens einem der Teiltexte, ohne Gross-/Kleinschreibung. Limit und Hashbudget gelten fuer Treffer.")
       }).strict(),
       "sse_workspace_read_text": external_exports.object({
-        ref: RESOURCE_REF(),
+        ref: external_exports.union([RESOURCE_REF(), PRODUCT_LETTER_REF]).describe("Dokumentreferenz oder installierter Musterbrief templates:Briefname.rtf"),
         expectedSourceHash: SHA256().optional().describe("SHA256 der erwarteten Quelldatei aus der Dateiliste oder einer vorherigen Seitenlesung"),
         format: external_exports.enum(["utf8", "rtf", "pdf-ocr"]).optional().describe("Vorgabe utf8. rtf liest Klartext. pdf-ocr erkennt eine PDF-Seite lokal mit Windows-OCR. Groesse und SHA256 gehoeren zur Quelldatei."),
         pageNumber: external_exports.number().int().min(1).max(2147483647).optional().describe("Einbasierte PDF-Seite fuer pdf-ocr. Vorgabe 1. ocr.pageCount nennt die Seitenzahl.")
@@ -22342,7 +22345,7 @@ var init_operation_catalog = __esm({
       "sse_archive_cases": "archive_cases",
       "sse_make_working_copy": "make_working_copy"
     };
-    RESOURCE_AREA = external_exports.enum(["cases", "documents", "workspace", "results", "backups"]).describe("Lokal konfigurierter Ressourcenbereich fuer einen relativen ref-Wert");
+    RESOURCE_AREA = external_exports.enum(["cases", "documents", "workspace", "results", "backups", "templates"]).describe("Ressourcenbereich fuer einen relativen ref-Wert, einschliesslich installierter SSE-Briefvorlagen");
     API_TEXT_WRITE_AREA = external_exports.enum(["workspace", "results"]).describe(
       "Schreibbarer Ressourcenbereich; den Bereich nicht im relativen ref wiederholen"
     );
@@ -22443,14 +22446,14 @@ var init_operation_catalog = __esm({
     });
     schemasByOperation.goto = SSE_API_GOTO_SCHEMA;
     schemasByOperation.workspace_file_list = external_exports.object({
-      ref: external_exports.union([RESOURCE_REF(), BARE_RESOURCE_REF()]).optional().describe("Bereichsreferenz oder relativer Pfad innerhalb von area"),
+      ref: external_exports.union([RESOURCE_REF(), BARE_RESOURCE_REF(), external_exports.literal("templates:.")]).optional().describe("Bereichsreferenz oder relativer Pfad innerhalb von area"),
       area: RESOURCE_AREA.optional(),
       limit: external_exports.number({ error: "'limit' muss eine ganze Zahl sein." }).int("'limit' muss eine ganze Zahl sein.").min(1).max(2e3).optional().describe("Maximale Zahl gelisteter Dateien; Vorgabe 500, Maximum 2000"),
       includeHashes: external_exports.boolean().optional().describe("SHA256 berechnen; Vorgabe true"),
       nameContains: SSE_MCP_TOOL_SCHEMAS.sse_workspace_files.shape.nameContains
     }).strict();
     schemasByOperation.workspace_file_read_text = external_exports.object({
-      ref: external_exports.union([RESOURCE_REF(), BARE_RESOURCE_REF()]).describe("Bereichsreferenz oder relativer Textdateipfad innerhalb von area"),
+      ref: external_exports.union([RESOURCE_REF(), BARE_RESOURCE_REF(), PRODUCT_LETTER_REF]).describe("Bereichsreferenz oder relativer Textdateipfad innerhalb von area"),
       area: RESOURCE_AREA.optional(),
       format: SSE_MCP_TOOL_SCHEMAS.sse_workspace_read_text.shape.format,
       pageNumber: SSE_MCP_TOOL_SCHEMAS.sse_workspace_read_text.shape.pageNumber,
@@ -44349,14 +44352,14 @@ function registerDiagnosticTools(registry2) {
     "sse_workspace_files",
     {
       title: "SSE-Arbeitsdateien auflisten",
-      description: "Listet maschinenneutrale Dateireferenzen, Groesse und SHA256 in einem konfigurierten API-Ressourcenbereich. nameContains sucht vor dem Hashen nach Teiltexten im Dateinamen, auch in Unterordnern. truncated zeigt an, ob weitere passende Dateien hinter dem Limit liegen. Absolute Pfade, Pfadwechsel und symbolische Links aus dem Arbeitsbereich heraus sind gesperrt."
+      description: "Listet maschinenneutrale Dateireferenzen, Groesse und SHA256 in einem konfigurierten API-Ressourcenbereich. nameContains sucht vor dem Hashen nach Teiltexten im Dateinamen. templates:. listet die installierten SSE-Musterbriefe. truncated zeigt an, ob weitere passende Dateien hinter dem Limit liegen. Absolute Pfade, Pfadwechsel und symbolische Links aus dem Arbeitsbereich heraus sind gesperrt."
     }
   );
   registerShapedApiTool(
     "sse_workspace_read_text",
     {
       title: "SSE-Textdatei lesen",
-      description: "Liest UTF-8-Text, SSE-Briefe im RTF-Format oder eine gescannte PDF-Seite mit lokaler Windows-OCR. UTF-8 und format='rtf' sind auf 1 MiB begrenzt, format='pdf-ocr' auf 16 MiB. ocr nennt Seite, Seitenzahl und Erkennungssprache. expectedSourceHash bindet auch mehrere Seitenlesungen an dieselbe Quelldatei. Betrag, Datum und Aktenzeichen aus OCR am Original pruefen. Greift nie ueber einen frei angegebenen PC-Pfad zu. Enthaltene lokale Pfade werden sichtbar redigiert; textRedigiert=true sperrt einen unveraenderten Schreib-Roundtrip."
+      description: "Liest UTF-8-Text, SSE-Briefe im RTF-Format oder eine gescannte PDF-Seite mit lokaler Windows-OCR. UTF-8 und format='rtf' sind auf 1 MiB begrenzt, format='pdf-ocr' auf 16 MiB. ocr nennt Seite, Seitenzahl und Erkennungssprache. templates:Briefname.rtf liest einen installierten SSE-Musterbrief direkt. expectedSourceHash bindet die Ausgabe an die Quelldatei. Betrag, Datum und Aktenzeichen aus OCR am Original pruefen. Greift nie ueber einen frei angegebenen PC-Pfad zu. Enthaltene lokale Pfade werden sichtbar redigiert; textRedigiert=true sperrt einen unveraenderten Schreib-Roundtrip."
     },
     (r) => {
       const originalText = typeof r.text === "string" ? r.text : "";

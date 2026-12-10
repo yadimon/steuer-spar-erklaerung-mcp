@@ -17,6 +17,10 @@ const WINDOWS_DEVICE_SEGMENT =
   "[Cc][Oo][Mm][1-9]|[Ll][Pp][Tt][1-9])(?:\\.[^/]*)?(?:/|$))";
 const RESOURCE_PATH = WINDOWS_DEVICE_SEGMENT +
   "(?!(?:[\\\\/]|[A-Za-z]:))(?!\\.\\.(?:/|$))(?!.*\\/\\.\\.(?:/|$))[^\\\\:*?\"<>|\\x00-\\x1f]+";
+const PRODUCT_LETTER_NAME = WINDOWS_DEVICE_SEGMENT + '[^./\\\\:*?"<>|\\x00-\\x20][^/\\\\:*?"<>|\\x00-\\x1f]{0,180}\\.[Rr][Tt][Ff]';
+export const PRODUCT_LETTER_FILENAME = new RegExp(`^${PRODUCT_LETTER_NAME}$`, "u");
+export const PRODUCT_LETTER_REF = z.string().regex(new RegExp(`^templates:${PRODUCT_LETTER_NAME}$`, "u"))
+  .describe("RTF-Musterbrief der verifizierten Produktinstallation im Format templates:Briefname.rtf");
 export const RESOURCE_REF = () => z.string().regex(
   new RegExp(`^(?:cases|documents|workspace|results|backups):${RESOURCE_PATH}$`),
   "Ressourcenreferenz im Format bereich:relativer/pfad erwartet",

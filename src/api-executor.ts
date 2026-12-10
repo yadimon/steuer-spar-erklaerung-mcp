@@ -29,6 +29,7 @@ import { createResourcePathRedactor } from "./resources.js";
 import { configuredArgs, resourceRoots, type ConfiguredArguments } from "./configured-args.js";
 import { ensureWorkspace } from "./workspace.js";
 import { executeWorkspaceOperation, isWorkspaceExecutorOperation } from "./workspace-executor.js";
+import { installedLetterDirectory } from "./product-letters.js";
 import { readWorkspaceStatus } from "./workspace-status.js";
 import { executeLocalVerify } from "./verify-executor.js";
 import { executeLocalWorkingCopy } from "./working-copy-executor.js";
@@ -307,6 +308,7 @@ export function createApiExecutor(
       if (isWorkspaceExecutorOperation(operation)) {
         return await executeWorkspaceOperation(operation, args, {
           roots,
+          productLetterDirectory: (budget, abort) => installedLetterDirectory(worker, profile, budget, abort),
           workspaceDir: config.workspaceDir,
           resultDir: config.resultDir,
           timeoutMs,
