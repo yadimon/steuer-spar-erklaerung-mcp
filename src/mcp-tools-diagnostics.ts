@@ -134,7 +134,8 @@ export function registerDiagnosticTools(registry: McpRegistry): void {
       title: "SSE-Arbeitsdateien auflisten",
       description:
         "Listet maschinenneutrale Dateireferenzen, Groesse und SHA256 in einem konfigurierten API-Ressourcenbereich. " +
-        "truncated kennzeichnet eindeutig, ob weitere Dateien hinter dem angeforderten Limit liegen. " +
+        "nameContains sucht vor dem Hashen nach Teiltexten im Dateinamen, auch in Unterordnern. " +
+        "truncated zeigt an, ob weitere passende Dateien hinter dem Limit liegen. " +
         "Absolute Pfade, Pfadwechsel und symbolische Links aus dem Arbeitsbereich heraus sind gesperrt.",
     },
   );
@@ -144,7 +145,9 @@ export function registerDiagnosticTools(registry: McpRegistry): void {
     {
       title: "SSE-Textdatei lesen",
       description:
-        "Liest hoechstens 1 MiB UTF-8-Text aus einer maschinenneutralen Ressourcenreferenz und liefert SHA256. " +
+        "Liest eine Datei bis 1 MiB als UTF-8 oder mit format='rtf' als Klartext, etwa einen gespeicherten SSE-Musterbrief. " +
+        "format='pdf-ocr' liest eine Seite aus einem PDF bis 16 MiB. ocr nennt Seite, Seitenzahl und Erkennungssprache. " +
+        "Betrag, Datum und Aktenzeichen aus OCR am Original pruefen. Groesse und SHA256 gehoeren zur Quelldatei. " +
         "Greift nie ueber einen frei angegebenen PC-Pfad zu. Enthaltene lokale Pfade werden sichtbar redigiert; " +
         "textRedigiert=true sperrt einen unveraenderten Schreib-Roundtrip.",
     },

@@ -1276,6 +1276,15 @@ großzügiger. Bekannt und gewollt:
   `sse_workspace_write_text` verlangen die eindeutige Form `bereich:pfad`.
   Der zusätzliche `area`-Parameter mit bloßem Relativpfad bleibt der lokalen
   HTTP-API und der CLI vorbehalten.
+- Für abgelegte Korrespondenz sucht `sse_workspace_files` mit
+  `nameContains: ["Vorauszahl", "Bescheid"]` rekursiv nach Teiltexten im
+  Dateinamen. Das Dateilimit und das Hashbudget gelten für die Treffer.
+  `sse_workspace_read_text` liest gespeicherte Briefe mit `format: "rtf"` als
+  Klartext. Mit `format: "pdf-ocr"` erkennt Windows eine einzelne Seite eines
+  PDFs bis 16 MiB. `pageNumber` beginnt bei 1. Das Ergebnis enthält die
+  Seitenzahl und die Erkennungssprache unter `ocr`. Eine leere Seite kann
+  leeren Text liefern. Beträge und Aktenzeichen aus OCR am Original prüfen.
+  Größe und SHA256 beziehen sich bei beiden Formaten auf die Originaldatei.
 - Die historischen `*Path`-/`dir`-Argumente mit absolutem Windows-Pfad sind
   ebenfalls API-only; MCP kennt ausschließlich Ressourcenreferenzen.
   Insbesondere bleibt `case_hash.path` für vertrauenswürdige lokale

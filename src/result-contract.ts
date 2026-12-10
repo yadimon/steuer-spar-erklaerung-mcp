@@ -143,7 +143,12 @@ const CORE_OPERATION_RESULT_FIELDS = {
     sseExecutableConfigured: OPTIONAL_BOOLEAN,
   },
   workspace_file_list: { files: OPTIONAL_ARRAY, truncated: OPTIONAL_BOOLEAN },
-  workspace_file_read_text: { text: OPTIONAL_STRING, sha256: OPTIONAL_STRING },
+  workspace_file_read_text: {
+    text: OPTIONAL_STRING, sha256: OPTIONAL_STRING, bytes: OPTIONAL_NON_NEGATIVE_NUMBER, ref: OPTIONAL_STRING,
+    ocr: z.object({
+      pageNumber: z.number().int().positive(), pageCount: z.number().int().positive(), language: z.string().min(1),
+    }).optional().describe("Lokale Windows-Texterkennung einer einzelnen PDF-Seite"),
+  },
   workspace_file_write_text: { ref: OPTIONAL_STRING, sha256: OPTIONAL_STRING, bytes: OPTIONAL_NON_NEGATIVE_NUMBER },
   page: { ueberschrift: OPTIONAL_STRING, hinweis: OPTIONAL_STRING },
   known_page_state: {

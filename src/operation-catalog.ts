@@ -359,11 +359,14 @@ schemasByOperation.workspace_file_list = z.object({
     .int("'limit' muss eine ganze Zahl sein.").min(1).max(2000).optional()
     .describe("Maximale Zahl gelisteter Dateien; Vorgabe 500, Maximum 2000"),
   includeHashes: z.boolean().optional().describe("SHA256 berechnen; Vorgabe true"),
+  nameContains: SSE_MCP_TOOL_SCHEMAS.sse_workspace_files.shape.nameContains,
 }).strict();
 schemasByOperation.workspace_file_read_text = z.object({
   ref: z.union([RESOURCE_REF(), BARE_RESOURCE_REF()])
     .describe("Bereichsreferenz oder relativer Textdateipfad innerhalb von area"),
   area: RESOURCE_AREA.optional(),
+  format: SSE_MCP_TOOL_SCHEMAS.sse_workspace_read_text.shape.format,
+  pageNumber: SSE_MCP_TOOL_SCHEMAS.sse_workspace_read_text.shape.pageNumber,
 }).strict();
 schemasByOperation.workspace_file_write_text = z.object({
   ref: z.union([TEXT_WRITE_REF(), BARE_RESOURCE_REF()])

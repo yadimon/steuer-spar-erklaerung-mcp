@@ -1,5 +1,5 @@
 import { performance } from "node:perf_hooks";
-import { DEFAULT_OPERATION_TIMEOUT_MS, type SseApiOperation, type WorkerResult } from "./api-contract.js";
+import { DEFAULT_OPERATION_TIMEOUT_MS, MAX_WORKSPACE_PDF_BYTES, type SseApiOperation, type WorkerResult } from "./api-contract.js";
 import { ExecutorArgumentError, operationError } from "./executor-errors.js";
 import {
   assertResourceWriteBoundary,
@@ -10,7 +10,8 @@ import {
   type ResolvedResourceReference,
 } from "./resources.js";
 import { runScenario, type ScenarioExecutor } from "./scenario.js";
-import { listWorkspaceFilesBounded, readWorkspaceText, writeWorkspaceText } from "./workspace.js";
+import { decodeWorkspaceUtf8, listWorkspaceFilesBounded, readWorkspaceBytes, writeWorkspaceText } from "./workspace.js";
+import { extractWorkspaceDocument } from "./workspace-document.js";
 
 const WORKSPACE_EXECUTOR_OPERATIONS = [
   "workspace_file_list",
@@ -89,7 +90,11 @@ export async function executeWorkspaceOperation(
         resource.relativePath,
         limit,
         args.includeHashes !== false,
-        { timeoutMs: remainingTimeoutMs, ...(signal ? { signal } : {}) },
+        {
+          timeoutMs: remainingTimeoutMs,
+          ...(signal ? { signal } : {}),
+          ...(args.nameContains ? { nameContains: args.nameContains as string[] } : {}),
+        },
       );
       return redactPaths({
         ok: true,
@@ -107,10 +112,18 @@ export async function executeWorkspaceOperation(
       const resource = resourceArgument(roots, String(args.ref), args.area, "workspace", [
         "cases", "documents", "workspace", "results", "backups",
       ]);
-      const file = readWorkspaceText(resource.root, resource.relativePath);
+      if (args.pageNumber !== undefined && args.format !== "pdf-ocr") {
+        throw new ExecutorArgumentError("pageNumber gehoert ausschliesslich zu format='pdf-ocr'.");
+      }
+      const { info, buffer } = readWorkspaceBytes(resource.root, resource.relativePath,
+        args.format === "pdf-ocr" ? MAX_WORKSPACE_PDF_BYTES : undefined);
+      const document = args.format === "rtf" || args.format === "pdf-ocr"
+        ? await extractWorkspaceDocument(buffer, args.format, Number(args.pageNumber ?? 1),
+          Math.floor(effectiveTimeoutMs - (now() - startedAt)), signal)
+        : { text: decodeWorkspaceUtf8(buffer) };
       const afterRead = stopped("das Lesen der Workspace-Textdatei");
       if (afterRead) return redactPaths(afterRead);
-      return { ...redactPaths({ ok: true, ...file.info, ref: resource.ref }), text: file.text };
+      return { ...redactPaths({ ok: true, ...info, ref: resource.ref }), ...document };
     }
     case "workspace_file_write_text": {
       // Der exklusive Schreibpfad ist auf 1 MiB begrenzt und derzeit

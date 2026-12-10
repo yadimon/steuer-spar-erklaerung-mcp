@@ -518,10 +518,12 @@ try {
     files: [{ ref: "workspace:eins.txt", bytes: 4, sha256: null, hashOmitted: true }],
     truncated: true,
   };
+  const searchArgs = { ref: "workspace:.", limit: 1, includeHashes: false, nameContains: ["eins"] };
   const limitedWorkspace = await client.callTool({
     name: "sse_workspace_files",
-    arguments: { ref: "workspace:.", limit: 1, includeHashes: false },
+    arguments: searchArgs,
   });
+  assert.deepEqual(calls.at(-1), { operation: "workspace_file_list", args: searchArgs });
   assert.notEqual(limitedWorkspace.isError, true);
   assert.equal(limitedWorkspace.structuredContent?.truncated, true,
     "MCP structuredContent muss die kanonische API-Trunkierungsmarkierung erhalten");
@@ -530,6 +532,14 @@ try {
     /"truncated": true/u,
     "Auch die lesbare MCP-Textantwort muss die abgeschnittene Liste kenntlich machen",
   );
+
+  const pdfArgs = { ref: "documents:scan.pdf", format: "pdf-ocr", pageNumber: 2 };
+  const ocr = { pageNumber: 2, pageCount: 3, language: "de-DE" };
+  forcedResult = { ok: true, text: "Seite zwei", ref: pdfArgs.ref, sha256: "b".repeat(64), bytes: 42, ocr };
+  const pdfText = await client.callTool({ name: "sse_workspace_read_text", arguments: pdfArgs });
+  assert.notEqual(pdfText.isError, true);
+  assert.deepEqual(calls.at(-1), { operation: "workspace_file_read_text", args: pdfArgs });
+  assert.deepEqual(pdfText.structuredContent.ocr, ocr);
 
   const visibleTable = {
     headers: ["Bezeichnung", "Betrag", "N"], rowCount: 1,

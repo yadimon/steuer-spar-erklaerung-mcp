@@ -54,7 +54,7 @@ function asArray(value) {
   if (value === null || value === void 0) return [];
   return Array.isArray(value) ? value : [value];
 }
-var SSE_API_VERSION, DEFAULT_API_HOST, DEFAULT_API_PORT, LAUNCH_OPERATION_TIMEOUT_MS, MAX_OPERATION_TIMEOUT_MS, MAX_API_BODY_BYTES, MAX_WORKSPACE_TEXT_BYTES, MAX_API_RESPONSE_BYTES, SSE_API_OPERATIONS, OPERATION_SET;
+var SSE_API_VERSION, DEFAULT_API_HOST, DEFAULT_API_PORT, LAUNCH_OPERATION_TIMEOUT_MS, MAX_OPERATION_TIMEOUT_MS, MAX_API_BODY_BYTES, MAX_WORKSPACE_TEXT_BYTES, MAX_WORKSPACE_PDF_BYTES, MAX_API_RESPONSE_BYTES, SSE_API_OPERATIONS, OPERATION_SET;
 var init_api_contract = __esm({
   "src/api-contract.ts"() {
     "use strict";
@@ -65,6 +65,7 @@ var init_api_contract = __esm({
     MAX_OPERATION_TIMEOUT_MS = 3e5;
     MAX_API_BODY_BYTES = 8 * 1024 * 1024;
     MAX_WORKSPACE_TEXT_BYTES = 1024 * 1024;
+    MAX_WORKSPACE_PDF_BYTES = 16 * 1024 * 1024;
     MAX_API_RESPONSE_BYTES = 40 * 1024 * 1024;
     SSE_API_OPERATIONS = [
       "capabilities",
@@ -21058,10 +21059,13 @@ var init_mcp_schemas_diagnostics = __esm({
       "sse_workspace_files": external_exports.object({
         ref: RESOURCE_REF().optional().describe("Bereich und Unterordner; Vorgabe workspace:."),
         limit: external_exports.number().int("'limit' muss eine ganze Zahl sein.").min(1).max(2e3).optional().describe("Maximale Zahl gelisteter Dateien; Vorgabe 500, Maximum 2000"),
-        includeHashes: external_exports.boolean().optional().describe("SHA256 berechnen; Vorgabe true, false fuer besonders schnelle Listen")
+        includeHashes: external_exports.boolean().optional().describe("SHA256 berechnen; Vorgabe true, false fuer besonders schnelle Listen"),
+        nameContains: external_exports.array(external_exports.string().trim().min(1).max(128)).min(1).max(16).optional().describe("Nur Dateinamen mit mindestens einem der Teiltexte, ohne Gross-/Kleinschreibung. Limit und Hashbudget gelten fuer Treffer.")
       }).strict(),
       "sse_workspace_read_text": external_exports.object({
-        ref: RESOURCE_REF()
+        ref: RESOURCE_REF(),
+        format: external_exports.enum(["utf8", "rtf", "pdf-ocr"]).optional().describe("Vorgabe utf8. rtf liest Klartext. pdf-ocr erkennt eine PDF-Seite lokal mit Windows-OCR. Groesse und SHA256 gehoeren zur Quelldatei."),
+        pageNumber: external_exports.number().int().min(1).max(2147483647).optional().describe("Einbasierte PDF-Seite fuer pdf-ocr. Vorgabe 1. ocr.pageCount nennt die Seitenzahl.")
       }).strict(),
       "sse_workspace_write_text": external_exports.object({
         ref: TEXT_WRITE_REF(),
@@ -22441,11 +22445,14 @@ var init_operation_catalog = __esm({
       ref: external_exports.union([RESOURCE_REF(), BARE_RESOURCE_REF()]).optional().describe("Bereichsreferenz oder relativer Pfad innerhalb von area"),
       area: RESOURCE_AREA.optional(),
       limit: external_exports.number({ error: "'limit' muss eine ganze Zahl sein." }).int("'limit' muss eine ganze Zahl sein.").min(1).max(2e3).optional().describe("Maximale Zahl gelisteter Dateien; Vorgabe 500, Maximum 2000"),
-      includeHashes: external_exports.boolean().optional().describe("SHA256 berechnen; Vorgabe true")
+      includeHashes: external_exports.boolean().optional().describe("SHA256 berechnen; Vorgabe true"),
+      nameContains: SSE_MCP_TOOL_SCHEMAS.sse_workspace_files.shape.nameContains
     }).strict();
     schemasByOperation.workspace_file_read_text = external_exports.object({
       ref: external_exports.union([RESOURCE_REF(), BARE_RESOURCE_REF()]).describe("Bereichsreferenz oder relativer Textdateipfad innerhalb von area"),
-      area: RESOURCE_AREA.optional()
+      area: RESOURCE_AREA.optional(),
+      format: SSE_MCP_TOOL_SCHEMAS.sse_workspace_read_text.shape.format,
+      pageNumber: SSE_MCP_TOOL_SCHEMAS.sse_workspace_read_text.shape.pageNumber
     }).strict();
     schemasByOperation.workspace_file_write_text = external_exports.object({
       ref: external_exports.union([TEXT_WRITE_REF(), BARE_RESOURCE_REF()]).describe(
@@ -23747,7 +23754,17 @@ var init_result_contract = __esm({
         sseExecutableConfigured: OPTIONAL_BOOLEAN
       },
       workspace_file_list: { files: OPTIONAL_ARRAY, truncated: OPTIONAL_BOOLEAN },
-      workspace_file_read_text: { text: OPTIONAL_STRING, sha256: OPTIONAL_STRING },
+      workspace_file_read_text: {
+        text: OPTIONAL_STRING,
+        sha256: OPTIONAL_STRING,
+        bytes: OPTIONAL_NON_NEGATIVE_NUMBER,
+        ref: OPTIONAL_STRING,
+        ocr: external_exports.object({
+          pageNumber: external_exports.number().int().positive(),
+          pageCount: external_exports.number().int().positive(),
+          language: external_exports.string().min(1)
+        }).optional().describe("Lokale Windows-Texterkennung einer einzelnen PDF-Seite")
+      },
       workspace_file_write_text: { ref: OPTIONAL_STRING, sha256: OPTIONAL_STRING, bytes: OPTIONAL_NON_NEGATIVE_NUMBER },
       page: { ueberschrift: OPTIONAL_STRING, hinweis: OPTIONAL_STRING },
       known_page_state: {
@@ -44329,14 +44346,14 @@ function registerDiagnosticTools(registry2) {
     "sse_workspace_files",
     {
       title: "SSE-Arbeitsdateien auflisten",
-      description: "Listet maschinenneutrale Dateireferenzen, Groesse und SHA256 in einem konfigurierten API-Ressourcenbereich. truncated kennzeichnet eindeutig, ob weitere Dateien hinter dem angeforderten Limit liegen. Absolute Pfade, Pfadwechsel und symbolische Links aus dem Arbeitsbereich heraus sind gesperrt."
+      description: "Listet maschinenneutrale Dateireferenzen, Groesse und SHA256 in einem konfigurierten API-Ressourcenbereich. nameContains sucht vor dem Hashen nach Teiltexten im Dateinamen, auch in Unterordnern. truncated zeigt an, ob weitere passende Dateien hinter dem Limit liegen. Absolute Pfade, Pfadwechsel und symbolische Links aus dem Arbeitsbereich heraus sind gesperrt."
     }
   );
   registerShapedApiTool(
     "sse_workspace_read_text",
     {
       title: "SSE-Textdatei lesen",
-      description: "Liest hoechstens 1 MiB UTF-8-Text aus einer maschinenneutralen Ressourcenreferenz und liefert SHA256. Greift nie ueber einen frei angegebenen PC-Pfad zu. Enthaltene lokale Pfade werden sichtbar redigiert; textRedigiert=true sperrt einen unveraenderten Schreib-Roundtrip."
+      description: "Liest eine Datei bis 1 MiB als UTF-8 oder mit format='rtf' als Klartext, etwa einen gespeicherten SSE-Musterbrief. format='pdf-ocr' liest eine Seite aus einem PDF bis 16 MiB. ocr nennt Seite, Seitenzahl und Erkennungssprache. Betrag, Datum und Aktenzeichen aus OCR am Original pruefen. Groesse und SHA256 gehoeren zur Quelldatei. Greift nie ueber einen frei angegebenen PC-Pfad zu. Enthaltene lokale Pfade werden sichtbar redigiert; textRedigiert=true sperrt einen unveraenderten Schreib-Roundtrip."
     },
     (r) => {
       const originalText = typeof r.text === "string" ? r.text : "";

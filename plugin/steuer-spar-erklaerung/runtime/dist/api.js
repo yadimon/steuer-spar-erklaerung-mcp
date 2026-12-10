@@ -60,7 +60,7 @@ function asArray(value) {
   if (value === null || value === void 0) return [];
   return Array.isArray(value) ? value : [value];
 }
-var SSE_API_VERSION, DEFAULT_API_HOST, DEFAULT_API_PORT, DEFAULT_OPERATION_TIMEOUT_MS, LAUNCH_OPERATION_TIMEOUT_MS, MAX_OPERATION_TIMEOUT_MS, MAX_WORKER_QUEUE_DEPTH, MAX_API_BODY_BYTES, MAX_WORKSPACE_TEXT_BYTES, MAX_API_RESPONSE_BYTES, SSE_API_OPERATIONS, OPERATION_SET, LOOPBACK_HOSTNAMES;
+var SSE_API_VERSION, DEFAULT_API_HOST, DEFAULT_API_PORT, DEFAULT_OPERATION_TIMEOUT_MS, LAUNCH_OPERATION_TIMEOUT_MS, MAX_OPERATION_TIMEOUT_MS, MAX_WORKER_QUEUE_DEPTH, MAX_API_BODY_BYTES, MAX_WORKSPACE_TEXT_BYTES, MAX_WORKSPACE_PDF_BYTES, MAX_API_RESPONSE_BYTES, SSE_API_OPERATIONS, OPERATION_SET, LOOPBACK_HOSTNAMES;
 var init_api_contract = __esm({
   "src/api-contract.ts"() {
     "use strict";
@@ -73,6 +73,7 @@ var init_api_contract = __esm({
     MAX_WORKER_QUEUE_DEPTH = 32;
     MAX_API_BODY_BYTES = 8 * 1024 * 1024;
     MAX_WORKSPACE_TEXT_BYTES = 1024 * 1024;
+    MAX_WORKSPACE_PDF_BYTES = 16 * 1024 * 1024;
     MAX_API_RESPONSE_BYTES = 40 * 1024 * 1024;
     SSE_API_OPERATIONS = [
       "capabilities",
@@ -21601,10 +21602,13 @@ var init_mcp_schemas_diagnostics = __esm({
       "sse_workspace_files": external_exports.object({
         ref: RESOURCE_REF().optional().describe("Bereich und Unterordner; Vorgabe workspace:."),
         limit: external_exports.number().int("'limit' muss eine ganze Zahl sein.").min(1).max(2e3).optional().describe("Maximale Zahl gelisteter Dateien; Vorgabe 500, Maximum 2000"),
-        includeHashes: external_exports.boolean().optional().describe("SHA256 berechnen; Vorgabe true, false fuer besonders schnelle Listen")
+        includeHashes: external_exports.boolean().optional().describe("SHA256 berechnen; Vorgabe true, false fuer besonders schnelle Listen"),
+        nameContains: external_exports.array(external_exports.string().trim().min(1).max(128)).min(1).max(16).optional().describe("Nur Dateinamen mit mindestens einem der Teiltexte, ohne Gross-/Kleinschreibung. Limit und Hashbudget gelten fuer Treffer.")
       }).strict(),
       "sse_workspace_read_text": external_exports.object({
-        ref: RESOURCE_REF()
+        ref: RESOURCE_REF(),
+        format: external_exports.enum(["utf8", "rtf", "pdf-ocr"]).optional().describe("Vorgabe utf8. rtf liest Klartext. pdf-ocr erkennt eine PDF-Seite lokal mit Windows-OCR. Groesse und SHA256 gehoeren zur Quelldatei."),
+        pageNumber: external_exports.number().int().min(1).max(2147483647).optional().describe("Einbasierte PDF-Seite fuer pdf-ocr. Vorgabe 1. ocr.pageCount nennt die Seitenzahl.")
       }).strict(),
       "sse_workspace_write_text": external_exports.object({
         ref: TEXT_WRITE_REF(),
@@ -22989,11 +22993,14 @@ var init_operation_catalog = __esm({
       ref: external_exports.union([RESOURCE_REF(), BARE_RESOURCE_REF()]).optional().describe("Bereichsreferenz oder relativer Pfad innerhalb von area"),
       area: RESOURCE_AREA.optional(),
       limit: external_exports.number({ error: "'limit' muss eine ganze Zahl sein." }).int("'limit' muss eine ganze Zahl sein.").min(1).max(2e3).optional().describe("Maximale Zahl gelisteter Dateien; Vorgabe 500, Maximum 2000"),
-      includeHashes: external_exports.boolean().optional().describe("SHA256 berechnen; Vorgabe true")
+      includeHashes: external_exports.boolean().optional().describe("SHA256 berechnen; Vorgabe true"),
+      nameContains: SSE_MCP_TOOL_SCHEMAS.sse_workspace_files.shape.nameContains
     }).strict();
     schemasByOperation.workspace_file_read_text = external_exports.object({
       ref: external_exports.union([RESOURCE_REF(), BARE_RESOURCE_REF()]).describe("Bereichsreferenz oder relativer Textdateipfad innerhalb von area"),
-      area: RESOURCE_AREA.optional()
+      area: RESOURCE_AREA.optional(),
+      format: SSE_MCP_TOOL_SCHEMAS.sse_workspace_read_text.shape.format,
+      pageNumber: SSE_MCP_TOOL_SCHEMAS.sse_workspace_read_text.shape.pageNumber
     }).strict();
     schemasByOperation.workspace_file_write_text = external_exports.object({
       ref: external_exports.union([TEXT_WRITE_REF(), BARE_RESOURCE_REF()]).describe(
@@ -26262,7 +26269,7 @@ import { performance as performance4 } from "node:perf_hooks";
 function hash2(buffer) {
   return createHash3("sha256").update(buffer).digest("hex");
 }
-function decodeUtf8(buffer) {
+function decodeWorkspaceUtf8(buffer) {
   try {
     return new TextDecoder("utf-8", { fatal: true }).decode(buffer);
   } catch {
@@ -26347,16 +26354,20 @@ function validateWorkspaceTextTarget(root, ref) {
 function ensureWorkspace(root) {
   mkdirSync2(root, { recursive: true });
 }
-function readWorkspaceText(root, ref) {
+function readWorkspaceBytes(root, ref, maxBytes = MAX_TEXT_FILE_BYTES) {
   const path = resolveWorkspacePath(root, ref);
   const stats = statSync3(path);
   if (!stats.isFile()) throw new Error("Dateireferenz bezeichnet keine regulaere Datei.");
-  if (stats.size > MAX_TEXT_FILE_BYTES) throw new Error(`Textdatei ist groesser als ${MAX_TEXT_FILE_BYTES} Bytes.`);
-  const buffer = readFileBounded(path, MAX_TEXT_FILE_BYTES);
+  if (stats.size > maxBytes) throw new Error(`Datei ist groesser als ${maxBytes} Bytes.`);
+  const buffer = readFileBounded(path, maxBytes);
   if (resolveWorkspacePath(root, ref) !== path) {
     throw new Error("Dateireferenz wurde waehrend des Lesens ausgetauscht.");
   }
-  return { info: { ref, bytes: buffer.length, sha256: hash2(buffer) }, text: decodeUtf8(buffer) };
+  return { info: { ref, bytes: buffer.length, sha256: hash2(buffer) }, buffer };
+}
+function readWorkspaceText(root, ref) {
+  const { info, buffer } = readWorkspaceBytes(root, ref);
+  return { info, text: decodeWorkspaceUtf8(buffer) };
 }
 function writeWorkspaceText(root, ref, text3) {
   if (typeof text3 !== "string") throw new Error("'text' muss eine Zeichenkette sein.");
@@ -26378,7 +26389,7 @@ function isVanishedPathError(error62) {
   const code = String(error62.code);
   return code === "ENOENT" || code === "ENOTDIR" || code === "EISDIR";
 }
-function* walkWorkspaceFiles(root, ref, limit, includeHashes, maxDirectories, maxTotalHashBytes) {
+function* walkWorkspaceFiles(root, ref, limit, includeHashes, maxDirectories, maxTotalHashBytes, nameContains) {
   if (!Number.isInteger(limit) || limit < 1 || limit > 2e3) {
     throw new Error("Dateilimit muss eine ganze Zahl zwischen 1 und 2000 sein.");
   }
@@ -26393,6 +26404,7 @@ function* walkWorkspaceFiles(root, ref, limit, includeHashes, maxDirectories, ma
   const realRoot = realpathSync3(root);
   const pending = [start];
   const hashBudget = { remaining: maxTotalHashBytes };
+  const terms = nameContains?.map((term) => term.normalize("NFC").toLowerCase());
   let visitedDirectories = 0;
   let emittedFiles = 0;
   while (pending.length > 0) {
@@ -26439,6 +26451,13 @@ function* walkWorkspaceFiles(root, ref, limit, includeHashes, maxDirectories, ma
         if (!entry.isFile()) {
           yield {};
           continue;
+        }
+        if (terms) {
+          const name = entry.name.normalize("NFC").toLowerCase();
+          if (!terms.some((term) => name.includes(term))) {
+            yield {};
+            continue;
+          }
         }
         const file2 = realpathSync3(path);
         if (!inside2(realRoot, file2)) {
@@ -26494,7 +26513,8 @@ async function listWorkspaceFilesBounded(root, ref = ".", limit = 500, includeHa
     limit,
     includeHashes,
     options.maxDirectories ?? MAX_LIST_DIRECTORIES,
-    maxTotalHashBytes
+    maxTotalHashBytes,
+    options.nameContains
   );
   try {
     while (true) {
@@ -27023,6 +27043,102 @@ var init_scenario = __esm({
   }
 });
 
+// src/windows-runtime.ts
+import { existsSync as existsSync9 } from "node:fs";
+import { basename as basename5, join as join7, resolve as resolve12 } from "node:path";
+function resolveWindowsPowerShell(env = process.env) {
+  if (process.platform !== "win32") {
+    throw new Error("SteuerSparErklaerung-Automation wird nur unter Windows unterstuetzt.");
+  }
+  const configured = env.SSE_POWERSHELL_EXE?.trim();
+  const systemRoot = env.SystemRoot?.trim() || env.WINDIR?.trim();
+  const candidates = [
+    configured,
+    systemRoot ? join7(systemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe") : void 0
+  ].filter((entry) => Boolean(entry));
+  for (const candidate of candidates) {
+    const absolute = resolve12(candidate);
+    if (basename5(absolute).toLowerCase() === "powershell.exe" && existsSync9(absolute)) return absolute;
+  }
+  throw new Error(
+    "Windows PowerShell (powershell.exe) wurde im Windows-Systemordner nicht gefunden. Es wird keine globale PowerShell-7-Installation benoetigt."
+  );
+}
+var init_windows_runtime = __esm({
+  "src/windows-runtime.ts"() {
+    "use strict";
+  }
+});
+
+// src/workspace-document.ts
+import { execFile } from "node:child_process";
+import { fileURLToPath as fileURLToPath2 } from "node:url";
+async function extractWorkspaceDocument(buffer, format, pageNumber, timeoutMs, signal) {
+  const aborted2 = () => Object.assign(new Error("Dokumentlesung abgebrochen."), { kind: "aborted" });
+  const timedOut = () => Object.assign(new Error("Zeitbudget fuer die Dokumentlesung ist aufgebraucht."), { kind: "timeout" });
+  if (signal?.aborted) throw aborted2();
+  if (timeoutMs < 1) throw timedOut();
+  if (format === "rtf" && !/^\{\\rtf1(?=[\\\s{}])/u.test(buffer.subarray(0, 8).toString("latin1"))) {
+    throw new Error("Die Datei hat keinen RTF-1-Kopf.");
+  }
+  if (format === "pdf-ocr" && buffer.subarray(0, 5).toString("latin1") !== "%PDF-") {
+    throw new Error("Die Datei hat keinen PDF-Kopf.");
+  }
+  const output2 = await new Promise((resolve17, reject) => {
+    let inputFailed = false;
+    const child = execFile(resolveWindowsPowerShell(), [
+      "-NoLogo",
+      "-NoProfile",
+      "-NonInteractive",
+      "-STA",
+      "-File",
+      readers[format],
+      ...format === "pdf-ocr" ? ["-PageNumber", String(pageNumber)] : []
+    ], {
+      windowsHide: true,
+      encoding: "buffer",
+      maxBuffer: MAX_WORKSPACE_TEXT_BYTES,
+      timeout: timeoutMs,
+      signal
+    }, (error62, stdout) => {
+      if (signal?.aborted) return reject(aborted2());
+      if (error62?.killed && error62.code !== "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") return reject(timedOut());
+      if (format === "pdf-ocr" && error62?.code === 2) return reject(new Error("Die angeforderte PDF-Seite ist nicht vorhanden."));
+      if (format === "pdf-ocr" && error62?.code === 3) return reject(new Error("Windows-OCR ist fuer die installierten Sprachen nicht verfuegbar."));
+      if (error62) return reject(new Error("Dokument ist geschuetzt, unlesbar oder ueberschreitet das Ausgabelimit."));
+      if (inputFailed) return reject(new Error("Dokumenteingabe konnte nicht uebertragen werden."));
+      resolve17(stdout.toString("utf8"));
+    });
+    child.stdin.on("error", () => {
+      inputFailed = true;
+    });
+    child.stdin.end(buffer);
+  });
+  if (format === "rtf") return { text: output2 };
+  const page = pdfPage.parse(JSON.parse(output2));
+  if (page.ocr.pageNumber !== pageNumber || page.ocr.pageNumber > page.ocr.pageCount) {
+    throw new Error("OCR-Ergebnis gehoert nicht zur angeforderten PDF-Seite.");
+  }
+  return page;
+}
+var readers, pdfPage;
+var init_workspace_document = __esm({
+  "src/workspace-document.ts"() {
+    "use strict";
+    init_api_contract();
+    init_zod();
+    init_windows_runtime();
+    readers = {
+      rtf: fileURLToPath2(new URL("../powershell/workspace-read-rtf.ps1", import.meta.url)),
+      "pdf-ocr": fileURLToPath2(new URL("../powershell/workspace-read-pdf-page.ps1", import.meta.url))
+    };
+    pdfPage = external_exports.object({
+      text: external_exports.string(),
+      ocr: external_exports.object({ pageNumber: external_exports.number().int().positive(), pageCount: external_exports.number().int().positive(), language: external_exports.string().min(1) })
+    });
+  }
+});
+
 // src/workspace-executor.ts
 import { performance as performance5 } from "node:perf_hooks";
 function isWorkspaceExecutorOperation(operation) {
@@ -27072,7 +27188,11 @@ async function executeWorkspaceOperation(operation, args, context) {
         resource.relativePath,
         limit,
         args.includeHashes !== false,
-        { timeoutMs: remainingTimeoutMs2, ...signal ? { signal } : {} }
+        {
+          timeoutMs: remainingTimeoutMs2,
+          ...signal ? { signal } : {},
+          ...args.nameContains ? { nameContains: args.nameContains } : {}
+        }
       );
       return redactPaths({
         ok: true,
@@ -27094,10 +27214,24 @@ async function executeWorkspaceOperation(operation, args, context) {
         "results",
         "backups"
       ]);
-      const file2 = readWorkspaceText(resource.root, resource.relativePath);
+      if (args.pageNumber !== void 0 && args.format !== "pdf-ocr") {
+        throw new ExecutorArgumentError("pageNumber gehoert ausschliesslich zu format='pdf-ocr'.");
+      }
+      const { info, buffer } = readWorkspaceBytes(
+        resource.root,
+        resource.relativePath,
+        args.format === "pdf-ocr" ? MAX_WORKSPACE_PDF_BYTES : void 0
+      );
+      const document = args.format === "rtf" || args.format === "pdf-ocr" ? await extractWorkspaceDocument(
+        buffer,
+        args.format,
+        Number(args.pageNumber ?? 1),
+        Math.floor(effectiveTimeoutMs - (now() - startedAt)),
+        signal
+      ) : { text: decodeWorkspaceUtf8(buffer) };
       const afterRead = stopped("das Lesen der Workspace-Textdatei");
       if (afterRead) return redactPaths(afterRead);
-      return { ...redactPaths({ ok: true, ...file2.info, ref: resource.ref }), text: file2.text };
+      return { ...redactPaths({ ok: true, ...info, ref: resource.ref }), ...document };
     }
     case "workspace_file_write_text": {
       const beforeWrite = stopped("das Schreiben der Workspace-Textdatei");
@@ -27137,6 +27271,7 @@ var init_workspace_executor = __esm({
     init_resources();
     init_scenario();
     init_workspace();
+    init_workspace_document();
     WORKSPACE_EXECUTOR_OPERATIONS = [
       "workspace_file_list",
       "workspace_file_read_text",
@@ -27148,22 +27283,22 @@ var init_workspace_executor = __esm({
 
 // src/configuration-fingerprint.ts
 import { createHash as createHash5 } from "node:crypto";
-import { resolve as resolve12 } from "node:path";
+import { resolve as resolve13 } from "node:path";
 function optionalResolved(path) {
-  return path ? resolve12(path) : null;
+  return path ? resolve13(path) : null;
 }
 function configurationFingerprint(config2) {
   const stable = {
     profileId: config2.profileId,
     caseDir: optionalResolved(config2.caseDir),
-    documentsDir: resolve12(config2.documentsDir),
-    workspaceDir: resolve12(config2.workspaceDir),
-    resultDir: resolve12(config2.resultDir),
-    backupsDir: resolve12(config2.backupsDir),
+    documentsDir: resolve13(config2.documentsDir),
+    workspaceDir: resolve13(config2.workspaceDir),
+    resultDir: resolve13(config2.resultDir),
+    backupsDir: resolve13(config2.backupsDir),
     sseExecutable: optionalResolved(config2.sseExecutable),
     operateExperimental: config2.operateExperimental === true,
     ...config2.qtNativeRuntime ? { qtNativeRuntime: {
-      directory: resolve12(config2.qtNativeRuntime.directory),
+      directory: resolve13(config2.qtNativeRuntime.directory),
       manifestSha256: config2.qtNativeRuntime.manifestSha256
     } } : {}
   };
@@ -27782,7 +27917,7 @@ var init_owned_file = __esm({
 // src/working-copy-executor.ts
 import { createHash as createHash8 } from "node:crypto";
 import { lstat as lstat2, open as open5, stat as stat4 } from "node:fs/promises";
-import { dirname as dirname8, extname as extname3, resolve as resolve13 } from "node:path";
+import { dirname as dirname8, extname as extname3, resolve as resolve14 } from "node:path";
 import { performance as performance7 } from "node:perf_hooks";
 function errorCode2(error62) {
   return error62 && typeof error62 === "object" && "code" in error62 ? String(error62.code) : "";
@@ -27908,8 +28043,8 @@ async function executeLocalWorkingCopy(options) {
     if (typeof sourceRaw !== "string" || !sourceRaw || typeof targetRaw !== "string" || !targetRaw || typeof expectedHashRaw !== "string" || !/^[A-Fa-f0-9]{64}$/u.test(expectedHashRaw)) {
       return localResult(operationError("source, target und expectedSourceHash sind Pflicht.", "bad-args"));
     }
-    sourcePath = resolve13(sourceRaw);
-    targetPath = resolve13(targetRaw);
+    sourcePath = resolve14(sourceRaw);
+    targetPath = resolve14(targetRaw);
     const expectedHash = expectedHashRaw.toUpperCase();
     checkStopped();
     try {
@@ -28279,7 +28414,7 @@ var init_local_file_transaction = __esm({
 // src/backup-executor.ts
 import { createHash as createHash9 } from "node:crypto";
 import { open as open6, readdir as readdir3, stat as stat6 } from "node:fs/promises";
-import { join as join7, resolve as resolve14 } from "node:path";
+import { join as join8, resolve as resolve15 } from "node:path";
 import { performance as performance8 } from "node:perf_hooks";
 async function sourceInventoryStillStable(path, identity, expectedNames, profile) {
   if (!await directoryStillOwned(path, identity)) return false;
@@ -28332,8 +28467,8 @@ async function executeLocalBackup(options) {
     if (typeof directoryRaw !== "string" || !directoryRaw || typeof destinationRaw !== "string" || !destinationRaw) {
       return localResult(operationError("dir und dest sind Pflicht.", "bad-args"));
     }
-    const directory = resolve14(directoryRaw);
-    destination = resolve14(destinationRaw);
+    const directory = resolve15(directoryRaw);
+    destination = resolve15(destinationRaw);
     let directoryState;
     try {
       directoryState = await stat6(directory, { bigint: true });
@@ -28382,8 +28517,8 @@ async function executeLocalBackup(options) {
       if (!await sourceInventoryStillStable(directory, directoryState, names, options.profile)) {
         throw new LocalFileError("Fallbestand wurde waehrend der Sicherung veraendert.", "postcondition-failed");
       }
-      const source = join7(directory, name);
-      const target = join7(destination, name);
+      const source = join8(directory, name);
+      const target = join8(destination, name);
       const sourceInfo = await readCaseFileInfo(source, options.profile, {
         timeoutMs: remainingMs(),
         ...options.signal ? { signal: options.signal } : {}
@@ -28430,7 +28565,7 @@ async function executeLocalBackup(options) {
       throw new LocalFileError("Sicherungsziel wurde vor dem Manifest veraendert.", "postcondition-failed");
     }
     const hashes = copied.map((entry) => ({ file: entry.name, sha256: entry.sha256 }));
-    const manifestPath = join7(destination, "pruefsummen.csv");
+    const manifestPath = join8(destination, "pruefsummen.csv");
     const manifestBytes = csvManifest(hashes);
     const manifestHash = createHash9("sha256").update(manifestBytes).digest("hex").toUpperCase();
     manifestHandle = await open6(manifestPath, "wx+");
@@ -28486,8 +28621,8 @@ async function executeLocalBackup(options) {
         path: manifest.path,
         ownership: manifest.complete ? await removeOwnedFile(manifest.path, manifest.identity, manifest.bytes, manifest.sha256) : await removeOwnedFilePrefix(manifest.path, manifest.identity, manifest.content)
       });
-    } else if (destination && await pathExists3(join7(destination, "pruefsummen.csv")).catch(() => false)) {
-      removals.push({ path: join7(destination, "pruefsummen.csv"), ownership: { stillOwned: false, removed: false } });
+    } else if (destination && await pathExists3(join8(destination, "pruefsummen.csv")).catch(() => false)) {
+      removals.push({ path: join8(destination, "pruefsummen.csv"), ownership: { stillOwned: false, removed: false } });
     }
     for (const file2 of [...copied].reverse()) {
       removals.push({
@@ -28501,7 +28636,7 @@ async function executeLocalBackup(options) {
       if (destinationDirectory.identity && await directoryStillOwned(destination, destinationDirectory.identity)) {
         try {
           for (const name of await readdir3(destination)) {
-            const path = join7(destination, name);
+            const path = join8(destination, name);
             if (!retainedTargets.includes(path)) retainedTargets.push(path);
           }
         } catch {
@@ -28696,8 +28831,8 @@ var init_archive_file_copy = __esm({
 });
 
 // src/sse-process-guard.ts
-import { execFile } from "node:child_process";
-import { join as join8 } from "node:path";
+import { execFile as execFile2 } from "node:child_process";
+import { join as join9 } from "node:path";
 import { promisify } from "node:util";
 function parseTasklistSseOutput(stdout) {
   const lines = stdout.split(/\r?\n/u).map((line) => line.trim()).filter(Boolean);
@@ -28714,7 +28849,7 @@ async function hasRunningSseProcess() {
   if (!systemRoot) {
     throw new LocalFileError("Windows-Systempfad fuer die SSE-Prozesspruefung fehlt.", "precondition-failed");
   }
-  const executable = join8(systemRoot, "System32", "tasklist.exe");
+  const executable = join9(systemRoot, "System32", "tasklist.exe");
   try {
     const result = await execFileAsync(executable, ["/FI", "IMAGENAME eq SSE.exe", "/NH", "/FO", "CSV"], {
       encoding: "utf8",
@@ -28737,14 +28872,14 @@ var init_sse_process_guard = __esm({
     "use strict";
     init_local_file_transaction();
     TASKLIST_TIMEOUT_MS = 5e3;
-    execFileAsync = promisify(execFile);
+    execFileAsync = promisify(execFile2);
   }
 });
 
 // src/archive-executor.ts
 import { createHash as createHash11 } from "node:crypto";
 import { open as open8, readdir as readdir4, stat as stat8, unlink as unlink3 } from "node:fs/promises";
-import { basename as basename5, join as join9, resolve as resolve15 } from "node:path";
+import { basename as basename6, join as join10, resolve as resolve16 } from "node:path";
 import { performance as performance9 } from "node:perf_hooks";
 function asArchiveArguments(value) {
   if (!Array.isArray(value) || !value.length) return void 0;
@@ -28809,7 +28944,7 @@ async function caseInventory(directory, profile) {
   return { names, byLowerName, collision };
 }
 async function writeVerifiedManifest(destination, rows, writeManifest) {
-  const path = join9(destination, "pruefsummen.csv");
+  const path = join10(destination, "pruefsummen.csv");
   const content = csvManifest(rows);
   const sha2562 = createHash11("sha256").update(content).digest("hex").toUpperCase();
   const handle = await open8(path, "wx+");
@@ -28845,7 +28980,7 @@ async function preserveRecoveryCopy(file2, directory, directoryIdentity) {
   if (!directoryIdentity || !await directoryStillOwned(directory, directoryIdentity)) return void 0;
   const stem = `.sse-recovery-${file2.expectedSha256.slice(0, 16)}-${file2.actualName}`;
   for (let attempt = 0; attempt < 100; attempt += 1) {
-    const path = join9(directory, `${stem}${attempt === 0 ? "" : `.${attempt}`}.bin`);
+    const path = join10(directory, `${stem}${attempt === 0 ? "" : `.${attempt}`}.bin`);
     try {
       const copy = await copyOpenFileToArchive(
         file2.handle,
@@ -28902,8 +29037,8 @@ async function executeLocalArchive(options) {
     if (typeof directoryRaw !== "string" || !directoryRaw || typeof destinationRaw !== "string" || !destinationRaw || !archiveArguments.length || !remainingArguments.length) {
       return localResult(operationError("dir, dest, cases und expectedRemaining sind Pflicht und duerfen nicht leer sein.", "bad-args"));
     }
-    directory = resolve15(directoryRaw);
-    destination = resolve15(destinationRaw);
+    directory = resolve16(directoryRaw);
+    destination = resolve16(destinationRaw);
     try {
       directoryIdentity = await stat8(directory, { bigint: true });
     } catch (error62) {
@@ -28925,7 +29060,7 @@ async function executeLocalArchive(options) {
     const seen = /* @__PURE__ */ new Set();
     for (const entry of allArguments) {
       const key = entry.name.toLowerCase();
-      if (!entry.name || basename5(entry.name) !== entry.name || !isProfileCaseFileName(entry.name, options.profile, true)) {
+      if (!entry.name || basename6(entry.name) !== entry.name || !isProfileCaseFileName(entry.name, options.profile, true)) {
         return localResult(operationError(`Ungueltiger Fallname '${entry.name}'. Nur ein einfacher Falldateiname ist erlaubt.`, "bad-args"));
       }
       if (!/^[0-9A-F]{64}$/u.test(entry.expectedSha256)) {
@@ -28968,7 +29103,7 @@ async function executeLocalArchive(options) {
       const actualName = inventory.byLowerName.get(entry.name.toLowerCase());
       if (!actualName) throw new LocalFileError(`Fall '${entry.name}' fehlt waehrend der Archivvorbereitung.`, "resource-changed");
       const file2 = await bindCase(
-        join9(directory, actualName),
+        join10(directory, actualName),
         entry,
         actualName,
         options.profile,
@@ -29013,7 +29148,7 @@ async function executeLocalArchive(options) {
       if (!await sourcePathStillBound(file2)) {
         throw new LocalFileError(`Fall '${file2.actualName}' wurde vor dem Verschieben veraendert.`, "postcondition-failed");
       }
-      const target = join9(destination, file2.actualName);
+      const target = join10(destination, file2.actualName);
       const copied = await copyOpenFileToArchive(
         file2.handle,
         target,
@@ -29095,7 +29230,7 @@ async function executeLocalArchive(options) {
       dest: destination,
       files: moved.map((entry) => ({ name: entry.actualName, sha256: entry.expectedSha256 })),
       remaining: remainingArguments.map((entry) => ({ name: entry.name, sha256: entry.expectedSha256 })),
-      manifest: join9(destination, "pruefsummen.csv"),
+      manifest: join10(destination, "pruefsummen.csv"),
       verified: true,
       recoverable: true
     });
@@ -29160,7 +29295,7 @@ async function executeLocalArchive(options) {
     const destinationDirectory = createdDirectories.find((entry) => entry.path === destination);
     if (destinationDirectory?.identity && await directoryStillOwned(destination, destinationDirectory.identity)) {
       for (const name of await readdir4(destination).catch(() => [])) {
-        const path = join9(destination, name);
+        const path = join10(destination, name);
         if (!retainedTargets.includes(path)) retainedTargets.push(path);
       }
     }
@@ -36305,7 +36440,7 @@ var init_table_add_seek = __esm({
 });
 
 // src/api-executor.ts
-import { existsSync as existsSync9, mkdirSync as mkdirSync3, readdirSync as readdirSync3, rmdirSync } from "node:fs";
+import { existsSync as existsSync10, mkdirSync as mkdirSync3, readdirSync as readdirSync3, rmdirSync } from "node:fs";
 import { dirname as dirname10 } from "node:path";
 import { performance as performance16 } from "node:perf_hooks";
 function withResourceIdentity4(redactPaths, result, resourceRefs = {}) {
@@ -36594,7 +36729,7 @@ function createApiExecutor(config2, rawWorker, dependencies = {}) {
       if (internalUstvaPage && operation === "page") {
         configured.args.internalUstvaPage = true;
       }
-      if (operation === "screenshot" && typeof configured.args.path === "string" && existsSync9(configured.args.path)) {
+      if (operation === "screenshot" && typeof configured.args.path === "string" && existsSync10(configured.args.path)) {
         throw new ExecutorArgumentError(
           "Screenshot-Zieldatei existiert bereits; fuer Kontrollbilder immer eine neue results:-Referenz verwenden."
         );
@@ -36603,7 +36738,7 @@ function createApiExecutor(config2, rawWorker, dependencies = {}) {
         const result2 = await executeLaunchOperation(configured.args, timeoutMs, signal, worker);
         return withResourceIdentity4(redactPaths, result2, configured.resourceRefs);
       }
-      if (operation === "list_cases" && configured.args.verbose !== true && typeof configured.args.dir === "string" && existsSync9(configured.args.dir)) {
+      if (operation === "list_cases" && configured.args.verbose !== true && typeof configured.args.dir === "string" && existsSync10(configured.args.dir)) {
         const effectiveTimeoutMs = timeoutMs ?? DEFAULT_OPERATION_TIMEOUT_MS;
         const localStartedAt = performance16.now();
         try {
@@ -36641,7 +36776,7 @@ function createApiExecutor(config2, rawWorker, dependencies = {}) {
         }
       }
       let createdExportDirectory;
-      if (operation === "export_csv" && typeof configured.args.dir === "string" && configured.resourceRefs.resultRef?.startsWith("results:") && !existsSync9(configured.args.dir)) {
+      if (operation === "export_csv" && typeof configured.args.dir === "string" && configured.resourceRefs.resultRef?.startsWith("results:") && !existsSync10(configured.args.dir)) {
         const firstCreatedDirectory = mkdirSync3(configured.args.dir, { recursive: true });
         if (firstCreatedDirectory === void 0) {
           throw new ExecutorArgumentError(
@@ -36658,7 +36793,7 @@ function createApiExecutor(config2, rawWorker, dependencies = {}) {
         if (createdExportDirectory && result?.ok !== true) {
           try {
             let candidate = configured.args.dir;
-            while (typeof candidate === "string" && existsSync9(candidate) && readdirSync3(candidate).length === 0) {
+            while (typeof candidate === "string" && existsSync10(candidate) && readdirSync3(candidate).length === 0) {
               rmdirSync(candidate);
               if (candidate === createdExportDirectory) break;
               candidate = dirname10(candidate);
@@ -37884,7 +38019,17 @@ var init_result_contract = __esm({
         sseExecutableConfigured: OPTIONAL_BOOLEAN
       },
       workspace_file_list: { files: OPTIONAL_ARRAY, truncated: OPTIONAL_BOOLEAN },
-      workspace_file_read_text: { text: OPTIONAL_STRING, sha256: OPTIONAL_STRING },
+      workspace_file_read_text: {
+        text: OPTIONAL_STRING,
+        sha256: OPTIONAL_STRING,
+        bytes: OPTIONAL_NON_NEGATIVE_NUMBER,
+        ref: OPTIONAL_STRING,
+        ocr: external_exports.object({
+          pageNumber: external_exports.number().int().positive(),
+          pageCount: external_exports.number().int().positive(),
+          language: external_exports.string().min(1)
+        }).optional().describe("Lokale Windows-Texterkennung einer einzelnen PDF-Seite")
+      },
       workspace_file_write_text: { ref: OPTIONAL_STRING, sha256: OPTIONAL_STRING, bytes: OPTIONAL_NON_NEGATIVE_NUMBER },
       page: { ueberschrift: OPTIONAL_STRING, hinweis: OPTIONAL_STRING },
       known_page_state: {
@@ -39224,33 +39369,6 @@ var init_api_server = __esm({
   }
 });
 
-// src/windows-runtime.ts
-import { existsSync as existsSync10 } from "node:fs";
-import { basename as basename6, join as join10, resolve as resolve16 } from "node:path";
-function resolveWindowsPowerShell(env = process.env) {
-  if (process.platform !== "win32") {
-    throw new Error("SteuerSparErklaerung-Automation wird nur unter Windows unterstuetzt.");
-  }
-  const configured = env.SSE_POWERSHELL_EXE?.trim();
-  const systemRoot = env.SystemRoot?.trim() || env.WINDIR?.trim();
-  const candidates = [
-    configured,
-    systemRoot ? join10(systemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe") : void 0
-  ].filter((entry) => Boolean(entry));
-  for (const candidate of candidates) {
-    const absolute = resolve16(candidate);
-    if (basename6(absolute).toLowerCase() === "powershell.exe" && existsSync10(absolute)) return absolute;
-  }
-  throw new Error(
-    "Windows PowerShell (powershell.exe) wurde im Windows-Systemordner nicht gefunden. Es wird keine globale PowerShell-7-Installation benoetigt."
-  );
-}
-var init_windows_runtime = __esm({
-  "src/windows-runtime.ts"() {
-    "use strict";
-  }
-});
-
 // src/desktop-marker.ts
 import { join as join11 } from "node:path";
 function desktopMarkerPath(env = process.env) {
@@ -39381,7 +39499,7 @@ var init_worker_table_capability = __esm({
 // src/worker-prewarm.ts
 import { spawn } from "node:child_process";
 import { availableParallelism, constants as osConstants, setPriority, totalmem } from "node:os";
-import { fileURLToPath as fileURLToPath2 } from "node:url";
+import { fileURLToPath as fileURLToPath3 } from "node:url";
 import { dirname as dirname11, join as join12 } from "node:path";
 function setSparePriority(child, priority) {
   if (child.pid === void 0) return;
@@ -39648,7 +39766,7 @@ var init_worker_prewarm = __esm({
     "use strict";
     init_windows_runtime();
     init_worker_table_capability();
-    HERE = dirname11(fileURLToPath2(import.meta.url));
+    HERE = dirname11(fileURLToPath3(import.meta.url));
     WORKER_SCRIPT = join12(HERE, "..", "powershell", "sse-worker.ps1");
     MAX_HANDSHAKE_BYTES = 4096;
     PREWARM_STARTUP_TIMEOUT_MS = positiveDurationFromEnvironment(
@@ -39712,7 +39830,7 @@ var init_worker_read_deadline = __esm({
 import { spawn as spawn2 } from "node:child_process";
 import { createHash as createHash15 } from "node:crypto";
 import { dirname as dirname12, join as join13 } from "node:path";
-import { fileURLToPath as fileURLToPath3 } from "node:url";
+import { fileURLToPath as fileURLToPath4 } from "node:url";
 import { performance as performance18 } from "node:perf_hooks";
 async function readGuiLaunchJob(signal, dependencies = {}) {
   if (signal?.aborted) throw new Error("aborted");
@@ -39847,7 +39965,7 @@ var init_gui_launch_lifetime = __esm({
   "src/gui-launch-lifetime.ts"() {
     "use strict";
     init_bounded_files();
-    ROOT = join13(dirname12(fileURLToPath3(import.meta.url)), "..", "powershell");
+    ROOT = join13(dirname12(fileURLToPath4(import.meta.url)), "..", "powershell");
     PROBE_TIMEOUT_MS = 1e4;
     MAX_OUTPUT_BYTES = 4096;
     PROBE_CLEANUP_MS = 1e3;
@@ -39860,7 +39978,7 @@ import { spawn as spawn3 } from "node:child_process";
 import { createHash as createHash16, randomUUID as randomUUID5 } from "node:crypto";
 import { closeSync as closeSync3, openSync as openSync3, unlinkSync as unlinkSync3, writeFileSync as writeFileSync3 } from "node:fs";
 import { tmpdir } from "node:os";
-import { fileURLToPath as fileURLToPath4 } from "node:url";
+import { fileURLToPath as fileURLToPath5 } from "node:url";
 import { dirname as dirname13, join as join14 } from "node:path";
 function createWorkerArgumentsFile(args) {
   let bytes;
@@ -40275,7 +40393,7 @@ var init_worker = __esm({
     init_worker_read_deadline();
     init_worker_operation_policy();
     init_gui_launch_lifetime();
-    HERE2 = dirname13(fileURLToPath4(import.meta.url));
+    HERE2 = dirname13(fileURLToPath5(import.meta.url));
     WORKER = join14(HERE2, "..", "powershell", "sse-worker.ps1");
     DESKTOP_LAUNCHER = join14(HERE2, "..", "powershell", "run-on-desktop.ps1");
     TASKKILL = join14(
@@ -40750,7 +40868,7 @@ var init_qt_native_broker = __esm({
 });
 
 // src/native-desktop-status.ts
-import { execFile as execFile2 } from "node:child_process";
+import { execFile as execFile3 } from "node:child_process";
 import { createHash as createHash18 } from "node:crypto";
 import { win32 as win322 } from "node:path";
 import { performance as performance19 } from "node:perf_hooks";
@@ -40806,7 +40924,7 @@ function parseNativeDesktopStatus(value, marker, options) {
 }
 async function readNativeStatus(marker, options) {
   return new Promise((resolve17, reject) => {
-    const child = execFile2(options.package.loaderPath, ["--stdin"], {
+    const child = execFile3(options.package.loaderPath, ["--stdin"], {
       windowsHide: true,
       encoding: "buffer",
       maxBuffer: 1024 * 1024,
@@ -40917,7 +41035,7 @@ var init_native_desktop_status = __esm({
 });
 
 // src/native-desktop-start.ts
-import { execFile as execFile3 } from "node:child_process";
+import { execFile as execFile4 } from "node:child_process";
 import { createHash as createHash19 } from "node:crypto";
 import { statSync as statSync6 } from "node:fs";
 import { win32 as win323 } from "node:path";
@@ -41025,7 +41143,7 @@ async function executeNativeDesktopStart(options) {
     const body = Buffer.from(JSON.stringify(request));
     if (body.length > 65536) throw failure4("native-request-size", "Native desktop start request exceeds its bound.");
     const result = await new Promise((resolve17, reject) => {
-      const child = execFile3(options.package.loaderPath, ["--stdin"], {
+      const child = execFile4(options.package.loaderPath, ["--stdin"], {
         windowsHide: true,
         encoding: "buffer",
         maxBuffer: 1024 * 1024,
@@ -41155,7 +41273,7 @@ var init_native_desktop_start = __esm({
 });
 
 // src/native-desktop-stop.ts
-import { execFile as execFile4 } from "node:child_process";
+import { execFile as execFile5 } from "node:child_process";
 import { performance as performance21 } from "node:perf_hooks";
 import { win32 as win324 } from "node:path";
 function parseNativeDesktopStop(value, marker, options) {
@@ -41198,7 +41316,7 @@ async function executeNativeDesktopStop(options) {
       deadlineUnixMs: Date.now() + remaining - 500
     };
     const result = await new Promise((resolve17, reject) => {
-      const child = execFile4(options.package.loaderPath, ["--stdin"], {
+      const child = execFile5(options.package.loaderPath, ["--stdin"], {
         windowsHide: true,
         encoding: "buffer",
         maxBuffer: 1024 * 1024,
@@ -41282,7 +41400,7 @@ var init_native_desktop_stop = __esm({
 });
 
 // src/qt-native-discovery.ts
-import { execFile as execFile5 } from "node:child_process";
+import { execFile as execFile6 } from "node:child_process";
 import { isAbsolute as isAbsolute9 } from "node:path";
 function parseQtNativeDiscovery(value, options) {
   const found = discoverySchema.parse(value);
@@ -41319,7 +41437,7 @@ async function discoverQtNativeTarget(options) {
   const body = Buffer.from(JSON.stringify(request));
   if (body.length > 65536) throw failure6("native-request-size", "Native discovery request exceeds its bound.");
   return new Promise((resolveTarget, reject) => {
-    const child = execFile5(options.package.loaderPath, ["--stdin"], {
+    const child = execFile6(options.package.loaderPath, ["--stdin"], {
       windowsHide: true,
       encoding: "buffer",
       maxBuffer: 65536,

@@ -51,6 +51,7 @@ interface WorkspaceWalkItem {
 }
 
 export interface BoundedWorkspaceListOptions {
+  nameContains?: readonly string[];
   signal?: AbortSignal;
   timeoutMs?: number;
   maxDirectories?: number;
@@ -74,7 +75,7 @@ function hash(buffer: Buffer): string {
   return createHash("sha256").update(buffer).digest("hex");
 }
 
-function decodeUtf8(buffer: Buffer): string {
+export function decodeWorkspaceUtf8(buffer: Buffer): string {
   try {
     return new TextDecoder("utf-8", { fatal: true }).decode(buffer);
   } catch {
@@ -188,16 +189,21 @@ export function ensureWorkspace(root: string): void {
   mkdirSync(root, { recursive: true });
 }
 
-export function readWorkspaceText(root: string, ref: string): { info: TextFileInfo; text: string } {
+export function readWorkspaceBytes(root: string, ref: string, maxBytes = MAX_TEXT_FILE_BYTES): { info: TextFileInfo; buffer: Buffer } {
   const path = resolveWorkspacePath(root, ref);
   const stats = statSync(path);
   if (!stats.isFile()) throw new Error("Dateireferenz bezeichnet keine regulaere Datei.");
-  if (stats.size > MAX_TEXT_FILE_BYTES) throw new Error(`Textdatei ist groesser als ${MAX_TEXT_FILE_BYTES} Bytes.`);
-  const buffer = readFileBounded(path, MAX_TEXT_FILE_BYTES);
+  if (stats.size > maxBytes) throw new Error(`Datei ist groesser als ${maxBytes} Bytes.`);
+  const buffer = readFileBounded(path, maxBytes);
   if (resolveWorkspacePath(root, ref) !== path) {
     throw new Error("Dateireferenz wurde waehrend des Lesens ausgetauscht.");
   }
-  return { info: { ref, bytes: buffer.length, sha256: hash(buffer) }, text: decodeUtf8(buffer) };
+  return { info: { ref, bytes: buffer.length, sha256: hash(buffer) }, buffer };
+}
+
+export function readWorkspaceText(root: string, ref: string): { info: TextFileInfo; text: string } {
+  const { info, buffer } = readWorkspaceBytes(root, ref);
+  return { info, text: decodeWorkspaceUtf8(buffer) };
 }
 
 export function writeWorkspaceText(
@@ -237,6 +243,7 @@ function* walkWorkspaceFiles(
   includeHashes: boolean,
   maxDirectories: number,
   maxTotalHashBytes: number,
+  nameContains?: readonly string[],
 ): Generator<WorkspaceWalkItem> {
   if (!Number.isInteger(limit) || limit < 1 || limit > 2_000) {
     throw new Error("Dateilimit muss eine ganze Zahl zwischen 1 und 2000 sein.");
@@ -252,6 +259,7 @@ function* walkWorkspaceFiles(
   const realRoot = realpathSync(root);
   const pending = [start];
   const hashBudget: WorkspaceHashBudget = { remaining: maxTotalHashBytes };
+  const terms = nameContains?.map((term) => term.normalize("NFC").toLowerCase());
   let visitedDirectories = 0;
   let emittedFiles = 0;
   while (pending.length > 0) {
@@ -300,6 +308,13 @@ function* walkWorkspaceFiles(
         if (!entry.isFile()) {
           yield {};
           continue;
+        }
+        if (terms) {
+          const name = entry.name.normalize("NFC").toLowerCase();
+          if (!terms.some((term) => name.includes(term))) {
+            yield {};
+            continue;
+          }
         }
         const file = realpathSync(path);
         if (!inside(realRoot, file)) {
@@ -385,6 +400,7 @@ export async function listWorkspaceFilesBounded(
     includeHashes,
     options.maxDirectories ?? MAX_LIST_DIRECTORIES,
     maxTotalHashBytes,
+    options.nameContains,
   );
   try {
     while (true) {

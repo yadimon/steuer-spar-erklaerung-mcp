@@ -31,9 +31,15 @@ export const SSE_MCP_DIAGNOSTIC_SCHEMAS = {
     limit: z.number().int("'limit' muss eine ganze Zahl sein.").min(1).max(2000).optional()
       .describe("Maximale Zahl gelisteter Dateien; Vorgabe 500, Maximum 2000"),
     includeHashes: z.boolean().optional().describe("SHA256 berechnen; Vorgabe true, false fuer besonders schnelle Listen"),
+    nameContains: z.array(z.string().trim().min(1).max(128)).min(1).max(16).optional()
+      .describe("Nur Dateinamen mit mindestens einem der Teiltexte, ohne Gross-/Kleinschreibung. Limit und Hashbudget gelten fuer Treffer."),
   }).strict(),
   "sse_workspace_read_text": z.object({
     ref: RESOURCE_REF(),
+    format: z.enum(["utf8", "rtf", "pdf-ocr"]).optional()
+      .describe("Vorgabe utf8. rtf liest Klartext. pdf-ocr erkennt eine PDF-Seite lokal mit Windows-OCR. Groesse und SHA256 gehoeren zur Quelldatei."),
+    pageNumber: z.number().int().min(1).max(2147483647).optional()
+      .describe("Einbasierte PDF-Seite fuer pdf-ocr. Vorgabe 1. ocr.pageCount nennt die Seitenzahl."),
   }).strict(),
   "sse_workspace_write_text": z.object({
     ref: TEXT_WRITE_REF(),

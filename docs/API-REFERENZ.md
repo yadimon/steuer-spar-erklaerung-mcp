@@ -968,7 +968,7 @@ Operation: `workspace_file_list` (lesend).
 
 **SSE-Textdatei lesen**
 
-Liest hoechstens 1 MiB UTF-8-Text aus einer maschinenneutralen Ressourcenreferenz und liefert SHA256.
+Liest eine Datei bis 1 MiB als UTF-8 oder mit format='rtf' als Klartext, etwa einen gespeicherten SSE-Musterbrief.
 
 Operation: `workspace_file_read_text` (lesend).
 

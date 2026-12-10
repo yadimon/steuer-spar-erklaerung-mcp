@@ -18,13 +18,13 @@
     },
     {
       "path": "dist/api.js",
-      "sha256": "f82262f147660bd78bdc192b3ba4612624501b71a7190e00edcd100741a33fc9",
-      "size": 1798082
+      "sha256": "3c9192c1bd9ee580bc8fce38d561285b7ce39eeda3f2fc4bca9326d1e451dda2",
+      "size": 1803825
     },
     {
       "path": "dist/mcp.js",
-      "sha256": "7a7cc82d64d1280c3780cc55b990dcf9c258ad8bbb964cf2bdbbb586cb4cb27e",
-      "size": 1816220
+      "sha256": "f0d4f6991cf3cfb421b77f965b12c54dc0cd0770fc3944ec49f5fc68956d9795",
+      "size": 1817894
     },
     {
       "path": "powershell/akad-parser.ps1",
@@ -78,8 +78,8 @@
     },
     {
       "path": "powershell/render-pdf.ps1",
-      "sha256": "4b66535793b2df327e6831bfbce7e541b3de53bb333518ce619a22694f403f66",
-      "size": 4768
+      "sha256": "de771a4990312c9157c5713aab572be657ebc74bb02f3c3c6b8d5c0047a19176",
+      "size": 3846
     },
     {
       "path": "powershell/run-on-desktop.ps1",
@@ -177,9 +177,24 @@
       "size": 2806
     },
     {
+      "path": "powershell/winrt-async.ps1",
+      "sha256": "292a5da1a617bb0a74418ead4065bc826822ad1bf0d52ca8e1080f2cda418e2a",
+      "size": 968
+    },
+    {
       "path": "powershell/worker-transport-common.ps1",
       "sha256": "4c146bd9bf9f3d1a054eec08c315871882915fc54a1e58531caa057ca9429fa9",
       "size": 2426
+    },
+    {
+      "path": "powershell/workspace-read-pdf-page.ps1",
+      "sha256": "3dd5a7b88e3df65db66a3d0a5e0d99ff52350b0ae08e999e88c8928bbd01dca2",
+      "size": 3314
+    },
+    {
+      "path": "powershell/workspace-read-rtf.ps1",
+      "sha256": "ec9fdcb08a76cbbf993b50fdc9cee342ce9aa47057988f29bce687dbdbcd753c",
+      "size": 757
     },
     {
       "path": "profiles/2024/page-objects.json",
