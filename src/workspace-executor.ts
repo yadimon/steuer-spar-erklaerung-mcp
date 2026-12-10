@@ -117,6 +117,9 @@ export async function executeWorkspaceOperation(
       }
       const { info, buffer } = readWorkspaceBytes(resource.root, resource.relativePath,
         args.format === "pdf-ocr" ? MAX_WORKSPACE_PDF_BYTES : undefined);
+      if (typeof args.expectedSourceHash === "string" && args.expectedSourceHash.toLowerCase() !== info.sha256) {
+        return operationError("Der SHA256 der Quelldatei stimmt nicht mehr mit expectedSourceHash überein.", "precondition-failed");
+      }
       const document = args.format === "rtf" || args.format === "pdf-ocr"
         ? await extractWorkspaceDocument(buffer, args.format, Number(args.pageNumber ?? 1),
           Math.floor(effectiveTimeoutMs - (now() - startedAt)), signal)

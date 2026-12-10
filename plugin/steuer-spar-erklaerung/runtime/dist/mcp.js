@@ -21064,6 +21064,7 @@ var init_mcp_schemas_diagnostics = __esm({
       }).strict(),
       "sse_workspace_read_text": external_exports.object({
         ref: RESOURCE_REF(),
+        expectedSourceHash: SHA256().optional().describe("SHA256 der erwarteten Quelldatei aus der Dateiliste oder einer vorherigen Seitenlesung"),
         format: external_exports.enum(["utf8", "rtf", "pdf-ocr"]).optional().describe("Vorgabe utf8. rtf liest Klartext. pdf-ocr erkennt eine PDF-Seite lokal mit Windows-OCR. Groesse und SHA256 gehoeren zur Quelldatei."),
         pageNumber: external_exports.number().int().min(1).max(2147483647).optional().describe("Einbasierte PDF-Seite fuer pdf-ocr. Vorgabe 1. ocr.pageCount nennt die Seitenzahl.")
       }).strict(),
@@ -22452,7 +22453,8 @@ var init_operation_catalog = __esm({
       ref: external_exports.union([RESOURCE_REF(), BARE_RESOURCE_REF()]).describe("Bereichsreferenz oder relativer Textdateipfad innerhalb von area"),
       area: RESOURCE_AREA.optional(),
       format: SSE_MCP_TOOL_SCHEMAS.sse_workspace_read_text.shape.format,
-      pageNumber: SSE_MCP_TOOL_SCHEMAS.sse_workspace_read_text.shape.pageNumber
+      pageNumber: SSE_MCP_TOOL_SCHEMAS.sse_workspace_read_text.shape.pageNumber,
+      expectedSourceHash: SSE_MCP_TOOL_SCHEMAS.sse_workspace_read_text.shape.expectedSourceHash
     }).strict();
     schemasByOperation.workspace_file_write_text = external_exports.object({
       ref: external_exports.union([TEXT_WRITE_REF(), BARE_RESOURCE_REF()]).describe(
@@ -44354,7 +44356,7 @@ function registerDiagnosticTools(registry2) {
     "sse_workspace_read_text",
     {
       title: "SSE-Textdatei lesen",
-      description: "Liest UTF-8-Text, SSE-Briefe im RTF-Format oder eine gescannte PDF-Seite mit lokaler Windows-OCR. UTF-8 und format='rtf' sind auf 1 MiB begrenzt, format='pdf-ocr' auf 16 MiB. ocr nennt Seite, Seitenzahl und Erkennungssprache. Betrag, Datum und Aktenzeichen aus OCR am Original pruefen. Groesse und SHA256 gehoeren zur Quelldatei. Greift nie ueber einen frei angegebenen PC-Pfad zu. Enthaltene lokale Pfade werden sichtbar redigiert; textRedigiert=true sperrt einen unveraenderten Schreib-Roundtrip."
+      description: "Liest UTF-8-Text, SSE-Briefe im RTF-Format oder eine gescannte PDF-Seite mit lokaler Windows-OCR. UTF-8 und format='rtf' sind auf 1 MiB begrenzt, format='pdf-ocr' auf 16 MiB. ocr nennt Seite, Seitenzahl und Erkennungssprache. expectedSourceHash bindet auch mehrere Seitenlesungen an dieselbe Quelldatei. Betrag, Datum und Aktenzeichen aus OCR am Original pruefen. Greift nie ueber einen frei angegebenen PC-Pfad zu. Enthaltene lokale Pfade werden sichtbar redigiert; textRedigiert=true sperrt einen unveraenderten Schreib-Roundtrip."
     },
     (r) => {
       const originalText = typeof r.text === "string" ? r.text : "";

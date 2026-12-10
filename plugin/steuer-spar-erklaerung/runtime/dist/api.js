@@ -21607,6 +21607,7 @@ var init_mcp_schemas_diagnostics = __esm({
       }).strict(),
       "sse_workspace_read_text": external_exports.object({
         ref: RESOURCE_REF(),
+        expectedSourceHash: SHA256().optional().describe("SHA256 der erwarteten Quelldatei aus der Dateiliste oder einer vorherigen Seitenlesung"),
         format: external_exports.enum(["utf8", "rtf", "pdf-ocr"]).optional().describe("Vorgabe utf8. rtf liest Klartext. pdf-ocr erkennt eine PDF-Seite lokal mit Windows-OCR. Groesse und SHA256 gehoeren zur Quelldatei."),
         pageNumber: external_exports.number().int().min(1).max(2147483647).optional().describe("Einbasierte PDF-Seite fuer pdf-ocr. Vorgabe 1. ocr.pageCount nennt die Seitenzahl.")
       }).strict(),
@@ -23000,7 +23001,8 @@ var init_operation_catalog = __esm({
       ref: external_exports.union([RESOURCE_REF(), BARE_RESOURCE_REF()]).describe("Bereichsreferenz oder relativer Textdateipfad innerhalb von area"),
       area: RESOURCE_AREA.optional(),
       format: SSE_MCP_TOOL_SCHEMAS.sse_workspace_read_text.shape.format,
-      pageNumber: SSE_MCP_TOOL_SCHEMAS.sse_workspace_read_text.shape.pageNumber
+      pageNumber: SSE_MCP_TOOL_SCHEMAS.sse_workspace_read_text.shape.pageNumber,
+      expectedSourceHash: SSE_MCP_TOOL_SCHEMAS.sse_workspace_read_text.shape.expectedSourceHash
     }).strict();
     schemasByOperation.workspace_file_write_text = external_exports.object({
       ref: external_exports.union([TEXT_WRITE_REF(), BARE_RESOURCE_REF()]).describe(
@@ -27333,6 +27335,9 @@ async function executeWorkspaceOperation(operation, args, context) {
         resource.relativePath,
         args.format === "pdf-ocr" ? MAX_WORKSPACE_PDF_BYTES : void 0
       );
+      if (typeof args.expectedSourceHash === "string" && args.expectedSourceHash.toLowerCase() !== info.sha256) {
+        return operationError("Der SHA256 der Quelldatei stimmt nicht mehr mit expectedSourceHash überein.", "precondition-failed");
+      }
       const document = args.format === "rtf" || args.format === "pdf-ocr" ? await extractWorkspaceDocument(
         buffer,
         args.format,

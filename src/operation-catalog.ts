@@ -367,6 +367,7 @@ schemasByOperation.workspace_file_read_text = z.object({
   area: RESOURCE_AREA.optional(),
   format: SSE_MCP_TOOL_SCHEMAS.sse_workspace_read_text.shape.format,
   pageNumber: SSE_MCP_TOOL_SCHEMAS.sse_workspace_read_text.shape.pageNumber,
+  expectedSourceHash: SSE_MCP_TOOL_SCHEMAS.sse_workspace_read_text.shape.expectedSourceHash,
 }).strict();
 schemasByOperation.workspace_file_write_text = z.object({
   ref: z.union([TEXT_WRITE_REF(), BARE_RESOURCE_REF()])

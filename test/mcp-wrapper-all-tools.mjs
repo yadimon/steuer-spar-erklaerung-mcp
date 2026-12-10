@@ -533,7 +533,7 @@ try {
     "Auch die lesbare MCP-Textantwort muss die abgeschnittene Liste kenntlich machen",
   );
 
-  const pdfArgs = { ref: "documents:scan.pdf", format: "pdf-ocr", pageNumber: 2 };
+  const pdfArgs = { ref: "documents:scan.pdf", format: "pdf-ocr", pageNumber: 2, expectedSourceHash: "b".repeat(64) };
   const ocr = { pageNumber: 2, pageCount: 3, language: "de-DE" };
   forcedResult = { ok: true, text: "Seite zwei", ref: pdfArgs.ref, sha256: "b".repeat(64), bytes: 42, ocr };
   const pdfText = await client.callTool({ name: "sse_workspace_read_text", arguments: pdfArgs });

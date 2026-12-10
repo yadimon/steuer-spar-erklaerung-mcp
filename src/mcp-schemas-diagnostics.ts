@@ -36,6 +36,7 @@ export const SSE_MCP_DIAGNOSTIC_SCHEMAS = {
   }).strict(),
   "sse_workspace_read_text": z.object({
     ref: RESOURCE_REF(),
+    expectedSourceHash: SHA256().optional().describe("SHA256 der erwarteten Quelldatei aus der Dateiliste oder einer vorherigen Seitenlesung"),
     format: z.enum(["utf8", "rtf", "pdf-ocr"]).optional()
       .describe("Vorgabe utf8. rtf liest Klartext. pdf-ocr erkennt eine PDF-Seite lokal mit Windows-OCR. Groesse und SHA256 gehoeren zur Quelldatei."),
     pageNumber: z.number().int().min(1).max(2147483647).optional()

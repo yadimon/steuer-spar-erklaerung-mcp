@@ -279,11 +279,15 @@ try {
   const letter = Buffer.from("{\\rtf1\\ansi\\ansicpg1252{\\fonttbl{\\f0 Arial;}}Antrag\\par f\\'fcr \\u8364? 10,00}", "ascii");
   writeFileSync(join(documents, "Antrag.rtf"), letter);
   const rtfArgs = { ref: "documents:Antrag.rtf", format: "rtf" };
-  const plain = await execute("workspace_file_read_text", rtfArgs);
+  const letterHash = createHash("sha256").update(letter).digest("hex");
+  const plain = await execute("workspace_file_read_text", { ...rtfArgs, expectedSourceHash: letterHash.toUpperCase() });
   assert.equal(plain.ok, true, JSON.stringify(plain));
   assert.equal(plain.text.trimEnd().replaceAll("\r\n", "\n"), "Antrag\nfür € 10,00");
   assert.equal(plain.bytes, letter.length);
-  assert.equal(plain.sha256, createHash("sha256").update(letter).digest("hex"));
+  assert.equal(plain.sha256, letterHash);
+  const mismatch = await execute("workspace_file_read_text", { ...rtfArgs, expectedSourceHash: "0".repeat(64) });
+  assert.equal(mismatch.kind, "precondition-failed");
+  assert.equal(mismatch.text, undefined);
   const raw = await execute("workspace_file_read_text", { ref: rtfArgs.ref });
   assert.equal(raw.text, letter.toString("ascii"));
   assert.equal((await execute("workspace_file_read_text", { ref: "documents:a.bin", format: "rtf" })).ok, false);

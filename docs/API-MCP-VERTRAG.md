@@ -1285,6 +1285,9 @@ großzügiger. Bekannt und gewollt:
   Seitenzahl und die Erkennungssprache unter `ocr`. Eine leere Seite kann
   leeren Text liefern. Beträge und Aktenzeichen aus OCR am Original prüfen.
   Größe und SHA256 beziehen sich bei beiden Formaten auf die Originaldatei.
+  `expectedSourceHash` aus der Dateiliste oder einer vorherigen Seitenlesung
+  bindet die Ausgabe an diese Dateifassung. Bei einer Abweichung liefert die
+  API `precondition-failed` und keinen Text.
 - Die historischen `*Path`-/`dir`-Argumente mit absolutem Windows-Pfad sind
   ebenfalls API-only; MCP kennt ausschließlich Ressourcenreferenzen.
   Insbesondere bleibt `case_hash.path` für vertrauenswürdige lokale
