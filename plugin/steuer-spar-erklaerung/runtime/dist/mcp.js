@@ -22544,11 +22544,16 @@ var init_operation_catalog = __esm({
 });
 
 // src/result-schema-types.ts
-var OPTIONAL_NON_NEGATIVE_NUMBER, OPTIONAL_FINITE_NUMBER, OPTIONAL_STRING, OPTIONAL_SHA256, OPTIONAL_BOOLEAN, OPTIONAL_STRING_OR_BOOLEAN, OPTIONAL_TRANSMISSION_STATE, OPTIONAL_ARRAY, OPTIONAL_STRING_ARRAY, OPTIONAL_OBJECT, OPTIONAL_MUTATION_VALUE, RECEIPT_FOREGROUND_BLOCK_RESULT_FIELDS, GUARDED_MUTATION_FIELDS, TEXT_VALUE_MUTATION_FIELDS, TOGGLE_MUTATION_FIELDS, USTVA_MUTATION_FIELDS, CLICK_RESULT_FIELDS, CASE_LIST_ENTRY, OPTIONAL_CASE_LIST;
+var PDF_OCR_PAGE, OPTIONAL_NON_NEGATIVE_NUMBER, OPTIONAL_FINITE_NUMBER, OPTIONAL_STRING, OPTIONAL_SHA256, OPTIONAL_BOOLEAN, OPTIONAL_STRING_OR_BOOLEAN, OPTIONAL_TRANSMISSION_STATE, OPTIONAL_ARRAY, OPTIONAL_STRING_ARRAY, OPTIONAL_OBJECT, OPTIONAL_MUTATION_VALUE, RECEIPT_FOREGROUND_BLOCK_RESULT_FIELDS, GUARDED_MUTATION_FIELDS, TEXT_VALUE_MUTATION_FIELDS, TOGGLE_MUTATION_FIELDS, USTVA_MUTATION_FIELDS, CLICK_RESULT_FIELDS, CASE_LIST_ENTRY, OPTIONAL_CASE_LIST;
 var init_result_schema_types = __esm({
   "src/result-schema-types.ts"() {
     "use strict";
     init_zod();
+    PDF_OCR_PAGE = external_exports.object({
+      pageNumber: external_exports.number().int().positive().describe("Gelesene PDF-Seite, beginnend bei 1"),
+      pageCount: external_exports.number().int().positive().describe("Anzahl der Seiten in der Quelldatei"),
+      language: external_exports.string().min(1).describe("Sprachtag des verwendeten Windows-OCR-Modells")
+    });
     OPTIONAL_NON_NEGATIVE_NUMBER = external_exports.number().finite().nonnegative().nullable().optional().describe("Optionaler nichtnegativer Wert");
     OPTIONAL_FINITE_NUMBER = external_exports.number().finite().nullable().optional().describe("Optionaler endlicher Wert inklusive negativer UIA-Sentinelwerte");
     OPTIONAL_STRING = external_exports.string().nullable().optional().describe("Optionaler Text");
@@ -23759,11 +23764,7 @@ var init_result_contract = __esm({
         sha256: OPTIONAL_STRING,
         bytes: OPTIONAL_NON_NEGATIVE_NUMBER,
         ref: OPTIONAL_STRING,
-        ocr: external_exports.object({
-          pageNumber: external_exports.number().int().positive(),
-          pageCount: external_exports.number().int().positive(),
-          language: external_exports.string().min(1)
-        }).optional().describe("Lokale Windows-Texterkennung einer einzelnen PDF-Seite")
+        ocr: PDF_OCR_PAGE.optional().describe("Lokale Windows-Texterkennung einer einzelnen PDF-Seite")
       },
       workspace_file_write_text: { ref: OPTIONAL_STRING, sha256: OPTIONAL_STRING, bytes: OPTIONAL_NON_NEGATIVE_NUMBER },
       page: { ueberschrift: OPTIONAL_STRING, hinweis: OPTIONAL_STRING },
@@ -44353,7 +44354,7 @@ function registerDiagnosticTools(registry2) {
     "sse_workspace_read_text",
     {
       title: "SSE-Textdatei lesen",
-      description: "Liest eine Datei bis 1 MiB als UTF-8 oder mit format='rtf' als Klartext, etwa einen gespeicherten SSE-Musterbrief. format='pdf-ocr' liest eine Seite aus einem PDF bis 16 MiB. ocr nennt Seite, Seitenzahl und Erkennungssprache. Betrag, Datum und Aktenzeichen aus OCR am Original pruefen. Groesse und SHA256 gehoeren zur Quelldatei. Greift nie ueber einen frei angegebenen PC-Pfad zu. Enthaltene lokale Pfade werden sichtbar redigiert; textRedigiert=true sperrt einen unveraenderten Schreib-Roundtrip."
+      description: "Liest UTF-8-Text, SSE-Briefe im RTF-Format oder eine gescannte PDF-Seite mit lokaler Windows-OCR. UTF-8 und format='rtf' sind auf 1 MiB begrenzt, format='pdf-ocr' auf 16 MiB. ocr nennt Seite, Seitenzahl und Erkennungssprache. Betrag, Datum und Aktenzeichen aus OCR am Original pruefen. Groesse und SHA256 gehoeren zur Quelldatei. Greift nie ueber einen frei angegebenen PC-Pfad zu. Enthaltene lokale Pfade werden sichtbar redigiert; textRedigiert=true sperrt einen unveraenderten Schreib-Roundtrip."
     },
     (r) => {
       const originalText = typeof r.text === "string" ? r.text : "";

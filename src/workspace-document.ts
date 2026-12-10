@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { MAX_WORKSPACE_TEXT_BYTES } from "./api-contract.js";
 import { z } from "zod";
+import { PDF_OCR_PAGE } from "./result-schema-types.js";
 import { resolveWindowsPowerShell } from "./windows-runtime.js";
 
 const readers = {
@@ -11,7 +12,7 @@ const readers = {
 
 const pdfPage = z.object({
   text: z.string(),
-  ocr: z.object({pageNumber: z.number().int().positive(), pageCount: z.number().int().positive(), language: z.string().min(1)}),
+  ocr: PDF_OCR_PAGE,
 });
 
 export async function extractWorkspaceDocument(
@@ -32,7 +33,7 @@ export async function extractWorkspaceDocument(
   const output = await new Promise<string>((resolve, reject) => {
     let inputFailed = false;
     const child = execFile(resolveWindowsPowerShell(), [
-      "-NoLogo", "-NoProfile", "-NonInteractive", "-STA", "-File", readers[format],
+      "-NoLogo", "-NoProfile", "-NonInteractive", format === "rtf" ? "-STA" : "-MTA", "-File", readers[format],
       ...(format === "pdf-ocr" ? ["-PageNumber", String(pageNumber)] : []),
     ], {
       windowsHide: true, encoding: "buffer", maxBuffer: MAX_WORKSPACE_TEXT_BYTES, timeout: timeoutMs, signal,
@@ -49,7 +50,12 @@ export async function extractWorkspaceDocument(
     child.stdin!.end(buffer);
   });
   if (format === "rtf") return { text: output };
-  const page = pdfPage.parse(JSON.parse(output));
+  let page: z.infer<typeof pdfPage>;
+  try {
+    page = pdfPage.parse(JSON.parse(output));
+  } catch {
+    throw new Error("Windows-OCR hat kein lesbares Seitenergebnis geliefert.");
+  }
   if (page.ocr.pageNumber !== pageNumber || page.ocr.pageNumber > page.ocr.pageCount) {
     throw new Error("OCR-Ergebnis gehoert nicht zur angeforderten PDF-Seite.");
   }

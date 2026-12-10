@@ -27043,6 +27043,111 @@ var init_scenario = __esm({
   }
 });
 
+// src/result-schema-types.ts
+var PDF_OCR_PAGE, OPTIONAL_NON_NEGATIVE_NUMBER, OPTIONAL_FINITE_NUMBER, OPTIONAL_STRING, OPTIONAL_SHA256, OPTIONAL_BOOLEAN, OPTIONAL_STRING_OR_BOOLEAN, OPTIONAL_TRANSMISSION_STATE, OPTIONAL_ARRAY, OPTIONAL_STRING_ARRAY, OPTIONAL_OBJECT, OPTIONAL_MUTATION_VALUE, RECEIPT_FOREGROUND_BLOCK_RESULT_FIELDS, GUARDED_MUTATION_FIELDS, TEXT_VALUE_MUTATION_FIELDS, TOGGLE_MUTATION_FIELDS, USTVA_MUTATION_FIELDS, CLICK_RESULT_FIELDS, CASE_LIST_ENTRY, OPTIONAL_CASE_LIST;
+var init_result_schema_types = __esm({
+  "src/result-schema-types.ts"() {
+    "use strict";
+    init_zod();
+    PDF_OCR_PAGE = external_exports.object({
+      pageNumber: external_exports.number().int().positive().describe("Gelesene PDF-Seite, beginnend bei 1"),
+      pageCount: external_exports.number().int().positive().describe("Anzahl der Seiten in der Quelldatei"),
+      language: external_exports.string().min(1).describe("Sprachtag des verwendeten Windows-OCR-Modells")
+    });
+    OPTIONAL_NON_NEGATIVE_NUMBER = external_exports.number().finite().nonnegative().nullable().optional().describe("Optionaler nichtnegativer Wert");
+    OPTIONAL_FINITE_NUMBER = external_exports.number().finite().nullable().optional().describe("Optionaler endlicher Wert inklusive negativer UIA-Sentinelwerte");
+    OPTIONAL_STRING = external_exports.string().nullable().optional().describe("Optionaler Text");
+    OPTIONAL_SHA256 = external_exports.string().regex(/^[A-Fa-f0-9]{64}$/).nullable().optional().describe("Optionaler SHA-256 der gebundenen Ressource");
+    OPTIONAL_BOOLEAN = external_exports.boolean().nullable().optional().describe("Optionales Flag");
+    OPTIONAL_STRING_OR_BOOLEAN = external_exports.union([external_exports.string(), external_exports.boolean()]).nullable().optional().describe("Optionaler Text oder historisches Bestaetigungsflag");
+    OPTIONAL_TRANSMISSION_STATE = external_exports.union([external_exports.boolean(), external_exports.literal("unknown")]).nullable().optional().describe("Sicherer ELSTER-Uebermittlungsstatus: ja, nein oder unbekannt");
+    OPTIONAL_ARRAY = external_exports.array(external_exports.unknown()).nullable().optional().describe("Optionale Ergebnisliste");
+    OPTIONAL_STRING_ARRAY = external_exports.array(external_exports.string()).nullable().optional().describe("Optionale Textliste");
+    OPTIONAL_OBJECT = external_exports.record(external_exports.string(), external_exports.unknown()).nullable().optional().describe("Optionales Teilresultat");
+    OPTIONAL_MUTATION_VALUE = external_exports.union([external_exports.string(), external_exports.number().finite(), external_exports.boolean()]).nullable().optional().describe("Optionaler gelesener oder geschriebener Skalarwert");
+    RECEIPT_FOREGROUND_BLOCK_RESULT_FIELDS = {
+      reason: external_exports.string().nullable().optional().describe("Grund"),
+      retryable: external_exports.boolean().nullable().optional().describe("Retry"),
+      interactionRequirement: external_exports.literal("foreground-required").nullable().optional().describe("Interaktion"),
+      mutationStarted: external_exports.boolean().nullable().optional().describe("Mutation"),
+      resultingState: external_exports.string().nullable().optional().describe("Zustand"),
+      cleanupRequired: external_exports.boolean().nullable().optional().describe("Cleanup"),
+      physicalInputUsed: external_exports.boolean().nullable().optional().describe("Eingabe"),
+      foregroundLeaseUsed: external_exports.boolean().nullable().optional().describe("Lease")
+    };
+    GUARDED_MUTATION_FIELDS = {
+      verified: OPTIONAL_BOOLEAN,
+      inputGuard: OPTIONAL_OBJECT,
+      windowGuard: OPTIONAL_OBJECT,
+      rollback: OPTIONAL_OBJECT
+    };
+    TEXT_VALUE_MUTATION_FIELDS = {
+      before: OPTIONAL_STRING,
+      after: OPTIONAL_STRING,
+      expectedAfter: OPTIONAL_STRING,
+      page: OPTIONAL_STRING,
+      pageBefore: OPTIONAL_STRING,
+      pageAfter: OPTIONAL_STRING,
+      method: OPTIONAL_STRING,
+      ...GUARDED_MUTATION_FIELDS
+    };
+    TOGGLE_MUTATION_FIELDS = {
+      before: OPTIONAL_BOOLEAN,
+      wanted: OPTIONAL_BOOLEAN,
+      after: OPTIONAL_BOOLEAN,
+      expectedAfter: OPTIONAL_BOOLEAN,
+      page: OPTIONAL_STRING,
+      pageBefore: OPTIONAL_STRING,
+      pageAfter: OPTIONAL_STRING,
+      method: OPTIONAL_STRING,
+      checkbox: OPTIONAL_OBJECT,
+      ungespeichertVorher: OPTIONAL_BOOLEAN,
+      ungespeichertNachher: OPTIONAL_BOOLEAN,
+      ...GUARDED_MUTATION_FIELDS
+    };
+    USTVA_MUTATION_FIELDS = {
+      ustva: OPTIONAL_OBJECT,
+      effects: OPTIONAL_OBJECT
+    };
+    CLICK_RESULT_FIELDS = {
+      clicked: OPTIONAL_STRING,
+      pattern: OPTIONAL_STRING,
+      method: OPTIONAL_STRING,
+      inputDispatched: OPTIONAL_BOOLEAN.describe("Physischer Klick begonnen: true, nachweislich nicht begonnen: false, unbestimmt: null"),
+      clickBinding: OPTIONAL_OBJECT.describe("Bestaetigte Punkt- und Vordergrundbindung des direkten Navigationsklicks"),
+      obstruction: OPTIONAL_OBJECT.describe("Gebundene Diagnose eines verdeckten Klickpunkts"),
+      outcomeUnknown: OPTIONAL_BOOLEAN,
+      reconciliationRequired: OPTIONAL_BOOLEAN,
+      kandidaten: OPTIONAL_NON_NEGATIVE_NUMBER,
+      ueberschriftVorher: OPTIONAL_STRING,
+      ueberschriftNachher: OPTIONAL_STRING,
+      navigiert: OPTIONAL_BOOLEAN,
+      verified: OPTIONAL_BOOLEAN,
+      ungespeichertVorher: OPTIONAL_BOOLEAN,
+      ungespeichertNachher: OPTIONAL_BOOLEAN,
+      dialoge: OPTIONAL_ARRAY,
+      node: OPTIONAL_OBJECT
+    };
+    CASE_LIST_ENTRY = external_exports.object({
+      name: external_exports.string().min(1).describe("Dateiname des Steuerfalls"),
+      path: external_exports.string().nullable().optional().describe("Lokaler oder redigierter Ressourcenpfad des Steuerfalls"),
+      kb: external_exports.number().finite().nonnegative().nullable().optional().describe("Dateigroesse in gerundeten KiB"),
+      modified: external_exports.string().nullable().optional().describe("Lokaler Aenderungszeitpunkt"),
+      module: external_exports.string().nullable().optional().describe("SSE-Modulkennung aus der Dateiendung"),
+      fileType: external_exports.union([external_exports.string(), external_exports.number().finite()]).nullable().optional().describe("AKAD-Dateityp"),
+      year: external_exports.union([external_exports.string(), external_exports.number().finite()]).nullable().optional().describe("Steuerjahr aus dem AKAD-Kopf"),
+      steuernummer: external_exports.union([external_exports.string(), external_exports.number().finite()]).nullable().optional().describe("Steuernummer aus dem AKAD-Kopf"),
+      savedBy: external_exports.union([external_exports.string(), external_exports.number().finite()]).nullable().optional().describe("Speichernde SSE-Version"),
+      elsterTransferTime: external_exports.string().nullable().optional().describe("Getrimmter ELSTER-Uebermittlungszeitpunkt oder Platzhalter"),
+      transmitted: external_exports.union([external_exports.boolean(), external_exports.literal("unknown")]).nullable().optional().describe("Sicherer ELSTER-Uebermittlungsstatus"),
+      transmittedReason: external_exports.string().nullable().optional().describe("Begruendung des ELSTER-Uebermittlungsstatus"),
+      encryptedBytes: external_exports.number().finite().nonnegative().nullable().optional().describe("Im begrenzten AKAD-Kopf sichtbare verschluesselte Bytes"),
+      meta: external_exports.unknown().nullable().optional().describe("Ausfuehrliche Parsermetadaten oder null")
+    }).passthrough().describe("Stabiler Eintrag der Fallliste");
+    OPTIONAL_CASE_LIST = external_exports.array(CASE_LIST_ENTRY).nullable().optional().describe("Optionale typisierte Fallliste");
+  }
+});
+
 // src/windows-runtime.ts
 import { existsSync as existsSync9 } from "node:fs";
 import { basename as basename5, join as join7, resolve as resolve12 } from "node:path";
@@ -27090,7 +27195,7 @@ async function extractWorkspaceDocument(buffer, format, pageNumber, timeoutMs, s
       "-NoLogo",
       "-NoProfile",
       "-NonInteractive",
-      "-STA",
+      format === "rtf" ? "-STA" : "-MTA",
       "-File",
       readers[format],
       ...format === "pdf-ocr" ? ["-PageNumber", String(pageNumber)] : []
@@ -27115,7 +27220,12 @@ async function extractWorkspaceDocument(buffer, format, pageNumber, timeoutMs, s
     child.stdin.end(buffer);
   });
   if (format === "rtf") return { text: output2 };
-  const page = pdfPage.parse(JSON.parse(output2));
+  let page;
+  try {
+    page = pdfPage.parse(JSON.parse(output2));
+  } catch {
+    throw new Error("Windows-OCR hat kein lesbares Seitenergebnis geliefert.");
+  }
   if (page.ocr.pageNumber !== pageNumber || page.ocr.pageNumber > page.ocr.pageCount) {
     throw new Error("OCR-Ergebnis gehoert nicht zur angeforderten PDF-Seite.");
   }
@@ -27127,6 +27237,7 @@ var init_workspace_document = __esm({
     "use strict";
     init_api_contract();
     init_zod();
+    init_result_schema_types();
     init_windows_runtime();
     readers = {
       rtf: fileURLToPath2(new URL("../powershell/workspace-read-rtf.ps1", import.meta.url)),
@@ -27134,7 +27245,7 @@ var init_workspace_document = __esm({
     };
     pdfPage = external_exports.object({
       text: external_exports.string(),
-      ocr: external_exports.object({ pageNumber: external_exports.number().int().positive(), pageCount: external_exports.number().int().positive(), language: external_exports.string().min(1) })
+      ocr: PDF_OCR_PAGE
     });
   }
 });
@@ -36873,106 +36984,6 @@ var init_api_executor = __esm({
   }
 });
 
-// src/result-schema-types.ts
-var OPTIONAL_NON_NEGATIVE_NUMBER, OPTIONAL_FINITE_NUMBER, OPTIONAL_STRING, OPTIONAL_SHA256, OPTIONAL_BOOLEAN, OPTIONAL_STRING_OR_BOOLEAN, OPTIONAL_TRANSMISSION_STATE, OPTIONAL_ARRAY, OPTIONAL_STRING_ARRAY, OPTIONAL_OBJECT, OPTIONAL_MUTATION_VALUE, RECEIPT_FOREGROUND_BLOCK_RESULT_FIELDS, GUARDED_MUTATION_FIELDS, TEXT_VALUE_MUTATION_FIELDS, TOGGLE_MUTATION_FIELDS, USTVA_MUTATION_FIELDS, CLICK_RESULT_FIELDS, CASE_LIST_ENTRY, OPTIONAL_CASE_LIST;
-var init_result_schema_types = __esm({
-  "src/result-schema-types.ts"() {
-    "use strict";
-    init_zod();
-    OPTIONAL_NON_NEGATIVE_NUMBER = external_exports.number().finite().nonnegative().nullable().optional().describe("Optionaler nichtnegativer Wert");
-    OPTIONAL_FINITE_NUMBER = external_exports.number().finite().nullable().optional().describe("Optionaler endlicher Wert inklusive negativer UIA-Sentinelwerte");
-    OPTIONAL_STRING = external_exports.string().nullable().optional().describe("Optionaler Text");
-    OPTIONAL_SHA256 = external_exports.string().regex(/^[A-Fa-f0-9]{64}$/).nullable().optional().describe("Optionaler SHA-256 der gebundenen Ressource");
-    OPTIONAL_BOOLEAN = external_exports.boolean().nullable().optional().describe("Optionales Flag");
-    OPTIONAL_STRING_OR_BOOLEAN = external_exports.union([external_exports.string(), external_exports.boolean()]).nullable().optional().describe("Optionaler Text oder historisches Bestaetigungsflag");
-    OPTIONAL_TRANSMISSION_STATE = external_exports.union([external_exports.boolean(), external_exports.literal("unknown")]).nullable().optional().describe("Sicherer ELSTER-Uebermittlungsstatus: ja, nein oder unbekannt");
-    OPTIONAL_ARRAY = external_exports.array(external_exports.unknown()).nullable().optional().describe("Optionale Ergebnisliste");
-    OPTIONAL_STRING_ARRAY = external_exports.array(external_exports.string()).nullable().optional().describe("Optionale Textliste");
-    OPTIONAL_OBJECT = external_exports.record(external_exports.string(), external_exports.unknown()).nullable().optional().describe("Optionales Teilresultat");
-    OPTIONAL_MUTATION_VALUE = external_exports.union([external_exports.string(), external_exports.number().finite(), external_exports.boolean()]).nullable().optional().describe("Optionaler gelesener oder geschriebener Skalarwert");
-    RECEIPT_FOREGROUND_BLOCK_RESULT_FIELDS = {
-      reason: external_exports.string().nullable().optional().describe("Grund"),
-      retryable: external_exports.boolean().nullable().optional().describe("Retry"),
-      interactionRequirement: external_exports.literal("foreground-required").nullable().optional().describe("Interaktion"),
-      mutationStarted: external_exports.boolean().nullable().optional().describe("Mutation"),
-      resultingState: external_exports.string().nullable().optional().describe("Zustand"),
-      cleanupRequired: external_exports.boolean().nullable().optional().describe("Cleanup"),
-      physicalInputUsed: external_exports.boolean().nullable().optional().describe("Eingabe"),
-      foregroundLeaseUsed: external_exports.boolean().nullable().optional().describe("Lease")
-    };
-    GUARDED_MUTATION_FIELDS = {
-      verified: OPTIONAL_BOOLEAN,
-      inputGuard: OPTIONAL_OBJECT,
-      windowGuard: OPTIONAL_OBJECT,
-      rollback: OPTIONAL_OBJECT
-    };
-    TEXT_VALUE_MUTATION_FIELDS = {
-      before: OPTIONAL_STRING,
-      after: OPTIONAL_STRING,
-      expectedAfter: OPTIONAL_STRING,
-      page: OPTIONAL_STRING,
-      pageBefore: OPTIONAL_STRING,
-      pageAfter: OPTIONAL_STRING,
-      method: OPTIONAL_STRING,
-      ...GUARDED_MUTATION_FIELDS
-    };
-    TOGGLE_MUTATION_FIELDS = {
-      before: OPTIONAL_BOOLEAN,
-      wanted: OPTIONAL_BOOLEAN,
-      after: OPTIONAL_BOOLEAN,
-      expectedAfter: OPTIONAL_BOOLEAN,
-      page: OPTIONAL_STRING,
-      pageBefore: OPTIONAL_STRING,
-      pageAfter: OPTIONAL_STRING,
-      method: OPTIONAL_STRING,
-      checkbox: OPTIONAL_OBJECT,
-      ungespeichertVorher: OPTIONAL_BOOLEAN,
-      ungespeichertNachher: OPTIONAL_BOOLEAN,
-      ...GUARDED_MUTATION_FIELDS
-    };
-    USTVA_MUTATION_FIELDS = {
-      ustva: OPTIONAL_OBJECT,
-      effects: OPTIONAL_OBJECT
-    };
-    CLICK_RESULT_FIELDS = {
-      clicked: OPTIONAL_STRING,
-      pattern: OPTIONAL_STRING,
-      method: OPTIONAL_STRING,
-      inputDispatched: OPTIONAL_BOOLEAN.describe("Physischer Klick begonnen: true, nachweislich nicht begonnen: false, unbestimmt: null"),
-      clickBinding: OPTIONAL_OBJECT.describe("Bestaetigte Punkt- und Vordergrundbindung des direkten Navigationsklicks"),
-      obstruction: OPTIONAL_OBJECT.describe("Gebundene Diagnose eines verdeckten Klickpunkts"),
-      outcomeUnknown: OPTIONAL_BOOLEAN,
-      reconciliationRequired: OPTIONAL_BOOLEAN,
-      kandidaten: OPTIONAL_NON_NEGATIVE_NUMBER,
-      ueberschriftVorher: OPTIONAL_STRING,
-      ueberschriftNachher: OPTIONAL_STRING,
-      navigiert: OPTIONAL_BOOLEAN,
-      verified: OPTIONAL_BOOLEAN,
-      ungespeichertVorher: OPTIONAL_BOOLEAN,
-      ungespeichertNachher: OPTIONAL_BOOLEAN,
-      dialoge: OPTIONAL_ARRAY,
-      node: OPTIONAL_OBJECT
-    };
-    CASE_LIST_ENTRY = external_exports.object({
-      name: external_exports.string().min(1).describe("Dateiname des Steuerfalls"),
-      path: external_exports.string().nullable().optional().describe("Lokaler oder redigierter Ressourcenpfad des Steuerfalls"),
-      kb: external_exports.number().finite().nonnegative().nullable().optional().describe("Dateigroesse in gerundeten KiB"),
-      modified: external_exports.string().nullable().optional().describe("Lokaler Aenderungszeitpunkt"),
-      module: external_exports.string().nullable().optional().describe("SSE-Modulkennung aus der Dateiendung"),
-      fileType: external_exports.union([external_exports.string(), external_exports.number().finite()]).nullable().optional().describe("AKAD-Dateityp"),
-      year: external_exports.union([external_exports.string(), external_exports.number().finite()]).nullable().optional().describe("Steuerjahr aus dem AKAD-Kopf"),
-      steuernummer: external_exports.union([external_exports.string(), external_exports.number().finite()]).nullable().optional().describe("Steuernummer aus dem AKAD-Kopf"),
-      savedBy: external_exports.union([external_exports.string(), external_exports.number().finite()]).nullable().optional().describe("Speichernde SSE-Version"),
-      elsterTransferTime: external_exports.string().nullable().optional().describe("Getrimmter ELSTER-Uebermittlungszeitpunkt oder Platzhalter"),
-      transmitted: external_exports.union([external_exports.boolean(), external_exports.literal("unknown")]).nullable().optional().describe("Sicherer ELSTER-Uebermittlungsstatus"),
-      transmittedReason: external_exports.string().nullable().optional().describe("Begruendung des ELSTER-Uebermittlungsstatus"),
-      encryptedBytes: external_exports.number().finite().nonnegative().nullable().optional().describe("Im begrenzten AKAD-Kopf sichtbare verschluesselte Bytes"),
-      meta: external_exports.unknown().nullable().optional().describe("Ausfuehrliche Parsermetadaten oder null")
-    }).passthrough().describe("Stabiler Eintrag der Fallliste");
-    OPTIONAL_CASE_LIST = external_exports.array(CASE_LIST_ENTRY).nullable().optional().describe("Optionale typisierte Fallliste");
-  }
-});
-
 // src/result-mutation-fields.ts
 var OPTIONAL_SEARCH_BINDING, OPTIONAL_SEARCH_INPUT_GUARD, OPTIONAL_SEARCH_WINDOW_GUARD, OPTIONAL_SEARCH_ROLLBACK, MUTATION_OPERATION_RESULT_FIELDS;
 var init_result_mutation_fields = __esm({
@@ -38024,11 +38035,7 @@ var init_result_contract = __esm({
         sha256: OPTIONAL_STRING,
         bytes: OPTIONAL_NON_NEGATIVE_NUMBER,
         ref: OPTIONAL_STRING,
-        ocr: external_exports.object({
-          pageNumber: external_exports.number().int().positive(),
-          pageCount: external_exports.number().int().positive(),
-          language: external_exports.string().min(1)
-        }).optional().describe("Lokale Windows-Texterkennung einer einzelnen PDF-Seite")
+        ocr: PDF_OCR_PAGE.optional().describe("Lokale Windows-Texterkennung einer einzelnen PDF-Seite")
       },
       workspace_file_write_text: { ref: OPTIONAL_STRING, sha256: OPTIONAL_STRING, bytes: OPTIONAL_NON_NEGATIVE_NUMBER },
       page: { ueberschrift: OPTIONAL_STRING, hinweis: OPTIONAL_STRING },

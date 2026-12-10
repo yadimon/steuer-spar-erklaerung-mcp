@@ -968,7 +968,7 @@ Operation: `workspace_file_list` (lesend).
 
 **SSE-Textdatei lesen**
 
-Liest eine Datei bis 1 MiB als UTF-8 oder mit format='rtf' als Klartext, etwa einen gespeicherten SSE-Musterbrief.
+Liest UTF-8-Text, SSE-Briefe im RTF-Format oder eine gescannte PDF-Seite mit lokaler Windows-OCR.
 
 Operation: `workspace_file_read_text` (lesend).
 

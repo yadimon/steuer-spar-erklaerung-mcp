@@ -15,6 +15,7 @@ import {
   OPTIONAL_STRING_ARRAY,
   OPTIONAL_STRING_OR_BOOLEAN,
   OPTIONAL_TRANSMISSION_STATE,
+  PDF_OCR_PAGE,
   RECEIPT_FOREGROUND_BLOCK_RESULT_FIELDS,
 } from "./result-schema-types.js";
 
@@ -145,9 +146,7 @@ const CORE_OPERATION_RESULT_FIELDS = {
   workspace_file_list: { files: OPTIONAL_ARRAY, truncated: OPTIONAL_BOOLEAN },
   workspace_file_read_text: {
     text: OPTIONAL_STRING, sha256: OPTIONAL_STRING, bytes: OPTIONAL_NON_NEGATIVE_NUMBER, ref: OPTIONAL_STRING,
-    ocr: z.object({
-      pageNumber: z.number().int().positive(), pageCount: z.number().int().positive(), language: z.string().min(1),
-    }).optional().describe("Lokale Windows-Texterkennung einer einzelnen PDF-Seite"),
+    ocr: PDF_OCR_PAGE.optional().describe("Lokale Windows-Texterkennung einer einzelnen PDF-Seite"),
   },
   workspace_file_write_text: { ref: OPTIONAL_STRING, sha256: OPTIONAL_STRING, bytes: OPTIONAL_NON_NEGATIVE_NUMBER },
   page: { ueberschrift: OPTIONAL_STRING, hinweis: OPTIONAL_STRING },

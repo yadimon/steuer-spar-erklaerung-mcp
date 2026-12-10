@@ -105,6 +105,13 @@ Bevorzuge strukturierte Leser wie `sse_read_page` und `sse_table_read` sowie
 Feld-, Tabellen-, Navigations- und UStVA-Spezialoperationen. `sse_snapshot`,
 `sse_find` und `sse_get_value` bleiben nützliche Leser für gezielte Nachweise.
 
+Für Vorauszahlungen mit `sse_workspace_files` im Dokumentenbereich suchen.
+`nameContains` findet etwa „Vorauszahlung“ oder „Bescheid“ im Dateinamen.
+Gespeicherte SSE-Briefe mit `sse_workspace_read_text` und `format="rtf"` lesen,
+gescannte Bescheide mit `format="pdf-ocr"` und `pageNumber` ab Seite 1.
+Den Antrag am Brief, die Festsetzung am Bescheid und eine tatsächliche Zahlung
+am Kontoauszug belegen. Bei OCR Beträge und Daten am Original gegenprüfen.
+
 Kompatibilitäts-/UI-Fallbacks nur bei fehlendem Hauptweg oder bewiesenem
 UIA-Positionierungsbedarf: sichtbares `sse_read_table`, aktiver Tabellenlauf und
 generische Klick-, Baum-, Scroll- oder Menüwege. Grund benennen und

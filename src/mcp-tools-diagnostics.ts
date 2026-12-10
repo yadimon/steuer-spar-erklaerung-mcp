@@ -145,8 +145,8 @@ export function registerDiagnosticTools(registry: McpRegistry): void {
     {
       title: "SSE-Textdatei lesen",
       description:
-        "Liest eine Datei bis 1 MiB als UTF-8 oder mit format='rtf' als Klartext, etwa einen gespeicherten SSE-Musterbrief. " +
-        "format='pdf-ocr' liest eine Seite aus einem PDF bis 16 MiB. ocr nennt Seite, Seitenzahl und Erkennungssprache. " +
+        "Liest UTF-8-Text, SSE-Briefe im RTF-Format oder eine gescannte PDF-Seite mit lokaler Windows-OCR. " +
+        "UTF-8 und format='rtf' sind auf 1 MiB begrenzt, format='pdf-ocr' auf 16 MiB. ocr nennt Seite, Seitenzahl und Erkennungssprache. " +
         "Betrag, Datum und Aktenzeichen aus OCR am Original pruefen. Groesse und SHA256 gehoeren zur Quelldatei. " +
         "Greift nie ueber einen frei angegebenen PC-Pfad zu. Enthaltene lokale Pfade werden sichtbar redigiert; " +
         "textRedigiert=true sperrt einen unveraenderten Schreib-Roundtrip.",
