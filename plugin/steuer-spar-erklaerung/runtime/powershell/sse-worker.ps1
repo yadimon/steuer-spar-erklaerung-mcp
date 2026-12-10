@@ -2854,6 +2854,7 @@ function Initialize-SSEProductProfile {
   $regexOptions = [Text.RegularExpressions.RegexOptions]::IgnoreCase -bor [Text.RegularExpressions.RegexOptions]::CultureInvariant
   $script:SSE_CASE_FILE_REGEX = New-Object Text.RegularExpressions.Regex -ArgumentList $casePattern, $regexOptions
   $script:SSE_PROFILE = $profileManifest
+  $script:SSE_PAGE_OBJECTS = $pageObjects
   $script:SSE_TAX_YEAR = [int]$profileManifest.taxYear
   $script:SSE_ENGINE_MAJOR = [int]$profileManifest.engineFileMajor
   $script:SSE_INSTANCE_LABEL = "SSE-$($script:SSE_TAX_YEAR)"
@@ -29597,6 +29598,10 @@ if ($Prewarm) {
   $script:T0 = [Diagnostics.Stopwatch]::StartNew()
   Initialize-SSEWorkerTransport
   Initialize-SSEWorkerArguments
+  # Installationen und Katalogdateien koennen sich waehrend der Wartezeit
+  # aendern. Erst die Identitaet zum Auftragsbeginn bindet die Operation.
+  $script:SSE_EXE_IDENTITY_CACHE.Clear()
+  Initialize-SSEProductProfile
 }
 
 $experimentalCheckerNavigation = [bool](
