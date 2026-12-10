@@ -144,6 +144,33 @@ function Get-SSETablePreparationDifferenceCategory($BeforeNodes,$AfterNodes) {
   'unclassified'
 }
 
+# Navigation can leave the help pane expanding after the table is readable.
+# Obtain a quiet initial layout before acquiring the binding used for WM_CLOSE.
+function Get-SSETablePreparationInitialState([IntPtr]$MainHwnd) {
+  $initial=Get-SSETablePreparationState $MainHwnd
+  if ($initial.semanticFingerprint -isnot [string] -or $initial.semanticFingerprint -cnotmatch '^[A-F0-9]{64}$' -or
+      $initial.fingerprint -isnot [string] -or $initial.fingerprint -cnotmatch '^[A-F0-9]{64}$') {
+    throw 'The initial table preparation snapshot has no valid fingerprints.'
+  }
+  $previous=$initial
+  $quiet=[Diagnostics.Stopwatch]::StartNew()
+  $total=[Diagnostics.Stopwatch]::StartNew()
+  for ($sample=0;$sample -lt 12 -and $total.ElapsedMilliseconds -lt 1500;$sample++) {
+    Start-Sleep -Milliseconds 75
+    $current=Get-SSETablePreparationState $MainHwnd
+    if ($current.semanticFingerprint -isnot [string] -or $current.semanticFingerprint -cne $initial.semanticFingerprint -or
+        $current.fingerprint -isnot [string] -or $current.fingerprint -cnotmatch '^[A-F0-9]{64}$' -or
+        $current.heading -cne $initial.heading -or $current.dirty -ne $initial.dirty) {
+      throw 'Page identity or content changed while waiting for the initial layout.'
+    }
+    if ($total.ElapsedMilliseconds -gt 1500) { break }
+    if ($current.fingerprint -cne $previous.fingerprint) { $quiet.Restart() }
+    elseif ($quiet.ElapsedMilliseconds -ge 300) { return $current }
+    $previous=$current
+  }
+  throw 'The initial table preparation layout did not settle.'
+}
+
 function Invoke-SSETablePreparation {
   param([IntPtr]$MainHwnd,[int]$ProcessId)
   $dispatch=@{attempted=$false}
@@ -217,7 +244,8 @@ function Invoke-SSETablePreparation {
       $observer.root=Get-SSETablePreparationRoot $observer.hwnd $ProcessId -ExpectedName $observer.title -RequireNonModal
       $observer.state=Get-SSETablePreparationObserverState $observer.hwnd
     }
-    $before=Get-SSETablePreparationState $MainHwnd
+    $preparationDiagnostic.phase='initial-layout'
+    $before=Get-SSETablePreparationInitialState $MainHwnd
     # Keep the private authority in one distinct local. The shared close
     # transaction has its own beforeWindows, which must never shadow this
     # callback's comparison through PowerShell's dynamic scope.
@@ -315,9 +343,15 @@ function Invoke-SSETablePreparation {
     }
     $preparationDiagnostic.phase='after-close-state'
     $after=Get-SSETablePreparationState $MainHwnd
-    if ($after.fingerprint -cne $preparationBinding.state.fingerprint -or $after.heading -cne $preparationBinding.state.heading -or
-        $after.dirty -ne $preparationBinding.state.dirty) {
-      throw 'Page, values, dirty state, input or foreground changed while closing the help window.'
+    if ($after.heading -cne $preparationBinding.state.heading) {
+      throw 'Page heading changed while closing the help window.'
+    }
+    if ($after.dirty -ne $preparationBinding.state.dirty) {
+      throw 'Dirty state changed while closing the help window.'
+    }
+    if ($after.fingerprint -cne $preparationBinding.state.fingerprint) {
+      $preparationDiagnostic.phase='after-close-' + (Get-SSETablePreparationDifferenceCategory $preparationBinding.state.nodes $after.nodes)
+      throw 'Page state changed while closing the help window.'
     }
     if ($preparationBinding.observer) {
       $preparationDiagnostic.phase='after-close-observer-state'

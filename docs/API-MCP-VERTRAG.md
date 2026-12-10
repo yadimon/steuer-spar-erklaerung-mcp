@@ -802,6 +802,14 @@ Bereits als Systemoverlay bekannte kleine Fenster werden auch im
 Dialoginventar als Dekoration behandelt; unbekannte Fenster und nicht
 bestätigte Dialogaktionen erhalten dadurch keine Freigabe.
 
+Wenn das profilierte Hilfsfenster geöffnet ist, wartet die Vorbereitung zuerst
+auf eine ruhende Seitengeometrie. Sie vergleicht vollständige passive
+Momentaufnahmen über mindestens 300 ms mit gleicher Geometrie. Identitäten,
+Inhalt, Auswahl, Überschrift und Dirty-State müssen bereits ab der ersten
+Lesung übereinstimmen. Fortlaufende Bewegung oder ein Zustandswechsel bricht
+die Vorbereitung vor dem Schließen ab. Erst danach wird die Bindung für den
+einmaligen Close aufgebaut.
+
 Weicht vor dem Close ausschließlich die Geometrie der Seitenknoten ab, darf
 genau eine zusätzliche vollständige passive Lesung den neuen Zustand
 bestätigen. Dafür müssen sämtliche anderen projizierten Felder sowie

@@ -138,8 +138,8 @@
     },
     {
       "path": "powershell/table-preparation.ps1",
-      "sha256": "6d7f9698cd54ccd34eb46c839a39ea500c3267c006892e252dcabe78ad7ff98e",
-      "size": 21340
+      "sha256": "a30578f7d1888c9fe33144523e3b02f66006ad24c3d220cf5955239ba02804a3",
+      "size": 23201
     },
     {
       "path": "powershell/table-region.ps1",
