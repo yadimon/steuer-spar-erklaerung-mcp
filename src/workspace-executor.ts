@@ -12,8 +12,9 @@ import {
 import { runScenario, type ScenarioExecutor } from "./scenario.js";
 import { decodeWorkspaceUtf8, listWorkspaceFilesBounded, readWorkspaceBytes, writeWorkspaceText } from "./workspace.js";
 import { extractWorkspaceDocument } from "./workspace-document.js";
-import { assertInstalledLetterPath } from "./product-letters.js";
+import { assertInstalledLetterPath, installedLetterDirectory } from "./product-letters.js";
 import { PRODUCT_LETTER_FILENAME } from "./operation-schema-primitives.js";
+import type { ProductProfile } from "./product-profiles.js";
 
 const WORKSPACE_EXECUTOR_OPERATIONS = [
   "workspace_file_list",
@@ -51,7 +52,8 @@ function resourceArgument(
 
 export interface WorkspaceExecutorContext {
   roots: ResourceRoots;
-  productLetterDirectory: (timeoutMs: number, signal?: AbortSignal) => Promise<string>;
+  profile: ProductProfile;
+  worker: ScenarioExecutor;
   workspaceDir: string;
   resultDir: string;
   timeoutMs: number | undefined;
@@ -92,7 +94,7 @@ export async function executeWorkspaceOperation(
     }
     const budget = Math.floor(effectiveTimeoutMs - (now() - startedAt));
     if (budget < 1) throw Object.assign(new Error("Zeitbudget fuer die Vorlagenpruefung ist aufgebraucht."), { kind: "timeout" });
-    const root = await context.productLetterDirectory(budget, signal);
+    const root = await installedLetterDirectory(context.worker, context.profile, budget, signal);
     assertInstalledLetterPath(root, name);
     return { area: "templates" as const, root, relativePath: name, ref: `templates:${name}` };
   };

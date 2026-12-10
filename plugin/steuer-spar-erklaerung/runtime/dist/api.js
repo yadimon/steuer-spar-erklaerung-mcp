@@ -27350,7 +27350,7 @@ async function executeWorkspaceOperation(operation, args, context) {
     }
     const budget = Math.floor(effectiveTimeoutMs - (now() - startedAt));
     if (budget < 1) throw Object.assign(new Error("Zeitbudget fuer die Vorlagenpruefung ist aufgebraucht."), { kind: "timeout" });
-    const root = await context.productLetterDirectory(budget, signal);
+    const root = await installedLetterDirectory(context.worker, context.profile, budget, signal);
     assertInstalledLetterPath(root, name);
     return { area: "templates", root, relativePath: name, ref: `templates:${name}` };
   };
@@ -36813,7 +36813,8 @@ function createApiExecutor(config2, rawWorker, dependencies = {}) {
       if (isWorkspaceExecutorOperation(operation)) {
         return await executeWorkspaceOperation(operation, args, {
           roots,
-          productLetterDirectory: (budget, abort) => installedLetterDirectory(worker, profile, budget, abort),
+          profile,
+          worker,
           workspaceDir: config2.workspaceDir,
           resultDir: config2.resultDir,
           timeoutMs,
@@ -37038,7 +37039,6 @@ var init_api_executor = __esm({
     init_configured_args();
     init_workspace();
     init_workspace_executor();
-    init_product_letters();
     init_workspace_status();
     init_verify_executor();
     init_working_copy_executor();
