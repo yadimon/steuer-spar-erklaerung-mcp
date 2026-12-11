@@ -173,6 +173,7 @@ export const parallelSteps = Object.freeze([
   nodeFile("table-native-focus-contract", "test/table-native-focus-contract.mjs"),
   nodeFile("table-native-step-contract", "test/table-native-step-contract.mjs"),
   nodeFile("table-native-mutation-contract", "test/table-native-mutation-contract.mjs"),
+  nodeFile("table-profiled-row-contract", "test/table-profiled-row-contract.mjs"),
   psFile("table-mutation-target-contract", "test/table-mutation-target-contract.ps1"),
   psFile("table-add-checkbox-contract", "test/table-add-checkbox-contract.ps1"),
   psFile("table-typed-editor-contract", "test/table-typed-editor-contract.ps1"),

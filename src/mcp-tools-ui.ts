@@ -171,9 +171,9 @@ export function registerUiTools(registry: McpRegistry): void {
     {
       title: "Sichtbare Tabellenzeile sicher aktualisieren",
       description:
-        "Aktualisiert eine eindeutig ueber einen vorhandenen Zelltext gefundene, sichtbare Tabellenzeile " +
-        "ueber Qt-ValuePattern sowie fuer boolesche Tabellenzellen ueber TogglePattern und funktioniert " +
-        "deshalb auch auf dem versteckten Desktop. " +
+        "Bindet die Zeile ueber einen Zelltext, auch auf dem versteckten Desktop. Auf 'Beiträge, Gebühren und Abgaben' " +
+        "aendert Qt eine Bezeichnung oder einen Betrag ohne Umsatzsteuer im Modell. focuslessOnly:true verhindert den Worker. " +
+        "Der Worker verwendet ValuePattern fuer Text und TogglePattern fuer boolesche Zellen. " +
         "'werte' folgt der sichtbaren Spaltenreihenfolge; null laesst eine Spalte unveraendert, ein leerer " +
         "String leert sie und 'true'/'false' setzt eine echte Toggle-Zelle. Exakte Seite sowie Seitensumme " +
         "vorher und nachher sind Pflicht; im jeweiligen Produktprofil an Seite, Summenregion und Spalte gebundene " +
@@ -181,8 +181,7 @@ export function registerUiTools(registry: McpRegistry): void {
         "SelectionItemPattern gesetzt. comboExpectedBefore bindet den internen Vorwert; sichtbarer Text allein beweist " +
         "keinen Qt-Enum. Interner, visueller und Pruefer-Readback muessen vor den uebrigen Zellen bestehen. " +
         "Neue seitenweite Pruefermeldungen gelten ebenfalls als " +
-        "Nachbedingungsfehler und muessen beim Rollback verschwinden. Die Zielzeile " +
-        "wird auf die zu dieser Summe gehoerende Tabellenregion begrenzt. Bei einer normalen Abweichung " +
+        "Nachbedingungsfehler und muessen beim Rollback verschwinden. Die Summe bindet die Tabellenregion. Bei Abweichung " +
         "setzt das Werkzeug alle eigenen Zellwerte transaktional zurueck. Fremde Eingabe, ein fremder " +
         "Zellwert oder eine veraenderte Fenster-/Seitenlage stoppt ohne blinden Rollback. " +
         "AENDERT STEUERDATEN: vorher sse_backup_cases, danach sse_page/sse_check_page und hashgebunden speichern.",
@@ -195,16 +194,13 @@ export function registerUiTools(registry: McpRegistry): void {
     {
       title: "Tabellenzeile loeschen",
       description:
-        "Loescht genau eine Tabellenzeile. Aus Sicherheitsgruenden sind eine eindeutige Zielzelle sowie " +
-        "die exakte Seite und erwartete Seitensumme vor und nach der Loeschung Pflicht. Zielsuche und " +
-        "Navigation bleiben geometrisch auf die angegebene Summenregion begrenzt. Vor dem Loeschen wird eine alte " +
-        "Mehrfachauswahl exklusiv auf die Zielzeile reduziert und geprueft. Virtualisierte, aktuell nicht " +
-        "sichtbare Zeilen werden vom Tabellenanfang aus rein navigierend gesucht. Weicht die Nachsumme ab, " +
-        "wird nur ohne fremde Eingabe/Fensterwechsel Strg+Z ausgefuehrt und die Wiederherstellung kontrolliert; " +
-        "nach Interferenz bleibt der Zustand zur bewussten Neusynchronisierung unangetastet. Ein verdeckter " +
-        "Zielpunkt bricht vor der Mutation ab und meldet den Blockierer als lockscreen-shell, foreign-app oder " +
-        "other-sse-window. " +
-        "AENDERT STEUERDATEN: vorher sse_backup_cases. Holt das Fenster kurz nach vorn.",
+        "Loescht genau eine Tabellenzeile. Zielzelle, Seite und beide erwarteten Summen muessen eindeutig sein. " +
+        "Auf 'Beiträge, Gebühren und Abgaben' loescht Qt ueber den Tabellenbefehl und prueft alle uebrigen Zeilen. " +
+        "focuslessOnly:true schliesst den Worker aus. Der Worker holt SSE kurz nach vorn, sucht in der Summenregion " +
+        "ab Tabellenanfang und prueft die exklusive Zielauswahl. Bei falscher Nachsumme verwendet er Strg+Z nur ohne " +
+        "fremde Eingabe oder Fensterwechsel und prueft die Wiederherstellung. Nach Interferenz frisch lesen. " +
+        "Verdeckte Ziele melden vor der Mutation lockscreen-shell, foreign-app oder other-sse-window. " +
+        "AENDERT STEUERDATEN: vorher sse_backup_cases.",
     },
     { timeoutMs: 300_000 },
   );

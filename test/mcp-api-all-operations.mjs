@@ -100,6 +100,10 @@ try {
   assert.match(describedAs("sse_fill_fields"), / \[Eingabepause\]$/u);
   assert.match(describedAs("sse_table_add_rows"), / \[Eingabepause\]$/u);
   assert.match(describedAs("sse_table_read"), / \[Eingabepause nur bei noKeys:false\]$/u);
+  for (const name of ["sse_table_update", "sse_table_delete"]) {
+    assert.match(describedAs(name), / \[Eingabepause ohne focuslessOnly:true\]$/u);
+    assert.equal(tools.find(tool => tool.name === name).inputSchema.properties.focuslessOnly.type, "boolean");
+  }
   assert.doesNotMatch(describedAs("sse_read_page"), /Eingabepause/u);
   assert.doesNotMatch(describedAs("sse_instances"), /Eingabepause/u);
   const directTools = tools.filter((tool) => tool.name in SSE_MCP_TOOL_OPERATIONS);

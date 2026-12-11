@@ -382,6 +382,18 @@ try {
     return reply.result;
   };
   const geometryBefore = await geometryModel();
+  const identityModel = (await sessions[0].client.request("table_snapshot", { maxRows: 1000, withCursorFocusBinding: true }, 5000)).result;
+  const binding = identityModel.cursorFocusBinding, wantedCell = independent.cells.find(cell => cell.name === "row-0-cell-4");
+  assert(wantedCell, "Independent UIA did not resolve the ordinary fixture cell");
+  assert(binding, "The complete fixture model did not expose a cursor binding");
+  const identityArgs = { expectedRootHwnd: first.info.hwnd, expectedPid: sessions[0].client.binding.pid,
+    objectId: binding.tableId, modelId: binding.modelId, tableAid: binding.tableAid, modelFingerprint: binding.modelFingerprint,
+    text: wantedCell.name, targetRid: wantedCell.rid };
+  const identity = (await sessions[0].client.request("table_target_identity", identityArgs, 5000)).result;
+  assert.equal(identity.ok, true, JSON.stringify(identity));
+  assert.deepEqual([identity.row, identity.column, identity.targetRid, identity.mutationAttempted], [0, 4, wantedCell.rid, false]);
+  const staleIdentity = (await sessions[0].client.request("table_target_identity", { ...identityArgs, targetRid: "42.111.4.-99" }, 5000)).result;
+  assert.equal(staleIdentity.ok, false); assert.equal(staleIdentity.mutationAttempted, false);
   const objectReply = await sessions[0].client.request("objects", { projection: "full", visibleOnly: true, maxObjects: 20_000 }, 5000);
   assert.equal(objectReply.result.ok, true, JSON.stringify(objectReply.result)); assert.equal(objectReply.result.complete, true);
   assert.equal(objectReply.result.windowEnabled, true); assert.equal(objectReply.result.modalBlocked, false);

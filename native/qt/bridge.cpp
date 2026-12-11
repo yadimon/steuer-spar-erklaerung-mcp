@@ -74,7 +74,7 @@ static bool ownerAlive(const std::shared_ptr<NativeSession> &session) {
 }
 static bool isMutation(const std::string &op) {
     return op == "table_set_cell" || op == "field_set_value" || op == "select_navigation" || op == "save_disposable"
-        || op == "accessibility_action" || op == "table_focus_only" || op == "table_position_number";
+        || op == "accessibility_action" || op == "table_focus_only" || op == "table_position_number" || op == "profiled_row_mutation";
 }
 static thread_local const NativeSession *guiSession = nullptr;
 static thread_local bool mutationStarted = false;
@@ -220,6 +220,7 @@ static Json tableCursorFocusBinding(QTableView *view, const Json &model);
 #include "bridge-table-snapshot.h"
 #include "bridge-table-focus.h"
 #include "bridge-table-position.h"
+#include "bridge-profiled-row.h"
 
 static Json nativeWidgetScreenRect(QWidget *widget) {
     if (!widget || !boundRoot || !belongsTo(widget, boundRoot) || !widget->isVisible()) return nullptr;
@@ -257,7 +258,8 @@ static Json execute(const Json &request) {
         result = {{"ok", true}, {"pid", GetCurrentProcessId()}, {"hwnd", config.window},
             {"qtVersion", qVersion()}, {"guiThread", true}, {"rootClass", root->metaObject()->className()},
             {"bridgeProtocol", 1}, {"creationTime", std::to_string(config.creationTime)},
-            {"capabilities", {{"tableFocusOnlyProtocol", 1}, {"tablePositionNumberProtocol", 1}}},
+            {"capabilities", {{"tableFocusOnlyProtocol", 1}, {"tablePositionNumberProtocol", 1},
+                {"profiledRowMutationProtocol", 1}, {"tableTargetIdentityProtocol", 1}}},
             {"sessionGeneration", generation.load()}, {"ownerPid", config.ownerProcessId},
             {"ownerCreationTime", std::to_string(config.ownerCreationTime)}, {"recoveryRequired", recoveryRequired.load()},
             {"mutationAcknowledgmentRequired", guiSession && guiSession->pendingReceipt != 0}};
@@ -347,6 +349,10 @@ static Json execute(const Json &request) {
         result = tableFocusOnly(root, request);
     } else if (op == "table_position_number") {
         result = tablePositionNumber(root, request);
+    } else if (op == "profiled_row_mutation") {
+        result = profiledRowMutation(root, request);
+    } else if (op == "table_target_identity") {
+        result = tableTargetIdentity(root, request);
     } else if (op == "table_read") {
         auto *view = qobject_cast<QTableView*>(resolve(request, root));
         result = tableModelRead(view, request);
@@ -415,10 +421,10 @@ static Json dispatch(const Json &request, const std::shared_ptr<NativeSession> &
     auto *app = QCoreApplication::instance();
     if (!app || QCoreApplication::closingDown()) return noMutationError("NO_QT_APPLICATION", "Qt application is unavailable");
     if (!ownerAlive(session)) return {{"ok", false}, {"code", "SESSION_OWNER_GONE"}, {"mutationAttempted", false}};
-    const bool fencedEdit = request.value("op", std::string()) == "accessibility_action" && request.contains("action")
+    const bool textEdit = request.value("op", std::string()) == "accessibility_action" && request.contains("action")
         && request.at("action").is_string() && request.at("action").get<std::string>() == "replace-edit-text";
-    auto pending = std::make_shared<Pending>(fencedEdit);
-    if (fencedEdit)
+    auto pending = std::make_shared<Pending>(textEdit || request.value("op", std::string()) == "profiled_row_mutation");
+    if (textEdit)
         pending->editTrace = std::make_unique<NativeEditTrace>();
     const auto begin = Clock::now();
     ++activeGuiRequests;

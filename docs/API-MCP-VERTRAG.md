@@ -745,6 +745,7 @@ Operationen, deren Executor solche Worker-Operationen auslöst.
 | `free` | Der Mensch darf Maus und Tastatur weiter benutzen. |
 | `hands-off` | Solange der Aufruf läuft, darf der Mensch Maus und Tastatur nicht benutzen. |
 | `hands-off-with-cursor-run` | `table_read`: Nur der ausdrücklich angeforderte Cursorlauf (`noKeys: false`) braucht die Eingabepause. |
+| `hands-off-unless-focusless` | Bei `table_update` und `table_delete` garantiert `focuslessOnly: true` die Ausführung ohne Vordergrundwechsel und physische Eingabe. Fehlt der passende Qt-Pfad, endet die Operation vor dem Worker. |
 
 `table_add_rows` ist `hands-off`, weil das Programmfenster während der Anlage
 vorn liegt. Die Operation selbst sendet und überwacht keine Eingabe; ihr
@@ -753,7 +754,7 @@ Grid-Lesung von `table_read` ist an Fenster, Tabelle, Summe und Fenstersatz
 gebunden, nicht an Eingaben des Menschen oder den Vordergrund.
 
 Im MCP trägt jedes betroffene Werkzeug die Marke `[Eingabepause]` am Ende
-seiner Beschreibung, bei `sse_table_read` mit dem Zusatz für den Cursorlauf. Die
+seiner Beschreibung. Tabellenlesungen und Zeilenänderungen nennen die zugehörige Option. Die
 Server-Hinweise verlangen, den Menschen vor dem ersten solchen Aufruf einer
 Aufgabe darauf hinzuweisen. Ein Fehlerergebnis mit `kind: "interference"`
 trägt die Anweisung im Feld `hint`: bei `retryable: true` nur den fehlenden

@@ -10,6 +10,12 @@ wenn die Konfigurationsdatei `qtNativeRuntime` enthält. Dafür wird ein separat
 kompatibles natives Paket benötigt; die npm-Pakete enthalten diesen Qt-Helfer
 noch nicht. Dasselbe Paket führt `desktop_status` und `desktop_start` direkt über Win32 aus;
 `desktop_stop` verwendet einen externen C++-Helfer mit Win32 und COM-UIA.
+Auf „Beiträge, Gebühren und Abgaben“ laufen auch `table_update` für eine
+einzelne Bezeichnung oder einen Betrag ohne Umsatzsteuer und `table_delete`
+über Qt. Die Operationen prüfen die komplette Tabelle und die Seitensumme
+und benötigen keinen Vordergrundwechsel. Mit `focuslessOnly: true` endet ein
+Auftrag außerhalb dieses Pfads vor jedem Worker-Aufruf. Bei anderen Tabellen kann der
+Worker die von Qt geprüfte Runtime-ID der Zielzelle übernehmen.
 Die übrigen Operationen behalten ihre bestehenden Ausführungspfade.
 
 Die Liste beschreibt vorhandene Handler, keine pauschale Nutzungsfreigabe.
@@ -226,8 +232,8 @@ Bleibt die Sperre dauerhaft bestehen, müssen Brokeridentität und Prozessende
 außerhalb der blockierten Worker-Aufrufe geklärt werden. Danach kann die API
 neu gestartet werden; ein SSE-Fensterstatus allein bestätigt kein Brokerende.
 
-Die [Native-Abdeckungsmatrix](NATIVE-COVERAGE.md) zählt alle 102 API-Operationen:
-22 direkte optionale Qt-Handler und 80 ohne direkten Qt-Pfad. Sie trennt
+Die [Native-Abdeckungsmatrix](NATIVE-COVERAGE.md) zählt 24 von 103 API-Operationen
+mit direktem optionalem Qt-Pfad einschließlich der beiden profilierten Zeilenoperationen. Sie trennt
 diesen Stand von funktionaler Live-Abdeckung und noch erforderlicher Integration.
 `sse-native.dll` bezeichnet dagegen die bestehende C#-Worker-Hilfsbibliothek;
 die hier beschriebene C++-Brücke verwendet `sse-qt-read.dll` in SSE.

@@ -89,7 +89,7 @@ function pageActions(own: readonly QtSnapshotNode[], bounds: Bounds, windowTop: 
 }
 
 /** Checker entries right of the content area; Select-Object -Unique keeps case-sensitive distinct names. */
-function checkerMessages(own: readonly QtSnapshotNode[], bounds: Bounds): string[] {
+export function qtNativePageCheckerMessages(own: readonly QtSnapshotNode[], bounds: Bounds): string[] {
   return [...new Set(own
     .filter(node => node.type === "TreeItem" && node.name && node.x >= bounds.maxX)
     .map(node => node.name)
@@ -143,7 +143,7 @@ export async function executeQtNativePage(
   const felder = pageFields(own, bounds, textMinX);
   const tabelle = pageTable(own);
   const aktionen = pageActions(own, bounds, snapshot.windowRect.y);
-  const prueferMeldungen = checkerMessages(own, bounds);
+  const prueferMeldungen = qtNativePageCheckerMessages(own, bounds);
   const leerePflichtfelder = felder.filter(field => field.typ === "ComboBox" && !String(field.wert ?? "").trim()).map(field => field.label);
   // Every field unlabelled means the caption column was not found; that must not pass silently.
   const hinweis = felder.length && felder.every(field => !String(field.label ?? "").trim()) ? UNLABELLED_HINT : null;

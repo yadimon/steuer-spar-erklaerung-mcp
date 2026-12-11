@@ -30,6 +30,10 @@ function refineGetValueNamespace(value: Record<string, unknown>, context: z.Refi
   });
 }
 
+const FOCUSLESS_ROW_ONLY = z.boolean().optional().describe(
+  "Nur Qt ohne Vordergrundwechsel und physische Eingabe. Kein Worker-Aufruf.",
+);
+
 const TABLE_COMBO_EXPECTED_BEFORE = z.record(
   z.string().regex(/^(?:0|[1-9][0-9]{0,2})$/u),
   z.string(),
@@ -127,6 +131,7 @@ export const SSE_MCP_UI_SCHEMAS = {
     hwnd: WINDOW_HANDLE.optional(),
   }).strict(),
   "sse_table_update": z.object({
+    focuslessOnly: FOCUSLESS_ROW_ONLY,
     expectedPage: z.string().describe("Exakte aktuelle Seitenueberschrift"),
     text: z.string().describe("Eindeutiger vorhandener Zelltext der Zielzeile"),
     targetRid: z.string().optional().describe(
@@ -147,6 +152,7 @@ export const SSE_MCP_UI_SCHEMAS = {
     hwnd: WINDOW_HANDLE.optional(),
   }).strict(),
   "sse_table_delete": z.object({
+    focuslessOnly: FOCUSLESS_ROW_ONLY,
     expectedPage: z.string().describe("Exakte aktuelle Seitenueberschrift"),
     text: z.string().describe("Eindeutiger Text einer Zelle der zu loeschenden Zeile"),
     targetRid: z.string().optional().describe(

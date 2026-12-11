@@ -4,8 +4,8 @@
 
 struct TablePositionResult { bool attempted; const char *error; };
 
-static QLineEdit *tablePositionNumberDelegate(QTableView *view, const QModelIndex &target) {
-    auto *editor = qobject_cast<QLineEdit *>(QApplication::focusWidget());
+static QLineEdit *tablePositionNumberDelegate(QTableView *view, const QModelIndex &target,
+    QLineEdit *editor = qobject_cast<QLineEdit *>(QApplication::focusWidget())) {
     if (!view || !target.isValid() || target.model() != view->model() || target.parent().isValid() || target.column() != 0
         || !editor || editor->parentWidget() != view->viewport() || !editor->isVisible() || !editor->isEnabled()
         || editor->geometry() != view->visualRect(target)) return nullptr;

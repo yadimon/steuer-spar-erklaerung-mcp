@@ -103,9 +103,17 @@ async function run(options = {}) {
   options.initial?.(model, binding);
   const positionRow = options.appendSeek
     ? Array.from({ length: model.rows }, (_, row) => row).filter(row => !model.hiddenRows.includes(row)).at(-1) : targetRow;
-  const client = { binding: { hwnd: 111, pid: 7 }, request: async op => {
+  const client = { binding: { hwnd: 111, pid: 7 }, request: async (op, args) => {
     if (op === "ping") return { result: { ok: true, pid: 7, hwnd: 111, recoveryRequired: false,
-      mutationAcknowledgmentRequired: false, capabilities: { tableFocusOnlyProtocol: 1, tablePositionNumberProtocol: options.noPositionProtocol ? 0 : 1 } } };
+      mutationAcknowledgmentRequired: false, capabilities: { tableFocusOnlyProtocol: 1, tablePositionNumberProtocol: options.noPositionProtocol ? 0 : 1,
+        tableTargetIdentityProtocol: options.nativeIdentity ? 1 : 0 } } };
+    if (op === "table_target_identity") {
+      assert.equal(args.modelFingerprint, model.cursorFocusBinding.modelFingerprint);
+      assert.equal(args.tableAid, model.cursorFocusBinding.tableAid);
+      assert.equal(args.text, model.values[targetRow][targetColumn].display);
+      return { result: { ok: true, controllerBound: true, mutationAttempted: false, row: targetRow,
+        column: targetColumn, targetRid: options.identityRid ?? args.targetRid ?? "Synthetic.target.7" } };
+    }
     if (["objects", "accessibility_snapshot"].includes(op)) {
       const result = nativeGeometry(op, model, binding);
       options.geometryDone?.(op, positions.length, focuses.length);
@@ -318,6 +326,15 @@ for (const operation of ["table_update", "table_delete"]) {
   for (const field of ["cursorBinding", "mutationTarget", "__tableMutationBinding", "__tableTransportCapability"]) assert.equal(Object.hasOwn(result.result, field), false);
 }
 for (const operation of ["table_update", "table_delete"]) {
+  const directIdentity = await run({ operation, nativeIdentity: true, targetRid: "Synthetic.target.7" });
+  assert.equal(directIdentity.result.verified, true);
+  assert.equal(directIdentity.probes.length, 0);
+  assert.equal(directIdentity.mutations.length, 1);
+  assert.deepEqual(directIdentity.phases, ["prebind", "native-position-acquire", "native-position-checkpoint", "native-release", "mutation-checkpoint"]);
+  const identityMismatch = await run({ operation, nativeIdentity: true, targetRid: "Synthetic.target.7", identityRid: "Synthetic.stale" });
+  assert.equal(identityMismatch.result.mutationStarted, false);
+  assert.equal(identityMismatch.positions.length, 0);
+  assert.equal(identityMismatch.mutations.length, 0);
   const unselected = await run({ operation, initial: model => {
     model.cursorFocusBinding.currentIndex = [-1, -1]; model.cursorFocusBinding.selectedIndexes = [];
   } });

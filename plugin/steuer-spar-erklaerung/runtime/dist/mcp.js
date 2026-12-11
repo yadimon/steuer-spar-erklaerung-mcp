@@ -21745,12 +21745,15 @@ function refineGetValueNamespace(value, context) {
     message: `selectorNamespace:${value.selectorNamespace} erfordert eine ${prefix}-Referenz.`
   });
 }
-var TABLE_COMBO_EXPECTED_BEFORE, SSE_MCP_UI_SCHEMAS, SSE_API_GET_VALUE_SCHEMA;
+var FOCUSLESS_ROW_ONLY, TABLE_COMBO_EXPECTED_BEFORE, SSE_MCP_UI_SCHEMAS, SSE_API_GET_VALUE_SCHEMA;
 var init_mcp_schemas_ui = __esm({
   "src/mcp-schemas-ui.ts"() {
     "use strict";
     init_zod();
     init_operation_schema_primitives();
+    FOCUSLESS_ROW_ONLY = external_exports.boolean().optional().describe(
+      "Nur Qt ohne Vordergrundwechsel und physische Eingabe. Kein Worker-Aufruf."
+    );
     TABLE_COMBO_EXPECTED_BEFORE = external_exports.record(
       external_exports.string().regex(/^(?:0|[1-9][0-9]{0,2})$/u),
       external_exports.string()
@@ -21833,6 +21836,7 @@ var init_mcp_schemas_ui = __esm({
         hwnd: WINDOW_HANDLE.optional()
       }).strict(),
       "sse_table_update": external_exports.object({
+        focuslessOnly: FOCUSLESS_ROW_ONLY,
         expectedPage: external_exports.string().describe("Exakte aktuelle Seitenueberschrift"),
         text: external_exports.string().describe("Eindeutiger vorhandener Zelltext der Zielzeile"),
         targetRid: external_exports.string().optional().describe(
@@ -21851,6 +21855,7 @@ var init_mcp_schemas_ui = __esm({
         hwnd: WINDOW_HANDLE.optional()
       }).strict(),
       "sse_table_delete": external_exports.object({
+        focuslessOnly: FOCUSLESS_ROW_ONLY,
         expectedPage: external_exports.string().describe("Exakte aktuelle Seitenueberschrift"),
         text: external_exports.string().describe("Eindeutiger Text einer Zelle der zu loeschenden Zeile"),
         targetRid: external_exports.string().optional().describe(
@@ -43297,14 +43302,13 @@ var init_operation_traits = __esm({
 // src/user-input-policy.ts
 function userInputPolicy(operation) {
   if (operation === "table_read") return "hands-off-with-cursor-run";
+  if (operation === "table_update" || operation === "table_delete") return "hands-off-unless-focusless";
   return GUARDED.has(operation) ? "hands-off" : "free";
 }
 function userInputDescriptionTag(operations) {
-  const policies = new Set(operations.map((operation) => userInputPolicy(operation)));
-  for (const policy of ["hands-off", "hands-off-with-cursor-run"]) {
-    if (policies.has(policy)) return DESCRIPTION_TAGS[policy];
-  }
-  return void 0;
+  const policies = [...new Set(operations.map(userInputPolicy))].filter((policy) => policy !== "free");
+  if (policies.length > 1) return DESCRIPTION_TAGS["hands-off"];
+  return policies[0] && DESCRIPTION_TAGS[policies[0]];
 }
 var SSE_INPUT_GUARDED_WORKER_OPERATIONS, SSE_INPUT_GUARDED_COMPOSED_OPERATIONS, GUARDED, DESCRIPTION_TAGS, SSE_USER_INPUT;
 var init_user_input_policy = __esm({
@@ -43372,7 +43376,8 @@ var init_user_input_policy = __esm({
     ]);
     DESCRIPTION_TAGS = {
       "hands-off": "[Eingabepause]",
-      "hands-off-with-cursor-run": "[Eingabepause nur bei noKeys:false]"
+      "hands-off-with-cursor-run": "[Eingabepause nur bei noKeys:false]",
+      "hands-off-unless-focusless": "[Eingabepause ohne focuslessOnly:true]"
     };
     SSE_USER_INPUT = Object.freeze({
       interferenceKind: "interference",
@@ -43380,7 +43385,8 @@ var init_user_input_policy = __esm({
       policies: {
         free: "Der Mensch darf Maus und Tastatur weiter benutzen. Die Operation sendet keine Eingabe und holt kein Fenster nach vorn.",
         "hands-off": "Holt das Programmfenster nach vorn und bedient es mit Zeiger und Tasten oder ueberwacht fremde Eingaben. Solange der Aufruf laeuft, darf der Mensch Maus und Tastatur nicht benutzen.",
-        "hands-off-with-cursor-run": "Die passive Lesung stoert nicht. Nur der ausdruecklich angeforderte Cursorlauf (noKeys:false) bedient das Fenster und braucht die Eingabepause."
+        "hands-off-with-cursor-run": "Die passive Lesung stoert nicht. Nur der ausdruecklich angeforderte Cursorlauf (noKeys:false) bedient das Fenster und braucht die Eingabepause.",
+        "hands-off-unless-focusless": "Mit focuslessOnly:true darf der Mensch weiterarbeiten. Nur der gebundene Qt-Pfad ist zugelassen. Ohne diese Option kann der Worker das SSE-Fenster nach vorn holen."
       },
       rule: "Vor einem Aufruf mit Eingabepause den Menschen darauf hinweisen. kind 'interference' heisst: Eine Eingabe oder ein Fensterwechsel hat den Auftrag gestoppt. Nur bei retryable:true ist der gemeldete Zustand belegt und der fehlende Teil darf mit den gemeldeten Werten erneut angefordert werden; sonst zuerst lesend abgleichen."
     });
@@ -45305,7 +45311,7 @@ function registerUiTools(registry2) {
     "sse_table_update",
     {
       title: "Sichtbare Tabellenzeile sicher aktualisieren",
-      description: "Aktualisiert eine eindeutig ueber einen vorhandenen Zelltext gefundene, sichtbare Tabellenzeile ueber Qt-ValuePattern sowie fuer boolesche Tabellenzellen ueber TogglePattern und funktioniert deshalb auch auf dem versteckten Desktop. 'werte' folgt der sichtbaren Spaltenreihenfolge; null laesst eine Spalte unveraendert, ein leerer String leert sie und 'true'/'false' setzt eine echte Toggle-Zelle. Exakte Seite sowie Seitensumme vorher und nachher sind Pflicht; im jeweiligen Produktprofil an Seite, Summenregion und Spalte gebundene Tabellen-ComboBoxen werden auch bei UIA-ControlType DataItem per InvokePattern und exakt popupgebundenem SelectionItemPattern gesetzt. comboExpectedBefore bindet den internen Vorwert; sichtbarer Text allein beweist keinen Qt-Enum. Interner, visueller und Pruefer-Readback muessen vor den uebrigen Zellen bestehen. Neue seitenweite Pruefermeldungen gelten ebenfalls als Nachbedingungsfehler und muessen beim Rollback verschwinden. Die Zielzeile wird auf die zu dieser Summe gehoerende Tabellenregion begrenzt. Bei einer normalen Abweichung setzt das Werkzeug alle eigenen Zellwerte transaktional zurueck. Fremde Eingabe, ein fremder Zellwert oder eine veraenderte Fenster-/Seitenlage stoppt ohne blinden Rollback. AENDERT STEUERDATEN: vorher sse_backup_cases, danach sse_page/sse_check_page und hashgebunden speichern."
+      description: "Bindet die Zeile ueber einen Zelltext, auch auf dem versteckten Desktop. Auf 'Beiträge, Gebühren und Abgaben' aendert Qt eine Bezeichnung oder einen Betrag ohne Umsatzsteuer im Modell. focuslessOnly:true verhindert den Worker. Der Worker verwendet ValuePattern fuer Text und TogglePattern fuer boolesche Zellen. 'werte' folgt der sichtbaren Spaltenreihenfolge; null laesst eine Spalte unveraendert, ein leerer String leert sie und 'true'/'false' setzt eine echte Toggle-Zelle. Exakte Seite sowie Seitensumme vorher und nachher sind Pflicht; im jeweiligen Produktprofil an Seite, Summenregion und Spalte gebundene Tabellen-ComboBoxen werden auch bei UIA-ControlType DataItem per InvokePattern und exakt popupgebundenem SelectionItemPattern gesetzt. comboExpectedBefore bindet den internen Vorwert; sichtbarer Text allein beweist keinen Qt-Enum. Interner, visueller und Pruefer-Readback muessen vor den uebrigen Zellen bestehen. Neue seitenweite Pruefermeldungen gelten ebenfalls als Nachbedingungsfehler und muessen beim Rollback verschwinden. Die Summe bindet die Tabellenregion. Bei Abweichung setzt das Werkzeug alle eigenen Zellwerte transaktional zurueck. Fremde Eingabe, ein fremder Zellwert oder eine veraenderte Fenster-/Seitenlage stoppt ohne blinden Rollback. AENDERT STEUERDATEN: vorher sse_backup_cases, danach sse_page/sse_check_page und hashgebunden speichern."
     },
     { timeoutMs: 3e5 }
   );
@@ -45313,7 +45319,7 @@ function registerUiTools(registry2) {
     "sse_table_delete",
     {
       title: "Tabellenzeile loeschen",
-      description: "Loescht genau eine Tabellenzeile. Aus Sicherheitsgruenden sind eine eindeutige Zielzelle sowie die exakte Seite und erwartete Seitensumme vor und nach der Loeschung Pflicht. Zielsuche und Navigation bleiben geometrisch auf die angegebene Summenregion begrenzt. Vor dem Loeschen wird eine alte Mehrfachauswahl exklusiv auf die Zielzeile reduziert und geprueft. Virtualisierte, aktuell nicht sichtbare Zeilen werden vom Tabellenanfang aus rein navigierend gesucht. Weicht die Nachsumme ab, wird nur ohne fremde Eingabe/Fensterwechsel Strg+Z ausgefuehrt und die Wiederherstellung kontrolliert; nach Interferenz bleibt der Zustand zur bewussten Neusynchronisierung unangetastet. Ein verdeckter Zielpunkt bricht vor der Mutation ab und meldet den Blockierer als lockscreen-shell, foreign-app oder other-sse-window. AENDERT STEUERDATEN: vorher sse_backup_cases. Holt das Fenster kurz nach vorn."
+      description: "Loescht genau eine Tabellenzeile. Zielzelle, Seite und beide erwarteten Summen muessen eindeutig sein. Auf 'Beiträge, Gebühren und Abgaben' loescht Qt ueber den Tabellenbefehl und prueft alle uebrigen Zeilen. focuslessOnly:true schliesst den Worker aus. Der Worker holt SSE kurz nach vorn, sucht in der Summenregion ab Tabellenanfang und prueft die exklusive Zielauswahl. Bei falscher Nachsumme verwendet er Strg+Z nur ohne fremde Eingabe oder Fensterwechsel und prueft die Wiederherstellung. Nach Interferenz frisch lesen. Verdeckte Ziele melden vor der Mutation lockscreen-shell, foreign-app oder other-sse-window. AENDERT STEUERDATEN: vorher sse_backup_cases."
     },
     { timeoutMs: 3e5 }
   );
@@ -45624,6 +45630,8 @@ var MCP_CONDUCT_INSTRUCTIONS = [
   "  ein Aufruf laeuft, darf der Mensch Maus und Tastatur nicht benutzen. Vor dem",
   "  ersten solchen Aufruf einer Aufgabe darauf hinweisen. Werkzeuge ohne Marke",
   "  stoeren seine Arbeit nicht.",
+  "- Fuer sse_table_update und sse_table_delete bei laufender Arbeit des Menschen focuslessOnly:true setzen.",
+  "  Der Aufruf verwendet den fokusfreien Qt-Pfad oder endet vor dem Worker.",
   "- sse_table_add_rows holt das Fenster nach vorn, sendet aber keine Eingabe und",
   "  ueberwacht keine: Eine Mausbewegung stoert nicht, Tasten des Menschen wuerden",
   "  aber im Programm landen. Ob alles wie beauftragt steht, entscheidet der",

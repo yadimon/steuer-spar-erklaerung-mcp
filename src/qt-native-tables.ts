@@ -102,6 +102,24 @@ export function findQtNativeTableTarget(raw: Awaited<ReturnType<typeof readQtNat
   return matches.length === 1 ? matches[0]! : null;
 }
 
+/** Rebind a text/RID pair to its current flat model coordinates without moving the view. */
+export async function readQtNativeTargetIdentity(client: QtNativeClient, raw: Awaited<ReturnType<typeof readQtNativeCompleteTable>>,
+  text: string, targetRid: unknown, timeoutMs: number, signal?: AbortSignal) {
+  const binding = raw.cursorFocusBinding;
+  if (!binding) throw new Error("Unbound table target");
+  const reply = await client.request("table_target_identity", { expectedRootHwnd: client.binding.hwnd, expectedPid: client.binding.pid,
+    objectId: binding.tableId, modelId: binding.modelId, tableAid: binding.tableAid, modelFingerprint: binding.modelFingerprint,
+    text, ...(targetRid === undefined ? {} : { targetRid }) }, timeoutMs, signal);
+  if (!reply.result.ok) throw new QtNativeTransportError(String(reply.result.error ?? "The native target could not be bound."),
+    String(reply.result.code ?? "native-contract"), reply.result.outcomeUnknown === true);
+  const location = z.object({ ok: z.literal(true), controllerBound: z.literal(true), mutationAttempted: z.literal(false),
+    row: z.number().int().min(0).max(999), column: z.number().int().min(0).max(99), targetRid: z.string().min(1) }).parse(reply.result);
+  if ((targetRid !== undefined && location.targetRid !== targetRid)
+    || !findQtNativeTableTargets(raw, text).some(cell => cell.row === location.row && cell.column === location.column))
+    throw new Error("The runtime ID does not bind the requested model cell");
+  return { row: location.row, column: location.column, targetRid: location.targetRid };
+}
+
 /** Private, unfiltered model evidence for a guarded cursor transaction. */
 export async function readQtNativeCompleteTable(
   client: QtNativeClient, args: Readonly<Record<string, unknown>>, timeoutMs: number, signal?: AbortSignal,

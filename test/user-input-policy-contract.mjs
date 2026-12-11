@@ -94,6 +94,8 @@ const handsOff = new Set([
 const expectedPolicy = new Map(SSE_API_OPERATIONS.map((operation) => [operation, "free"]));
 for (const operation of SSE_API_OPERATIONS.filter((candidate) => handsOff.has(candidate))) expectedPolicy.set(operation, "hands-off");
 expectedPolicy.set("table_read", "hands-off-with-cursor-run");
+expectedPolicy.set("table_update", "hands-off-unless-focusless");
+expectedPolicy.set("table_delete", "hands-off-unless-focusless");
 for (const operation of SSE_API_OPERATIONS) {
   assert.equal(userInputPolicy(operation), expectedPolicy.get(operation), `Eingaberegel fuer ${operation}`);
   assert.equal(createProfileOperationCapability("supported", "full", false, operation).userInput, expectedPolicy.get(operation),
@@ -122,6 +124,7 @@ assert.equal(userInputDescriptionTag(["table_add_rows"]), "[Eingabepause]");
 assert.equal(userInputDescriptionTag(["table_read"]), "[Eingabepause nur bei noKeys:false]");
 assert.equal(userInputDescriptionTag(["page", "table_read"]), "[Eingabepause nur bei noKeys:false]");
 assert.equal(userInputDescriptionTag(["table_read", "table_update"]), "[Eingabepause]");
+assert.equal(userInputDescriptionTag(["table_update", "table_delete"]), "[Eingabepause ohne focuslessOnly:true]");
 
 // Ein Stopp durch Eingaben traegt die Anweisung an den Agenten im Ergebnis.
 const hintOf = (result) => apiErrorResult("table_add_rows", result).structuredContent.hint;

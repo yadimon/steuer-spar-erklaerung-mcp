@@ -784,7 +784,7 @@ Operation: `table_read` (zustandsaendernd).
 
 **Sichtbare Tabellenzeile sicher aktualisieren**
 
-Aktualisiert eine eindeutig ueber einen vorhandenen Zelltext gefundene, sichtbare Tabellenzeile ueber Qt-ValuePattern sowie fuer boolesche Tabellenzellen ueber TogglePattern und funktioniert deshalb auch auf dem versteckten Desktop.
+Bindet die Zeile ueber einen Zelltext, auch auf dem versteckten Desktop.
 
 Operation: `table_update` (destruktiv, drift-gesperrt).
 
@@ -1028,6 +1028,8 @@ Der MCP-Server gibt Clients diese Anweisung mit:
 >   ein Aufruf laeuft, darf der Mensch Maus und Tastatur nicht benutzen. Vor dem
 >   ersten solchen Aufruf einer Aufgabe darauf hinweisen. Werkzeuge ohne Marke
 >   stoeren seine Arbeit nicht.
+> - Fuer sse_table_update und sse_table_delete bei laufender Arbeit des Menschen focuslessOnly:true setzen.
+>   Der Aufruf verwendet den fokusfreien Qt-Pfad oder endet vor dem Worker.
 > - sse_table_add_rows holt das Fenster nach vorn, sendet aber keine Eingabe und
 >   ueberwacht keine: Eine Mausbewegung stoert nicht, Tasten des Menschen wuerden
 >   aber im Programm landen. Ob alles wie beauftragt steht, entscheidet der

@@ -56,7 +56,7 @@ const expectedNames = [
   "table-cursor-diagnostics-contract",
   "table-native-step-contract", "table-cursor-step-contract",
   "worker-table-capability",
-  "table-private-transport-contract", "table-native-mutation-contract",
+  "table-private-transport-contract", "table-native-mutation-contract", "table-profiled-row-contract",
   "table-mutation-target-contract", "table-typed-editor-contract",
   "table-add-checkbox-contract",
   "position-create",

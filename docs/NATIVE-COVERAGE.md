@@ -10,12 +10,12 @@ benötigten Nachweise pro Version, Produktbuild und Zugang.
 
 | Kennzahl | Anzahl |
 | --- | ---: |
-| API-Operationen | 102 |
-| Direkt an den optionalen Qt-DLL-Pfad angeschlossen | 22 |
-| Ohne direkten Qt-DLL-Pfad | 80 |
+| API-Operationen | 103 |
+| Direkt an den optionalen Qt-DLL-Pfad angeschlossen | 24 |
+| Ohne direkten Qt-DLL-Pfad | 79 |
 | Zusätzliche direkte Win32-Operationen im optionalen nativen Paket | 2 |
 | Zusätzliche Win32-/COM-UIA-Operationen im optionalen nativen Paket | 1 |
-| Funktional live belegt, unabhängig vom Backend | 96 |
+| Funktional live belegt, unabhängig vom Backend | 97 |
 | Live nur auf dem Fehlerpfad belegt | 6 |
 | Live ungetestet | 0 |
 
@@ -126,9 +126,9 @@ Broker und Transportquittungen sind Infrastruktur, keine zusätzlichen API-Komma
 | `subpages` | Seite und Navigation | **Qt optional** | funktional belegt |
 | `table_add` | Tabellen | Nicht umgestellt | funktional belegt |
 | `table_add_rows` | Tabellen | Nicht umgestellt | funktional belegt |
-| `table_delete` | Tabellen | Nicht umgestellt | funktional belegt |
+| `table_delete` | Tabellen | **Qt optional** (profilierte Tabelle) | funktional belegt |
 | `table_read` | Tabellen | **Qt optional** | funktional belegt |
-| `table_update` | Tabellen | Nicht umgestellt | funktional belegt |
+| `table_update` | Tabellen | **Qt optional** (profilierte Felder) | funktional belegt |
 | `tax_knowledge_search` | Prüfen und Steuerwissen | Nicht umgestellt | funktional belegt |
 | `toggle` | Felder und Bedienung | Nicht umgestellt | funktional belegt |
 | `tracked_set_value` | Felder und Bedienung | Nicht umgestellt | funktional belegt |

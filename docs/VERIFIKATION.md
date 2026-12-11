@@ -80,6 +80,15 @@ Die Diagnose enthält nur Zahlen und Wahrheitswerte. Der erfolgreiche Öffnungsw
 führt keine zusätzlichen Diagnoseabfragen aus. Diese synthetischen Gegenproben
 belegen keine allgemeine Zuverlässigkeit des realen Menüöffnens.
 
+`table-profiled-row-contract.mjs` prüft den fokusfreien Qt-Pfad für
+„Beiträge, Gebühren und Abgaben“. Eine einzelne Bezeichnung oder ein Betrag
+ohne Umsatzsteuer wird über das Tabellenmodell geändert. Zum Löschen wählt
+Qt die gebundene Zeile und ruft den Löschbefehl der Tabelle einmal auf.
+Die API liest die verzögerte Löschung bis zum vollständigen Modellvergleich
+nach. Sie prüft auch Belegnummern, übrige Zellen, Seitensumme, Speicherstatus
+und Prüfermeldungen. Ein ausbleibender Nachweis führt zu einem Fehler.
+Die opt-in API-Prüfung `npm run perf:api-mega` misst den Weg über HTTP.
+
 `table-native-mutation-contract.mjs` prüft die zusätzliche passive
 Runtime-ID-Zuordnung bei gleichen Zeilentexten vor jeder Fokus- oder
 Positionsaktion: ein Zuordnungsaufruf, weiterhin beide vollständigen
