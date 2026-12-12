@@ -45,7 +45,7 @@ namespace SseUiaDeleteFixture.Windows.Forms {
  public static class SendKeys {
   public static List<string> Calls=new List<string>();
   public static object EscapeFocus,AfterDeleteFocus,AfterUndoFocus;
-  public static void SendWait(string keys){Calls.Add(keys);SW.Tick++;if(keys=="{ESC}")SseUiaDeleteFixture.Windows.Automation.AutomationElement.FocusedElement=EscapeFocus;if(keys=="^+{DEL}"&&AfterDeleteFocus!=null)SseUiaDeleteFixture.Windows.Automation.AutomationElement.FocusedElement=AfterDeleteFocus;if(keys=="^z"&&AfterUndoFocus!=null)SseUiaDeleteFixture.Windows.Automation.AutomationElement.FocusedElement=AfterUndoFocus;if(SW.LoseFocusAfterDelete&&keys=="^+{DEL}")SW.Foreground=new IntPtr(99);}
+  public static void SendWait(string keys){Calls.Add(keys);SW.Tick++;if(keys=="{ESC}")SseUiaDeleteFixture.Windows.Automation.AutomationElement.FocusedElement=EscapeFocus;if(keys=="^+{DEL}"&&AfterDeleteFocus!=null)SseUiaDeleteFixture.Windows.Automation.AutomationElement.FocusedElement=AfterDeleteFocus;if(SW.LoseFocusAfterDelete&&keys=="^+{DEL}")SW.Foreground=new IntPtr(99);}
  }
 }
 public static class SW {
@@ -57,7 +57,20 @@ public static class SW {
  public static int GetWindowThreadProcessId(IntPtr hwnd,out int pid){pid=ProcessId;return 1;}
  public static uint GetDoubleClickTime(){return 0;}
  public static bool GetWindowRect(IntPtr hwnd,out RC rect){rect=new RC();return true;}
- public static void keybd_event(int a,int b,int c,IntPtr d){Tick++;}
+ // A key event is either the release of a modifier before the click or one of
+ // the four of the undo chord, in order and without a scan code: Ctrl down,
+ // Z down, Z up, Ctrl up. The complete chord is recorded as one undo.
+ public static int ChordStep;
+ public static void keybd_event(int vk,int scan,int flags,IntPtr extra){
+  Tick++;
+  if(ChordStep==0&&flags==2&&(vk==0x10||vk==0x11||vk==0x12))return;
+  int[] keys={0x11,0x5A,0x5A,0x11};int[] transitions={0,0,2,2};
+  if(vk!=keys[ChordStep]||scan!=0||flags!=transitions[ChordStep]){SseUiaDeleteFixture.Windows.Forms.SendKeys.Calls.Add("unexpected-key:"+vk+":"+scan+":"+flags);ChordStep=0;return;}
+  ChordStep=(ChordStep+1)%4;
+  if(ChordStep!=0)return;
+  SseUiaDeleteFixture.Windows.Forms.SendKeys.Calls.Add("ctrl+z");
+  if(SseUiaDeleteFixture.Windows.Forms.SendKeys.AfterUndoFocus!=null)SseUiaDeleteFixture.Windows.Automation.AutomationElement.FocusedElement=SseUiaDeleteFixture.Windows.Forms.SendKeys.AfterUndoFocus;
+ }
  public static void mouse_event(int a,int b,int c,int d,IntPtr e){Tick++;if(a==4)Clicks++;}
 }
 '@
@@ -216,7 +229,7 @@ function Run($After,$Restored=$null,[string]$ExpectedAfter='100,00',[int]$FailRe
  $script:windowSetChanged=$false;$script:tickDuringWindowInventory=$false;$script:changeWindowsFinalSelection=[bool]$ChangeWindowsFinalSelection;$script:tickInFinalInventory=[bool]$TickInFinalInventory
  if($ToggleTarget){$script:states[0].scan.cells[1].semantic.type='boolean'}
  if($HiddenTarget){$script:states[0].scan.headers[0].visible=$false}
- [SseUiaDeleteFixture.Windows.Forms.SendKeys]::Calls.Clear();[SW]::Tick=10;[SW]::Foreground=[IntPtr]1;[SW]::Clicks=0;[SW]::LoseFocusAfterDelete=[bool]$Interference
+ [SseUiaDeleteFixture.Windows.Forms.SendKeys]::Calls.Clear();[SW]::Tick=10;[SW]::ChordStep=0;[SW]::Foreground=[IntPtr]1;[SW]::Clicks=0;[SW]::LoseFocusAfterDelete=[bool]$Interference
  [SW]::ForeignTickDuringPoint=[bool]$InterferePoint;[SW]::MoveCursorDuringPoint=[bool]$MovePointCursor
  [SseUiaDeleteFixture.Windows.Automation.SelectionItemPattern]::Selects=0;[SseUiaDeleteFixture.Windows.Automation.SelectionItemPattern]::Removes=0
  $a=@{text='Duplicate';expectedPage='Synthetic page';sumLabel='Synthetic sum';sumOccurrence=1;expectedBefore='300,00';expectedAfter=$ExpectedAfter}
@@ -257,11 +270,11 @@ Same $unchanged.keys @('^+{DEL}') 'An ineffective command undid an older action.
 $rollback=Run (State $removed '200,00' $true) (State $before)
 Same $rollback.result.resultingState 'restored' 'Exact full restoration was not accepted.'
 Same $rollback.result.rolledBack $true 'Verified restoration lost its flag.'
-Same $rollback.keys @('^+{DEL}','^z') 'Owned exact removal must authorize exactly one undo.'
+Same $rollback.keys @('^+{DEL}','ctrl+z') 'Owned exact removal must authorize exactly one undo.'
 $ineffective=Run (State $removed '200,00' $true) (State $removed '300,00' $false)
 Same $ineffective.result.outcomeUnknown $true 'A remaining duplicate and old sum hid an ineffective undo.'
 Same $ineffective.result.rolledBack $null 'An ineffective undo claimed successful restoration.'
-Same $ineffective.keys @('^+{DEL}','^z') 'An ineffective undo was repeated.'
+Same $ineffective.keys @('^+{DEL}','ctrl+z') 'An ineffective undo was repeated.'
 foreach($wrong in @((Model @('beta-complete-row','input-slot')),(Model @('changed-alpha','input-slot')),(Model @('alpha-complete-row')))){
  $rejected=Run (State $wrong '100,00' $true)
  Same $rejected.result.outcomeUnknown $true 'Wrong or multiple-row removal was accepted.'
@@ -489,7 +502,7 @@ Assert $postSuccess.result.ok 'The actual transaction did not complete after its
 Same $postSuccess.keys @('^+{DEL}','{ESC}') 'Post-delete cancellation did not happen exactly once before success.'
 $postRollback=Run (State $removed '200,00' $true) (State $before) -PostEditor
 Same $postRollback.result.rolledBack $true 'Post-delete cancellation lost the exact guarded undo path.'
-Same $postRollback.keys @('^+{DEL}','{ESC}','^z') 'The post-editor rollback path replayed an action.'
+Same $postRollback.keys @('^+{DEL}','{ESC}','ctrl+z') 'The post-editor rollback path replayed an action.'
 foreach($case in @(
  @{after=(State (Model @('beta-complete-row','input-slot')) '100,00' $true);args=@{}},
  @{after=(State $before);args=@{}},

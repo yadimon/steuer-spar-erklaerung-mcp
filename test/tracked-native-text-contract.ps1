@@ -57,7 +57,6 @@ namespace SseTrackedTextFixture {
   public static class SendKeys {
     public static void SendWait(string keys) {
       SW.Events.Add(keys); SW.Tick++;
-      if (keys == "^a") SW.Selected=true;
       if (keys == "{BACKSPACE}") { SW.Value.Current.Value = ""; SW.Selected=false; SW.NativeSent=true; }
       if (keys == "{TAB}") { SW.TabSent=true; if(SW.PostTabOverride) SW.Value.Current.Value=SW.PostTabNull?null:SW.PostTabValue; }
     }
@@ -162,6 +161,18 @@ public static class SW {
       if(ClickNameMutationEnabled) BoundTarget.Current.Name=ClickName;
     }
   }
+  // The only accepted key events are the four of one Ctrl+A chord, in order and
+  // without a scan code: Ctrl down, A down, A up, Ctrl up. The complete chord is
+  // one own input step and selects the content of the field.
+  public static int ChordStep=0;
+  public static void keybd_event(byte vk, byte scan, uint flags, IntPtr extra) {
+    byte[] keys={0x11,0x41,0x41,0x11}; uint[] transitions={0,0,2,2};
+    if(vk!=keys[ChordStep] || scan!=0 || flags!=transitions[ChordStep]) {
+      Events.Add("unexpected-key:"+vk+":"+scan+":"+flags); ChordStep=0; return;
+    }
+    ChordStep=(ChordStep+1)%4;
+    if(ChordStep==0) { Events.Add("ctrl+a"); Tick++; Selected=true; }
+  }
   public static bool SendUnicodeText(string text) {
     Events.Add("unicode"); LastText+=text; Tick++;
     if (Selected) { Value.Current.Value=""; Pending=""; Selected=false; }
@@ -255,7 +266,7 @@ function Reset-TestState {
   $script:updateWatch=New-Object object
   $script:SSE_FOREGROUND_LEASE=[pscustomobject]@{watch=$script:updateWatch;lastOwnedInputTick=[uint64]1}
   [SW]::Foreground=[IntPtr]7; [SW]::Valid=$true; [SW]::ForeignHit=$false; [SW]::Outcome='success'
-  [SW]::Selected=$false; [SW]::QueuedModel=$false; [SW]::Pending=''
+  [SW]::Selected=$false; [SW]::QueuedModel=$false; [SW]::Pending=''; [SW]::ChordStep=0
   [SW]::CursorAccepted=$true; [SW]::CursorReadable=$true; [SW]::CursorDrift=$false
   $script:guardChecks=0; $script:failGuard=0; $script:completed=0
   $script:sleeps = New-Object 'System.Collections.Generic.List[int]'
@@ -302,8 +313,8 @@ foreach($case in @(
  @{kind='date';actual='15.07';expected='15.07.2026';requested='16.07.2026';focus=$false},
  @{kind='currency';actual='1234,00';expected='1.234,00';requested='2345,00';focus=$true},
  @{kind='date';actual='15.07';expected='15.07.2026';requested='16.07.2026';focus=$true},
- @{kind='currency';actual='1234,00';expected='1.234,00';requested='2345,00';point=$true;events='cursor|mouse|mouse|^a|unicode|{TAB}'},
- @{kind='date';actual='15.07';expected='15.07.2026';requested='16.07.2026';point=$true;events='cursor|mouse|mouse|^a|unicode|{TAB}'}
+ @{kind='currency';actual='1234,00';expected='1.234,00';requested='2345,00';point=$true;events='cursor|mouse|mouse|ctrl+a|unicode|{TAB}'},
+ @{kind='date';actual='15.07';expected='15.07.2026';requested='16.07.2026';point=$true;events='cursor|mouse|mouse|ctrl+a|unicode|{TAB}'}
 )){
  Reset-TestState;[SW]::Value.Current.Value=$case.expected
  if($case.point){$script:target.Current.HasKeyboardFocus=$false;[SW]::ClickMutationEnabled=$true;[SW]::ClickRaw=$case.actual}
@@ -311,12 +322,12 @@ foreach($case in @(
  else{[SW]::Value.Current.Value=$case.actual}
  $result=Commit-TrackedValue ([IntPtr]7) $script:node $case.requested $case.expected $case.kind
  Assert-True ($result.method -ceq 'verified-keyboard-replace') 'Explicit currency/date precondition formatting was rejected.'
- $expectedEvents=$(if($case.point){$case.events}else{'^a|unicode|{TAB}'})
+ $expectedEvents=$(if($case.point){$case.events}else{'ctrl+a|unicode|{TAB}'})
  Assert-True (([SW]::Events -join '|') -ceq $expectedEvents) 'Positive formatted control replayed input.'
 }
 Reset-TestState;[SW]::Value.Current.Value=''
 $emptyCurrent=Commit-TrackedValue ([IntPtr]7) $script:node 'Synthetic New' '' 'text'
-Assert-True ($emptyCurrent.method -ceq 'verified-keyboard-replace' -and ([SW]::Events -join '|') -ceq '^a|unicode|{TAB}') 'A readable empty original value was confused with an unknown original.'
+Assert-True ($emptyCurrent.method -ceq 'verified-keyboard-replace' -and ([SW]::Events -join '|') -ceq 'ctrl+a|unicode|{TAB}') 'A readable empty original value was confused with an unknown original.'
 foreach($case in @(
  @{actual='Test';expected='Test';nullRaw=$false;method='focusless-process-mismatch'},
  @{actual='test';expected='Test';nullRaw=$false;method='epoch-value-changed'},
@@ -481,7 +492,7 @@ foreach ($case in @(
   Initialize-DataItemFixture $case.raw $case.name
   $snapshot=[pscustomobject]@{raw=$case.raw;name=$case.name;value=$case.business}
   $result=Commit-TrackedValue ([IntPtr]7) $script:node $case.requested $snapshot $case.kind
-  Assert-True ($result.method -ceq 'verified-keyboard-replace' -and ([SW]::Events -join '|') -ceq '^a|unicode|{TAB}') 'Physical DataItem empty/zero/suffix positive control failed or replayed.'
+  Assert-True ($result.method -ceq 'verified-keyboard-replace' -and ([SW]::Events -join '|') -ceq 'ctrl+a|unicode|{TAB}') 'Physical DataItem empty/zero/suffix positive control failed or replayed.'
 }
 
 foreach ($case in @(
@@ -512,7 +523,7 @@ foreach ($text in @('literal +^%~(){}[]', '15.01.2025', '12,34')) {
   $result = Commit-TrackedValue ([IntPtr]7) $script:node $text 'before'
   Assert-True ($result.method -ceq 'verified-keyboard-replace') "Commit failed: $text"
   Assert-True ([SW]::LastText -ceq $text -and [SW]::Value.Current.Value -ceq $text) 'Literal text changed in transport.'
-  Assert-True (([SW]::Events -join '|') -ceq '^a|unicode|{TAB}') 'Input was replayed or committed out of order.'
+  Assert-True (([SW]::Events -join '|') -ceq 'ctrl+a|unicode|{TAB}') 'Input was replayed or committed out of order.'
   Assert-True ($result.details.mutationStarted -and $result.details.settledEarly) 'Fresh readback or mutation state missing.'
   Assert-True ($script:completed -eq 1 -and $script:checkpoints.Count -ge 3) 'Physical section/checkpoint ownership changed.'
   Assert-True (($script:sleeps -join ',') -ceq '60,40,60,50') 'Existing guard/settle waits changed.'
@@ -523,13 +534,13 @@ foreach ($text in @($unicode, ('prefix ' + $unicode + ' suffix'))) {
   $result = Commit-TrackedValue ([IntPtr]7) $script:node $text 'before'
   Assert-True ($result.method -ceq 'verified-keyboard-replace' -and $result.details.settledEarly) 'Queued Unicode input did not settle.'
   Assert-True ([SW]::LastText -ceq $text -and [SW]::Value.Current.Value -ceq $text) 'A synchronous surrogate overtook its queued prefix.'
-  Assert-True ([SW]::Events[0] -ceq '^a' -and [SW]::Events[[SW]::Events.Count-1] -ceq '{TAB}') 'Unicode input was committed out of order.'
+  Assert-True ([SW]::Events[0] -ceq 'ctrl+a' -and [SW]::Events[[SW]::Events.Count-1] -ceq '{TAB}') 'Unicode input was committed out of order.'
 }
 
 Reset-TestState
 $result = Commit-TrackedValue ([IntPtr]7) $script:node '' 'before'
 Assert-True ($result.method -ceq 'verified-keyboard-replace' -and [SW]::Value.Current.Value -ceq '') 'Empty text was not deleted and committed.'
-Assert-True (([SW]::Events -join '|') -ceq '^a|{BACKSPACE}|{TAB}') 'Empty text must not invoke Unicode transport.'
+Assert-True (([SW]::Events -join '|') -ceq 'ctrl+a|{BACKSPACE}|{TAB}') 'Empty text must not invoke Unicode transport.'
 
 foreach ($outcome in @('incomplete','throw')) {
   Reset-TestState; [SW]::Outcome=$outcome
@@ -537,7 +548,7 @@ foreach ($outcome in @('incomplete','throw')) {
   $expected = $(if ($outcome -ceq 'throw') { 'failed' } else { 'native-input-incomplete' })
   Assert-True ($result.method -ceq $expected -and $result.details.mutationStarted) 'Partial native input was hidden.'
   Assert-True ([SW]::Value.Current.Value -ceq 'r') 'Partial failure fixture did not mutate.'
-  Assert-True (([SW]::Events -join '|') -ceq '^a|unicode') 'Unknown native input must not be replayed or followed by TAB.'
+  Assert-True (([SW]::Events -join '|') -ceq 'ctrl+a|unicode') 'Unknown native input must not be replayed or followed by TAB.'
   Assert-True ($script:completed -eq 1) 'Failed native transport left its physical section open.'
 }
 
@@ -653,7 +664,7 @@ foreach($case in @(
  $transaction=[pscustomobject]@{before=$case.before;requested=$case.requested;kind=$case.kind};$currentValue=$case.before
  Invoke-Expression $receiptForward[0].Extent.Text
  Assert-True ($commit.method -ceq 'verified-keyboard-replace' -and [SW]::Value.Current.Value -ceq $case.requested) 'Receipt forward commit lost its explicit format contract.'
- Assert-True (([SW]::Events -join '|') -ceq '^a|unicode|{TAB}') 'Receipt forward format control replayed input.'
+ Assert-True (([SW]::Events -join '|') -ceq 'ctrl+a|unicode|{TAB}') 'Receipt forward format control replayed input.'
 }
 Reset-TestState;[SW]::Value.Current.Value='2000,00'
 [SW]::FocusMutationEnabled=$true;[SW]::FocusRaw='2.000,00'
@@ -666,7 +677,7 @@ $valuesBefore=[ordered]@{amount='1.234,00'};$requestedValues=[ordered]@{amount='
 $changedFields=@();$script:emitted=$null
 try{Invoke-Expression $rollback[0].Extent.Text}catch{if($_.Exception.Message -cne 'receipt-test-emitted'){throw}}
 Assert-True ($script:emitted.rollback.fields.Count -eq 1 -and $script:emitted.rollback.fields[0].ok -and -not $script:emitted.cleanupRequired) 'Receipt rollback lost its explicit currency contract.'
-Assert-True ([SW]::Value.Current.Value -ceq '1.234,00' -and ([SW]::Events -join '|') -ceq '^a|unicode|{TAB}') 'Receipt formatted rollback did not restore once.'
+Assert-True ([SW]::Value.Current.Value -ceq '1.234,00' -and ([SW]::Events -join '|') -ceq 'ctrl+a|unicode|{TAB}') 'Receipt formatted rollback did not restore once.'
 
 # The real receipt loop routes vatRate separately in BOTH directions. Its
 # catalog kind must never enter the typed text/currency/date transport.
@@ -717,7 +728,7 @@ Reset-TestState;[SW]::Value.Current.Value=''
 $searchValueObject=[SW]::Value;$searchNodes=@($script:node)
 Invoke-Expression $searchCapture[0].Extent.Text
 Invoke-Expression $searchCommitCall[0].Extent.Text
-Assert-True ($currentSearchText -ceq '' -and $searchCommit.method -ceq 'verified-keyboard-replace' -and ([SW]::Events -join '|') -ceq '^a|unicode|{TAB}') 'Receipt search refused a readable empty current value or replayed input.'
+Assert-True ($currentSearchText -ceq '' -and $searchCommit.method -ceq 'verified-keyboard-replace' -and ([SW]::Events -join '|') -ceq 'ctrl+a|unicode|{TAB}') 'Receipt search refused a readable empty current value or replayed input.'
 
 foreach($commitName in @('Commit-TrackedValue','Commit-TrackedValueFocusless')){
  Reset-TestState;$script:node|Add-Member NoteProperty type 'Edit';$script:target.Current.ProcessId=100
@@ -726,7 +737,7 @@ foreach($commitName in @('Commit-TrackedValue','Commit-TrackedValueFocusless')){
  if($commitName -ceq 'Commit-TrackedValueFocusless'){$script:DESKTOP_NAME='synthetic'}
  $result=& $commitName ([IntPtr]7) $script:node '16.07.2026' $snapshot 'date'
  $expectedMethod=$(if($commitName -ceq 'Commit-TrackedValue'){'verified-keyboard-replace'}else{'verified-focusless-value-pattern-tab'})
- $expectedEvents=$(if($commitName -ceq 'Commit-TrackedValue'){'^a|unicode|{TAB}'}else{'focusless-set|post-tab-down|post-tab-up'})
+ $expectedEvents=$(if($commitName -ceq 'Commit-TrackedValue'){'ctrl+a|unicode|{TAB}'}else{'focusless-set|post-tab-down|post-tab-up'})
  Assert-True ($result.method -ceq $expectedMethod -and ([SW]::Events -join '|') -ceq $expectedEvents) 'A date-like Edit label became a business-year precondition.'
 }
 Reset-TestState;$script:node|Add-Member NoteProperty type 'Edit'
@@ -755,10 +766,10 @@ function Send-SSETrackedLiteralText($Hwnd,$Target,$ValuePattern,$Value,$InputBef
  $result
 }
 foreach($case in @(
- @{phase='entry';tick=100;method='interference-during-native-input';events='^a';mutated=$false;raw='before'},
- @{phase='entry';tick=0;method='interference-during-native-input';events='^a';mutated=$false;raw='before'},
- @{phase='exit';tick=100;method='interference-after-value';events='^a|unicode';mutated=$true;raw='Synthetic New'},
- @{phase='exit';tick=0;method='interference-after-value';events='^a|unicode';mutated=$true;raw='Synthetic New'}
+ @{phase='entry';tick=100;method='interference-during-native-input';events='ctrl+a';mutated=$false;raw='before'},
+ @{phase='entry';tick=0;method='interference-during-native-input';events='ctrl+a';mutated=$false;raw='before'},
+ @{phase='exit';tick=100;method='interference-after-value';events='ctrl+a|unicode';mutated=$true;raw='Synthetic New'},
+ @{phase='exit';tick=0;method='interference-after-value';events='ctrl+a|unicode';mutated=$true;raw='Synthetic New'}
 )){
  Reset-TestState;$script:literalBoundaryPhase=$case.phase;$script:literalBoundaryTick=[uint32]$case.tick;$script:literalMarkers=0
  $result=Commit-TrackedValue ([IntPtr]7) $script:node 'Synthetic New' 'before' 'text'
@@ -772,13 +783,13 @@ Reset-TestState;$script:literalBoundaryPhase='exit';$script:literalBoundaryTick=
 $chunkedText='prefix '+$unicode+' suffix'
 $result=Commit-TrackedValue ([IntPtr]7) $script:node $chunkedText 'before' 'text'
 Assert-True ($result.method -ceq 'interference-after-value' -and $result.inputInterference -and $result.interference -and $result.details.mutationStarted) 'Queued Unicode exit interference did not stop before TAB.'
-Assert-True (([SW]::Events -join '|') -ceq '^a|unicode|unicode|unicode' -and [SW]::LastText -ceq $chunkedText -and [SW]::Value.Current.Value -ceq $chunkedText) 'Queued Unicode exit lost or replayed a chunk, or sent TAB.'
+Assert-True (([SW]::Events -join '|') -ceq 'ctrl+a|unicode|unicode|unicode' -and [SW]::LastText -ceq $chunkedText -and [SW]::Value.Current.Value -ceq $chunkedText) 'Queued Unicode exit lost or replayed a chunk, or sent TAB.'
 Assert-True ($script:checkpoints[$script:checkpoints.Count-1] -eq 5 -and -not $script:checkpoints.Contains([uint32]100) -and $script:literalMarkers -eq 1 -and $script:completed -eq 1) 'Queued Unicode exit lost its last own checkpoint or physical-section completion.'
 Reset-TestState;[SW]::Tick=0
 Assert-True ((Test-SSELastInputUnchanged ([uint64]0)) -and -not (Test-SSELastInputUnchanged $null)) 'Actual input guard confused a readable zero with an absent checkpoint.'
 Reset-TestState;$script:literalBoundaryPhase='none';$script:literalMarkers=0;[SW]::Tick=[uint32]::MaxValue
 $result=Commit-TrackedValue ([IntPtr]7) $script:node 'Synthetic New' 'before' 'text'
-Assert-True ($result.method -ceq 'verified-keyboard-replace' -and ([SW]::Events -join '|') -ceq '^a|unicode|{TAB}') 'A readable zero checkpoint after DWORD wraparound was treated as absent.'
+Assert-True ($result.method -ceq 'verified-keyboard-replace' -and ([SW]::Events -join '|') -ceq 'ctrl+a|unicode|{TAB}') 'A readable zero checkpoint after DWORD wraparound was treated as absent.'
 Assert-True ($script:checkpoints[0] -eq 0 -and $script:literalMarkers -eq 0) 'Wraparound control did not actually use an unperturbed zero checkpoint.'
 foreach($inherited in @(0,17)){
  Reset-TestState;$script:literalBoundaryPhase='none'
@@ -800,7 +811,7 @@ foreach($initial in @([uint32]0,[uint32]4294967293)){
  $context=[pscustomobject]@{checkpoint=$initial};$script:SSE_TRACKED_PLAN_INPUT_CONTEXT=$context
  $result=Commit-TrackedValue ([IntPtr]7) $script:node 'Synthetic New' 'before' 'text' $initial
  Assert-True ($result.method -ceq 'verified-keyboard-replace' -and $context.checkpoint -eq $result.inputAfter -and $result.inputBefore -eq $initial) 'A verified own commit did not transfer its actual checkpoint to the parent.'
- Assert-True (([SW]::Events -join '|') -ceq '^a|unicode|{TAB}') 'Parent continuity changed or replayed ordinary input.'
+ Assert-True (([SW]::Events -join '|') -ceq 'ctrl+a|unicode|{TAB}') 'Parent continuity changed or replayed ordinary input.'
 }
 Assert-True ($context.checkpoint -eq 0) 'The parent test did not exercise a verified final DWORD zero.'
 Reset-TestState;$script:literalBoundaryPhase='none';[SW]::Outcome='partial'
@@ -810,9 +821,9 @@ Assert-True ($result.method -cne 'verified-keyboard-replace' -and $context.check
 # Standalone reverse commits pass the inherited mark as an argument, without
 # a plan context. Exercise that distinct production branch directly.
 foreach($case in @(
- @{expected=0;actual=0;duringShow=$false;method='verified-keyboard-replace';events='^a|unicode|{TAB}';shows=1;completed=1;after=3},
- @{expected=17;actual=17;duringShow=$false;method='verified-keyboard-replace';events='^a|unicode|{TAB}';shows=1;completed=1;after=20},
- @{expected=[uint32]4294967293;actual=[uint32]4294967293;duringShow=$false;method='verified-keyboard-replace';events='^a|unicode|{TAB}';shows=1;completed=1;after=0},
+ @{expected=0;actual=0;duringShow=$false;method='verified-keyboard-replace';events='ctrl+a|unicode|{TAB}';shows=1;completed=1;after=3},
+ @{expected=17;actual=17;duringShow=$false;method='verified-keyboard-replace';events='ctrl+a|unicode|{TAB}';shows=1;completed=1;after=20},
+ @{expected=[uint32]4294967293;actual=[uint32]4294967293;duringShow=$false;method='verified-keyboard-replace';events='ctrl+a|unicode|{TAB}';shows=1;completed=1;after=0},
  @{expected=0;actual=1;duringShow=$false;method='interference-inherited-input';events='';shows=0;completed=0;after=1},
  @{expected=17;actual=18;duringShow=$false;method='interference-inherited-input';events='';shows=0;completed=0;after=18},
  @{expected=[uint32]4294967295;actual=0;duringShow=$false;method='interference-inherited-input';events='';shows=0;completed=0;after=0},
@@ -868,18 +879,34 @@ Reset-TestState;$script:literalBoundaryPhase='none'
 $script:node|Add-Member NoteProperty type 'Edit'
 [SW]::ForeignDuringPreTabRead=$true
 $readInterference=Commit-TrackedValue ([IntPtr]7) $script:node ('A'+$greekProbe+'Z') 'before' 'text'
-Assert-True ($readInterference.method -ceq 'interference-before-commit' -and $readInterference.inputInterference -and $readInterference.details.mutationStarted -and ([SW]::Events -join '|') -ceq '^a|unicode' -and $script:completed -eq 1) 'Input during the diagnostic read was absorbed or followed by TAB.'
+Assert-True ($readInterference.method -ceq 'interference-before-commit' -and $readInterference.inputInterference -and $readInterference.details.mutationStarted -and ([SW]::Events -join '|') -ceq 'ctrl+a|unicode' -and $script:completed -eq 1) 'Input during the diagnostic read was absorbed or followed by TAB.'
 Reset-TestState;$script:literalBoundaryPhase='none'
 $script:node|Add-Member NoteProperty type 'Edit'
 [SW]::ForeignDuringPreTabRead=$true
 $asciiControl=Commit-TrackedValue ([IntPtr]7) $script:node 'Synthetic New' 'before' 'text'
-Assert-True ($asciiControl.method -ceq 'verified-keyboard-replace' -and [SW]::PreTabReads -eq 0 -and [SW]::ForeignDuringPreTabRead -and $null -eq $asciiControl.details.textBeforeCommitVerified -and ([SW]::Events -join '|') -ceq '^a|unicode|{TAB}') 'ASCII input acquired a diagnostic provider read or new interference behavior.'
+Assert-True ($asciiControl.method -ceq 'verified-keyboard-replace' -and [SW]::PreTabReads -eq 0 -and [SW]::ForeignDuringPreTabRead -and $null -eq $asciiControl.details.textBeforeCommitVerified -and ([SW]::Events -join '|') -ceq 'ctrl+a|unicode|{TAB}') 'ASCII input acquired a diagnostic provider read or new interference behavior.'
 Initialize-DataItemFixture 'before' 'before';$script:literalBoundaryPhase='none'
 [SW]::ForeignDuringPreTabRead=$true
 $dataItemControl=Commit-TrackedValue ([IntPtr]7) $script:node ('A'+$greekProbe+'Z') ([pscustomobject]@{raw='before';name='before';value='before'}) 'text'
 Assert-True ($dataItemControl.method -ceq 'verified-keyboard-replace' -and [SW]::PreTabReads -eq 0 -and [SW]::ForeignDuringPreTabRead -and $null -eq $dataItemControl.details.textBeforeCommitVerified -and (@([SW]::Events|Where-Object {$_ -ceq '{TAB}'})).Count -eq 1) 'DataItem input acquired the new Edit-only diagnostic read or lost its supported commit path.'
 Write-Output 'Tracked commit diagnosis: actual pre-TAB proof, non-owning substitution evidence, null preservation and input-during-read stop passed.'
 Write-Output 'Tracked native text: literal transport, readback, guards, partial failures and receipt rollback passed.'
+
+# SendKeys maps a letter through the active keyboard layout, so under a layout
+# without that letter a chord arrives as a character. The runtime scripts hand
+# SendKeys named keys only; a letter chord goes out as virtual keys.
+$letterChords=@(Get-ChildItem -LiteralPath (Join-Path $repo 'powershell') -Filter '*.ps1' -File|ForEach-Object {
+ $runtimeScript=$_
+ $runtimeAst=[Management.Automation.Language.Parser]::ParseFile($runtimeScript.FullName,[ref]$null,[ref]$null)
+ $chordArguments=@($runtimeAst.FindAll({param($n)$n -is [Management.Automation.Language.InvokeMemberExpressionAst] -and
+  $n.Member.Extent.Text -ceq 'SendWait'},$true)|ForEach-Object {$_.Arguments}|Where-Object {
+  $_ -is [Management.Automation.Language.StringConstantExpressionAst] -and $_.Value -cmatch '[\^+%]\(?[A-Za-z]'})
+ $chordConstants=@($runtimeAst.FindAll({param($n)$n -is [Management.Automation.Language.StringConstantExpressionAst] -and
+  $n.Value -cmatch '^[\^+%]+[A-Za-z]$'},$true))
+ @($chordArguments)+@($chordConstants)|ForEach-Object {$runtimeScript.Name+':'+$_.Extent.StartLineNumber}
+}|Sort-Object -Unique)
+Assert-True ($letterChords.Count -eq 0) ('A letter chord goes through the keyboard layout: '+($letterChords -join ', '))
+Write-Output 'Keyboard chords: the runtime scripts hand SendKeys named keys only.'
 
 # Execute the receipt dispatcher's actual scope acquisition and forward loop
 # with a real text commit and real foreground lifetime; only native boundaries

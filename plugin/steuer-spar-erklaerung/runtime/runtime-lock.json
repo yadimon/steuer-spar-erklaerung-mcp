@@ -103,8 +103,8 @@
     },
     {
       "path": "powershell/sse-worker.ps1",
-      "sha256": "dc7b8bcd18c4b1e026f8eaf6ddbc6ced9eb6ec35e09942da1fef250b0ced1cc9",
-      "size": 1721284
+      "sha256": "f79b2cab1983b900f9e23deeed4a8d266daf45a62b30a85a6d269b4092ae618f",
+      "size": 1721626
     },
     {
       "path": "powershell/structure-binding.ps1",
@@ -153,8 +153,8 @@
     },
     {
       "path": "powershell/table-uia-delete.ps1",
-      "sha256": "826fea43a0b548a28a245142dc3d234a13f192b00ff8988143db28dc1227867b",
-      "size": 46010
+      "sha256": "83584479a69d8f334db66e5e17cd0df2a773898898ebb2bc06aaae276c81093c",
+      "size": 46245
     },
     {
       "path": "powershell/table-values.ps1",
