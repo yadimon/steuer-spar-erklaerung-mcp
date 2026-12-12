@@ -16,6 +16,7 @@ export const MAX_WORKER_QUEUE_DEPTH = 32;
 // zu, ohne unbeschraenkte Request-Bodies zu akzeptieren.
 export const MAX_API_BODY_BYTES = 8 * 1024 * 1024;
 export const MAX_WORKSPACE_TEXT_BYTES = 1024 * 1024;
+export const MAX_WORKSPACE_PDF_BYTES = 16 * 1024 * 1024;
 // Worker-stdout ist auf 32 MiB begrenzt. Die HTTP-Huelle und JSON-Escapes
 // brauchen etwas Reserve, duerfen den MCP-Prozess aber nicht unbegrenzt
 // Speicher belegen.

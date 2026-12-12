@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { extname, relative, resolve } from "node:path";
 
-import { createReviewedUpstreamHistory } from "./repository-privacy-upstream.mjs";
+import { scanHistory } from "./repository-privacy-upstream.mjs";
 
 const root = resolve(process.cwd());
 const listed = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "-z"], {
@@ -139,20 +139,7 @@ assert(revisions.length > 0, "Git-Historie ist für den Privacy-Scan nicht verf�
 const historyPattern = rules
   .map(({ pattern, historyPattern: override }) => `(?:${override ?? pattern.source})`)
   .join("|");
-const historyViolations = [];
-const filterReviewedUpstream = createReviewedUpstreamHistory(root, upstreamSources);
-for (let offset = 0; offset < revisions.length; offset += 100) {
-  const historyScan = spawnSync(
-    "git",
-    ["grep", "-n", "-I", "-i", "-P", historyPattern, ...revisions.slice(offset, offset + 100)],
-    { cwd: root, encoding: "utf8", windowsHide: true, maxBuffer: 8 * 1024 * 1024 },
-  );
-  assert(
-    historyScan.status === 0 || historyScan.status === 1,
-    `Git-Historie konnte nicht geprüft werden:\n${historyScan.stderr}`,
-  );
-  historyViolations.push(...filterReviewedUpstream(historyScan.stdout.trimEnd().split(/\r?\n/u).filter(Boolean)));
-}
+const historyViolations = scanHistory(root, historyPattern, upstreamSources);
 assert.deepEqual(
   historyViolations,
   [],

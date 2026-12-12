@@ -22,7 +22,8 @@ export function registerInteractionTools(registry: McpRegistry): void {
         "sie sind keine Seitennavigation. " +
         "Mit expectedPageAfter liest das Werkzeug bei jeder navigierenden Schaltflaeche die Seitenueberschrift " +
         "vor und nach der Aktion selbst zurueck und meldet einen wirkungslosen Klick statt Scheinerfolg. " +
-        "Meldet eine Qt-Aktion ein wirkungsloses InvokePattern, ist nur bei unveraenderter Ausgangsseite, " +
+        "Bekannte Navigationsschalter mit exakter aid und beiden Seiten koennen direkt ueber Qt laufen, ohne Wiederholung. " +
+        "Meldet der UIA-Worker ein wirkungsloses InvokePattern, ist nur bei unveraenderter Ausgangsseite, " +
         "Dialogfreiheit, erneut vorhandenem InvokePattern und eindeutiger frischer Elementbindung ein " +
         "PID-/Root-verifizierter Mausklick-Fallback erlaubt. " +
         "Direkte Toggle-Pattern sind hier gesperrt: Checkboxen ausschliesslich mit sse_toggle; " +
@@ -54,9 +55,9 @@ export function registerInteractionTools(registry: McpRegistry): void {
     {
       title: "Checkbox transaktional setzen",
       description:
-        "Setzt genau eine echte UIA-CheckBox auf einen erwarteten booleschen Zustand. AENDERT moeglicherweise " +
+        "Setzt genau eine Checkbox auf einen erwarteten booleschen Zustand. AENDERT moeglicherweise " +
         "STEUERDATEN. Exakte Seite, Vorwert und Nachwert sind Pflicht; RuntimeId/AutomationId, Dialoge, Fensterlage " +
-        "und fremde Benutzereingabe werden im selben Worker gebunden. Bei einer eindeutig eigenen verletzten " +
+        "und fremde Benutzereingabe werden geprueft. Katalogisierte Checkboxen koennen direkt ueber Qt laufen. Bei einer eindeutig eigenen verletzten " +
         "Nachbedingung wird der alte Zustand wiederhergestellt; nach Interferenz erfolgt kein blinder Rollback. " +
         "RadioButton-Gruppen sind absichtlich nicht abgedeckt.",
     },
@@ -96,16 +97,12 @@ export function registerInteractionTools(registry: McpRegistry): void {
   registerApiTool(
     "sse_set_value",
     {
-      title: "[Fallback] Globales Suchfeld transaktional setzen",
+      title: "[Fallback] Globales Suchfeld setzen und pruefen",
       description:
-        "[Fallback] Kompatibilitaetszugang nur fuer gezielte Suchfeldbedienung; fuer Seitennavigation sse_goto bevorzugen. " +
-        "Kompatibler Low-Level-Name fuer genau das bekannte, steuerneutrale globale SSE-Suchfeld. " +
-        "Steuerdaten-, Formular- und Tabellenfelder sind hier fail-closed gesperrt und muessen ueber " +
-        "sse_change_known_field, sse_change_field, sse_table_add, sse_table_update oder sse_combo_select laufen. " +
-        "Das Suchfeld wird strukturell ueber seinen beschrifteten Container gebunden; die uebergebene rid muss " +
-        "frisch sein und zum aktuell gebundenen Suchfeld passen. Vorwert, erwarteter Nachwert, Fensterlage, " +
-        "Dialoge und fremde Benutzereingabe werden in einem Worker geprueft; bei Interferenz erfolgt kein " +
-        "blinder Rollback.",
+        "[Fallback] Setzt oder leert nur das steuerneutrale globale SSE-Suchfeld. Fuer Seitennavigation sse_goto bevorzugen. " +
+        "Formular- und Tabellenfelder sind gesperrt. Die frische rid muss zum einzigen Suchfeld im Suchcontainer passen. " +
+        "Die API prueft Vorwert, Nachwert, Seite, Fensterlage und fremde Eingaben. Das Qt-Backend verlangt " +
+        "eine eindeutige AutomationId und identische Werte fuer value und expectedAfter. Bei unklarem Ausgang neu lesen.",
     },
   );
 
@@ -132,8 +129,8 @@ export function registerInteractionTools(registry: McpRegistry): void {
       description:
         "Schneller, stabiler Schreibweg fuer ein im Page-Object-Katalog definiertes Feld. Der Aufrufer " +
         "nennt nur stabile pageId/fieldId statt sichtbare Texte oder RuntimeIds. MCP loest die " +
-        "AutomationId auf, bringt das exakte SSE-Hauptfenster nach vorn, prueft Seite und Vorwert, " +
-        "schreibt per verifizierter Benutzereingabe und liest Feld, optionale Abhaengigkeiten sowie " +
+        "AutomationId auf und prueft Seite und Vorwert. Fuer bestimmte Textfelder kann Qt bei gebundener " +
+        "Falldatei ohne Ergebnisvergleich direkt schreiben. Die Ruecklesung umfasst Feld, optionale Abhaengigkeiten sowie " +
         "Steuerergebnis-Diffs zurueck. Bei normal verletzter Nachbedingung erfolgt Rollback. Fremde Eingabe oder " +
         "eine veraenderte Fensterlage stoppt dagegen ohne blinden Rollback und verlangt einen neuen Zustandsabruf; " +
         "gespeichert wird nicht.",
@@ -144,10 +141,10 @@ export function registerInteractionTools(registry: McpRegistry): void {
   registerShapedApiTool(
     "sse_fill_fields",
     {
-      title: "Mehrere bekannte Felder in einem Worker befuellen",
+      title: "Mehrere bekannte Felder gemeinsam befuellen",
       description:
-        "Befuellt ein bis 20 katalogisierte pageId/fieldId-Felder derselben bereits geoeffneten Seite in genau " +
-        "einem frischen PowerShell-Worker. Der komplette Plan wird vor dem ersten UI-Zugriff validiert; freie " +
+        "Befuellt ein bis 20 katalogisierte pageId/fieldId-Felder derselben bereits geoeffneten Seite gemeinsam " +
+        "ueber Qt oder in einem Worker. Der komplette Plan wird vor dem ersten UI-Zugriff validiert. Freie " +
         "AutomationIds, Selektoren, Schaltertexte und Koordinaten sind nicht zulaessig. Jeder Schritt prueft " +
         "seinen Vorwert und unmittelbaren Nachwert. Beim ersten Fehler endet die Vorwaertsausfuehrung. " +
         "Bereits abgeschlossene Felder werden bei erhaltenem Kontext best-effort rueckwaerts wiederhergestellt; " +
@@ -178,9 +175,10 @@ export function registerInteractionTools(registry: McpRegistry): void {
     {
       title: "Dropdown-Optionen sicher lesen",
       description:
-        "Oeffnet genau eine ComboBox ueber ExpandCollapsePattern, liest die aktuell materialisierten, ihr " +
-        "zugeordneten Optionen und schliesst sie danach wieder ohne Auswahl. Lange Qt-Listen sind virtualisiert; " +
-        "sse_combo_select kann dennoch einen exakten internen Eintrag ueber das Listen-ValuePattern waehlen. Read-only.",
+        "Liest den aktuellen Wert und die Optionen genau eines Dropdowns ohne Auswahl. Das Qt-Backend liest " +
+        "das vollstaendig geladene, flache Listenmodell bei geschlossenem Dropdown. Jede Zeile hat index, name " +
+        "und enabled. Die rid und aid des Dropdowns stehen unter combo. Der UIA-Worker oeffnet die Liste kurz " +
+        "und liefert nur die dort lesbaren Eintraege. Fuer sse_combo_select die exakte Beschriftung verwenden.",
     },
     (r) => ({ ...r, options: asArray(r.options) }),
   );
@@ -190,13 +188,11 @@ export function registerInteractionTools(registry: McpRegistry): void {
     {
       title: "Dropdown-Option verifiziert waehlen",
       description:
-        "Waehlt eine exakt beschriftete Option aus genau einer ComboBox. AENDERT STEUERDATEN. Der erwartete " +
-        "Seiten- und Vorwert sind Pflicht; nach der Auswahl werden exakter Nachwert, Fensterlage, Dialoge und " +
-        "fremde Benutzereingabe geprueft und das Dropdown geschlossen. Auch nicht sichtbare Optionen langer " +
-        "virtualisierter Qt-Listen werden auf dem sichtbaren Desktop seitenweise materialisiert und erst als " +
-        "echter, exakt benannter ListItem-Knoten PID-verifiziert gewaehlt. " +
-        "Bei einer eindeutig eigenen verletzten " +
-        "Nachbedingung wird die alte Option wiederhergestellt; nach Interferenz erfolgt kein blinder Rollback.",
+        "AENDERT STEUERDATEN. Waehlt eine eindeutige, aktive Option nach exakter Beschriftung. Die API prueft " +
+        "Seite, Vorwert, Nachwert, Fensterlage, Dialoge und fremde Eingaben. Das Qt-Backend waehlt ohne Popup " +
+        "direkt im Listenmodell und liest Modellposition und Anzeigetext zurueck. value und expectedAfter " +
+        "muessen dort identisch sein. Bei unklarem Ausgang kein blinder Rollback oder erneuter Versuch. " +
+        "Zuerst mit sse_combo_options neu lesen.",
     },
   );
 
@@ -217,10 +213,10 @@ export function registerInteractionTools(registry: McpRegistry): void {
     {
       title: "UStVA-Zeitraum sicher auswaehlen",
       description:
-        "Waehlt genau EIN UStVA-Dropdown ueber stabile semantische Schluessel: frequency, month oder quarter. " +
-        "AENDERT STEUERDATEN nur im gebundenen, zuvor hashverifiziert gesicherten Arbeitsfall und liest den exakten " +
-        "Nachwert zurueck. Frequenz und Monat/Quartal werden bewusst in getrennten Aufrufen gesetzt, damit " +
-        "jeder Zwischenschritt sichtbar und pruefbar bleibt. Speichert und sendet nicht.",
+        "AENDERT STEUERDATEN. Waehlt im zuvor gesicherten, hashgebundenen Fall genau eine Zeitraumangabe " +
+        "(frequency, month oder quarter). Das Qt-Backend prueft die Auswahl direkt im Dropdown-Modell. " +
+        "Nach einem Frequenzwechsel mit sse_ustva_read den neuen Vorwert fuer Monat oder Quartal lesen. " +
+        "Speichert und sendet nicht.",
     },
   );
 
@@ -229,22 +225,21 @@ export function registerInteractionTools(registry: McpRegistry): void {
     {
       title: "UStVA-Kennzeichen sicher setzen",
       description:
-        "Setzt genau ein fachlich benanntes UStVA-Kennzeichen mit Vor-/Nachzustand, Fenster-, Fall- und " +
-        "Hashbindung. Dazu gehoeren Berichtigung, Belege, Verrechnung, SEPA-Widerruf, ergaenzende Angaben " +
-        "und manuelle Erfassung. AENDERT STEUERDATEN im gebundenen, zuvor gesicherten Arbeitsfall, " +
-        "speichert und sendet aber nicht.",
+        "AENDERT STEUERDATEN. Setzt im zuvor gesicherten, hashgebundenen Fall genau ein Kennzeichen auf der " +
+        "UStVA-Uebersicht. Das Qt-Backend prueft den Vorwert, schaltet das Kontrollkaestchen nur bei Bedarf " +
+        "um und prueft danach Status, Zeitraum und Speicherzustand. Speichert und sendet nicht.",
     },
   );
 
   registerApiTool(
     "sse_ustva_change_value",
     {
-      title: "UStVA-Wert transaktional aendern",
+      title: "UStVA-Wert aendern und pruefen",
       description:
-        "Aendert ein katalogisiertes UStVA-Betrags- oder Korrekturfeld im gebundenen, zuvor " +
-        "hashverifiziert gesicherten Arbeitsfall mit exaktem Vorwert, Qt-Commit und Readback. Normal berechnete Summen bleiben " +
-        "geschuetzt; manuell erfassbare Betraege verlangen manualInputConfirmed=true, " +
-        "acknowledgeSharedManualAmounts=true und die bewusst aktivierte manuelle Erfassung. Speichert und sendet nicht.",
+        "AENDERT STEUERDATEN. Aendert im zuvor gesicherten, hashgebundenen Fall ein katalogisiertes Betragsfeld. " +
+        "Das Qt-Backend prueft Vor- und Nachwert im Anzeigeformat, Zeitraum und Speicherzustand. Manuelle Betraege " +
+        "erfordern manualInputConfirmed=true und acknowledgeSharedManualAmounts=true. Auf der Uebersicht muss " +
+        "dafuer die manuelle Erfassung nachweislich aktiv sein. Speichert und sendet nicht.",
     },
     { timeoutMs: 90_000 },
   );
@@ -254,10 +249,9 @@ export function registerInteractionTools(registry: McpRegistry): void {
     {
       title: "Eindeutigen UStVA-Unterbereich oeffnen",
       description:
-        "Oeffnet einen UStVA-Unterbereich ueber dessen stabile AutomationId und verifiziert die exakte " +
-        "Zielseite. Verhindert die bekannte Mehrdeutigkeit mehrerer gleich benannter 'Erfassen'-Buttons. " +
-        "Unterstuetzt §13b, Vorsteuer, Kleinunternehmer-Angaben, steuerfreie und nicht steuerbare Umsaetze; " +
-        "navigiert nur.",
+        "Navigiert von der UStVA-Uebersicht zu §13b, Vorsteuer, Kleinunternehmer-Angaben, steuerfreien " +
+        "oder nicht steuerbaren Umsaetzen. Das Qt-Backend betaetigt die ueber ihre AutomationId gebundene " +
+        "Schaltflaeche ohne Mausklick und prueft die Ueberschrift der Zielseite.",
     },
   );
 

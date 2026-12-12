@@ -246,10 +246,18 @@ static Json accessibilitySnapshot(QWidget *main, const Json &request) {
         aidContains.push_back(std::move(fragment));
     }
     const bool sparse = !aidSuffixes.empty() || !aidContains.empty();
+    // The profiled row guard reads page chrome and checker messages. The complete
+    // input table is already proved via QAbstractItemModel on each side of the edit.
+    const bool rowGuard = request.value("rowGuard", false);
+    if (rowGuard && (sparse || values || cellStates || !selectors.empty() || request.contains("toolTitle")
+        || request.contains("tableProof"))) throw std::runtime_error("Invalid profiled row guard request");
     if (limit < 1 || limit > 5000) throw std::runtime_error("maxNodes must be 1..5000");
     QElapsedTimer timer; timer.start();
     Json nodes = Json::array();
-    struct Work { QAccessibleInterface *iface; int parent; int depth; std::uint64_t host; int next = -1; int index = -1; };
+    struct Work {
+        QAccessibleInterface *iface; int parent; int depth; std::uint64_t host;
+        int next = -1; int index = -1; bool header = false;
+    };
     auto *rootInterface = QAccessible::queryAccessibleInterface(root);
     if (!rootInterface || !rootInterface->isValid()) throw std::runtime_error("Invalid root accessible interface");
     const auto rootHost = accessibleHost(rootInterface);
@@ -272,12 +280,31 @@ static Json accessibilitySnapshot(QWidget *main, const Json &request) {
             }
             if (!iface || !iface->isValid()) throw std::runtime_error("Invalid accessible interface");
             if (iface->state().invisible) { stack.pop_back(); continue; }
+            if (rowGuard && iface->role() == QAccessible::Table) {
+                auto *table = qobject_cast<QTableView *>(iface->object());
+                if (table && table->objectName() == QStringLiteral("/.Bankgebuehren.Tab")
+                    && std::strcmp(table->metaObject()->className(), "DialogUITable") == 0) {
+                    stack.pop_back(); continue;
+                }
+            }
             if (!seen.insert(QAccessible::uniqueId(iface)).second) throw std::runtime_error("Repeated accessible interface");
             if (const auto nativeHost = accessibleHost(iface)) work.host = nativeHost;
             work.next = 0;
             if (work.depth >= 0) {
                 bool include = !sparse;
-                if (!include) {
+                if (rowGuard) {
+                    // Preserve the complete header subtree. Geometry, dirty state and
+                    // checker messages only need individual nodes outside that header.
+                    const auto aid = QAccessibleBridgeUtils::accessibleId(iface);
+                    work.header = work.header || aid.endsWith(QStringLiteral(".ClientFrameSSE.ClientHeader"));
+                    include = work.header || iface->role() == QAccessible::Tree || iface->role() == QAccessible::TreeItem
+                        || aid.endsWith(QStringLiteral(".MainToolBar.tb_sichern")) || aid.endsWith(QStringLiteral(".centralWidget"))
+                        || aid.endsWith(QStringLiteral(".centralWidget.SearchSplitter.TopLevelHSplitter.LibraryFrameSSE"));
+                    if (!include) {
+                        const auto name = iface->text(QAccessible::Name).trimmed().toLower();
+                        include = name == QStringLiteral("eingabehilfe") || name == QStringLiteral("steuertipps");
+                    }
+                } else if (!include) {
                     const auto aid = accessibleText(QAccessibleBridgeUtils::accessibleId(iface));
                     for (const auto &suffix : aidSuffixes) {
                         if (aid.size() >= suffix.size()
@@ -297,8 +324,9 @@ static Json accessibilitySnapshot(QWidget *main, const Json &request) {
                     if (nodes.size() >= static_cast<std::size_t>(limit)) { truncated = true; break; }
                     const auto index = static_cast<int>(nodes.size());
                     work.index = sparse ? work.parent : index;
+                    const int depth = rowGuard ? (work.parent < 0 ? 0 : nodes.at(work.parent).at("d").get<int>() + 1) : work.depth;
                     auto node = accessibleNode(iface, index, sparse ? -1 : work.parent,
-                        sparse ? 0 : work.depth, work.host, values, cellStates);
+                        sparse ? 0 : depth, work.host, values, cellStates);
                     for (const auto &[key, wanted] : selectors) {
                         const auto utf8 = node.at(key).get<std::string>();
                         const auto actual = QString::fromUtf8(utf8.data(), static_cast<qsizetype>(utf8.size())).toStdWString();
@@ -332,7 +360,7 @@ static Json accessibilitySnapshot(QWidget *main, const Json &request) {
             incomplete["childCount"] = count;
             return incomplete;
         }
-        stack.push_back({child, work.index, work.depth + 1, work.host});
+        stack.push_back({child, work.index, work.depth + 1, work.host, -1, -1, work.header});
     }
     const auto count = nodes.size();
     // The root itself is never a node; its identity lets a caller list the window the way UIA names it.
@@ -346,10 +374,12 @@ static Json accessibilitySnapshot(QWidget *main, const Json &request) {
         {"modalBlocked", accessibilityModalBlocked(root, request)},
         {"activeModalHwnd", QApplication::activeModalWidget()
             ? static_cast<std::uint64_t>(QApplication::activeModalWidget()->winId()) : 0},
-        {"scope", "qt-accessibility-content"},
+        {"scope", "qt-accessibility-content"}, {"navigationModelProtocol", 1}, {"checkerStartProtocol", 1}, {"saveProtocol", 1},
+        {"publicFieldProtocol", 1},
         {"stats", {{"n", count}, {"err", 0}, {"cyc", 0}, {"cycleRid", ""}, {"cycleName", ""},
             {"truncated", truncated || depthLimited}, {"depthLimited", depthLimited}, {"valErr", 0}, {"scrollErr", 0},
             {"source", "qt"}, {"fallbackReason", ""}, {"snapshotMs", timer.nsecsElapsed() / 1e6}}}};
+    if (rowGuard) result["rowGuard"] = true;
     if (request.contains("tableProof")) {
         result["tableProof"] = truncated || depthLimited ? Json(nullptr) : receiptTableProof(root, request, timer);
         if (result.dump().size() > 8 * 1024 * 1024) throw std::runtime_error("Snapshot and receipt proof exceed output bound");
@@ -451,6 +481,8 @@ static Json accessibilityAction(QWidget *main, const Json &request) {
     const auto state = target->state();
     if ((!expectedName.empty() && actualName != expectedName) || state.disabled || state.invisible)
         return noMutationError("stale", "The exact native action target changed before dispatch");
+    if (request.contains("expectedWindowTitle") && (actualName != expectedName || !qtFieldContextMatches(root, request)))
+        return noMutationError("interference", "The exact page, window or input epoch changed before dispatch");
     if (editOperation) {
         auto result = operation == "replace-edit-text" ? replaceAccessibleEdit(root, target, request)
             : operation == "select-combo-value" ? selectAccessibleCombo(root, target, request)
@@ -467,11 +499,61 @@ static Json accessibilityAction(QWidget *main, const Json &request) {
         result["name"] = actualName; result["lookupMs"] = timer.nsecsElapsed() / 1e6;
         return result;
     } else if (operation == "press") {
+        if (request.value("save", false)) {
+            const QPointer<QAbstractButton> button = qobject_cast<QAbstractButton *>(target->object());
+            const PreparedEditBinding binding{main, root, button.data(), guiSession, currentNativeDispatchFence,
+                generation.load(), actualName};
+            const auto path = QString::fromStdString(request.at("expectedCasePath")).replace('/', '\\');
+            const auto title = QString::fromStdString(request.at("expectedWindowTitle")).replace('/', '\\');
+            if (root != main || !preparedEditContextLive(binding) || !qtFieldContextMatches(root, request)
+                || !preparedEditContextLive(binding) || path.size() < 4 || path.at(1) != ':' || path.at(2) != '\\'
+                || (!title.endsWith(path, Qt::CaseInsensitive) && windowCaseMatch(root, request) != true)
+                || !QString::fromStdString(wantedAid).endsWith(QStringLiteral(".MainToolBar.tb_sichern"))
+                || (!actualName.empty() && actualName != "Sichern") || !button || button->objectName() != QStringLiteral("tb_sichern")
+                || !button->isVisible() || !button->isEnabled() || button->isCheckable() || button->isDown() || button->signalsBlocked())
+                return noMutationError("stale", "The current document or the exact save command changed");
+            SaveFileGuard disk;
+            if (!disk.matches(path, request.at("expectedHashBefore")) || !preparedEditContextLive(binding)
+                || !qtFieldContextMatches(root, request) || !preparedEditContextLive(binding) || !button || !button->isEnabled()
+                || (!title.endsWith(path, Qt::CaseInsensitive) && windowCaseMatch(root, request) != true))
+                return noMutationError("precondition-failed", "The save preimage or window changed before dispatch");
+            if (auto refusal = requireEditMutationPermit(); !refusal.is_null()) return refusal;
+            disk.close();
+            button->click();
+            return {{"ok", true}, {"action", operation}, {"rid", wantedRid}, {"aid", wantedAid},
+                {"name", actualName}, {"saveInvoked", true}, {"lookupMs", timer.nsecsElapsed() / 1e6}};
+        }
+        // The global business checker is a checkable toolbar button. A second
+        // activation would close it. Resolve and verify its off-state at dispatch.
+        if (request.contains("expectedChecked")) {
+            const QPointer<QAbstractButton> button = qobject_cast<QAbstractButton *>(target->object());
+            const PreparedEditBinding binding{main, root, button.data(), guiSession, currentNativeDispatchFence,
+                generation.load(), actualName};
+            if (root != main || !request.contains("expectedWindowTitle") || request.at("expectedChecked") != false
+                || !QString::fromStdString(wantedAid).endsWith(QStringLiteral(".MainToolBar.tb_pruefer"))
+                || (!actualName.empty() && actualName != "Prüfer") || !preparedEditContextLive(binding)
+                || !qtFieldContextMatches(root, request) || !preparedEditContextLive(binding)
+                || !button || button->objectName() != QStringLiteral("tb_pruefer")
+                || !button->isVisible() || !button->isEnabled() || !button->isCheckable() || button->isChecked()
+                || button->isDown() || button->signalsBlocked())
+                return noMutationError("stale", "The exact checker toolbar button is not available in its off state");
+            if (auto refusal = requireEditMutationPermit(); !refusal.is_null()) return refusal;
+            button->click();
+            return {{"ok", true}, {"action", operation}, {"rid", wantedRid}, {"aid", wantedAid},
+                {"name", actualName}, {"checkerWasOff", true}, {"lookupMs", timer.nsecsElapsed() / 1e6}};
+        }
         auto *actions = target->actionInterface();
         const auto press = QAccessibleActionInterface::pressAction();
         if (!actions || !actions->actionNames().contains(press))
             return noMutationError("ACTION_UNSUPPORTED", "The exact native target has no accessible press action");
-        mutationStarted = true;
+        if (request.contains("expectedWindowTitle")) {
+            const PreparedEditBinding binding{main, root, qobject_cast<QAbstractButton *>(target->object()),
+                guiSession, currentNativeDispatchFence, generation.load(), actualName};
+            if (!preparedEditContextLive(binding) || !binding.widget->isEnabled() || !binding.widget->isVisible()
+                || !qtFieldContextMatches(root, request) || !preparedEditContextLive(binding))
+                return noMutationError("stale", "The bound Qt button changed before activation");
+            if (auto refusal = requireEditMutationPermit(); !refusal.is_null()) return refusal;
+        } else mutationStarted = true;
         actions->doAction(press);
     } else {
         auto *cell = target->tableCellInterface();

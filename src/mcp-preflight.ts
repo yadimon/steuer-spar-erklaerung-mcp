@@ -150,7 +150,13 @@ export function evaluateMcpPreflight(
   const healthDialogs = Array.isArray(health.dialogs) ? health.dialogs : null;
   const dialogInventoryKnown = healthDialogs !== null;
   const dialogOpen = healthDialogs !== null && healthDialogs.length > 0;
+  // UIA can respond while a previous Qt change still needs reconciliation.
+  // Worker-only probes omit the Qt flags. An explicit flag must prove clearance.
   const runtimeSignalsHealthy = running &&
+    health.ok === true &&
+    (health.recoveryRequired === undefined || health.recoveryRequired === false) &&
+    (health.mutationAcknowledgmentRequired === undefined || health.mutationAcknowledgmentRequired === false) &&
+    !(Array.isArray(health.windows) && health.windows.some(window => objectValue(window)?.hung === true)) &&
     dialogInventoryKnown &&
     health.canaryOk === true &&
     !dialogOpen;

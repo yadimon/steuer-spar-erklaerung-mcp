@@ -25,12 +25,21 @@
 Für die optionale dauerhafte Qt-Anbindung der in der [Native-Matrix](NATIVE-COVERAGE.md)
 als **Qt optional** geführten Operationen gilt zusätzlich der
 [native Paket- und Laufzeitvertrag](NATIVE-QT.md).
-Dasselbe optionale Paket übernimmt `desktop_status` und `desktop_start` direkt
-über Win32. Die Startoperation behält Ressourcenauflösung und Eigentumsprüfung;
-ein verlorener Antwortweg wird als unbekannter Ausgang ohne Wiederholung behandelt.
-`desktop_stop` nutzt Win32 und begrenztes COM-UIA im externen nativen Helfer.
-Speichern bleibt hashgebunden separat; Verwerfen benötigt `discardChanges: true`.
-Unsichere Dialoge und verlorene Ergebnisse lösen keinen Wiederholungsversuch aus.
+Der externe Helfer desselben Pakets kann `product_info`, `instances`,
+`windows` und bei eindeutiger Lage `health` direkt über Win32 bzw.
+COM-UIA ausführen. `dialog_list` unterstützt die leere Dialogliste über
+Win32, eine einzelne profilierte Prüfungswarnung über Qt und COM-UIA und
+komplexere Dialoge über den Worker. `window_restore` kann die Normallage
+bestätigen. Der native Helfer stellt ein minimiertes Fenster nur auf dem
+eigenen isolierten SSE-Desktop wieder her. PID, HWND, Titelfingerabdruck
+und der Vergleich der Nebenfenster bleiben verbindlich.
+
+Für den sichtbaren Start und Abschluss gibt es native Wege von `launch`
+und `close`. Den isolierten Desktop verwalten `desktop_status`,
+`desktop_start` und `desktop_stop`. Speichern bleibt ein eigener
+hashgebundener Auftrag. Verwerfen erfordert `discardChanges: true`.
+Ein verlorener Antwortweg nach einer Aktion erfordert einen neuen
+Zustandsabgleich. Die API wiederholt die Aktion nicht.
 
 `save` bindet den Schalter über seine eindeutige Hauptsymbolleisten-ID, auch
 wenn die Oberfläche nur ein Symbol ohne zugänglichen Namen zeigt. Typ,
@@ -205,7 +214,7 @@ Direktzugriff auf Steuerdaten.
 | Einzelwert oder Element untersuchen | `get_value`, `find` und `snapshot` liefern den gebundenen Zustand; der Selektornamensraum bestimmt den Lesepfad. |
 | Eine Seite oder Tabelle lesen | Seitenleser und `table_read` liefern strukturierte Daten mit dem jeweiligen Vollständigkeitsvertrag. |
 | Ein Feld kontrolliert ändern | `tracked_set_value`, über MCP `sse_change_field` oder kataloggebunden `sse_change_known_field`: Ziel und Seite binden, Vorwert lesen und prüfen, schreiben, Commit ausführen und zurücklesen. Je nach Auftrag kommen Summen- oder Ergebnisprüfungen hinzu. |
-| Mehrere Felder derselben Seite ändern | `fill_fields` plant eine begrenzte Folge katalogisierter Feldänderungen und führt sie gemeinsam in einem Worker aus. |
+| Mehrere Felder derselben Seite ändern | `fill_fields` führt eine begrenzte Folge katalogisierter Änderungen gemeinsam in einer gebundenen Qt-Sitzung oder einem Worker aus. |
 | Tabellenzeilen ändern | `table_add`, `table_update` und `table_delete` verwenden ihre eigenen Ziel-, Vorbedingungs- und Readback-Verträge. |
 | Mehrere Tabellenzeilen anlegen | `table_add_rows` legt eine begrenzte Folge neuer Zeilen gemeinsam in einem Worker an und bindet sie über Modellkoordinaten. |
 
@@ -319,9 +328,13 @@ unbekannt fehlgeschlagenen Commit erlaubt keine automatische Rücknahme.
 
 `fill_fields` akzeptiert ein bis zwanzig eindeutige Felder einer bereits
 geöffneten katalogisierten Seite. Der vollständige Plan wird vor der ersten
-Änderung geprüft. Beim ersten Fehler endet die Vorwärtsausführung; bereits
-abgeschlossene eigene Schritte werden bestmöglich in umgekehrter Reihenfolge
-zurückgesetzt. Soweit der Worker regulär abschließen kann, beschreibt ein
+Änderung geprüft. Für unterstützte Textfelder mit Fallreferenz und Datei-Hash
+kann das Qt-Backend den gesamten Plan ohne Worker ausführen. Ergebnisvergleiche,
+Summenprüfungen und gemischte Pläne bleiben beim Worker. Ein Wechsel des
+Backends nach einem Schreibversuch ist ausgeschlossen. Beim ersten Fehler
+endet die Vorwärtsausführung. Bei intakter Bindung werden abgeschlossene
+eigene Schritte bestmöglich in umgekehrter Reihenfolge zurückgesetzt.
+Soweit der Plan regulär abschließen kann, beschreibt ein
 abschließendes `known_page_state` den erreichten Seitenzustand. Bei Timeout,
 Abbruch oder Transportverlust kann dieser Abschlussread fehlen:
 `finalReadback: null`, `finalReadbackVerified: false` und
@@ -745,6 +758,7 @@ Operationen, deren Executor solche Worker-Operationen auslöst.
 | `free` | Der Mensch darf Maus und Tastatur weiter benutzen. |
 | `hands-off` | Solange der Aufruf läuft, darf der Mensch Maus und Tastatur nicht benutzen. |
 | `hands-off-with-cursor-run` | `table_read`: Nur der ausdrücklich angeforderte Cursorlauf (`noKeys: false`) braucht die Eingabepause. |
+| `hands-off-unless-focusless` | Bei `table_update` und `table_delete` garantiert `focuslessOnly: true` die Ausführung ohne Vordergrundwechsel und physische Eingabe. Fehlt der passende Qt-Pfad, endet die Operation vor dem Worker. |
 
 `table_add_rows` ist `hands-off`, weil das Programmfenster während der Anlage
 vorn liegt. Die Operation selbst sendet und überwacht keine Eingabe; ihr
@@ -753,7 +767,7 @@ Grid-Lesung von `table_read` ist an Fenster, Tabelle, Summe und Fenstersatz
 gebunden, nicht an Eingaben des Menschen oder den Vordergrund.
 
 Im MCP trägt jedes betroffene Werkzeug die Marke `[Eingabepause]` am Ende
-seiner Beschreibung, bei `sse_table_read` mit dem Zusatz für den Cursorlauf. Die
+seiner Beschreibung. Tabellenlesungen und Zeilenänderungen nennen die zugehörige Option. Die
 Server-Hinweise verlangen, den Menschen vor dem ersten solchen Aufruf einer
 Aufgabe darauf hinzuweisen. Ein Fehlerergebnis mit `kind: "interference"`
 trägt die Anweisung im Feld `hint`: bei `retryable: true` nur den fehlenden
@@ -801,6 +815,14 @@ bleibt ein nicht lesbarer Eingabe- oder Vordergrundzustand ein Abbruchgrund.
 Bereits als Systemoverlay bekannte kleine Fenster werden auch im
 Dialoginventar als Dekoration behandelt; unbekannte Fenster und nicht
 bestätigte Dialogaktionen erhalten dadurch keine Freigabe.
+
+Wenn das profilierte Hilfsfenster geöffnet ist, wartet die Vorbereitung zuerst
+auf eine ruhende Seitengeometrie. Sie vergleicht vollständige passive
+Momentaufnahmen über mindestens 300 ms mit gleicher Geometrie. Identitäten,
+Inhalt, Auswahl, Überschrift und Dirty-State müssen bereits ab der ersten
+Lesung übereinstimmen. Fortlaufende Bewegung oder ein Zustandswechsel bricht
+die Vorbereitung vor dem Schließen ab. Erst danach wird die Bindung für den
+einmaligen Close aufgebaut.
 
 Weicht vor dem Close ausschließlich die Geometrie der Seitenknoten ab, darf
 genau eine zusätzliche vollständige passive Lesung den neuen Zustand
@@ -876,6 +898,12 @@ ihres `resultSchema`, sodass es auch isoliert validiert werden kann. OpenAPI
 verwendet dafür die entsprechende gemeinsame Schema-Komponente.
 
 ## Startbereitschaft
+
+Bei kompatiblem Vollprofil und ohne Desktopmarkierung kann der Windows-Helfer
+den sichtbaren Start übernehmen. Die getrennte, rein lesende Probe prüft
+die gestartete PID, den Produktbuild und das Startzeitfenster, bei nativem
+Start zusätzlich die genaue Erstellungszeit. Braucht die Fensterinventur
+UIA oder MSAA, übernimmt der Worker diese Lesung mit dem Restbudget.
 
 `launch` startet den Prozess einmal und liest danach dessen Fensterzustand
 innerhalb des ursprünglichen Zeitbudgets. Ein einzelnes Hauptfenster wird erst
@@ -1013,6 +1041,10 @@ fachlichen Erfolg. Bei `result.ok=false` ist `exitCode=1` beabsichtigt; der
 Aufrufer muss `kind`, `error` und mögliche Teilstands-/Recovery-Felder lesen.
 Insbesondere bleibt ein durch sein Seitenlimit beendetes `collect`
 `collection-incomplete`, auch wenn es verwertbare gelesene Seiten enthält.
+`advancedAfterLastCaptured` zeigt, ob die Folgeseite bereits erreicht wurde.
+Vor dem Fortsetzen `currentHeadingAfter` mit einem frischen `ui_state`
+abgleichen. Für jedes neue Segment oder Kontrollbild (`screenshot`) eine freie
+`resultRef` wählen. Vorhandene Dateien werden nicht überschrieben.
 
 Ein alleiniger `pending`-Eintrag beweist weder Erfolg noch Fehlschlag. Die
 Operation kann serverseitig begonnen worden sein, während Aufrufer, Pipe oder
@@ -1050,6 +1082,22 @@ API-Hash, physischer Hash und Hash des zurückgelesenen UTF-8-Texts müssen
 übereinstimmen. Ein bereits kodierungsbeschädigtes Ziel wird nicht
 überschrieben, sondern durch einen neuen, ausdrücklich korrigierenden Snapshot
 ersetzt.
+
+### Prüfungswarnung
+
+Meldet `goto` den Fehler `warning-dialog`, enthält `warnfenster` die
+erkannten Fenster mit PID, HWND und Titel. Das gemeldete Dialog-HWND an
+`warning_popup_read` übergeben und den vollständigen Inhalt prüfen.
+Bei einer aktiven profilierten Warnung liefert die Standardlesung mit
+Windows-OCR sowohl `fingerprint` als auch `bodyFingerprint`. Eine reine
+Strukturlesung über `dialog_list` oder `ocr: false` reicht zur Antwort
+nicht aus.
+
+Der Qt-Weg von `dialog_answer` unterstützt nur die exakte Schaltfläche
+„Jetzt ignorieren“ mit Dialog-HWND und beiden aktuellen Fingerabdrücken.
+Eine inhaltliche Änderung oder ein Übermittlungsbezug sperrt die Aktion.
+Nach einer bestätigten Antwort den aktuellen Seitenzustand und den
+Speicherstatus neu prüfen. Die übrigen Antwortregeln gelten unverändert.
 
 ### Wiederherstellungsdialog
 
@@ -1111,8 +1159,10 @@ mehrdeutige Wahl gesperrt. API-stdio bleibt vollständig vom MCP-stdout getrennt
   Boolean `incomplete` unverändert. Ein fehlendes Flag wird nicht als `false`
   ergänzt. Sichtbare Zeilen allein belegen keinen vollständigen Baumlauf.
 - Lokale Windows-, UNC-, Datei-URL- und typische POSIX-Pfade werden an der
-  MCP-Ausgabegrenze redigiert. Deshalb kann die öffentliche MCP-Antwort nicht
-  bytegleich mit einem unredigierten lokalen API-Objekt sein.
+  MCP-Ausgabegrenze redigiert. Die API berücksichtigt bei konfigurierten
+  Ressourcenordnern auch die kurze Windows-Schreibweise (8.3) und den
+  aufgelösten langen Pfad, einschließlich eingebetteter Titel und
+  Objektschlüssel.
 - Bilder werden als MCP-Bildinhalt geliefert, wenn Operation und Argumente dies
   erlauben. Die zugehörigen API-Metadaten bleiben im kanonischen
   `structuredContent`; die bereits als Bildinhalt übertragenen Base64-Bytes
@@ -1276,6 +1326,27 @@ großzügiger. Bekannt und gewollt:
   `sse_workspace_write_text` verlangen die eindeutige Form `bereich:pfad`.
   Der zusätzliche `area`-Parameter mit bloßem Relativpfad bleibt der lokalen
   HTTP-API und der CLI vorbehalten.
+- Für abgelegte Korrespondenz sucht `sse_workspace_files` mit
+  `nameContains: ["Vorauszahl", "Bescheid"]` rekursiv nach Teiltexten im
+  Dateinamen. Das Dateilimit und das Hashbudget gelten für die Treffer.
+  `sse_workspace_read_text` liest gespeicherte Briefe mit `format: "rtf"` als
+  Klartext. Mit `format: "pdf-ocr"` erkennt Windows eine einzelne Seite eines
+  PDFs bis 16 MiB. `pageNumber` beginnt bei 1. Das Ergebnis enthält die
+  Seitenzahl und die Erkennungssprache unter `ocr`. Eine leere Seite kann
+  leeren Text liefern. Beträge und Aktenzeichen aus OCR am Original prüfen.
+  Größe und SHA256 beziehen sich bei beiden Formaten auf die Originaldatei.
+  `expectedSourceHash` aus der Dateiliste oder einer vorherigen Seitenlesung
+  bindet die Ausgabe an diese Dateifassung. Bei einer Abweichung liefert die
+  API `precondition-failed` und keinen Text.
+- Für die mit SSE installierten Mustertexte liest `sse_workspace_files`
+  den Katalog `templates:.`, etwa mit `nameContains: ["Stundung", "Herabsetzung"]`.
+  Die zurückgegebene RTF-Referenz und ihr SHA256 können direkt an
+  `sse_workspace_read_text` gehen. Der Katalog stammt aus dem Vorlagenordner
+  der verifizierten SSE-Installation. Er enthält ausschließlich reguläre
+  RTF-Dateien auf dieser Ordnerebene. Das Lesen öffnet keinen Steuerfall.
+  Bei aktivem Qt-Paket prüft der native Windows-Helfer die Installation.
+  Nur bei fehlender Unterstützung übernimmt der Worker diese Prüfung mit
+  dem verbleibenden Zeitbudget. Der RTF-Leser bleibt ein separater Helfer.
 - Die historischen `*Path`-/`dir`-Argumente mit absolutem Windows-Pfad sind
   ebenfalls API-only; MCP kennt ausschließlich Ressourcenreferenzen.
   Insbesondere bleibt `case_hash.path` für vertrauenswürdige lokale
@@ -1306,9 +1377,25 @@ Blockercodes aus. Es startet oder konfiguriert nichts und gilt nicht als
 Mutationsfreigabe. `ready=true` verlangt sowohl für die geprüfte Installation
 als auch für den tatsächlich laufenden Prozess einen expliziten
 `buildDrift.drifted=false`-Nachweis; fehlende oder abweichende Runtime-Evidenz
-endet mit `SSE_BUILD_DRIFT`.
-`checker_open` komponiert intern Prüferlesen und einen eng gebundenen
-read-only Detailklick. UStVA-Werkzeuge komponieren profilierte Seiten- und
+endet mit `SSE_BUILD_DRIFT`. Auch ein hängendes Fenster, ein Fehler bei
+`health`, ein offener Dialog, eine fehlgeschlagene Kanarienabfrage oder
+eine ausstehende native Wiederherstellung oder Quittung sperrt die
+Bereitschaft.
+
+`checker_open` benötigt die exakte Meldung. Im passenden Profil kann Qt
+den Prüfer starten, die Karte öffnen und ihren strukturierten Text lesen.
+`checker_detail` liest die offene Karte. Qt folgt keinen Links und liefert
+für diesen Text kein Kontrollbild. Bei unterstützten Worker-Varianten bleibt
+die Windows-OCR mit Kontrollbild als zusätzlicher Leseweg erhalten.
+`checker_reset` klappt gebundene Karten einzeln von unten nach oben ein.
+
+`accessibility_probe` kann Schaltflächen und Menüeinträge mit aktueller
+Runtime-ID über Qt und COM-UIA prüfen. Für zusätzliche Selektoren,
+MSAA und komplexe RawView-Abfragen bleibt der Worker zuständig.
+`scroll` mit `mode: "list"` prüft die verfügbaren Windows-Scrollmuster
+an den Qt-Knoten. Bewegungen über diese Muster führt der Worker aus.
+
+UStVA-Werkzeuge komponieren profilierte Seiten- und
 Feldoperationen in der API, nicht im MCP-Prozess. Ihr Seiten-Read und die
 nachfolgende gebundene UI-Aktion teilen eine absolute Aufruferdeadline. Unter
 zwei Sekunden Rest startet keine UStVA-Mutation oder Bereichsnavigation mehr.
@@ -1377,16 +1464,23 @@ Vordergrundbindung. Der Menüpunkt wird einmal ausgelöst. Fehlt danach der
 Dialognachweis oder geht eine folgende Dialoglesung verloren, bleibt der
 Prozess für den Zustandsabgleich erhalten. Die private Bindung ist kein
 öffentliches Argument von `menu_click`.
-`menu` und `menu_click` verwenden dieselbe Suche in den eigenen Menü-Popups.
-Zum Öffnen eines benannten Menüs oder für `alle=true` aktiviert `menu` das
-exakt gebundene Hauptfenster vor `Expand`. Eine reine Menüzeilenlesung ohne
+`menu` und `menu_click` binden die Einträge an das aktuelle Menü-Popup.
+Der Worker aktiviert vor `Expand` das exakt gebundene Hauptfenster. Qt
+öffnet das gebundene Menü über `QMenu::popup` auf dem privaten Desktop
+oder bei bereits aktivem Fenster. Die Einträge stammen aus dem geöffneten
+Menü, einschließlich dynamisch erzeugter Aktionen. `menu_close` prüft
+die Schließung über Qt und die Fensterliste. Im geöffneten Menü „Extras“
+kann Qt mit `menu_click` ausschließlich „Steuerprüfer“ oder
+„Werte-Info Strg+F8“ direkt auslösen. Dazu muss das Zielwerkzeug geschlossen
+sein. Erfolg verlangt das geöffnete Werkzeug, ein geschlossenes Menü und
+unveränderten Speicherstatus. Eine reine Menüzeilenlesung ohne
 Namen bleibt passiv. Ein angefordertes einzelnes Popup bleibt nach der
 Antwort offen und im Vordergrund; das Wiederherstellen eines anderen
 Fensters würde es vor dem nächsten Aufruf schließen. `alle=true` klappt die
 Menüs wieder zu. Ein unbestätigtes Öffnen wird nicht wiederholt. Auch bei
 einem Aktivierungsfehler bleibt die ursprüngliche Eingabemarke für die
 Bereinigung maßgeblich.
-`menu_click` bindet den physischen Klick an die frisch gelesene Runtime-ID des
+Der Worker bindet bei `menu_click` den physischen Klick an die frisch gelesene Runtime-ID des
 Menüeintrags und die ursprüngliche Eingabemarke. Bei einem eigenen
 Qt-Popup bleibt das bereits aktive Hauptfenster gebunden; der Klick aktiviert
 weder Popup noch Hauptfenster erneut. Derselbe Prozess, die bekannte
@@ -1521,7 +1615,7 @@ Abbruch während eines echten 64-KiB-Hashblocks bleibt davon getrennt im
 Workspace-Dateivertrag geprüft.
 
 Die API serialisiert Windows-Worker- und damit UI-Aufträge. Rein lokale,
-read-only Pfade wie `case_hash`, das nicht-ausführliche `list_cases`, der
+read-only Pfade wie `case_hash`, `list_cases` mit oder ohne Metadaten, der
 öffentliche Profilkatalog `page_objects` und die hashgebundene
 `verify`-Auswertung laufen ohne PowerShell-Prozess und beachten denselben
 Abbruch und Timeout.
@@ -1660,8 +1754,11 @@ sind beide Pfade fremd, wird zusätzlich eine exklusive, hashverifizierte
 angelegt. `rollbackFiles`, `recoveryFiles`, `retainedTargets` und
 `recoverable` machen diesen Zustand strukturiert sichtbar. Nach der ersten
 Zielerstellung gibt es keinen Worker-Fallback.
-`list_cases` bleibt bei `verbose: true` oder einem nicht sicher lesbaren
-AKAD-Kopf auf dem Worker-Kompatibilitätspfad. `page_objects` lädt und validiert
+`list_cases` gibt bei `verbose: true` die typisierten AKAD-Metadaten aus demselben
+begrenzten Lesevorgang zurück. Für den verschlüsselten Teil werden nur Typ und
+Bytezahl im gelesenen Ausschnitt gemeldet. Ohne `verbose` bleibt `meta` leer
+(`null`). Bei nicht sicher lesbaren Köpfen oder mehrdeutigen Metadaten bleibt
+der Worker-Kompatibilitätspfad erhalten. `page_objects` lädt und validiert
 Manifest und Katalog pro Aufruf neu; bei lokaler Profilinkonsistenz bleibt der
 echte Worker der Kompatibilitätspfad. Lokaler Versuch und Worker-Fallback
 teilen dabei dasselbe Client-Zeitbudget; der Fallback erhält nur die

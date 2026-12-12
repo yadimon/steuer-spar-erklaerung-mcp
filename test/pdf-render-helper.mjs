@@ -3,6 +3,8 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createHash } from "node:crypto";
+import { createApiExecutor } from "../dist/api-executor.js";
 
 function minimalPdf() {
   const stream = "BT /F1 24 Tf 72 720 Td (SSE PDF smoke) Tj ET\n";
@@ -50,6 +52,28 @@ try {
   const png = join(output, result.files[0]);
   assert(existsSync(png));
   assert.deepEqual([...readFileSync(png).subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
+
+  const execute = createApiExecutor({
+    host: "127.0.0.1", port: 1, configPath: join(root, "config.json"),
+    workspaceDir: join(root, "workspace"), resultDir: output, documentsDir: root,
+  }, async () => { throw new Error("Document reads must not start an SSE worker."); });
+  const args = { ref: "documents:minimal.pdf", format: "pdf-ocr" };
+  const scan = await execute("workspace_file_read_text", args);
+  assert.equal(scan.ok, true, JSON.stringify(scan));
+  assert.match(scan.text, /SSE PDF smoke/iu);
+  assert.equal(scan.ocr.pageNumber, 1);
+  assert.equal(scan.ocr.pageCount, 1);
+  assert.match(scan.ocr.language, /[a-z]/iu);
+  assert.equal(scan.sha256, createHash("sha256").update(readFileSync(pdf)).digest("hex"));
+  const missingPage = await execute("workspace_file_read_text", { ...args, pageNumber: 2 });
+  assert.equal(missingPage.ok, false);
+  assert.match(missingPage.error, /PDF-Seite/u);
+  assert.equal(missingPage.text, undefined);
+  assert.equal((await execute("workspace_file_read_text", { ...args, pageNumber: 0 })).kind, "bad-args");
+  assert.equal((await execute("workspace_file_read_text", { ref: args.ref, pageNumber: 1 })).kind, "bad-args");
+  const stopped = await execute("workspace_file_read_text", args, 10);
+  assert.equal(stopped.kind, "timeout", JSON.stringify(stopped));
+  assert.equal(stopped.text, undefined);
 
   const collision = run();
   assert.equal(collision.status, 0, collision.stderr || collision.stdout);

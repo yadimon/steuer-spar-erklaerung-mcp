@@ -1,6 +1,13 @@
 #pragma once
 #include "bridge-table-position-policy.h"
 
+static bool tableNumberEditorIdentity(QLineEdit *editor, QTableView *view, const QModelIndex &target, const Json &binding) {
+    auto *accessible = QAccessible::queryAccessibleInterface(editor);
+    const auto expected = binding.at("tableAid").get<std::string>() + ".qt_scrollarea_viewport."
+        + utf8(view->objectName()) + ".(" + std::to_string(target.row() + 1) + ").BelegNr";
+    return accessible && accessible->isValid() && accessibleText(QAccessibleBridgeUtils::accessibleId(accessible)) == expected;
+}
+
 static Json tablePositionNumber(QWidget *root, const Json &request) {
     const std::unordered_set<std::string> fields{"id", "op", "nonce", "objectId", "binding", "targetRow",
         "expectedRootHwnd", "expectedPid", "expectedInputTick", "expectedWindowTitle"};
@@ -47,11 +54,7 @@ static Json tablePositionNumber(QWidget *root, const Json &request) {
         auto *editor = tablePositionNumberDelegate(ownedView, target);
         if (!editor)
             return "The new viewport editor is not the exact current Nr. delegate";
-        auto *accessible = QAccessible::queryAccessibleInterface(editor);
-        const auto expectedAid = binding.at("tableAid").get<std::string>() + ".qt_scrollarea_viewport."
-            + utf8(ownedView->objectName()) + ".(" + std::to_string(target.row() + 1) + ").BelegNr";
-        if (!accessible || !accessible->isValid()
-            || accessibleText(QAccessibleBridgeUtils::accessibleId(accessible)) != expectedAid)
+        if (!tableNumberEditorIdentity(editor, ownedView, target, binding))
             return "The fresh Nr. delegate has no exact profiled accessible identity";
         if (const auto *blocked = tableFocusWidgetObstruction(ownedRoot, ownedView, editor)) return blocked;
         numberEditorPending = true; return nullptr;

@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
+import { exerciseQtWarning } from "./qt-native-warning-live.mjs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -23,6 +24,9 @@ import { testPassiveModelWorkload, testPassiveGuiTimeouts } from "./qt-native-pa
 import { firstEditTraceCoverage } from "./qt-native-edit-trace-coverage.mjs";
 import { inspectNativeEditPhases } from "./qt-native-edit-phases.mjs";
 import { readNativeFixtureReady } from "./native-fixture-ready.mjs";
+import { exerciseQtMenus } from "./qt-native-menus.mjs";
+import { exerciseQtAuxiliary } from "./qt-native-auxiliary-live.mjs";
+import { exerciseCompletion } from "./qt-native-completion-live.mjs";
 
 assert.equal(process.argv.length, 7, "Run this test through qt-native-desktop.ps1 or CTest.");
 const [packageConfig, executable, qtBin] = process.argv.slice(2, 5).map(path => resolve(path));
@@ -199,7 +203,9 @@ try {
   const listener = createServer(); listener.listen(0, "127.0.0.1"); await once(listener, "listening");
   const port = listener.address().port; await new Promise(resolveClose => listener.close(resolveClose));
   const configPath = join(temporary, "api.json");
-  writeFileSync(configPath, JSON.stringify({ host: "127.0.0.1", port, profileId: "2025", sseExecutable: executable,
+  const resultDir = join(temporary, "results");
+  mkdirSync(resultDir);
+  writeFileSync(configPath, JSON.stringify({ resultDir, host: "127.0.0.1", port, profileId: "2025", sseExecutable: executable,
     workspaceDir: join(temporary, "workspace"), ...config }));
   ready = await runApiRuntime(configPath, { worker: async operation => {
     workerCalls.push(operation);
@@ -271,6 +277,28 @@ try {
   await first.command("close-navigation-tool");
   await first.command("reset-accessibility-status");
   report.checks.push("The direct client activates platform accessibility before caching; replaced nested model rows remain complete before any UIA client attaches");
+  {
+    const guard = { expectedRootHwnd: first.info.hwnd, expectedPid: first.info.pid, probe: true };
+    const sample = (await sessions[0].client.request("collect_guard", guard, 5000)).result;
+    assert.equal(sample.ok, true);
+    assert.equal(sample.controllerBound, true);
+    assert.equal(sample.canaryOk, true);
+    assert(sample.privateBytes > 0);
+    assert.equal((await sessions[0].client.request("collect_guard", { ...guard, expectedRootHwnd: 1 }, 5000)).result.ok, false);
+    const options = { hwnd: first.info.hwnd, resultRef: "results:bound.png", includeImage: true };
+    const shot = await read("screenshot", options);
+    assert.equal(shot.backend, "qt");
+    assert.equal(shot.ok, true);
+    const png = readFileSync(join(resultDir, "bound.png"));
+    assert.equal(shot.shot.w, png.readUInt32BE(16));
+    assert.equal(shot.shot.h, png.readUInt32BE(20));
+    assert.equal(shot.imageBase64, png.toString("base64"));
+    const duplicate = await read("screenshot", options);
+    assert.equal(duplicate.kind, "bad-args");
+    assert.match(duplicate.error, /existiert bereits/);
+    assert.deepEqual(readFileSync(join(resultDir, "bound.png")), png);
+    report.checks.push("Bound capture, no replacement and collection memory guard verified");
+  }
   for (let count = 0; count < 12; ++count) {
     const result = await read("get_value", { aid: "syntheticField" });
     assert.equal(result.ok, true, JSON.stringify(result)); assert.equal(result.backend, "qt"); assert.equal(result.value, "Native field – пример");
@@ -279,6 +307,13 @@ try {
   const snapshot = await read("snapshot", { maxNodes: 5000 });
   assert.equal(snapshot.ok, true, JSON.stringify(snapshot)); assert.equal(snapshot.backend, "qt");
   assert.equal(snapshot.stats.truncated, false); assert.equal(snapshot.stats.n, snapshot.count);
+  const rowGuard = await readQtNativeSnapshot(sessions[0].client, { withValues: false }, 5000, undefined, { rowGuard: true });
+  assert.equal(rowGuard.rowGuard, true);
+  assert.equal(rowGuard.checkerStartProtocol, 1);
+  assert.equal(rowGuard.stats.truncated, false);
+  const guardHeading = rowGuard.nodes.find(node => node.name === "Synthetic heading");
+  assert(rowGuard.nodes[guardHeading.p].aid.endsWith(".ClientFrameSSE.ClientHeader"));
+  assert(!rowGuard.nodes.some(node => node.aid.endsWith("syntheticField")));
   const sparseRead = await sessions[0].client.request("accessibility_snapshot",
     { maxNodes: 16, aidSuffixes: ["syntheticField"] }, 5000);
   assert.equal(sparseRead.result.ok, true, JSON.stringify(sparseRead.result));
@@ -372,8 +407,23 @@ try {
   const projectedChecker = await read("checker_results", { hwnd: first.info.hwnd });
   assert.equal(projectedChecker.ok, true, JSON.stringify(projectedChecker)); assert.equal(projectedChecker.backend, "qt");
   assert.equal(projectedChecker.aktiv, false);
+  const pageCheck = await read("check", { hwnd: first.info.hwnd });
+  assert.equal(pageCheck.ok, true, JSON.stringify(pageCheck));
+  assert.equal(pageCheck.backend, "qt");
+  assert.equal(pageCheck.seite, projectedPage.ueberschrift);
+  assert.equal(pageCheck.steuerpruefer.aktiv, projectedChecker.aktiv);
+  const closedValues = await read("result_details", { hwnd: first.info.hwnd, openIfNeeded: false });
+  assert.equal(closedValues.kind, "precondition-failed");
+  assert.equal(closedValues.backend, "qt");
+  // The fixture has a scrollable table, but no SSE form scroll area. Its table must not be moved.
+  const noForm = await sessions[0].client.request("page_scroll_state",
+    { expectedRootHwnd: first.info.hwnd, expectedPid: first.info.pid }, 5000);
+  assert.equal(noForm.result.code, "scroll-state-unknown");
+  assert.equal(noForm.result.mutationAttempted, false);
+  assert.equal((await read("scroll_page", { hwnd: first.info.hwnd, mode: "amount" })).kind, "scroll-state-unknown");
+  assert.equal((await read("read_full", { hwnd: first.info.hwnd })).kind, "scroll-state-unknown");
   assert.deepEqual(workerCalls, []);
-  report.checks.push("All five new public Qt projections read the owned fixture, including actual checked, unchecked and mixed table cells");
+  report.checks.push("Qt page and checker projections agree, distinguish absent tools and never scroll a table as a form");
   const redactPassword = nodes => nodes.map(node => node.aid.endsWith("syntheticSecret") ? { ...node, val: null, ro: null } : node);
   assert.deepEqual(redactPassword(snapshot.nodes), redactPassword(independent.nodes), "Public native tree must match independent Windows UIA");
   const geometryModel = async () => {
@@ -382,6 +432,18 @@ try {
     return reply.result;
   };
   const geometryBefore = await geometryModel();
+  const identityModel = (await sessions[0].client.request("table_snapshot", { maxRows: 1000, withCursorFocusBinding: true }, 5000)).result;
+  const binding = identityModel.cursorFocusBinding, wantedCell = independent.cells.find(cell => cell.name === "row-0-cell-4");
+  assert(wantedCell, "Independent UIA did not resolve the ordinary fixture cell");
+  assert(binding, "The complete fixture model did not expose a cursor binding");
+  const identityArgs = { expectedRootHwnd: first.info.hwnd, expectedPid: sessions[0].client.binding.pid,
+    objectId: binding.tableId, modelId: binding.modelId, tableAid: binding.tableAid, modelFingerprint: binding.modelFingerprint,
+    text: wantedCell.name, targetRid: wantedCell.rid };
+  const identity = (await sessions[0].client.request("table_target_identity", identityArgs, 5000)).result;
+  assert.equal(identity.ok, true, JSON.stringify(identity));
+  assert.deepEqual([identity.row, identity.column, identity.targetRid, identity.mutationAttempted], [0, 4, wantedCell.rid, false]);
+  const staleIdentity = (await sessions[0].client.request("table_target_identity", { ...identityArgs, targetRid: "42.111.4.-99" }, 5000)).result;
+  assert.equal(staleIdentity.ok, false); assert.equal(staleIdentity.mutationAttempted, false);
   const objectReply = await sessions[0].client.request("objects", { projection: "full", visibleOnly: true, maxObjects: 20_000 }, 5000);
   assert.equal(objectReply.result.ok, true, JSON.stringify(objectReply.result)); assert.equal(objectReply.result.complete, true);
   assert.equal(objectReply.result.windowEnabled, true); assert.equal(objectReply.result.modalBlocked, false);
@@ -462,6 +524,12 @@ try {
   assert.equal(oracle.results[0].heading, "Synthetic heading");
   assert(oracle.results[2].anzahl > 0, "Native fixture must expose a subpage action within the content bounds");
   report.checks.push("Native find/read_page/subpages match the actual Worker projection bodies over independently observed UIA nodes and Win32 bounds");
+  await first.command("install-menus");
+  await exerciseQtMenus(sessions[0].client, rawOptions.profile, uiaSnapshot);
+  await first.command("remove-menus");
+  await exerciseQtWarning(sessions[0].client, rawOptions.profile, first, uiaSnapshot);
+  report.checks.push("Modal warning pixels, UIA identity and receipt verified");
+  await exerciseQtAuxiliary(sessions[0].client, rawOptions.profile, first);
   assert.equal((await read("snapshot", { toolWindow: "unknown" })).kind, "bad-args");
   assert.equal((await read("snapshot", { toolWindow: "receiptManager" })).kind, "not-found");
   await first.command("open-tool");
@@ -720,6 +788,26 @@ try {
   assert.equal(dateEdit.result.ok, true, JSON.stringify(dateEdit.result)); assert.equal(dateEdit.receiptAcknowledged, true);
   assert.equal((await read("get_value", { aid: "syntheticDateModel" })).value, "2025-01-15");
   assert.equal(await first.command("date-commit-count"), "1", "The spin-box commit signal must reach its model exactly once");
+  const dropdown = await read("combo_options", { aid: ".syntheticTaxCombo", hwnd: first.info.hwnd });
+  assert.equal(dropdown.ok, true, JSON.stringify(dropdown));
+  assert.equal(dropdown.backend, "qt");
+  assert.equal(dropdown.collapsedAfterRead, true);
+  assert.equal(dropdown.current, "");
+  assert.deepEqual(dropdown.options.map(option => [option.index, option.name, option.enabled]),
+    [[0, "", true], [1, "7 %", true], [2, "19 %", true]]);
+  const choose = { expectedPage: "Synthetic heading", hwnd: first.info.hwnd, ...dropdown.combo,
+    expectedCurrent: "", value: "7 %", expectedAfter: "7 %" };
+  assert.equal((await read("combo_select", { ...choose, expectedCurrent: "19 %" })).kind, "precondition-failed");
+  assert.equal((await read("combo_options", { ...dropdown.combo, rid: "42.111.4.-99" })).kind, "not-found");
+  const chosenOption = await read("combo_select", choose);
+  assert.equal(chosenOption.ok, true, JSON.stringify(chosenOption));
+  assert.equal(chosenOption.verified, true);
+  assert.equal(chosenOption.physicalInputUsed, false);
+  assert.equal((await read("get_value", { aid: "syntheticRateModel" })).value, "7 %");
+  assert.equal((await read("combo_options", { rid: dropdown.combo.rid })).current, "7 %");
+  assert.equal((await read("combo_select", { ...choose, expectedCurrent: "7 %" })).method, "qt-combo-unchanged");
+  assert.deepEqual(workerCalls, []);
+  report.checks.push("Public Qt dropdown options and exact selection agree with the independent activation model, including a no-op and stale selectors");
   for (const rate of ["19", "7", "0"]) {
     const rateTarget = await editTarget(".syntheticRateEdit");
     const chosen = await editAction(rateTarget, "select-combo-value", { expectedValue: rateTarget.val, value: rate });
@@ -798,6 +886,7 @@ try {
   }
   assert.equal((await read("get_value", { aid: "syntheticField" })).value, "Changed by fixture");
   report.checks.push("Generic field, table, navigation and save mutations remain unavailable through the distributed bridge");
+  await exerciseCompletion(sessions[0].client, first);
   const second = await fixture();
   await assert.rejects(discoverQtNativeTarget(discoveryOptions), error => error.kind === "ambiguous");
   assert.equal((await discoverQtNativeTarget({ ...discoveryOptions, hwnd: first.info.hwnd })).pid, first.info.pid);

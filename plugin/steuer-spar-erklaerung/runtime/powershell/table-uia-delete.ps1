@@ -593,7 +593,11 @@ function Invoke-SSEUiaTableDelete {
     Assert-SSEUiaDeleteTableFocus $undoReady $ProcessId
     if(-not (Test-SSEUiaDeleteEpoch $binding)){throw 'The input epoch changed during the final undo focus proof.'}
     $transaction.phase='undo'
-    [Windows.Forms.SendKeys]::SendWait('^z')
+    # Ctrl+Z goes out as virtual keys, independent of the active keyboard layout.
+    [SW]::keybd_event(0x11,0,0,[IntPtr]::Zero)
+    [SW]::keybd_event(0x5A,0,0,[IntPtr]::Zero)
+    [SW]::keybd_event(0x5A,0,0x0002,[IntPtr]::Zero)
+    [SW]::keybd_event(0x11,0,0x0002,[IntPtr]::Zero)
     $transaction.epoch=Get-SSELastInputTick
     Set-SSEForegroundLeaseInputCheckpoint $transaction.epoch ([pscustomobject]@{x=$x;y=$y}) 'uia-delete-undo'
     Wait-SSEUiaDeleteRows $binding $undoReady $initial.model.rows

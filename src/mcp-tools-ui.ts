@@ -21,10 +21,8 @@ export function registerUiTools(registry: McpRegistry): void {
     {
       title: "[Fallback] Navigationsbaum nach oben rollen",
       description:
-        "[Fallback] Nur bei konkret benoetigter manueller Baumnavigation; zuerst sse_goto verwenden. " +
-        "Rollt den virtualisierten Qt-Navigationsbaum per sicher positioniertem Mausrad an den Anfang. " +
-        "Noetig, weil der Baum kein UIA-ScrollPattern anbietet und weiter oben liegende Knoten sonst nicht " +
-        "adressierbar sind. Aktiviert keinen Knoten und aendert keine Steuerdaten. Holt das Fenster kurz nach vorn.",
+        "[Fallback] Zuerst sse_goto verwenden. Rollt zum Anfang und liest bis zu 15 sichtbare Knoten. " +
+        "Qt prueft die Auswahl auch auf dem versteckten Desktop. UIA nutzt das Mausrad im Vordergrund.",
     },
   );
 
@@ -33,11 +31,8 @@ export function registerUiTools(registry: McpRegistry): void {
     {
       title: "[Fallback] Navigationsbaum kontrolliert rollen",
       description:
-        "[Fallback] Nur bei konkret fehlender spezialisierter Navigation; zuerst sse_goto verwenden. " +
-        "Rollt den virtualisierten Qt-Navigationsbaum nach oben oder unten, ohne einen Knoten zu aktivieren. " +
-        "Noetig fuer weiter unten liegende Bereiche, die nach sse_tree_top noch nicht im UIA-Baum existieren. " +
-        "Der Mausradpunkt wird gegen SSE-PID und exaktes Hauptfenster-Root verifiziert; danach mit sse_click_point den exakt gelesenen " +
-        "TreeItem anklicken. Holt das Fenster kurz nach vorn.",
+        "[Fallback] Zuerst sse_goto verwenden. Rollt ohne Aktivierung und liest bis zu 30 sichtbare Knoten. " +
+        "Qt prueft Position und Auswahl auch auf dem versteckten Desktop. UIA nutzt das Mausrad im Vordergrund.",
     },
   );
 
@@ -47,17 +42,13 @@ export function registerUiTools(registry: McpRegistry): void {
       title: "Seite ansteuern",
       description:
         "Navigiert bevorzugt ueber eine stabile pageId, alternativ ueber die exakte Ueberschrift. " +
-        "Die pageId erkennt auch dynamische nummerierte Seiten wie '1. Fahrzeug: ...'. Steht das Ziel exakt und eindeutig " +
-        "im sichtbaren Navigationsbaum, klickt es auf dem sichtbaren Desktop direkt diesen Eintrag. Sonst versucht es " +
-        "die globale Suche und blaettert danach fokusfrei in genau einer Richtung: 'Weiter' folgt dem Blaetterpfad, " +
-        "'Zurueck' dagegen dem Seitenverlauf und gilt automatisch nur als gepruefter Rueckweg; die erste Landung " +
-        "neben dem Pfad beendet den Lauf und nennt die aktuelle Seite. " +
-        "Qt-Suchtreffer lassen sich auf einem versteckten Windows-Desktop zwar lesen, aber je nach " +
-        "Programmseite nicht aktivieren; dann faellt das Werkzeug auf den Blaetterpfad zurueck. Bei " +
-        "einem blockierenden Pruefhinweis stoppt es nach dem ersten Klick, statt Warnfenster zu stapeln; Seiten " +
-        "ohne Blaetterschalter wie die Startseite und Kreise beenden den Lauf sofort. Gemeldet wird der " +
-        "vollstaendige Weg statt eines Scheinerfolgs. Fuer einen rein linearen Lauf kann " +
-        "useSearch=false gesetzt werden. Ein Navigationsbaum-Klick braucht den sichtbaren Desktop.",
+        "Die pageId erkennt auch dynamische nummerierte Seiten wie '1. Fahrzeug: ...'. Qt oeffnet auch eingeklappte " +
+        "Ziele ueber einen exakten, eindeutigen Modellpfad. Mehrdeutige, unvollstaendige oder gesperrte Treffer " +
+        "stoppen den Lauf. Ohne passenden Baumeintrag folgen die globale Suche und bei Bedarf der Blaetterweg. " +
+        "'Weiter' folgt dem Formular, 'Zurueck' dem geprueften Seitenverlauf. Abweichungen, Pruefhinweise, " +
+        "fehlende Schalter und Kreise stoppen den Lauf. Die Antwort enthaelt den Weg und die aktuelle Seite. " +
+        "Unbestaetigte Qt-Aktionen werden nicht wiederholt. useSearch=false waehlt nur den Blaetterweg. " +
+        "Der Baumklick des Workers braucht den sichtbaren Desktop.",
       inputSchema: SSE_MCP_TOOL_SCHEMAS.sse_goto.shape,
       outputSchema: apiResultOutputSchema("goto"),
     },
@@ -130,13 +121,16 @@ export function registerUiTools(registry: McpRegistry): void {
       title: "Tabellenzeile anlegen",
       description:
         "Legt eine neue Tabellenzeile als gepruefte Transaktion an. Exakte Seite und Seitensumme vor der Aktion sind Pflicht; " +
+        "Auf 'Beiträge, Gebühren und Abgaben' schreibt Qt einen Betrag ohne Umsatzsteuer, optional mit Datum (TT.MM) " +
+        "und Bezeichnung. focuslessOnly:true schliesst den Worker aus. " +
         "expectedAfter ist optional. Die freie Zielzeile muss zur gebundenen Summenregion gehoeren. " +
         "Profilierte ComboBoxen binden Seite, Summenregion und Spalte. " +
         "Auch als UIA-DataItem wird nur per InvokePattern und exakt popupgebundenem SelectionItem gewaehlt. " +
         "comboExpectedBefore ist Pflicht; interner, visueller und Pruefer-Readback laufen vor den Textzellen. " +
         "Sichtbarer ValuePattern-Text allein ist nie ein Commit-Beweis. Textzellen werden rueckgelesen; Nachsumme und " +
         "seitenweite neue Pruefermeldungen bilden gemeinsam den Kontrollvertrag. Bei einer normalen Nachbedingungsabweichung " +
-        "werden alle eigenen Zellwerte rueckwaerts wiederhergestellt und die Ausgangssumme bestaetigt. " +
+        "stellt der Worker die eigenen Zellwerte rueckwaerts wieder her und bestaetigt die Ausgangssumme. " +
+        "Bei unbestaetigtem Qt-Ergebnis koennen Aenderungen stehen bleiben. Tabelle vor weiteren Aktionen neu lesen. " +
         "Bei fremder Eingabe oder veraenderter Fensterlage gibt es keinen blinden Rollback, sondern einen " +
         "strukturierten Interference-Stopp. " +
         "Bei virtueller Leerzeile und gesetztem expectedAfter nutzt die API fuer Text/Betrag das Grid-Modell. " +
@@ -153,14 +147,16 @@ export function registerUiTools(registry: McpRegistry): void {
     {
       title: "Mehrere Tabellenzeilen in einem Auftrag anlegen",
       description:
-        "Legt 1 bis 50 Zeilen in einem Arbeitsprozess an. Bindung ueber Seite, " +
+        "Legt 1 bis 50 Zeilen an. Auf 'Beiträge, Gebühren und Abgaben' schreibt Qt Betraege ohne Umsatzsteuer " +
+        "sowie optional Datum (TT.MM) und Bezeichnung. focuslessOnly:true schliesst den Worker aus. Bindung ueber Seite, " +
         "Kontrollsumme und Modellkoordinaten statt sichtbarer Geometrie: auch Zeilen jenseits des angezeigten " +
         "Ausschnitts entstehen ohne Scrollen, Zeiger, Tasten oder Cursorlauf. Nach Erfolg sind alle Zeilen im " +
-        "vollstaendigen Modell nachgewiesen, fruehere Zeilen unveraendert. Eine normale Abweichung (Zellwert, " +
-        "Zeilenzahl, Nachsumme, Pruefermeldung) setzt die eigenen Werte zurueck; die geleerten Zeilen bleiben " +
+        "vollstaendigen Modell nachgewiesen, fruehere Zeilen unveraendert. Bei einem Qt-Abbruch koennen Zeilen " +
+        "stehen bleiben. completedCount zaehlt nur vollstaendig bestaetigte Zeilen. Der Worker setzt bei einer normalen " +
+        "Abweichung (Zellwert, Zeilenzahl, Nachsumme, Pruefermeldung) eigene Werte zurueck. Leere Zeilen bleiben " +
         "stehen. Fremde Eingabe stoppt " +
         "ohne blinden Rollback; resultingState=unknown verlangt sse_table_read mit readMode:'grid'. Nur " +
-        "Text und Betrag am sichtbaren Desktop. Kfz braucht die passende Kontrollsumme und expectedAfter. " +
+        "Text und Betrag beim Worker am sichtbaren Desktop. Kfz braucht die passende Kontrollsumme und expectedAfter. " +
         "SSE berechnet Netto und prueft es gegen die Vorgabe. AENDERT STEUERDATEN: vorher sse_backup_cases.",
     },
     { timeoutMs: 300_000 },
@@ -171,9 +167,9 @@ export function registerUiTools(registry: McpRegistry): void {
     {
       title: "Sichtbare Tabellenzeile sicher aktualisieren",
       description:
-        "Aktualisiert eine eindeutig ueber einen vorhandenen Zelltext gefundene, sichtbare Tabellenzeile " +
-        "ueber Qt-ValuePattern sowie fuer boolesche Tabellenzellen ueber TogglePattern und funktioniert " +
-        "deshalb auch auf dem versteckten Desktop. " +
+        "Bindet die Zeile ueber einen Zelltext, auch auf dem versteckten Desktop. Auf 'Beiträge, Gebühren und Abgaben' " +
+        "aendert Qt eine Bezeichnung oder einen Betrag ohne Umsatzsteuer im Modell. focuslessOnly:true verhindert den Worker. " +
+        "Der Worker verwendet ValuePattern fuer Text und TogglePattern fuer boolesche Zellen. " +
         "'werte' folgt der sichtbaren Spaltenreihenfolge; null laesst eine Spalte unveraendert, ein leerer " +
         "String leert sie und 'true'/'false' setzt eine echte Toggle-Zelle. Exakte Seite sowie Seitensumme " +
         "vorher und nachher sind Pflicht; im jeweiligen Produktprofil an Seite, Summenregion und Spalte gebundene " +
@@ -181,8 +177,7 @@ export function registerUiTools(registry: McpRegistry): void {
         "SelectionItemPattern gesetzt. comboExpectedBefore bindet den internen Vorwert; sichtbarer Text allein beweist " +
         "keinen Qt-Enum. Interner, visueller und Pruefer-Readback muessen vor den uebrigen Zellen bestehen. " +
         "Neue seitenweite Pruefermeldungen gelten ebenfalls als " +
-        "Nachbedingungsfehler und muessen beim Rollback verschwinden. Die Zielzeile " +
-        "wird auf die zu dieser Summe gehoerende Tabellenregion begrenzt. Bei einer normalen Abweichung " +
+        "Nachbedingungsfehler und muessen beim Rollback verschwinden. Die Summe bindet die Tabellenregion. Bei Abweichung " +
         "setzt das Werkzeug alle eigenen Zellwerte transaktional zurueck. Fremde Eingabe, ein fremder " +
         "Zellwert oder eine veraenderte Fenster-/Seitenlage stoppt ohne blinden Rollback. " +
         "AENDERT STEUERDATEN: vorher sse_backup_cases, danach sse_page/sse_check_page und hashgebunden speichern.",
@@ -195,16 +190,13 @@ export function registerUiTools(registry: McpRegistry): void {
     {
       title: "Tabellenzeile loeschen",
       description:
-        "Loescht genau eine Tabellenzeile. Aus Sicherheitsgruenden sind eine eindeutige Zielzelle sowie " +
-        "die exakte Seite und erwartete Seitensumme vor und nach der Loeschung Pflicht. Zielsuche und " +
-        "Navigation bleiben geometrisch auf die angegebene Summenregion begrenzt. Vor dem Loeschen wird eine alte " +
-        "Mehrfachauswahl exklusiv auf die Zielzeile reduziert und geprueft. Virtualisierte, aktuell nicht " +
-        "sichtbare Zeilen werden vom Tabellenanfang aus rein navigierend gesucht. Weicht die Nachsumme ab, " +
-        "wird nur ohne fremde Eingabe/Fensterwechsel Strg+Z ausgefuehrt und die Wiederherstellung kontrolliert; " +
-        "nach Interferenz bleibt der Zustand zur bewussten Neusynchronisierung unangetastet. Ein verdeckter " +
-        "Zielpunkt bricht vor der Mutation ab und meldet den Blockierer als lockscreen-shell, foreign-app oder " +
-        "other-sse-window. " +
-        "AENDERT STEUERDATEN: vorher sse_backup_cases. Holt das Fenster kurz nach vorn.",
+        "Loescht genau eine Tabellenzeile. Zielzelle, Seite und beide erwarteten Summen muessen eindeutig sein. " +
+        "Auf 'Beiträge, Gebühren und Abgaben' loescht Qt ueber den Tabellenbefehl und prueft alle uebrigen Zeilen. " +
+        "focuslessOnly:true schliesst den Worker aus. Der Worker holt SSE kurz nach vorn, sucht in der Summenregion " +
+        "ab Tabellenanfang und prueft die exklusive Zielauswahl. Bei falscher Nachsumme verwendet er Strg+Z nur ohne " +
+        "fremde Eingabe oder Fensterwechsel und prueft die Wiederherstellung. Nach Interferenz frisch lesen. " +
+        "Verdeckte Ziele melden vor der Mutation lockscreen-shell, foreign-app oder other-sse-window. " +
+        "AENDERT STEUERDATEN: vorher sse_backup_cases.",
     },
     { timeoutMs: 300_000 },
   );
@@ -218,8 +210,8 @@ export function registerUiTools(registry: McpRegistry): void {
         "Ohne name: listet die Menuezeile (Datei, Bearbeiten, Ansicht, Extras, Musterbriefe, Service, ?). " +
         "Mit name: oeffnet das Menue und liefert seine Eintraege samt Aktivierungszustand und " +
         "Sperrkennzeichen. Mit alle=true: liest alle Hauptmenues samt Eintraegen in einem Aufruf (baum); " +
-        "jedes Menue wird per ExpandCollapsePattern auf- und wieder zugeklappt, ohne Maus und Tasten. " +
-        "Zum Oeffnen wird das gebundene SSE-Fenster aktiviert. Ein mit name angefordertes Menue bleibt " +
+        "jedes erlaubte Menue wird ueber Qt oder UIA auf- und wieder zugeklappt, ohne Maus und Tasten. " +
+        "Der Worker aktiviert zum Oeffnen das gebundene SSE-Fenster. Ein mit name angefordertes Menue bleibt " +
         "offen und im Vordergrund, damit der folgende Aufruf denselben Popup lesen oder bedienen kann. " +
         "Ueber die Menuezeile erreicht man Optionen, Datenuebernahme, Steuerrechner " +
         "und Druckfunktionen - sonst waeren sie unerreichbar. " +

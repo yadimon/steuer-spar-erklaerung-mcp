@@ -31,6 +31,9 @@ interface PendingRequest {
  * Callers must establish the binding with the verified native loader first.
  */
 export class QtNativeClient {
+  private extensions = Object.freeze({ checkerCard: false, menuTrigger: false } as { checkerCard: boolean; menuTrigger: boolean });
+  get extensionsAvailable() { return this.extensions; }
+
   private nextId = 0;
   private pending = new Map<number, PendingRequest>();
   private responseHeader = Buffer.allocUnsafe(4);
@@ -103,6 +106,9 @@ export class QtNativeClient {
       if (mismatches.length) {
         throw new QtNativeTransportError(`Native peer mismatch: ${mismatches.join(", ")}.`, "native-peer");
       }
+      // Only a verified handshake opts a bridge into new mutations.
+      const offered = result.capabilities as Record<string, unknown> | undefined;
+      this.extensions = Object.freeze({ checkerCard: offered?.checkerCardProtocol === 1, menuTrigger: offered?.menuTriggerProtocol === 1 });
       return this;
     } catch (error) {
       this.close();

@@ -4,7 +4,7 @@ export class ReceiptUpdateError extends Error {
   constructor(message: string, readonly kind = "postcondition-failed", readonly outcomeUnknown = false) { super(message); }
 }
 
-function amountCents(value: unknown): bigint | null {
+export function amountCents(value: unknown): bigint | null {
   let text = String(value);
   if (/^-?\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?$/u.test(text)) text = text.replaceAll(".", "");
   const match = /^(-?)(\d+)(?:[.,](\d{1,2}))?$/u.exec(text);

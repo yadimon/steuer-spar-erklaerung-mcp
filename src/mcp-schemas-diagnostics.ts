@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   RESOURCE_REF,
+  PRODUCT_LETTER_REF,
   CASE_REF,
   RESULT_REF,
   WORKSPACE_REF,
@@ -27,13 +28,21 @@ export const SSE_MCP_DIAGNOSTIC_SCHEMAS = {
   }).strict(),
   "sse_workspace_status": z.object({}).strict(),
   "sse_workspace_files": z.object({
-    ref: RESOURCE_REF().optional().describe("Bereich und Unterordner; Vorgabe workspace:."),
+    ref: z.union([RESOURCE_REF(), z.literal("templates:.")]).optional()
+      .describe("Bereich und Unterordner oder templates:. fuer die installierten SSE-Musterbriefe; Vorgabe workspace:."),
     limit: z.number().int("'limit' muss eine ganze Zahl sein.").min(1).max(2000).optional()
       .describe("Maximale Zahl gelisteter Dateien; Vorgabe 500, Maximum 2000"),
     includeHashes: z.boolean().optional().describe("SHA256 berechnen; Vorgabe true, false fuer besonders schnelle Listen"),
+    nameContains: z.array(z.string().trim().min(1).max(128)).min(1).max(16).optional()
+      .describe("Nur Dateinamen mit mindestens einem der Teiltexte, ohne Gross-/Kleinschreibung. Limit und Hashbudget gelten fuer Treffer."),
   }).strict(),
   "sse_workspace_read_text": z.object({
-    ref: RESOURCE_REF(),
+    ref: z.union([RESOURCE_REF(), PRODUCT_LETTER_REF]).describe("Dokumentreferenz oder installierter Musterbrief templates:Briefname.rtf"),
+    expectedSourceHash: SHA256().optional().describe("SHA256 der erwarteten Quelldatei aus der Dateiliste oder einer vorherigen Seitenlesung"),
+    format: z.enum(["utf8", "rtf", "pdf-ocr"]).optional()
+      .describe("Vorgabe utf8. rtf liest Klartext. pdf-ocr erkennt eine PDF-Seite lokal mit Windows-OCR. Groesse und SHA256 gehoeren zur Quelldatei."),
+    pageNumber: z.number().int().min(1).max(2147483647).optional()
+      .describe("Einbasierte PDF-Seite fuer pdf-ocr. Vorgabe 1. ocr.pageCount nennt die Seitenzahl."),
   }).strict(),
   "sse_workspace_write_text": z.object({
     ref: TEXT_WRITE_REF(),

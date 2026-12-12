@@ -149,7 +149,8 @@ try {
   if (native && process.env.SSE_TEST_OPERATION_TRACE_DIR) throw new Error("Native benchmark cannot update the Worker coverage ledger.");
   const executor = createApiExecutor(config, native ? withQtNativeLifecycle(worker, native) : worker,
     { telemetry, ...(native ? { qtNativeClientFor: native.client, nativeDesktopStatus: native.desktopStatus,
-      nativeDesktopStart: native.desktopStart, nativeDesktopStop: native.desktopStop } : {}) });
+      nativeDesktopStart: native.desktopStart, nativeDesktopStop: native.desktopStop, nativeProduct: native.product,
+      nativeLaunch: native.launchVisible, nativeLaunchProbe: native.launchProbe, nativeClose: native.closeVisible } : {}) });
   const execute = native ? executor : traceOperations("worker", executor);
   server = createSseApiServer({
     execute,

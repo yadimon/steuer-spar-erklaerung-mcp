@@ -209,6 +209,7 @@ export async function testNativePageProjections() {
   const shuffledWindows = [stateWindows[6], { ...stateWindows[5], w: 900, h: 700, order: 3 }, stateWindows[4], stateWindows[3],
     stateWindows[2], stateWindows[0], { ...stateWindows[1], w: 900, h: 700, order: 4 }];
   const werteInfoTool = { title: "Werte-Info: Werte vergleichen - Was wäre wenn", hwnd: 84, nodes: toolNodes,
+    extra: { tableProof: receiptGridFixture(toolNodes, "obj_Wertetabelle") },
     rect: { x: 800, y: 300, w: 400, h: 300 }, stats: { ...pageStats, n: toolNodes.length } };
   cases.push(
     { operation: "ui_state", args: { hwnd: 42 }, nodes: stateNodes, rect: pageRect, stats: { ...pageStats, n: stateNodes.length },
@@ -324,6 +325,7 @@ export async function testNativePageProjections() {
       assert.equal(args.toolTitle, args.toolTitle === undefined ? undefined : test.tool.title);
       return { durationMs: 1, result: { ok: true, controllerBound: true, scope: "qt-accessibility-content", hwnd: view.hwnd,
         windowEnabled: true, modalBlocked: false, windowRect: view.rect, nodes: view.nodes, stats: view.stats,
+        ...view.extra,
         exactMatches: Object.fromEntries(Object.entries(args.equalitySelectors ?? {}).map(([key, value]) =>
           [key, view.nodes.filter(n => n[key].toLowerCase() === value.toLowerCase()).map(n => n.i)])) } };
     } };
@@ -817,18 +819,22 @@ export async function testNativePageProjections() {
     writeFileSync(join(dispatchRoot, "synthetic.Gew2025"), "synthetic native preparation fixture");
     const caseBinding = { hwnd: 42, expectedCaseRef: "cases:synthetic.Gew2025", expectedCaseHash: "a".repeat(64) };
     const preparations = [
-      ["ustva_select_period", { ...caseBinding, selector: "month", value: "july", expectedCurrent: "june" }, "combo_select"],
-      ["ustva_set_flag", { ...caseBinding, flag: "corrected", value: true, expectedBefore: false, expectedAfter: true }, "toggle"],
-      ["ustva_change_value", { ...caseBinding, field: "input_tax_adjustment", value: "1,00", expectedBefore: "0,00", expectedAfter: "1,00" }, "tracked_set_value"],
-      ["ustva_open_section", { section: "input_tax", hwnd: 42 }, "click"],
+      ["ustva_select_period", { ...caseBinding, selector: "month", value: "july", expectedCurrent: "april" }, "precondition-failed"],
+      ["ustva_set_flag", { ...caseBinding, flag: "corrected", value: true, expectedBefore: false, expectedAfter: true }, "case-mismatch"],
+      ["ustva_change_value", { ...caseBinding, field: "input_tax_adjustment", value: "1,00", expectedBefore: "0,00", expectedAfter: "1,00" }, "case-mismatch"],
+      ["ustva_open_section", { section: "input_tax", hwnd: 42 }, "stale-window"],
       ["ustva_change_value", { field: "taxable_19_base", value: "1,00", expectedBefore: "0,00", expectedAfter: "1,00",
         ...caseBinding, manualInputConfirmed: true, acknowledgeSharedManualAmounts: true,
-        expectedPage: "Umsatzsteuer-Voranmeldungen 2025" }, "tracked_set_value"],
+        expectedPage: "Umsatzsteuer-Voranmeldungen 2025" }, "case-mismatch"],
     ];
     for (const provider of ["qtNativeClient", "qtNativeClientFor"]) {
       const createPreparation = selectedNodes => {
         const workerCalls = [];
         const client = ustvaClientFor(selectedNodes);
+        const request = client.request;
+        client.request = (operation, ...args) => ({
+          window_context: async () => ({ durationMs: 1, result: { ok: true, boundMain: false, windows: [] } }),
+        }[operation] ?? request)(operation, ...args);
         const execute = createApiExecutor({ host: "127.0.0.1", port: 1, profileId: "2025",
           configPath: join(dispatchRoot, "config.json"), caseDir: dispatchRoot,
           workspaceDir: dispatchRoot, resultDir: dispatchRoot,
@@ -836,11 +842,14 @@ export async function testNativePageProjections() {
         { [provider]: provider === "qtNativeClient" ? client : async () => client });
         return { execute, workerCalls };
       };
-      for (const [operation, args, followup] of preparations) {
+      // Complete reads reach the native follow-up guards. Neither a stale
+      // binding nor an incomplete read may be handed to the Worker.
+      for (const [operation, args, expectedGuard] of preparations) {
         const complete = createPreparation(ustvaNodes);
-        assert.equal((await complete.execute(operation, args, 5000)).ok, true,
-          `${provider}: complete ${operation} preparation was rejected`);
-        assert.deepEqual(complete.workerCalls, [followup], `${provider}: complete preparation changed its followup`);
+        const guarded = await complete.execute(operation, args, 5000);
+        assert.equal(guarded.ok, false, JSON.stringify(guarded));
+        assert.equal(guarded.kind, expectedGuard, JSON.stringify(guarded));
+        assert.deepEqual(complete.workerCalls, []);
       }
       for (const columnNodes of [ustvaNodes.filter(node => node.i !== ustvaLibrary),
         ustvaNodes.map(node => node.i === ustvaLibrary ? { ...node, w: 0, h: 0 } : node),

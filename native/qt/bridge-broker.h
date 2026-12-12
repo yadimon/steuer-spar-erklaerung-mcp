@@ -1,5 +1,9 @@
 #include <memory>
+#include <string_view>
 #include "bridge-pipe-peer.h"
+#include "bridge-scroll-uia.h"
+#include "bridge-accessibility-uia.h"
+#include "bridge-dialog-ocr.h"
 
 // The broker owns the native session; its controller is the exact Node parent.
 // Parent/target death terminates only this helper, allowing the DLL to retire its owner.
@@ -69,7 +73,39 @@ static void brokerPipe(HANDLE pipe, void *buffer, DWORD length, bool write, HAND
         offset += count;
     }
 }
-static void runBroker(HANDLE pipe, HANDLE target) {
+// UIA must run outside the GUI process. This broker holds the verified process
+// handle and is bound to the target desktop for the life of this session.
+static void completeCollectProbe(std::vector<BYTE> &response, const BridgeConfig &config) {
+    if (response.size() > 1024) return;
+    const std::string_view wire(reinterpret_cast<const char*>(response.data()), response.size());
+    if (wire.find("\"collectProtocol\":1,") == std::string_view::npos) return;
+    auto result = Json::parse(wire);
+    if (!result.value("ok", false) || !result.value("probe", false) || result.at("pid") != config.processId
+        || result.at("hwnd") != config.window) return;
+    const auto hwnd = reinterpret_cast<HWND>(config.window);
+    const auto start = StopClock::now();
+    bool responsive = false;
+    try {
+        StopAutomation client(config.processId, start + std::chrono::milliseconds(1500));
+        ComPtr<IUIAutomationElement> root;
+        StopBstr name;
+        DWORD owner = 0;
+        int pid = 0;
+        stopChecked(client.automation->ElementFromHandle(hwnd, &root), "collect root");
+        if (root) {
+            stopChecked(root->get_CurrentProcessId(&pid), "collect identity");
+            stopChecked(root->get_CurrentName(&name.value), "collect canary");
+            responsive = static_cast<DWORD>(pid) == config.processId
+                && GetWindowThreadProcessId(hwnd, &owner) && owner == config.processId;
+        }
+    } catch (const DiscoveryError&) { /* A missing provider means a negative canary. */ }
+    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(StopClock::now() - start).count();
+    result["canaryMs"] = ms;
+    result["canaryOk"] = responsive && ms <= 1500;
+    const auto encoded = result.dump();
+    response.assign(encoded.begin(), encoded.end());
+}
+static void runBroker(HANDLE pipe, HANDLE target, const BridgeConfig &binding) {
     const auto input = GetStdHandle(STD_INPUT_HANDLE), output = GetStdHandle(STD_OUTPUT_HANDLE);
     DWORD size = 0;
     while (brokerStdio(input, &size, sizeof(size), false, true)) {
@@ -80,6 +116,11 @@ static void runBroker(HANDLE pipe, HANDLE target) {
         brokerPipe(pipe, &size, sizeof(size), false, target);
         if (!size || size > 16 * 1024 * 1024) throw std::runtime_error("Broker response exceeds the frame bound");
         std::vector<BYTE> response(size); brokerPipe(pipe, response.data(), size, false, target);
+        completeCollectProbe(response, binding);
+        completeScrollProbe(response, binding);
+        completeAccessibilityProbe(response, binding);
+        completeWarningOcr(response, binding);
+        size = static_cast<DWORD>(response.size());
         brokerStdio(output, &size, sizeof(size), true); brokerStdio(output, response.data(), size, true);
     }
 }

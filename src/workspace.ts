@@ -51,6 +51,9 @@ interface WorkspaceWalkItem {
 }
 
 export interface BoundedWorkspaceListOptions {
+  nameContains?: readonly string[];
+  /** For the installed letter catalogue, only matching files in the root itself are in scope. */
+  topLevelFiles?: RegExp;
   signal?: AbortSignal;
   timeoutMs?: number;
   maxDirectories?: number;
@@ -74,7 +77,7 @@ function hash(buffer: Buffer): string {
   return createHash("sha256").update(buffer).digest("hex");
 }
 
-function decodeUtf8(buffer: Buffer): string {
+export function decodeWorkspaceUtf8(buffer: Buffer): string {
   try {
     return new TextDecoder("utf-8", { fatal: true }).decode(buffer);
   } catch {
@@ -188,16 +191,21 @@ export function ensureWorkspace(root: string): void {
   mkdirSync(root, { recursive: true });
 }
 
-export function readWorkspaceText(root: string, ref: string): { info: TextFileInfo; text: string } {
+export function readWorkspaceBytes(root: string, ref: string, maxBytes = MAX_TEXT_FILE_BYTES): { info: TextFileInfo; buffer: Buffer } {
   const path = resolveWorkspacePath(root, ref);
   const stats = statSync(path);
   if (!stats.isFile()) throw new Error("Dateireferenz bezeichnet keine regulaere Datei.");
-  if (stats.size > MAX_TEXT_FILE_BYTES) throw new Error(`Textdatei ist groesser als ${MAX_TEXT_FILE_BYTES} Bytes.`);
-  const buffer = readFileBounded(path, MAX_TEXT_FILE_BYTES);
+  if (stats.size > maxBytes) throw new Error(`Datei ist groesser als ${maxBytes} Bytes.`);
+  const buffer = readFileBounded(path, maxBytes);
   if (resolveWorkspacePath(root, ref) !== path) {
     throw new Error("Dateireferenz wurde waehrend des Lesens ausgetauscht.");
   }
-  return { info: { ref, bytes: buffer.length, sha256: hash(buffer) }, text: decodeUtf8(buffer) };
+  return { info: { ref, bytes: buffer.length, sha256: hash(buffer) }, buffer };
+}
+
+export function readWorkspaceText(root: string, ref: string): { info: TextFileInfo; text: string } {
+  const { info, buffer } = readWorkspaceBytes(root, ref);
+  return { info, text: decodeWorkspaceUtf8(buffer) };
 }
 
 export function writeWorkspaceText(
@@ -237,6 +245,8 @@ function* walkWorkspaceFiles(
   includeHashes: boolean,
   maxDirectories: number,
   maxTotalHashBytes: number,
+  nameContains?: readonly string[],
+  topLevelFiles?: RegExp,
 ): Generator<WorkspaceWalkItem> {
   if (!Number.isInteger(limit) || limit < 1 || limit > 2_000) {
     throw new Error("Dateilimit muss eine ganze Zahl zwischen 1 und 2000 sein.");
@@ -252,6 +262,7 @@ function* walkWorkspaceFiles(
   const realRoot = realpathSync(root);
   const pending = [start];
   const hashBudget: WorkspaceHashBudget = { remaining: maxTotalHashBytes };
+  const terms = nameContains?.map((term) => term.normalize("NFC").toLowerCase());
   let visitedDirectories = 0;
   let emittedFiles = 0;
   while (pending.length > 0) {
@@ -284,7 +295,7 @@ function* walkWorkspaceFiles(
     for (const entry of entries) {
       try {
         const path = resolve(current, entry.name);
-        if (entry.isSymbolicLink()) {
+        if (entry.isSymbolicLink() || (topLevelFiles && (!entry.isFile() || !topLevelFiles.test(entry.name)))) {
           yield {};
           continue;
         }
@@ -301,11 +312,23 @@ function* walkWorkspaceFiles(
           yield {};
           continue;
         }
+        if (terms) {
+          const name = entry.name.normalize("NFC").toLowerCase();
+          if (!terms.some((term) => name.includes(term))) {
+            yield {};
+            continue;
+          }
+        }
         const file = realpathSync(path);
         if (!inside(realRoot, file)) {
           throw new Error("Dateiliste folgt einer ausgetauschten Datei ausserhalb des Arbeitsbereichs.");
         }
-        const bytes = statSync(file).size;
+        const stats = statSync(file);
+        if (topLevelFiles && (stats.nlink !== 1 || relative(path, file) !== "")) {
+          yield {};
+          continue;
+        }
+        const bytes = stats.size;
         if (emittedFiles >= limit) {
           yield { truncated: true };
           return;
@@ -385,6 +408,8 @@ export async function listWorkspaceFilesBounded(
     includeHashes,
     options.maxDirectories ?? MAX_LIST_DIRECTORIES,
     maxTotalHashBytes,
+    options.nameContains,
+    options.topLevelFiles,
   );
   try {
     while (true) {

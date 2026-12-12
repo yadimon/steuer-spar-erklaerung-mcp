@@ -9,7 +9,7 @@ const tableDelete = worker.slice(start, end);
 
 assert.doesNotMatch(tableDelete, /\[bool\]\(if \(/u,
   "PowerShell darf eine if-Anweisung nicht als [bool](...) auswerten; das scheitert erst im echten Worker.");
-assert.doesNotMatch(tableDelete, /\$nochDa|\$targetRestored|SendWait\('\^z'\)|mouse_event/u,
+assert.doesNotMatch(tableDelete, /\$nochDa|\$targetRestored|SendWait\('\^z'\)|keybd_event\(0x5[Aa]|mouse_event/u,
   "Der native Dispatcher darf den alten textbasierten Legacy-Readback, Klick oder Undo nicht mehr enthalten.");
 assert.match(tableDelete, /Invoke-SSEUiaTableDelete[\s\S]*finally \{\$uiaDeleteProcess\.Dispose\(\)\}/u,
   "Der UIA-Transaktionspfad muss den eigenen Prozess durch Emit hindurch binden.");

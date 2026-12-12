@@ -179,7 +179,7 @@ still den Transport wechseln.
 
 Lies nur die Referenz, die der aktuelle Auftrag tatsächlich braucht:
 
-- [first-run.md](references/first-run.md) — Fall oder Belegumfang noch unbestätigt;
+- [first-run.md](references/first-run.md) — Fallbindung, Belegquellen und Suche nach Vorauszahlungsbescheiden;
 - [case-session.md](references/case-session.md) — jede dirty-fähige Navigation,
   Mutation, Sicherung, Arbeitskopie oder Speicherung;
 - [ustva.md](references/ustva.md) — nur bei UStVA, Gewinn-Erfassung oder dem

@@ -1,6 +1,8 @@
 import { performance } from "node:perf_hooks";
 import { asArray, type SseApiOperation, type WorkerResult } from "./api-contract.js";
 import { operationError } from "./executor-errors.js";
+import type { NativeLaunch } from "./native-launch.js";
+import type { NativeLaunchProbe } from "./native-launch-probe.js";
 import type { ScenarioExecutor } from "./scenario.js";
 
 export const MINIMUM_LAUNCH_TIMEOUT_MS = 30_000;
@@ -62,6 +64,8 @@ export async function executeLaunchOperation(
   timeoutMs: number | undefined,
   signal: AbortSignal | undefined,
   worker: ScenarioExecutor,
+  nativeProbe?: NativeLaunchProbe,
+  nativeLaunch?: NativeLaunch,
 ): Promise<WorkerResult> {
   if (timeoutMs !== undefined && timeoutMs < MINIMUM_LAUNCH_TIMEOUT_MS) {
     return operationError(
@@ -73,9 +77,22 @@ export async function executeLaunchOperation(
   const startedAt = performance.now();
   const launchBudgetMs = Math.min(timeoutMs ?? MAXIMUM_LAUNCH_TIMEOUT_MS, MAXIMUM_LAUNCH_TIMEOUT_MS);
   const deadline = startedAt + launchBudgetMs;
+  const startedAfterMs = Date.now();
   let started: WorkerResult;
+  let expectedCreationTime: string | undefined;
   try {
-    started = await worker("launch", args, MINIMUM_LAUNCH_TIMEOUT_MS, signal);
+    // Only a pre-dispatch decline permits the established worker start. No
+    // failure or missing acknowledgement can submit a second process.
+    const native = await nativeLaunch?.(args, MINIMUM_LAUNCH_TIMEOUT_MS, signal);
+    if (native === undefined) {
+      if (signal?.aborted) return { ...operationError("Start abgebrochen.", "aborted"),
+        mutationStarted: false, resultingState: "unchanged", retryable: false };
+      started = await worker("launch", args, MINIMUM_LAUNCH_TIMEOUT_MS, signal);
+    } else {
+      const { launchCreationTime, ...receipt } = native;
+      expectedCreationTime = typeof launchCreationTime === "string" ? launchCreationTime : undefined;
+      started = receipt;
+    }
   } catch (error) {
     return {
       ok: false,
@@ -98,6 +115,7 @@ export async function executeLaunchOperation(
     };
   }
 
+  const startedBeforeMs = Date.now();
   const pid = Number(started.pid);
   if (!Number.isInteger(pid) || pid <= 0) {
     return {
@@ -125,7 +143,7 @@ export async function executeLaunchOperation(
 
     let observed: WorkerResult = { ok: true, outcome: "deadline", windows: [], dialogs: [] };
     while (performance.now() < deadline) {
-      const remainingMs = deadline - performance.now();
+      let remainingMs = deadline - performance.now();
       if (remainingMs < 2_000) break;
       const launchProbePlan = {
         schemaVersion: 1,
@@ -134,9 +152,25 @@ export async function executeLaunchOperation(
         hasCase: typeof args.file === "string" && args.file.length > 0,
         budgetMs: Math.floor(remainingMs - LAUNCH_PROBE_HANDOVER_ALLOWANCE_MS),
       } satisfies LaunchProbePlan;
+      let probe: WorkerResult | undefined;
+      if (nativeProbe && started.ok === true && started.launched === true) {
+        probe = await nativeProbe({ ...launchProbePlan, startedAfterMs, startedBeforeMs, product: started.product,
+          ...(expectedCreationTime && { expectedCreationTime }) },
+          Math.floor(remainingMs), signal);
+        // A window that needs UIA/MSAA is handed over once. Later fresh-worker
+        // reads stay on that path and share the original absolute deadline.
+        if (probe === undefined || (probe.ok === true && probe.outcome === "inspect")) {
+          mainWindowSeenUnstable ||= probe?.mainWindowUnstable === true;
+          nativeProbe = undefined;
+          remainingMs = deadline - performance.now();
+          if (signal?.aborted || remainingMs < 2_000) break;
+          launchProbePlan.budgetMs = Math.floor(remainingMs - LAUNCH_PROBE_HANDOVER_ALLOWANCE_MS);
+          probe = undefined;
+        }
+      }
       // launch_probe ist ein privater Worker-Vertrag und deshalb bewusst kein
       // SseApiOperation. Der Cast bleibt an genau dieser internen Grenze.
-      observed = await (worker as LaunchWorkerExecutor)("launch_probe", launchProbePlan, remainingMs, signal);
+      observed = probe ?? await (worker as LaunchWorkerExecutor)("launch_probe", launchProbePlan, remainingMs, signal);
       mainWindowSeenUnstable ||= observed.mainWindowUnstable === true;
       if (observed.ok === false) {
         lastProbeError = `launch_probe: ${String(observed.error ?? observed.kind ?? "Startinventur fehlgeschlagen.")}`;

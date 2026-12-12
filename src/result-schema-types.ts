@@ -1,5 +1,11 @@
 import { z } from "zod";
 
+export const PDF_OCR_PAGE = z.object({
+  pageNumber: z.number().int().positive().describe("Gelesene PDF-Seite, beginnend bei 1"),
+  pageCount: z.number().int().positive().describe("Anzahl der Seiten in der Quelldatei"),
+  language: z.string().min(1).describe("Sprachtag des verwendeten Windows-OCR-Modells"),
+});
+
 export const OPTIONAL_NON_NEGATIVE_NUMBER = z.number().finite().nonnegative().nullable().optional()
   .describe("Optionaler nichtnegativer Wert");
 export const OPTIONAL_FINITE_NUMBER = z.number().finite().nullable().optional()

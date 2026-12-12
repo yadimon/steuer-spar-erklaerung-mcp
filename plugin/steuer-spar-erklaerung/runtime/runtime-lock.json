@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
   "packageName": "steuer-spar-erklaerung-mcp",
-  "packageVersion": "0.1.0-beta.63",
+  "packageVersion": "0.1.0-beta.64",
   "apiPackageName": "@yadimon/steuer-spar-erklaerung-api",
   "mcpPackageName": "@yadimon/steuer-spar-erklaerung-mcp",
   "pluginName": "steuer-spar-erklaerung",
-  "pluginVersion": "0.1.0-beta.63",
+  "pluginVersion": "0.1.0-beta.64",
   "entries": {
     "mcp": "dist/mcp.js",
     "api": "dist/api.js"
@@ -18,13 +18,13 @@
     },
     {
       "path": "dist/api.js",
-      "sha256": "f82262f147660bd78bdc192b3ba4612624501b71a7190e00edcd100741a33fc9",
-      "size": 1798082
+      "sha256": "a8ce557bf47b09817cfbf33810fbe0d593f1b408bf99c7e69a418c03fca231b4",
+      "size": 2157174
     },
     {
       "path": "dist/mcp.js",
-      "sha256": "7a7cc82d64d1280c3780cc55b990dcf9c258ad8bbb964cf2bdbbb586cb4cb27e",
-      "size": 1816220
+      "sha256": "e89140778e29fed80a506ad7930984f009257f650f33da6cd1fb613b7d272753",
+      "size": 1820547
     },
     {
       "path": "powershell/akad-parser.ps1",
@@ -78,8 +78,8 @@
     },
     {
       "path": "powershell/render-pdf.ps1",
-      "sha256": "4b66535793b2df327e6831bfbce7e541b3de53bb333518ce619a22694f403f66",
-      "size": 4768
+      "sha256": "de771a4990312c9157c5713aab572be657ebc74bb02f3c3c6b8d5c0047a19176",
+      "size": 3846
     },
     {
       "path": "powershell/run-on-desktop.ps1",
@@ -103,8 +103,8 @@
     },
     {
       "path": "powershell/sse-worker.ps1",
-      "sha256": "04ae817be7e86747ede2c8f9cf1f4b097517c5dbef6bac52598585b0415706b7",
-      "size": 1719654
+      "sha256": "43d5826a3793e5a3cad5872bc9247d39bf82fa45b96c867caf9560859caf1590",
+      "size": 1723242
     },
     {
       "path": "powershell/structure-binding.ps1",
@@ -138,8 +138,8 @@
     },
     {
       "path": "powershell/table-preparation.ps1",
-      "sha256": "6d7f9698cd54ccd34eb46c839a39ea500c3267c006892e252dcabe78ad7ff98e",
-      "size": 21340
+      "sha256": "a30578f7d1888c9fe33144523e3b02f66006ad24c3d220cf5955239ba02804a3",
+      "size": 23201
     },
     {
       "path": "powershell/table-region.ps1",
@@ -153,8 +153,8 @@
     },
     {
       "path": "powershell/table-uia-delete.ps1",
-      "sha256": "826fea43a0b548a28a245142dc3d234a13f192b00ff8988143db28dc1227867b",
-      "size": 46010
+      "sha256": "83584479a69d8f334db66e5e17cd0df2a773898898ebb2bc06aaae276c81093c",
+      "size": 46245
     },
     {
       "path": "powershell/table-values.ps1",
@@ -163,8 +163,8 @@
     },
     {
       "path": "powershell/tax-knowledge.ps1",
-      "sha256": "decda6617bd81623fabefda48494069783d63ee53821be81423ffc2e339f71f4",
-      "size": 20925
+      "sha256": "51202d0498b3852617f8e201fe28c200a6708e4fb4746d88f46cf025ad8edbad",
+      "size": 21070
     },
     {
       "path": "powershell/window-close.ps1",
@@ -177,9 +177,24 @@
       "size": 2806
     },
     {
+      "path": "powershell/winrt-async.ps1",
+      "sha256": "292a5da1a617bb0a74418ead4065bc826822ad1bf0d52ca8e1080f2cda418e2a",
+      "size": 968
+    },
+    {
       "path": "powershell/worker-transport-common.ps1",
       "sha256": "4c146bd9bf9f3d1a054eec08c315871882915fc54a1e58531caa057ca9429fa9",
       "size": 2426
+    },
+    {
+      "path": "powershell/workspace-read-pdf-page.ps1",
+      "sha256": "3dd5a7b88e3df65db66a3d0a5e0d99ff52350b0ae08e999e88c8928bbd01dca2",
+      "size": 3314
+    },
+    {
+      "path": "powershell/workspace-read-rtf.ps1",
+      "sha256": "ec9fdcb08a76cbbf993b50fdc9cee342ce9aa47057988f29bce687dbdbcd753c",
+      "size": 757
     },
     {
       "path": "profiles/2024/page-objects.json",

@@ -19,10 +19,18 @@ import { executeQtNativeHelp } from "./qt-native-help.js";
 import { executeQtNativeReadTable } from "./qt-native-read-table.js";
 import { executeQtNativeCheckerResults } from "./qt-native-checker.js";
 import { executeQtNativeGoto } from "./qt-native-goto.js";
+import { executeQtNativeTreeScroll, executeQtNativeTreeTop } from "./qt-native-tree-scroll.js";
 import { executeQtNativeClassificationOptions } from "./qt-native-classification-options.js";
 import { executeQtNativeClassify } from "./qt-native-classify.js";
+import {
+  executeQtNativeCheck, executeQtNativeCheckerClose, executeQtNativeMenu,
+  executeQtNativeReadFull, executeQtNativeResultDetails, executeQtNativeScrollPage,
+} from "./qt-native-extra.js";
+import { executeQtNativeComboOptions, executeQtNativeComboSelect, executeQtNativeSetValue } from "./qt-native-fields.js";
 
 export const QT_NATIVE_OPERATIONS = [
+  "tree_top", "tree_scroll",
+  "check", "checker_close", "menu", "read_full", "result_details", "scroll_page", "combo_options", "combo_select", "set_value",
   "get_value", "table_read", "snapshot", "find", "read_page", "subpages", "known_page_state", "positions", "ustva_read",
   "receipt_manager_list", "receipt_manager_read", "receipt_manager_action", "receipt_manager_update", "receipt_manager_link",
   "page", "ui_state", "help", "read_table", "checker_results", "goto", "receipt_manager_classification_options", "receipt_manager_classify",
@@ -62,6 +70,17 @@ export async function executeQtNativeOperation(
       : operation === "help" ? executeQtNativeHelp
       : operation === "read_table" ? executeQtNativeReadTable
       : operation === "checker_results" ? executeQtNativeCheckerResults
+      : operation === "check" ? executeQtNativeCheck
+      : operation === "checker_close" ? executeQtNativeCheckerClose
+      : operation === "menu" ? executeQtNativeMenu
+      : operation === "read_full" ? executeQtNativeReadFull
+      : operation === "result_details" ? executeQtNativeResultDetails
+      : operation === "scroll_page" ? executeQtNativeScrollPage
+      : operation === "tree_top" ? executeQtNativeTreeTop
+      : operation === "tree_scroll" ? executeQtNativeTreeScroll
+      : operation === "combo_options" ? executeQtNativeComboOptions
+      : operation === "combo_select" ? executeQtNativeComboSelect
+      : operation === "set_value" ? executeQtNativeSetValue
       : operation === "positions" ? executeQtNativePositions
       : operation === "ustva_read" ? executeQtNativeUstvaRead
       : operation === "receipt_manager_action" ? executeQtNativeReceiptManagerAction

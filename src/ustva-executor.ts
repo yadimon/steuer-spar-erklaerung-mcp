@@ -41,6 +41,8 @@ type UstvaStep = (
 
 interface UstvaExecutorOptions {
   now?: () => number;
+  /** The bound Qt step has its own dispatch and readback deadline, without a Worker startup. */
+  nativeFollowup?: boolean;
 }
 
 function mutationEffects(taxDataChanged: boolean) {
@@ -164,6 +166,7 @@ export async function executeUstvaOperation(
     Math.min(timeoutMs ?? DEFAULT_OPERATION_TIMEOUT_MS, MAX_OPERATION_TIMEOUT_MS),
   );
   const deadline = now() + effectiveTimeoutMs;
+  const followupBudget = options.nativeFollowup ? MIN_USTVA_READ_MS : MIN_USTVA_FOLLOWUP_MS;
   const step: UstvaStep = async (nestedOperation, nestedArgs, minimumRemainingMs = MIN_USTVA_READ_MS) => {
     if (signal?.aborted) {
       return operationError(
@@ -208,7 +211,7 @@ export async function executeUstvaOperation(
         expectedAfter: requested.display,
         ...optionalWindow(args),
         ...caseBinding(args),
-      }, MIN_USTVA_FOLLOWUP_MS);
+      }, followupBudget);
       return withUstvaMetadata(result, {
         selector,
         before: args.expectedCurrent,
@@ -229,7 +232,7 @@ export async function executeUstvaOperation(
         expectedAfter: args.expectedAfter,
         ...optionalWindow(args),
         ...caseBinding(args),
-      }, MIN_USTVA_FOLLOWUP_MS);
+      }, followupBudget);
       return withUstvaMetadata(result, { flag }, mutationEffects(args.expectedBefore !== args.expectedAfter));
     }
     case "ustva_change_value": {
@@ -301,7 +304,7 @@ export async function executeUstvaOperation(
         trackResults: false,
         ...optionalWindow(args),
         ...caseBinding(args),
-      }, MIN_USTVA_FOLLOWUP_MS);
+      }, followupBudget);
       return withUstvaMetadata(
         result,
         { field, manualOnly: definition.manualOnly },
@@ -320,7 +323,7 @@ export async function executeUstvaOperation(
         expectedPageAfter: definition.targetPage,
         waitMs: 3_000,
         ...(args.hwnd === undefined ? {} : { hwnd: args.hwnd }),
-      }, MIN_USTVA_FOLLOWUP_MS);
+      }, followupBudget);
       return withUstvaMetadata(result, {
         section,
         targetPage: definition.targetPage,

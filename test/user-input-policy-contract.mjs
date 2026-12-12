@@ -94,6 +94,10 @@ const handsOff = new Set([
 const expectedPolicy = new Map(SSE_API_OPERATIONS.map((operation) => [operation, "free"]));
 for (const operation of SSE_API_OPERATIONS.filter((candidate) => handsOff.has(candidate))) expectedPolicy.set(operation, "hands-off");
 expectedPolicy.set("table_read", "hands-off-with-cursor-run");
+expectedPolicy.set("table_add", "hands-off-unless-focusless");
+expectedPolicy.set("table_add_rows", "hands-off-unless-focusless");
+expectedPolicy.set("table_update", "hands-off-unless-focusless");
+expectedPolicy.set("table_delete", "hands-off-unless-focusless");
 for (const operation of SSE_API_OPERATIONS) {
   assert.equal(userInputPolicy(operation), expectedPolicy.get(operation), `Eingaberegel fuer ${operation}`);
   assert.equal(createProfileOperationCapability("supported", "full", false, operation).userInput, expectedPolicy.get(operation),
@@ -105,9 +109,8 @@ assert.equal(userInputPolicy("receipt_manager_list"), "free");
 assert.equal(userInputPolicy("goto"), "hands-off");
 assert.equal(userInputPolicy("fill_fields"), "hands-off");
 assert.equal(userInputPolicy("toggle"), "hands-off");
-assert.equal(userInputPolicy("table_add"), "hands-off");
-assert.equal(userInputPolicy("table_add_rows"), "hands-off",
-  "Die Mehrzeilenanlage holt das Fenster nach vorn; Tasten des Menschen wuerden im Programm landen.");
+assert.equal(userInputPolicy("table_add"), "hands-off-unless-focusless");
+assert.equal(userInputPolicy("table_add_rows"), "hands-off-unless-focusless");
 assert.equal(userInputPolicy("table_read"), "hands-off-with-cursor-run");
 
 assert.deepEqual(SSE_CAPABILITIES.userInput, SSE_USER_INPUT);
@@ -118,10 +121,11 @@ assert.match(SSE_USER_INPUT.rule, /retryable:true/u);
 // Die Marke eines Werkzeugs folgt der strengsten Regel seiner Operationen.
 assert.equal(userInputDescriptionTag(["page", "read_page"]), undefined);
 assert.equal(userInputDescriptionTag(["page", "goto"]), "[Eingabepause]");
-assert.equal(userInputDescriptionTag(["table_add_rows"]), "[Eingabepause]");
+assert.equal(userInputDescriptionTag(["table_add_rows"]), "[Eingabepause ohne focuslessOnly:true]");
 assert.equal(userInputDescriptionTag(["table_read"]), "[Eingabepause nur bei noKeys:false]");
 assert.equal(userInputDescriptionTag(["page", "table_read"]), "[Eingabepause nur bei noKeys:false]");
 assert.equal(userInputDescriptionTag(["table_read", "table_update"]), "[Eingabepause]");
+assert.equal(userInputDescriptionTag(["table_update", "table_delete"]), "[Eingabepause ohne focuslessOnly:true]");
 
 // Ein Stopp durch Eingaben traegt die Anweisung an den Agenten im Ergebnis.
 const hintOf = (result) => apiErrorResult("table_add_rows", result).structuredContent.hint;

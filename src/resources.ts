@@ -144,9 +144,17 @@ function prepareResourceRoots(roots: ResourceRoots): PreparedResourceRoot[] {
   return RESOURCE_AREAS.flatMap((area) => {
     const configuredRoot = roots[area];
     if (!configuredRoot || !win32.isAbsolute(configuredRoot)) return [];
-    const root = existsSync(configuredRoot) ? realpathSync(configuredRoot) : resolve(configuredRoot);
-    const escaped = root.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    return [{ area, root, embeddedPattern: new RegExp(`${escaped}(?:[\\\\/])?`, "gi") }];
+    // A configured 8.3 path and the long path returned by Windows can both
+    // occur in one result, including embedded titles and object keys.
+    const names = new Set([resolve(configuredRoot)]);
+    if (existsSync(configuredRoot)) {
+      names.add(realpathSync(configuredRoot));
+      names.add(realpathSync.native(configuredRoot));
+    }
+    return [...names].map(root => {
+      const escaped = root.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replaceAll("\\\\", "[\\\\/]");
+      return { area, root, embeddedPattern: new RegExp(escaped + "(?:[\\\\/])?", "gi") };
+    });
   }).sort((left, right) => right.root.length - left.root.length);
 }
 

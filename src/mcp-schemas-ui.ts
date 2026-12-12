@@ -30,6 +30,10 @@ function refineGetValueNamespace(value: Record<string, unknown>, context: z.Refi
   });
 }
 
+const FOCUSLESS_ROW_ONLY = z.boolean().optional().describe(
+  "Nur Qt ohne Vordergrundwechsel und physische Eingabe. Kein Worker-Aufruf.",
+);
+
 const TABLE_COMBO_EXPECTED_BEFORE = z.record(
   z.string().regex(/^(?:0|[1-9][0-9]{0,2})$/u),
   z.string(),
@@ -42,12 +46,12 @@ const TABLE_COMBO_EXPECTED_BEFORE = z.record(
 
 export const SSE_MCP_UI_SCHEMAS = {
   "sse_tree_top": z.object({
-    steps: z.number().int().min(1).max(80).optional().describe("Mausradschritte nach oben, Vorgabe 40"),
+    steps: z.number().int().min(1).max(80).optional().describe("Mausradschritte des UIA-Workers, Vorgabe 40. Das Qt-Backend springt direkt an den Anfang"),
     hwnd: WINDOW_HANDLE.optional(),
   }).strict(),
   "sse_tree_scroll": z.object({
     direction: z.enum(["up", "down"]).optional().describe("Vorgabe 'down'"),
-    steps: z.number().int().min(1).max(80).optional().describe("Mausradschritte, Vorgabe 8"),
+    steps: z.number().int().min(1).max(80).optional().describe("Rollschritte, Vorgabe 8. Das Qt-Backend nutzt die eingestellte Zeilenzahl pro Mausradschritt"),
     hwnd: WINDOW_HANDLE.optional(),
   }).strict(),
   "sse_goto": z.object({
@@ -84,6 +88,7 @@ export const SSE_MCP_UI_SCHEMAS = {
     hwnd: WINDOW_HANDLE.optional(),
   }).strict(),
   "sse_table_add": z.object({
+    focuslessOnly: FOCUSLESS_ROW_ONLY,
     expectedPage: z.string().describe("Exakte aktuelle Seitenueberschrift"),
     werte: z.array(z.string()).min(1).max(SSE_OPERATION_LIMITS.tableValues).describe(
       "Werte in Spaltenreihenfolge ab der ERSTEN Spalte, maximal 100 Spalten. Die Reihenfolge steht in " +
@@ -105,6 +110,7 @@ export const SSE_MCP_UI_SCHEMAS = {
     hwnd: WINDOW_HANDLE.optional(),
   }).strict(),
   "sse_table_add_rows": z.object({
+    focuslessOnly: FOCUSLESS_ROW_ONLY,
     expectedPage: z.string().describe("Exakte aktuelle Seitenueberschrift"),
     zeilen: z.array(z.object({
       werte: z.array(z.string()).min(1).max(SSE_OPERATION_LIMITS.tableValues).refine(
@@ -122,11 +128,12 @@ export const SSE_MCP_UI_SCHEMAS = {
     expectedBefore: z.string().describe("Exakter Summenwert vor dem Anlegen"),
     expectedAfter: z.string().optional().describe(
       "Optional: exakter Summenwert nach ALLEN Zeilen. Die Seitensumme addiert netto, nicht brutto. " +
-      "Weicht sie ab, werden alle eigenen Zeilen zurueckgenommen",
+      "Qt prueft die Vorgabe vor der ersten Aenderung. Bei Abbruch Tabelle neu lesen, Teilstand moeglich.",
     ),
     hwnd: WINDOW_HANDLE.optional(),
   }).strict(),
   "sse_table_update": z.object({
+    focuslessOnly: FOCUSLESS_ROW_ONLY,
     expectedPage: z.string().describe("Exakte aktuelle Seitenueberschrift"),
     text: z.string().describe("Eindeutiger vorhandener Zelltext der Zielzeile"),
     targetRid: z.string().optional().describe(
@@ -147,6 +154,7 @@ export const SSE_MCP_UI_SCHEMAS = {
     hwnd: WINDOW_HANDLE.optional(),
   }).strict(),
   "sse_table_delete": z.object({
+    focuslessOnly: FOCUSLESS_ROW_ONLY,
     expectedPage: z.string().describe("Exakte aktuelle Seitenueberschrift"),
     text: z.string().describe("Eindeutiger Text einer Zelle der zu loeschenden Zeile"),
     targetRid: z.string().optional().describe(

@@ -4,6 +4,12 @@ $root=Split-Path $PSScriptRoot -Parent
 . (Join-Path $root 'powershell\window-close.ps1')
 . (Join-Path $root 'powershell\table-preparation.ps1')
 $script:productionPreparationState=(Get-Command Get-SSETablePreparationState).ScriptBlock
+$script:initialLayoutState=(Get-Command Get-SSETablePreparationInitialState).ScriptBlock
+# The dispatch matrix controls its individual snapshots. Initial acquisition
+# is exercised separately against the real sampling function below.
+function Get-SSETablePreparationInitialState([IntPtr]$MainHwnd) {
+  Get-SSETablePreparationState $MainHwnd
+}
 function Get-SSETablePreparationState([IntPtr]$MainHwnd) {
   $result=& $script:productionPreparationState $MainHwnd
   if ($script:stateMutation) { & $script:stateMutation $result $script:walks }
@@ -722,4 +728,28 @@ $null=Assert-Preparation 'visible missing input epoch stays refused' $false 0
 Reset-Scenario
 [SW]::Foreground=[IntPtr]::Zero
 $null=Assert-Preparation 'visible missing foreground stays refused' $false 0
+
+# Exercise the real initial layout acquisition together with the unchanged
+# dispatch guard. No earlier layout may authorize a close after semantic drift.
+function Get-SSETablePreparationInitialState([IntPtr]$MainHwnd) {
+  & $script:initialLayoutState $MainHwnd
+}
+Reset-Scenario
+$script:onWalk={param($tree,$walk) $tree.nodes[0].h=600+[Math]::Min(3,$walk)}
+$null=Assert-Preparation 'A moving pane settles before the dispatch binding' $true 1
+Reset-Scenario
+$script:onWalk={param($tree,$walk) $tree.nodes[0].h=600+$walk}
+$result=Assert-Preparation 'A persistently moving pane cannot start a close' $false 0
+Assert-True ($result.error.EndsWith('[preparation:initial-layout]')) 'Acquisition timeout was not pre-dispatch.'
+Reset-Scenario
+$script:onWalk={param($tree,$walk) if ($walk -eq 2) {$tree.nodes[2].val='Private changed value'}}
+$result=Assert-Preparation 'Semantic drift during acquisition cannot start a close' $false 0
+Assert-True ($script:walks -eq 2 -and $result.error -notmatch 'Private changed value') 'Acquisition retried or exposed a changed value.'
+Reset-Scenario
+$script:onWalk={param($tree,$walk) if ($walk -eq 2) {$script:tick++}}
+$null=Assert-Preparation 'User input during initial layout prevents dispatch' $false 0
+Reset-Scenario
+$script:mode='value-after-close'
+$result=Assert-Preparation 'Late changes remain terminal after quiet acquisition' $false 1 $true
+Assert-True ($result.error.EndsWith('[preparation:after-close-content]')) 'Late drift lost its private fixed category.'
 Write-Output 'Table preparation isolation: no visible input dependency; owner, state, process and desktop authority remain mandatory.'

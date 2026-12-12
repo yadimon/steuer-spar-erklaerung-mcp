@@ -1,0 +1,69 @@
+import assert from "node:assert/strict";
+import { loadProductProfile } from "../dist/product-profiles.js";
+import { tryQtNativeAuxiliary } from "../dist/qt-native-auxiliary.js";
+import { textSha256, TIPS_TITLE, WERTE_INFO_TITLE } from "../dist/qt-native-projections.js";
+import { QtNativeTransportError } from "../dist/qt-native-client.js";
+
+const profile = loadProductProfile("2025");
+const main = { hwnd: 42, pid: 99, title: "SteuerSparErklärung 2025", class: "Qt692QWindowIcon",
+  order: 0, x: 0, y: 0, w: 1000, h: 700, minimized: false, hung: false };
+const tool = { ...main, hwnd: 84, order: 1, title: WERTE_INFO_TITLE, w: 600, h: 400 };
+const target = { hwnd: 84, pid: 99, titleFingerprint: textSha256(tool.title) };
+const idle = { hwnd: 42 };
+const inventory = (...windows) => ["window_inventory", { windows, visibleWindowCount: windows.length, productWindowCount: windows.length, untitledWindows: [] }];
+const before = inventory(main, tool);
+const ready = { auxiliaryProtocol: 1, targetHwnd: 84, eligible: true, exists: true };
+const state = ["auxiliary_state", ready];
+const gone = ["auxiliary_state", { ...ready, exists: false, eligible: false }];
+const accepted = ["auxiliary_close", { ...ready, accepted: true, mutationAttempted: true }];
+
+async function trial(op, args, ...script) {
+  const take = (command, input) => {
+    const [expected, result] = script.shift();
+    assert.equal(command, expected);
+    return { result: { ok: true, controllerBound: true, ...result }, durationMs: 1, receiptAcknowledged: true };
+  };
+  const qtNativeClientFor = async input => {
+    assert.deepEqual(input, op === "window_close" ? {} : idle);
+    return { binding: main, request: take, requestAcknowledged(command, input) {
+      assert.equal(command, "auxiliary_close");
+      assert.equal(input.targetHwnd, tool.hwnd);
+      assert.deepEqual(input.windows, [main, tool]);
+      return take(command, input);
+    } };
+  };
+  const result = await tryQtNativeAuxiliary(op, args, { qtNativeClientFor }, 3000, undefined, profile);
+  assert.deepEqual(script, []);
+  return result;
+}
+assert.equal((await trial("dismiss", idle, inventory(main))).geschlossen, 0);
+assert.equal(await trial("dismiss", idle, inventory(main, { ...tool, title: "ELSTER" })), undefined);
+assert.equal(await trial("dismiss", idle, inventory(main, { ...tool, w: 1000 })), undefined);
+assert.equal(await trial("window_close", { ...target, titleFingerprint: textSha256("BelegManager") }), undefined);
+assert.equal(await trial("window_close", { ...target, pid: 123 }), undefined);
+assert.equal(await trial("window_close", { ...target, hwnd: 42 }, before), undefined);
+assert.equal(await trial("window_close", target, inventory(main, { ...tool, class: "#32770" })), undefined);
+assert.equal((await trial("window_close", { ...target, titleFingerprint: textSha256(TIPS_TITLE) }, before)).kind, "precondition-failed");
+const denied = await trial("window_close", target, before, ["auxiliary_state", { ...ready, eligible: false }]);
+assert.equal(denied.kind, "precondition-failed");
+assert.equal(denied.mutationStarted, false);
+assert.equal(denied.outcomeUnknown, false);
+assert.equal((await trial("window_close", target, before, gone)).kind, "stale");
+const refused = await trial("window_close", target, before, state,
+  ["auxiliary_close", { ok: false, code: "stale", mutationAttempted: false }]);
+assert.equal(refused.kind, "stale");
+assert.equal(refused.mutationAttempted, false);
+const verified = await trial("window_close", target, before, state, accepted, gone, inventory(main));
+assert.equal(verified.windowId, "resultComparison");
+assert.equal(verified.backend, "qt");
+assert.equal(verified.onlyTargetRemoved, true);
+const changed = await trial("window_close", target, before, state, accepted, gone, inventory({ ...main, title: "Anderer Fall" }));
+assert.equal(changed.kind, "postcondition-failed");
+assert.equal(changed.outcomeUnknown, true);
+assert.equal(changed.retryable, false);
+const lost = await tryQtNativeAuxiliary("window_close", target, { qtNativeClient: {
+  binding: main, request(name) { return { result: { ok: true, controllerBound: true, ...new Map([before, state]).get(name) }, durationMs: 1 }; },
+  requestAcknowledged() { throw new QtNativeTransportError("receipt", "native-timeout", true); },
+} }, 3000, undefined, profile);
+assert.equal(lost.retryable, false);
+assert.equal(lost.outcomeUnknown, true);

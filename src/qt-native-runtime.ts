@@ -10,6 +10,11 @@ import { loadQtNativePackage, type QtNativePackage } from "./qt-native-package.j
 import { startQtNativeBroker, QtNativeStartupUnprovenError,
   type QtNativeBrokerOptions, type QtNativeSession, type QtNativeTarget, type QtNativeRetirementHandle } from "./qt-native-broker.js";
 import { withCombinedAbortSignal } from "./abort.js";
+import { executeNativeLaunch, type NativeLaunch } from "./native-launch.js";
+import { executeNativeLaunchProbe, type NativeLaunchProbe } from "./native-launch-probe.js";
+import { inspectNativeProduct } from "./qt-native-health.js";
+import type { NativeProductOperation } from "./native-product.js";
+import { executeNativeClose, MAX_NATIVE_CLOSE_TIMEOUT_MS } from "./native-close.js";
 import { executeNativeDesktopStatus } from "./native-desktop-status.js";
 import { executeNativeDesktopStart, MAX_NATIVE_DESKTOP_START_TIMEOUT_MS } from "./native-desktop-start.js";
 import { executeNativeDesktopStop, MAX_NATIVE_DESKTOP_STOP_TIMEOUT_MS } from "./native-desktop-stop.js";
@@ -28,7 +33,11 @@ const NAMED_WINDOW_POLL_MS = 150;
 const SHUTDOWN_TIMEOUT_MS = 5_000;
 
 export interface QtNativeRuntime {
-  desktopStatus(timeoutMs: number, signal?: AbortSignal): Promise<WorkerResult>;
+  launchProbe: NativeLaunchProbe;
+  launchVisible: NativeLaunch;
+  closeVisible(args: Readonly<Record<string, unknown>>, timeoutMs: number, signal?: AbortSignal): Promise<WorkerResult | undefined>;
+  product(operation: NativeProductOperation, args: Readonly<Record<string, unknown>>, timeoutMs: number, signal?: AbortSignal): Promise<WorkerResult | undefined>;
+  desktopStatus(timeoutMs: number, signal?: AbortSignal, forInventory?: boolean): Promise<WorkerResult>;
   desktopStart(args: Readonly<Record<string, unknown>>, timeoutMs: number, signal?: AbortSignal): Promise<WorkerResult>;
   desktopStop(args: Readonly<Record<string, unknown>>, timeoutMs: number, signal?: AbortSignal): Promise<WorkerResult>;
   client(args: Readonly<Record<string, unknown>>, timeoutMs: number, signal?: AbortSignal): Promise<QtNativeClient>;
@@ -174,6 +183,17 @@ export function createQtNativeRuntime(
       signal?.addEventListener("abort", abort, { once: true });
     });
   }
+  // Removing a dead broker alone would permit a retry against a live or reused
+  // PID. Keep uncertain bindings and the target currently being discovered.
+  function pruneExited(keep?: number): void {
+    for (const [hwnd, session] of sessions) {
+      const pid = session.client.binding.pid;
+      if (pid === keep || session.processExited !== true) continue;
+      try { if (processExists(pid) !== false) continue; } catch { continue; }
+      sessions.delete(hwnd);
+      if (selected === hwnd) selected = undefined;
+    }
+  }
   async function obtain(args: Readonly<Record<string, unknown>>, deadline: number, signal?: AbortSignal): Promise<QtNativeSession> {
     if (stopped || shutdown.aborted || signal?.aborted) throw failure("Native runtime is stopping or the request was cancelled.", "aborted");
     if (lifecycleInFlight) throw failure("A native desktop lifecycle operation is still running.", "native-session-changed");
@@ -204,19 +224,7 @@ export function createQtNativeRuntime(
         selected = binding.hwnd;
         return existing;
       }
-      if (sessions.size >= 4) {
-        // Only an exited owned broker AND an absent target process can free a slot.
-        // Failed transports, live/reused PIDs and uncertain existence retain their binding.
-        // Never use this cleanup to reconnect the just-discovered process or resolve an old outcome.
-        for (const [hwnd, retained] of sessions) {
-          if (retained.client.binding.pid === binding.pid || retained.processExited !== true) continue;
-          let exists: boolean | null;
-          try { exists = processExists(retained.client.binding.pid); } catch { continue; }
-          if (exists !== false) continue;
-          sessions.delete(hwnd);
-          if (selected === hwnd) selected = undefined;
-        }
-      }
+      if (sessions.size >= 4) pruneExited(binding.pid);
       if (sessions.size >= 4) throw failure("Native window session limit reached.", "native-session-limit");
       if ([...sessions.values()].some(session => session.client.binding.pid === binding.pid)) {
         throw failure("This process already has a native session bound to another window.", "native-window-conflict");
@@ -260,8 +268,8 @@ export function createQtNativeRuntime(
       retire(session);
     }
   }
-  async function desktopLifecycle(timeoutMs: number, maximum: number, backend: "win32" | "win32-uia", signal: AbortSignal | undefined,
-    action: (remaining: number, combined: AbortSignal) => Promise<WorkerResult>): Promise<WorkerResult> {
+  async function desktopLifecycle<T extends WorkerResult | undefined>(timeoutMs: number, maximum: number, backend: "win32" | "win32-uia", signal: AbortSignal | undefined,
+    action: (remaining: number, combined: AbortSignal) => Promise<T>, preserveSession = false): Promise<WorkerResult | T> {
     const started = performance.now();
     const budget = Number.isSafeInteger(timeoutMs) && timeoutMs >= 0 ? Math.min(timeoutMs, maximum) : 0;
     const deadline = started + budget;
@@ -275,7 +283,7 @@ export function createQtNativeRuntime(
       if (lifecycleInFlight) return beforeDispatchError(failure("A native desktop lifecycle operation is still running.", "native-session-changed"));
       lifecycleInFlight = true;
       try {
-        clear();
+        if (!preserveSession) clear();
         try { await quiesce(deadline, combined, false); } catch (error) { return beforeDispatchError(error); }
         return await action(Math.max(0, Math.floor(deadline - performance.now())), combined);
       } finally { lifecycleInFlight = false; changed(); }
@@ -295,9 +303,38 @@ export function createQtNativeRuntime(
         package: nativePackage, profile, executable: executable[0]!, args, timeoutMs: remaining, signal: combined,
       }));
     },
-    async desktopStatus(timeoutMs, signal) {
+    async closeVisible(args, timeoutMs, signal) {
+      const bound = typeof args.hwnd === "number" ? sessions.get(args.hwnd)?.client.binding : undefined;
+      return desktopLifecycle(timeoutMs, MAX_NATIVE_CLOSE_TIMEOUT_MS, "win32-uia", signal, async (remaining, combined) => {
+        const result = await executeNativeClose({ package: nativePackage, executable: executable[0]!, args, timeoutMs: remaining,
+          signal: combined, ...(bound && { creationTime: bound.creationTime }) });
+        if (result) await runtime.afterWorker("close", result, args);
+        return result;
+      }, true);
+    },
+    async launchVisible(args, timeoutMs, signal) {
+      const result = await withCombinedAbortSignal([signal, shutdown], combined => executeNativeLaunch({
+        args, package: nativePackage, profile, executable: executable[0]!, timeoutMs, signal: combined,
+      }));
+      if (result) await runtime.afterWorker("launch", result, args);
+      return result;
+    },
+    async launchProbe(plan, timeoutMs, signal) {
+      return withCombinedAbortSignal([signal, shutdown], combined => executeNativeLaunchProbe({
+        plan, package: nativePackage, profile, executable: executable[0]!, timeoutMs, signal: combined,
+      }));
+    },
+    async product(operation, args, timeoutMs, signal) {
+      if (operation === "health") pruneExited();
+      const inspect = (remaining: number, combined: AbortSignal) => inspectNativeProduct(sessions, {
+        operation, args, package: nativePackage, profile, executable: executable[0]!, timeoutMs: remaining, signal: combined,
+      });
+      if (operation === "window_restore") return desktopLifecycle(timeoutMs, 60_000, "win32", signal, inspect, true);
+      return withCombinedAbortSignal([signal, shutdown], combined => inspect(Math.min(timeoutMs, 60_000), combined));
+    },
+    async desktopStatus(timeoutMs, signal, forInventory = false) {
       return withCombinedAbortSignal([signal, shutdown], combined => executeNativeDesktopStatus({
-        package: nativePackage, profile, timeoutMs: Math.min(timeoutMs, 60_000), signal: combined,
+        package: nativePackage, profile, timeoutMs: Math.min(timeoutMs, 60_000), signal: combined, forInventory,
       }));
     },
     async client(args, timeoutMs, signal) {

@@ -38,12 +38,15 @@ struct LaunchDesktop {
     }
     ~LaunchDesktop() { if (value) CloseDesktop(value); }
 };
+struct WindowInventoryError : DiscoveryError {
+    WindowInventoryError() : DiscoveryError("launch", "Owned desktop window inventory did not complete") {}
+};
 static Json launchWindows(HDESK desktop, DWORD pid) {
     StatusWindows status{pid}; SetLastError(ERROR_SUCCESS);
     const auto enumerated = EnumDesktopWindows(desktop, collectStatusWindow, reinterpret_cast<LPARAM>(&status));
     const auto error = GetLastError();
     if (!status.failure.empty() || (!enumerated && error != ERROR_SUCCESS))
-        throw DiscoveryError("launch", "Owned desktop window inventory did not complete");
+        throw WindowInventoryError();
     std::stable_sort(status.windows.begin(), status.windows.end(), [](const Json &a, const Json &b) {
         return a.at("w").get<std::int64_t>() * a.at("h").get<std::int64_t>()
             > b.at("w").get<std::int64_t>() * b.at("h").get<std::int64_t>();

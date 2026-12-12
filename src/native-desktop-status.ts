@@ -8,12 +8,17 @@ import { DesktopMarkerError, desktopMarkerPath, readDesktopMarker, type DesktopM
 import type { ProductProfile } from "./product-profiles.js";
 import type { QtNativePackage } from "./qt-native-package.js";
 import { QtNativeTransportError } from "./qt-native-client.js";
+import { isNativeTipsWindow } from "./native-tips-window.js";
+import { isSystemOverlay } from "./qt-native-projections.js";
+import { operationError } from "./executor-errors.js";
 
 export interface NativeDesktopStatusOptions {
   package: QtNativePackage;
   profile: ProductProfile;
   timeoutMs: number;
   signal?: AbortSignal;
+  /** Public window queries cannot use the diagnostic exception for Center markers. */
+  forInventory?: boolean;
   /** Internal test seam; production always reads the bounded ownership marker. */
   readMarker?: () => DesktopMarker | null;
 }
@@ -31,9 +36,72 @@ const statusSchema = z.object({
       .refine(value => BigInt(value) <= 0xffffffffffffffffn),
   }).strict().nullable(),
   windows: z.array(windowSchema).max(256), additionalInstances: z.array(windowSchema).max(256),
+  windowCoordinates: z.literal("system-aware").optional(),
   loaderBuildIdentity: z.string(), loaderMs: z.number().finite().nonnegative(),
 }).strict();
 const failure = (message: string, kind = "native-contract") => new QtNativeTransportError(message, kind);
+
+const inventorySchema = z.array(windowSchema.extend({
+  titleFingerprint: z.string().regex(/^[A-F0-9]{64}$/u),
+})).min(1).max(256);
+
+export async function tryNativeDesktopInventory(
+  operation: "windows" | "dialog_list", args: Readonly<Record<string, unknown>>, budget: number,
+  readStatus: (budget: number) => Promise<WorkerResult>, signal?: AbortSignal,
+): Promise<{ result: WorkerResult } | { timeoutMs: number }> {
+  const start = performance.now();
+  const result = projectDesktopInventory(await readStatus(budget), operation, args);
+  if (result) return { result };
+  const timeoutMs = Math.floor(budget - (performance.now() - start));
+  if (signal?.aborted) return { result: operationError("Fensterabfrage abgebrochen.", "aborted") };
+  if (timeoutMs < 1) return { result: operationError("Zeitbudget für die Fensterabfrage erschöpft.", "timeout") };
+  return { timeoutMs };
+}
+
+/**
+ * A fresh, exclusively owned desktop already has the complete visible window
+ * list in worker order. Decline other scopes before interpreting any dialog.
+ * Errors in the native read itself are final.
+ */
+function projectDesktopInventory(
+  status: WorkerResult, operation: "windows" | "dialog_list", args: Readonly<Record<string, unknown>>,
+): WorkerResult | undefined {
+  if (!status.ok) return status;
+  // Older packages only implement diagnostic status, with virtualized coordinates.
+  if (status.windowCoordinates !== "system-aware" || status.aktiv !== true || status.markeVeraltet !== false || status.desktopErreichbar !== true
+    || status.sseLaeuft !== true || !Array.isArray(status.weitereInstanzen) || status.weitereInstanzen.length
+    || (args.pid !== undefined && args.pid !== status.pid)) return undefined;
+  const parsed = inventorySchema.safeParse(status.fenster);
+  if (!parsed.success || parsed.data.some(w => w.pid !== status.pid || !w.pid)
+    || new Set(parsed.data.map(w => w.hwnd)).size !== parsed.data.length)
+    return { ok: false, backend: "win32", kind: "native-contract", error: "Ungültige Fensterliste des SSE-Desktops." };
+  const metadata = { ok: true, backend: "win32", nativeMs: status.nativeMs,
+    ...(status.ms === undefined ? {} : { ms: status.ms }) };
+  if (operation === "windows") return { ...metadata, windows: parsed.data };
+  return projectSimpleDialogList(parsed.data, metadata);
+}
+
+/** Applies only after the caller has confirmed process scope and a complete system-aware window inventory. */
+export function projectSimpleDialogList(inventory: readonly z.infer<typeof windowSchema>[], metadata: WorkerResult): WorkerResult | undefined {
+  // Get-DialogDescriptor skips both UIA and MSAA for these specific kinds.
+  // Never infer that a popup is harmless from its size or an empty title.
+  const windows = [];
+  let mains = 0;
+  for (const { hwnd, pid, cls, title, x, y, w, h, minimiert, hung } of inventory) {
+    let kind: "main" | "shadow" | "tips";
+    if ((w >= 900 || minimiert) && /SteuerSparErklärung/iu.test(title) && /^Qt\d+QWindowIcon$/u.test(cls)) {
+      kind = "main";
+      mains++;
+    } else if (isSystemOverlay({ class: cls, w, h }) && !title) kind = "shadow";
+    else if (isNativeTipsWindow({ title, cls, w, h, minimiert, hung })) kind = "tips";
+    else return undefined;
+    windows.push({ hwnd, pid, cls, title, x, y, w, h, minimiert, kind, buttons: [], texts: [], fingerprint: null,
+      recoveryPrompt: false, requiresCaseBinding: false, updatePrompt: false,
+      uiaReadOk: false, uiaError: null, msaaReadOk: false, msaaError: null });
+  }
+  if (mains !== 1) return undefined;
+  return { ...metadata, count: windows.length, windows, dialogs: [] };
+}
 
 export function parseNativeDesktopStatus(value: unknown, marker: DesktopMarker, options: NativeDesktopStatusOptions): WorkerResult {
   const status = statusSchema.parse(value), profile = options.profile;
@@ -66,6 +134,7 @@ export function parseNativeDesktopStatus(value: unknown, marker: DesktopMarker, 
   })) : [];
   const active = Boolean(marker.pid && running && status.reachable && windows.length);
   return { ok: true, backend: "win32", aktiv: active, desktop: marker.name, pid: marker.pid ?? 0,
+    ...(options.forInventory && status.windowCoordinates ? { windowCoordinates: status.windowCoordinates } : {}),
     sseLaeuft: running, processIdentity: identity, desktopErreichbar: status.reachable, markeVeraltet: !active,
     fenster: windows, weitereInstanzen: status.additionalInstances, nativeMs: status.loaderMs,
     note: marker.owner === "center-test"
@@ -91,7 +160,8 @@ async function readNativeStatus(marker: DesktopMarker, options: NativeDesktopSta
       catch (error) { reject(error instanceof QtNativeTransportError ? error : failure("Native status returned an invalid result.")); }
     });
     child.stdin?.on("error", () => {});
-    child.stdin?.end(JSON.stringify({ mode: "desktop-status", desktop: marker.name, pid: marker.pid ?? 0 }));
+    child.stdin?.end(JSON.stringify({ mode: "desktop-status", desktop: marker.name, pid: marker.pid ?? 0,
+      ...(options.forInventory ? { windowInventory: true } : {}) }));
   });
 }
 
@@ -104,6 +174,8 @@ export async function executeNativeDesktopStatus(options: NativeDesktopStatusOpt
       throw failure("Invalid native status deadline.", "native-deadline");
     const readMarker = options.readMarker ?? (() => readDesktopMarker(desktopMarkerPath()));
     const marker = readMarker();
+    if (options.forInventory && marker && marker.owner !== "sse")
+      throw new DesktopMarkerError("Die Fenstersuche benötigt einen SSE-Desktop.", "desktop-marker-owner");
     const remaining = Math.floor(options.timeoutMs - (performance.now() - start));
     if (remaining < 1) throw failure("Native status deadline exceeded before launch.", "native-timeout");
     const result = marker ? await readNativeStatus(marker, { ...options, timeoutMs: remaining }) : {

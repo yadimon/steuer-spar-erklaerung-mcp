@@ -1,18 +1,33 @@
 # Optionaler Qt-Pfad
 
-Die API kann `get_value`, `table_read`, `snapshot`, `find`, `read_page`,
-`subpages`, `known_page_state`, `positions`, `ustva_read`,
-`receipt_manager_list`, `receipt_manager_read`, `receipt_manager_action`, `receipt_manager_update`, `receipt_manager_link`,
-`receipt_manager_classification_options`, `receipt_manager_classify`,
-`page`, `ui_state`, `help`, `read_table`, `checker_results` und `goto`
-über eine dauerhaft gebundene Qt-Verbindung ausführen. Der normale Runtime-Start aktiviert diesen Pfad nur,
-wenn die Konfigurationsdatei `qtNativeRuntime` enthält. Dafür wird ein separates,
-kompatibles natives Paket benötigt; die npm-Pakete enthalten diesen Qt-Helfer
-noch nicht. Dasselbe Paket führt `desktop_status` und `desktop_start` direkt über Win32 aus;
-`desktop_stop` verwendet einen externen C++-Helfer mit Win32 und COM-UIA.
-Die übrigen Operationen behalten ihre bestehenden Ausführungspfade.
+Die [Native-Matrix](NATIVE-COVERAGE.md) zählt 61 API-Operationen mit mindestens
+einem Qt-Pfad. 55 davon stehen im normalen Betrieb zur Verfügung, sechs
+erfordern eine interne Testfreigabe. Der [Qt-Executor](../src/qt-native-executor.ts)
+registriert 33 Operationen. Die übrigen 28 nutzen Qt in bestimmten Profilen
+oder zusammengesetzten Abläufen. Mehrere Varianten zählen einmal.
 
-Die Liste beschreibt vorhandene Handler, keine pauschale Nutzungsfreigabe.
+Die Konfiguration `qtNativeRuntime` aktiviert das separat gebaute, kompatible
+Paket. Die npm-Pakete enthalten es noch nicht. Der externe Windows-Helfer
+desselben Pakets unterstützt zehn weitere Operationen. Er prüft beispielsweise
+Produkt und Instanzen und verwaltet den Prozess auf dem sichtbaren oder
+isolierten Desktop. Für die Kombination aus Qt und externem Helfer bei
+`dialog_list` ist der Fensterzustand ausschlaggebend.
+Auf „Beiträge, Gebühren und Abgaben“ laufen auch `table_add`, `table_add_rows`, `table_update` für eine
+einzelne Bezeichnung oder einen Betrag ohne Umsatzsteuer und `table_delete`
+über Qt. Die Operationen prüfen die komplette Tabelle und die Seitensumme
+und benötigen keinen Vordergrundwechsel. Mit `focuslessOnly: true` endet ein
+Auftrag außerhalb dieses Pfads vor jedem Worker-Aufruf. Bei anderen Tabellen kann der
+Worker die von Qt geprüfte Runtime-ID der Zielzelle übernehmen.
+Auch die vier [UStVA-Aktionen](UMSATZSTEUER-VORANMELDUNG.md) nutzen die
+gebundene Qt-Verbindung. Für `checker_run` gilt der profilierte Werkzeugleistenweg
+der Gewinnermittlung und Gewinn-Erfassung.
+
+Das [Routing](../src/qt-native-routing.ts) kann eine nicht unterstützte
+Variante vor der ersten Aktion mit dem verbleibenden Zeitbudget an den Worker
+übergeben. Eine Ablehnung oder ein Fehler des gewählten Qt-Pfads beendet den
+Auftrag. Bei fehlender Quittung oder unklarem Ausgang wird die Aktion weder
+in Qt noch durch den Worker wiederholt.
+
 Im normalen API-/MCP-Betrieb bleibt von den BelegManager-Operationen nur
 `receipt_manager_list` freigegeben. Die neun anderen BelegManager-Operationen
 stoppen mit `foreground-required-operation-disabled` vor jedem UI-Zugriff.
@@ -39,7 +54,7 @@ weder eine allgemeine Höchstlaufzeit noch eine Freigabe aller Schreibwege.
 | Node.js-API | Verträge, Ressourcen, Fristen, Komposition und direkte Dateioperationen | Einziger öffentlicher Ausführungseinstieg für MCP |
 | PowerShell mit C#-Helfer `sse-native.dll` | Bestehende UIA-/Win32-Operationen in isolierten Workerprozessen | Bleibt für nicht migrierte und ausdrücklich gewählte Workerwege zuständig |
 | C++-Brücke `sse-qt-read.dll` | Gebundene Qt-Lesungen und eng begrenzte, quittierte Widgetaktionen | Separates, optionales Paket; kein allgemeiner Schreibzugriff |
-| Externer C++-Loader `bridge-load.exe` | Produktprüfung, Bindung, Broker sowie Desktop-Lebenszyklus | Status und Start mit Win32; Stop zusätzlich mit begrenztem COM-UIA |
+| Externer C++-Loader `bridge-load.exe` | Produkt- und Fensterprüfung, Prozesssteuerung, Bindung und Broker | Win32 sowie begrenzte COM-UIA-Abfragen und Windows-OCR |
 
 ```mermaid
 flowchart TD
@@ -48,10 +63,11 @@ flowchart TD
     Route --> Local["Direkte Node-Dateioperation"]
     Route --> Worker["Isolierter PowerShell-/C#-Worker"]
     Route --> Config["Optional: qtNativeRuntime + geprüftes Paket"]
-    Config --> Desktop["Desktopstatus / Start / Stop: externer Helfer"]
+    Config --> Desktop["Produkt, Fenster und Prozesssteuerung über den Windows-Helfer"]
     Config --> Bind["Qt-Operation: Ziel prüfen und Broker binden"]
     Bind --> Qt["Frischer Zugriff im Qt-GUI-Thread"]
     Qt --> Result["Gebundenes Ergebnis oder ausdrücklicher Fehler"]
+    Desktop --> Result
     Result -->|"nur bei outcomeUnknown"| Unknown["Unbekannter Ausgang: Zustand abgleichen"]
 ```
 
@@ -132,6 +148,32 @@ einem fehlgeschlagenen nativen Modellread. Cursorlesen kann Fokus oder Auswahl
 bewegen und bleibt ein gezielter Ausweichweg. Für gewöhnliches Lesen ist der
 direkte Modellpfad bei aktiviertem Qt-Paket vorzuziehen.
 
+### Zeilen auf „Beiträge, Gebühren und Abgaben“
+
+Für `table_add` und `table_add_rows` bindet Qt die sieben Spalten von
+`/.Bankgebuehren.Tab` und die erste „Summe“. Ein Beispiel für `werte` ist
+`["", "12.03", "Kontoführung", "7,50"]`. Datum (TT.MM) und Bezeichnung
+sind optional. Die Nummer und die Umsatzsteuerspalten bleiben leer.
+Nur ein von null verschiedener Betrag legt eine Zeile an. Bei gesetztem
+`expectedAfter` prüft die API vor der ersten Änderung die erwartete Summe
+aller Einträge. `focuslessOnly: true` begrenzt den Auftrag auf den Qt-Pfad.
+
+Die Brücke bindet die letzte freie Zeile und ihre Standardwerte. Sie setzt
+zuerst den Betrag über `Qt::EditRole`, danach gegebenenfalls Datum und
+Bezeichnung. Vor jeder Folgezeile prüft die API den vollständigen bisherigen
+Bestand, die neue Zeile, die freie Folgezeile, Netto- und Seitensumme,
+Fenstertitel, Speicherstatus und neue Prüfermeldungen. Der interne
+Seitensnapshot spart die bereits über das Modell geprüften Tabellenzellen
+aus. Der öffentliche `snapshot` behält sie. Bei leerer Nummer verlangen
+Korrektur und Löschen eine frische `targetRid` der Zelle samt passendem Text.
+
+Ein Qt-Abbruch nach dem ersten Schreibversuch kann Änderungen hinterlassen.
+`completedCount` zählt ausschließlich vollständig geprüfte Zeilen. Auch die
+nächste Zeile kann bereits Werte enthalten. Bei `reconciliationRequired`
+oder `outcomeUnknown` zuerst das vollständige Modell mit `table_read` und
+die Seitensumme abgleichen. Es gibt keinen automatischen zweiten Versuch
+und kein ungeprüftes Zurückschreiben.
+
 Geschütztes Cursorlesen mit `noKeys: false` verwendet für nummerierte Tabellen
 den einzelnen Modell-Schrittweg. Bereits ein `Nr.`- beziehungsweise `Nr`-Header
 in einer der beiden Beobachtungen verlangt dessen vollständige gemeinsame
@@ -192,8 +234,10 @@ tatsächlichen SSE-Hängers. Sie ersetzen keine Live-Abnahme des konkreten Pfads
 
 ## Prozesswechsel und sichere Freigabe
 
-Nach einem erfolgreichen Prozess- oder Fallwechsel verwirft die Runtime die
-betroffene native Bindung. `close` berücksichtigt die beendete PID; `save_as`
+Vor nativem `close`, `desktop_start` oder `desktop_stop` baut die Runtime
+bestehende Qt-Verbindungen innerhalb des Aufrufbudgets ab. Nach einem
+erfolgreichen Prozess- oder Fallwechsel über den Worker verwirft sie die
+betroffene Bindung. `close` berücksichtigt die beendete PID. `save_as`
 invalidiert die adressierte Fallbindung. Fehlt eine sichere Zielidentität,
 werden die nicht mehr belegbaren Bindungen verworfen. Ein verifiziertes
 `window_close`, das ausschließlich ein bekanntes Nebenfenster entfernt, erhält
@@ -226,11 +270,68 @@ Bleibt die Sperre dauerhaft bestehen, müssen Brokeridentität und Prozessende
 außerhalb der blockierten Worker-Aufrufe geklärt werden. Danach kann die API
 neu gestartet werden; ein SSE-Fensterstatus allein bestätigt kein Brokerende.
 
-Die [Native-Abdeckungsmatrix](NATIVE-COVERAGE.md) zählt alle 102 API-Operationen:
-22 direkte optionale Qt-Handler und 80 ohne direkten Qt-Pfad. Sie trennt
+Die [Native-Abdeckungsmatrix](NATIVE-COVERAGE.md) zählt die API-Operationen
+mit direktem optionalem Qt-Pfad einschließlich der profilierten Teilwege. Sie trennt
 diesen Stand von funktionaler Live-Abdeckung und noch erforderlicher Integration.
 `sse-native.dll` bezeichnet dagegen die bestehende C#-Worker-Hilfsbibliothek;
 die hier beschriebene C++-Brücke verwendet `sse-qt-read.dll` in SSE.
+
+## Produkt, Instanzen und Fenster
+
+Die [native Produktabfrage](../src/native-product.ts) verwendet den externen
+Win32-Helfer. `product_info` prüft die konfigurierte Installation, die
+Produktversion und laufende Prozesse. `instances` ordnet Hauptfenstern den
+erkennbaren Fall und die Pfadquelle zu. Die API liest auf Wunsch mit
+`includeHash: true` den Dateihash. Ein gekürzter Titel allein belegt keinen
+vollständigen Pfad.
+
+`health` kann ein nicht laufendes Produkt bestätigen. Bei laufendem Produkt
+braucht der direkte Weg eine eindeutige Instanz, eine erklärbare Fensterliste
+und die UIA-Kanarienabfrage. Für komplexere Zustände übernimmt der Worker
+die Dialog- und Prozessprüfung. Die [Sitzungsprüfung](../src/qt-native-health.ts)
+fragt zuvor bestehende Qt-Verbindungen ab. Eine offene Quittung oder
+erforderliche Wiederherstellung sperrt die Freigabe. Ein Kaltstart dieser
+Abfrage erzeugt keine Qt-Sitzung.
+
+`windows` verwendet für SSE auf dem sichtbaren Desktop das Produktinventar,
+auf dem markierten Desktop die Statusabfrage mit Prozess- und Eigentumsprüfung.
+Die Koordinaten erfordern den bestätigten DPI-Kontext. `dialog_list` kann
+eine leere Dialogliste direkt über Win32 liefern. Eine profilierte
+Prüfungswarnung hat einen eigenen [Qt-Weg](#menüs-und-nebenfenster).
+Andere Dialoge und das SteuertippsCenter erfordern die Worker-Prüfung.
+
+`window_restore` bindet PID, HWND und Titelfingerabdruck. Der Helfer kann
+den bereits normalen Zustand bestätigen. Ein minimiertes Hauptfenster
+stellt er nur auf dem eigenen markierten SSE-Desktop wieder her. Er prüft
+bestehende Qt-Bindungen des Ziels und vergleicht die Nebenfenster vor und
+nach dem Auftrag. Ein zuvor verborgenes katalogisiertes Werkzeug darf mit
+identischer Eigentümerbindung und Normalposition wieder sichtbar werden.
+
+## Sichtbarer Start und Abschluss
+
+[Start](../src/native-launch.ts) und [Bereitschaftsprüfung](../src/native-launch-probe.ts)
+sind getrennte Schritte von `launch`. Ohne Desktopmarkierung kann der Helfer
+das geprüfte Programm auf dem interaktiven Desktop einmal starten.
+Voraussetzungen sind ein unterstütztes Vollprofil, die passende Programmdatei
+einschließlich Hash, ein zulässiger Modus und gegebenenfalls ein kompatibler
+Fall. Der Helfer prüft vor dem Start Controller, Prozesslebensdauer und die
+weiterhin fehlende Markierung. Die Quittung enthält PID und Erstellungszeit.
+
+Die Probe kann auch einen vom Worker gestarteten Prozess prüfen. Sie bindet
+Programm, Startzeitfenster, PID und bei nativem Start die exakte Erstellungszeit.
+Drei stabile Beobachtungen und ein abschließender Vergleich der Fensterliste
+sichern die Bereitschaft. Bei unklaren Fenstern kann der Worker innerhalb der
+Restfrist die UIA-/MSAA-Prüfung übernehmen. Die Übergabe betrifft nur die
+Lesung. Nach einer fehlenden Startquittung bleibt der Prozesszustand zu klären.
+
+[Schließen](../src/native-close.ts) über `close` bindet das Hauptfenster
+der sichtbaren Instanz und hält das Prozessobjekt. Der Helfer prüft den
+Speicherzustand über COM-UIA und sendet einmal `WM_CLOSE`. Ein bekanntes,
+eindeutig zugeordnetes Tipps-Fenster darf beim normalen Schließen mit
+verschwinden. `save: true` ist gesperrt. Ungespeicherte Änderungen erfordern
+vorheriges Speichern oder `discardChanges: true`. Auch `force: true` oder
+das Beenden eines hängenden Prozesses setzt die ausdrückliche Freigabe zum
+Verwerfen voraus. Ein Erfolg erfordert das bestätigte Prozessende.
 
 ## Desktopstatus, Start und Stop
 
@@ -314,6 +415,12 @@ diese gezielt schließen und erst auf dem leeren Desktop die Stale-Marker-
 Bereinigung eines folgenden `desktop_start` verwenden. Ein erneuter Stop
 einer bereits beendeten Owner-PID ist kein zusätzlicher Schließversuch.
 
+Bricht die Fenstererfassung nach dem Schließen des Hauptfensters ab, wartet
+der Helfer höchstens bis zum bisherigen Fristende auf das gehaltene
+Prozessobjekt. Er wiederholt keine Eingabe und erzwingt kein Prozessende.
+Nur bei bestätigtem Prozessende und nach erneuter Prüfung auf weitere
+Instanzen darf er die Markierung entfernen. Andernfalls bleibt sie erhalten.
+
 Die an native Start- und Stop-Helfer übergebenen Budgets sind auf höchstens
 120 Sekunden begrenzt. Größere gültige API-Fristen erweitern diese Helfergrenze
 nicht; kürzere Aufruferfristen bleiben kürzer. Der vorherige Session-Abbau
@@ -342,6 +449,11 @@ Qt-Seiten-Readback, normalem Prozessende und Markerabbau. Tatsächliche
 SSE-Speicherdialoge und Hilfsfenster benötigen einen eigenen Live-Nachweis.
 
 ## Lese- und Navigationsverträge
+
+`tree_scroll` und `tree_top` steuern die vertikale Bildlaufleiste des
+Navigationsbaums. Der direkte Zugriff auf die Qt-Ansicht funktioniert auch
+auf dem versteckten Desktop. Aktueller Modellpfad und Auswahl müssen
+unverändert bleiben. Am bereits erreichten Rand entfällt der Schreibzugriff.
 
 `snapshot` liest den Qt-Accessibility-Baum im GUI-Thread. Es liefert die bestehenden
 Knotenfelder und UIA-kompatible `rid`-Referenzen, auch an nativen Kindfenstergrenzen.
@@ -415,9 +527,9 @@ ein weiterhin unvollständiges Inventar bleibt ein Fehler.
 `ustva_read` projiziert einen einzelnen gebundenen GUI-Thread-Snapshot
 in dasselbe fachliche UStVA-Modell wie der bisherige Worker-Pfad. Ein modaler
 Dialog oder ein abgeschnittener Baum bricht die Lesung fail-closed ab; die
-Übermittlung bleibt gesperrt. Die übrigen Seiten- und UStVA-Operationen, etwa
-`read_full` und die UStVA-Schreibwege, benutzen weiterhin ihre bestehenden
-Pfade. `receipt_manager_list` liest das katalogisierte nichtmodale BelegManager-
+Übermittlung bleibt gesperrt. `ustva_select_period`, `ustva_open_section`,
+`ustva_set_flag` und `ustva_change_value` verwenden dieselbe Seitenprojektion
+für die Kontrolle nach der Aktion. `receipt_manager_list` liest das katalogisierte nichtmodale BelegManager-
 Fenster und den Dirty-State des gebundenen Hauptfensters direkt aus zwei
 begrenzten Qt-Snapshots. Runtime-IDs und Fingerprints bleiben mit den bestehenden
 quittierten Belegmutationen kompatibel; eine nicht vollständig exponierte Liste
@@ -430,6 +542,12 @@ Runtime-ID, das Fenster und die Viewportposition den hierarchischen Modellindex;
 ein abgeflachter Accessibility-Zeilenindex wird nicht als Wurzelindex verwendet.
 Der gebundene Index wird über das vorhandene Qt-Signal `gotoModelIndex` geöffnet;
 eine bloße Auswahl oder ein physischer Mausklick ist dafür nicht erforderlich.
+Bei eingeklappten Zweigen kann die Brücke das begrenzte Navigationsmodell
+nach einem exakten Namen durchsuchen. Ein eindeutiger, auswählbarer Treffer
+bindet Baum, Modell, sämtliche Vorfahren, Startseite und Fenster. Direkt
+vor der Aktivierung werden Pfad und Übermittlungssperre erneut geprüft.
+Mehrdeutige, unvollständige oder gesperrte Treffer stoppen die Navigation.
+Erst eine vollständige Suche ohne Treffer gibt den bisherigen Suchweg frei.
 Die globale Suche bindet Feldvorwert, Suchschaltfläche und die Titelspalte des
 Ergebnisses. Der bestehende Formularpfad berücksichtigt Rückwärtsverlauf,
 Wiederholungen, Überschreiten, Stillstand und Prüferdialoge. Bei nummerierten
@@ -483,7 +601,204 @@ Ein unveränderter Auftrag schließt mit Abbrechen. Unbestätigte Änderungen we
 weder wiederholt noch durch eine Gegenänderung verdeckt; unsichere Zustände melden
 `cleanupRequired`. Batch- und Legacy-Einzelmodus behalten ihre API-Verträge.
 
-## Seiten, Nebenfenster und Prüfer
+## Speichern
+
+Für `save` muss der aktuelle vollständige Pfad aus dem Titel oder der
+Qt-Dokumenteigenschaft hervorgehen. Ein Startargument allein reicht auch
+bei passendem Dateinamen und Hash nicht. Bei gekürztem Titel ohne aktuellen
+Qt-Pfad, offener Suche, Korrekturen und Fällen mit vorhandenem oder
+unbekanntem Übermittlungsstatus gilt weiterhin der Worker-Vertrag.
+Die API prüft den Vorher-Hash und den stabilen Dateistand. Der GUI-Thread
+bindet den Schalter „Sichern“ an Hauptfenster, Fall und Seite und vergleicht
+den Hash unmittelbar vor dem Auslösen erneut. Dafür muss die Datei auf
+einem lokalen Festlaufwerk liegen und darf höchstens 64 MiB groß sein.
+Während dieser Prüfung ist sie gegen Änderungen gesperrt. SSE benötigt
+die Freigabe zum Austausch der Datei beim Speichern. Bei bereits
+deaktiviertem Schalter wird der Zustand erneut gelesen.
+
+Nach der einmaligen Aktivierung wartet die API auf die beständige
+Deaktivierung des Schalters, bevor sie die Datei erneut öffnet. Sie prüft
+Hashwechsel, nicht rückläufige Schreibzeit, Fallart, Jahr, Übermittlungsstatus,
+Dateipfad und Fensterzustand. Ein unbestätigter Ausgang erfordert den
+Abgleich von Datei und SSE-Fenster. Die API wiederholt das Speichern nicht.
+
+## Profilierte Feldänderungen
+
+Im [Produktprofil 2025](../src/qt-native-public-profile.ts) benötigt `toggle`
+ein eindeutig gebundenes binäres Kontrollkästchen mit dem Katalogeintrag
+`sse_toggle`. `tracked_set_value` ist auf einzeilige Textfelder mit geprüftem
+Fallpfad und Hash begrenzt. Unter `gew_erfass.allgemeine_angaben_unternehmen`
+sind `name_unternehmer`, `vorname_unternehmer`, `firmenname`,
+`art_des_unternehmens`, `strasse` und `adressergaenzung` freigegeben.
+Auf der Wirtschaftsgutseite von `Gew` und `GewErfass` ist es `belegnummer`.
+Für beide Operationen muss der Katalog das Rücklesen des Feldes ohne
+Ergebnisvergleich oder Seitensummen vorsehen.
+
+Auf dem sichtbaren Desktop muss `trackResults: false` bei den Textfeldern
+ausdrücklich gesetzt sein. Auf dem isolierten Desktop gilt dies auch als
+Standard. Angeforderte Ergebnis- oder Summenvergleiche und andere Feldprofile
+bleiben beim Worker. Unzulässiger Text in einem erkannten Profil wird abgelehnt.
+Die API prüft vor jeder Änderung den Vorwert und anschließend den Zielwert
+und Speicherstatus. Ein bereits erreichter Zielwert wird ohne Eingriff geprüft.
+Öffnet das Textfeld beim Einfügen eine eigene Vervollständigungsliste, darf
+die Brücke ausschließlich das zu diesem Feld und Modell gehörende Popup
+ausblenden. Sie wählt keinen Vorschlag aus. Ein fremdes Popup stoppt den
+Commit und erfordert die Kontrolle des Feldzustands.
+
+`fill_fields` prüft vorab, ob sämtliche Schritte unterschiedliche unterstützte
+Textfelder auf derselben Seite betreffen. Prozess, Fenster, Fallpfad, Hash und
+`trackResults` müssen im ganzen Plan übereinstimmen. Ein nicht unterstützter
+Plan bleibt als Ganzes beim Worker. Die [Qt-Sitzung](../src/qt-native-public-bulk.ts)
+prüft Vorwerte und liest das Ergebnis jedes Schritts sowie abschließend die
+Seite zurück. Eine Rücknahme setzt eine unveränderte Bindung und den erneuten
+Nachweis der eigenen Werte voraus. Bei ungeklärtem Ausgang oder verlorener
+Bindung endet der Plan ohne weitere Schreibversuche.
+
+## Navigationsschaltflächen
+
+`click` kann die fünf Schaltflächen aus [USTVA_SECTIONS](../src/ustva.ts)
+auf der Seite „Umsatzsteuer-Voranmeldungen“ direkt aufrufen. In der
+Gewinn-Erfassung führen zwei weitere Bindungen von „Allgemeine Angaben zum
+Unternehmen“ zum Themenfilter Umsatzsteuer und zu den Finanzamtsangaben.
+Voraussetzungen sind die genaue AutomationId aus dem
+[Navigationsprofil](../src/qt-native-navigation-buttons.ts), die passende
+Fallart und beide Seitenüberschriften. Der Aufruf prüft die tatsächliche
+Zielseite und den unveränderten Speicherzustand. Nach einem ausgelösten
+Qt-Befehl gibt es keinen Mausklick zur Wiederholung. Andere Aufrufe wie
+Radioauswahl, Baumerweiterung oder die freie Textsuche bleiben beim Worker.
+
+## Menüs und Nebenfenster
+
+`menu` liest ohne `name` und ohne `alle: true` die Menüleiste. Mit `name`
+öffnet die API ein eindeutig passendes, freigegebenes Hauptmenü oder liest
+das bereits offene Menü desselben Namens. Es bleibt anschließend geöffnet.
+`alle: true` erfordert geschlossene Menüs und liest die Hauptmenüs von links
+nach rechts. Übermittlungsmenüs werden als gesperrt aufgeführt. Die API
+schließt jedes selbst geöffnete Menü vor dem nächsten. `menu_close` schließt
+nur das gebundene aktive Menü, falls ein angegebener Name dazu passt.
+Erfolg verlangt, dass anschließend kein Popup mehr sichtbar ist.
+
+`menu_click` unterstützt im offenen Menü „Extras“ ausschließlich die
+exakten Einträge „Steuerprüfer“ und „Werte-Info Strg+F8“. Das zugehörige
+Werkzeug muss geschlossen sein. Die [Menüaktion](../src/qt-native-menu-trigger.ts)
+benötigt genau einen aktiven, gebundenen Eintrag. Nach dem Auslösen prüft
+die API das geschlossene Menü, das neu sichtbare Werkzeug, unveränderte
+Nebenfenster und den Speicherstatus. Andere Einträge behalten den Worker-Weg.
+
+Die [Menübrücke](../native/qt/bridge-menu.h) prüft Qt-Menü, Popup-Fenster
+und gegebenenfalls Schatten zusammen. Sie sendet keine Tasten und holt SSE
+nicht in den Vordergrund. Auf dem interaktiven Desktop muss das Hauptfenster
+für die Menüaktion bereits im Vordergrund sein. Andernfalls übernimmt der
+Worker vor der Aktion. Dasselbe gilt, wenn die erste Zustandsabfrage das
+Menüprotokoll ausdrücklich als nicht unterstützt meldet.
+
+`window_close` und `dismiss` dürfen über Qt genau ein nichtmodales Fenster
+„Steuer-Spar-Tipps“ oder das Vergleichsfenster der Werte-Info schließen.
+`window_close` bindet PID und Fensterhandle sowie Titel oder Titelfingerabdruck.
+`dismiss` kann auch bestätigen, dass kein Nebenfenster offen ist.
+Mehrere Nebenfenster und andere Dialogtypen bleiben beim Worker.
+Nach dem Schließen muss das ursprüngliche Fensterhandle verschwunden sein.
+Alle anderen Fenster müssen unverändert nachweisbar bleiben.
+
+Für diese Fensterprüfung und `warning_popup_read` muss das Inventar alle
+sichtbaren Fenster des gebundenen Prozesses erfassen. Bei Aufrufen ohne
+Fensterhandle muss es auch die Gesamtzahl sichtbarer Produktfenster erklären.
+Die Prüfung zählt kleine UAC-Eingabeindikatoren mit, behandelt sie aber als
+Systemfenster. Dazu muss die Fensterklasse mit `UAC` und einem Leerzeichen
+oder Unterstrich beginnen. Das Fenster darf höchstens 80 × 80 Pixel messen.
+Andere unbenannte Fenster verhindern diesen Qt-Pfad.
+
+`warning_popup_read` kann die Abwesenheit einer Warnung über Fensterinventar,
+Hauptfenster und Qt-Modalzustand bestätigen. Bei `ocr: false` liefert
+`qt-title-actions` die zugänglichen Titel und Aktionen ohne Bild und
+`bodyFingerprint`. Damit ist eine Antwort auf den Prüfhinweis ausgeschlossen.
+
+Eine einzelne aktive modale Warnung „Die Prüfung hat ergeben …“ kann die
+[Dialogprüfung](../src/qt-native-dialog-proof.ts) über den gebundenen Qt-Baum
+und eine unabhängige COM-UIA-Abfrage im Broker bestätigen. `dialog_list`
+liefert dabei die Dialogstruktur und ihren `fingerprint`. Für die
+Standardlesung von `warning_popup_read` rendert die Brücke das Warnfenster
+in den Speicher. Der Broker liest den Fließtext mit Windows-OCR. Die API
+prüft die Struktur und das Bild erneut und bildet `bodyFingerprint` als
+SHA-256 des erkannten UTF-8-Textes. Nur `includeImage: true` gibt das Bild
+zurück. Leerer OCR-Text genügt nicht.
+
+`dialog_answer` unterstützt über Qt nur „Jetzt ignorieren“ für diese
+Prüfungswarnung im Vollprofil 2025. HWND und beide Fingerabdrücke müssen
+frisch passen. Ein Übermittlungsbezug sperrt die Aktion. Vor dem einmaligen
+Klick prüft die Brücke die aktive modale Bindung, die genaue Schaltfläche,
+den Eingabestand, Baum und Bild. Anschließend prüft sie das Verschwinden
+des Dialogs sowie den Fensterbestand und meldet den Speicherzustand vor
+und nach der Aktion. Für Wiederherstellung, Aktualisierung und sonstige
+Dialogantworten gelten die bisherigen Worker-Regeln.
+
+## Diagnose und Sammlung
+
+`accessibility_probe` kann eine Schaltfläche oder einen Menüeintrag mit
+aktueller UIA-Runtime-ID (`42.`) untersuchen. Für diesen Weg müssen Qt und
+der externe COM-UIA-Leser die Knotenreihenfolge, die Elternkette bis zum
+Hauptfenster und die Geometrie bestätigen. Bei `includeRaw: true` muss der
+Knoten auch in der RawView ein Blatt sein. Zusätzliche Namens-, Typ- oder
+AutomationId-Selektoren, MSAA und komplexere Elemente bleiben beim Worker.
+Die [Probe](../src/qt-native-accessibility-probe.ts) führt keine Aktion aus.
+
+`screenshot` bindet das sichtbare, nicht minimierte Hauptfenster und lässt
+es einschließlich Rahmen über `PrintWindow` zeichnen. Es werden keine
+Desktop-Pixel gelesen. Größe, PID und HWND müssen unverändert sein. Die
+API prüft das PNG vor der Ausgabe. `includeImage: true` liefert zusätzlich
+die Bilddaten.
+
+`collect` liest im Profil 2025 ein bis fünf Seiten je Segment, standardmäßig
+drei. Vor den Seitenlesungen und nach „Weiter“ prüft die
+[Sitzung](../src/qt-native-collect-session.ts) den privaten Speicher
+(höchstens 1536 MiB und höchstens 512 MiB Zuwachs), die externe
+UIA-Kanarienabfrage (höchstens 1500 ms), die Fallbindung und auf dem
+interaktiven Desktop den Eingabestand. „Weiter“ muss eindeutig an die
+aktuelle Seite gebunden sein. Auch am Limit kann der Aufruf bereits zur
+Folgeseite wechseln. `advancedAfterLastCaptured` und `currentHeadingAfter`
+geben den bestätigten Stand an. Nur `end-of-branch` belegt Vollständigkeit
+für den ab der Startseite erreichbaren Blätterpfad. Dialoge, Zyklen,
+abgeschnittene Bäume oder fehlender Fortschritt beenden das Segment.
+
+Mit `resultRef` veröffentlicht die [Dateiausgabe](../src/qt-native-diagnostic-file.ts)
+das PNG bzw. JSON unter einem freien Namen im Ergebnisordner. Die API prüft
+Ordner und Dateiidentität und liest den Hash zurück. Ein vorhandenes Ziel
+wird nie ersetzt. Ohne Ausgabedatei liefert `collect` die Seiten inline.
+
+`scroll` mit `mode: "list"` gleicht die Qt-Knoten mit einem externen
+Nachweis der COM-UIA-Scrollmuster ab. Fehlt ein verlangtes Muster nachweislich,
+endet der Auftrag mit `no-scroll-pattern`. Für eine Bewegung über die
+Windows-Muster bleibt der Worker zuständig. `scroll_page`, `tree_top` und
+`tree_scroll` besitzen eigene Qt-Aktionen.
+
+## Seiten und Prüfer
+
+`read_full` und `scroll_page` binden die Scrollfläche des aktuellen Formulars.
+Beim Zusammenführen der Lesestufen bleiben feste Kopf- und Fußzeilen vom
+beweglichen Inhalt getrennt. Nach vollständigem Lesen steht die Seite oben.
+Die Einführung liefert nur die zugänglichen Zeilen des eingebetteten Dokuments.
+`result_details` und `ui_state` prüfen für die Werte-Info die vollständige
+Vergleichstabelle einschließlich nicht sichtbarer Modellzeilen.
+
+`combo_options` und `combo_select` lesen
+eine geschlossene, flache Auswahlliste einschließlich der unsichtbaren
+Einträge. Für die Auswahl müssen Feld, Modell, bisheriger Wert und
+eindeutiger Zieltext stimmen. `set_value` bleibt auf das globale Suchfeld
+mit frischer Runtime-ID beschränkt. `check` liest die Hinweise der Seite.
+`checker_run` startet den globalen Prüfer über den ausgeschalteten,
+profilierten Schalter. Bei aktiver Leiste liest die API nur das Ergebnis.
+`checker_open` benötigt die exakte, eindeutige Meldung und eine vollständige
+Liste. Es kann den Prüfer über denselben profilierten Start öffnen. Die
+[Prüferbindung](../src/qt-native-checker-session.ts) prüft Baum, Modellzeile
+und strukturierten Kartentext vor und nach dem Aufklappen. Eine geöffnete
+Karte bleibt offen. `checker_detail` liest eine bereits aufgeklappte Karte.
+Der Qt-Weg folgt keinen Links und liefert Text ohne OCR und Kontrollbild.
+`checker_reset` bindet vorab bis zu 40 offene Karten, klappt sie von unten
+nach oben ein und prüft nach jeder Karte die Meldungsliste. Ohne offene
+Karten genügt die vollständige Lesung. Bei geschlossener Leiste endet der
+Reset mit `precondition-failed`.
+`checker_close` bindet die Schließen-Schaltfläche an die Titelleiste
+des Prüfers und prüft anschließend Seite und Speicherstatus.
 
 `page`, `help`, `read_table` und `checker_results` projizieren jeweils einen
 frischen, gebundenen GUI-Thread-Snapshot in genau die Ergebnisform des bisherigen
@@ -705,9 +1020,11 @@ den verweigerten Einstieg.
 ## Natives Paket selbst bauen
 
 Die C++-Quellen und der Paketbau liegen unter [native/qt](../native/qt/CMakeLists.txt).
-Voraussetzungen sind Windows x64, MSVC, CMake ab 3.24, Node.js und das Qt-6.9.2-SDK
-für MSVC x64 einschließlich privater Gui-Header. Der normale npm-Build benötigt dieses zusätzliche SDK nicht.
-In einem x64-Entwicklerterminal von Visual Studio aus dem Projektverzeichnis:
+Voraussetzungen sind Windows x64, MSVC, ein Windows-SDK mit C++/WinRT
+und `WindowsApp.lib`, CMake ab 3.24, Node.js und das Qt-6.9.2-SDK für
+MSVC x64 einschließlich privater Gui-Header. Der normale npm-Build benötigt
+das zusätzliche Qt-SDK nicht. Für die OCR-Prüfung muss Windows eine
+unterstützte Erkennungssprache des Benutzerprofils bereitstellen.
 
 ```powershell
 npm run build
@@ -739,11 +1056,10 @@ Der explizite CTest-Lauf erstellt eine eigene, nicht aktive Windows-Arbeitsfläc
 und startet dort synthetische Qt-Fenster. Er verwendet das gebaute Paket und den
 regulären API-Prozess, mit einer ausdrücklich synthetischen Testabhängigkeit für
 die Profilauswahl. Das Fensterinventar wird tatsächlich über Win32 gelesen.
-Geprüft werden frische HTTP-Lesewerte,
-Tabellen, Fenster-/Objektlebensdauer, Passwortfelder und Helfer-Shutdown. Das ist
-kein Funktionsnachweis an einer installierten SSE. Freie Feld-, Tabellen-,
-Speichermutationen bleiben gesperrt; quittierte Widgetaktionen stehen ausschließlich
-den gebundenen Navigationen und katalogisierten Belegtransaktionen zur Verfügung.
+Geprüft werden unter anderem frische HTTP-Lesewerte, Tabellen, Fenster-
+und Objektlebensdauer, Passwortfelder, Menüaktionen, Warnungsantworten,
+Vervollständigungslisten und das Beenden der Helfer. Diese synthetischen
+Prüfungen ersetzen keinen Funktionsnachweis an einer installierten SSE.
 
 Der einzelne CTest `native-edit-length` prüft dagegen ausschließlich den
 privaten Schreibhelfer an nie angezeigten Offscreen-Widgets, ohne native
@@ -795,7 +1111,7 @@ Aktivieren dieses Pfades.
 
 ## Bindung, Fehler und Laufzeit
 
-Beim ersten nativen Leseaufruf liest Node den bestehenden Desktop-Marker mit
+Beim ersten Qt-Leseaufruf liest Node den bestehenden Desktop-Marker mit
 demselben strengen Parser wie der Worker. Ein beschädigter oder fremder Marker
 führt zum Abbruch. Ein eigener, rein lesender Win32-Helfer findet auf dieser
 Arbeitsfläche das Hauptfenster der konfigurierten Installation und bestätigt

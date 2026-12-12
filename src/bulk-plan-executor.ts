@@ -1,4 +1,4 @@
-import type { SseApiOperation, WorkerResult } from "./api-contract.js";
+import { DEFAULT_OPERATION_TIMEOUT_MS, type SseApiOperation, type WorkerResult } from "./api-contract.js";
 import { ExecutorArgumentError } from "./executor-errors.js";
 import { parseApiOperationArgs } from "./operation-catalog.js";
 import {
@@ -20,6 +20,8 @@ interface BulkPlanDependencies {
   pageObjectsCatalog: PageObjectsCatalog;
   configure: (operation: SseApiOperation, args: Record<string, unknown>) => ConfiguredBulkArguments;
   worker: ScenarioExecutor;
+  native?: ((actions: readonly { id: string; args: Record<string, unknown> }[], timeoutMs: number, signal?: AbortSignal) =>
+    Promise<WorkerResult | undefined>) | undefined;
   finish: (result: WorkerResult, resourceRefs: Record<string, string>) => WorkerResult;
   executionError: (operation: SseApiOperation, error: unknown) => WorkerResult;
 }
@@ -96,6 +98,17 @@ export async function executeFillFieldsPlan(
       args: configuredChild.args,
     };
   });
+  if (dependencies.native) {
+    // Validate and bind the entire plan before deciding its single execution path.
+    const started = performance.now(), budget = timeoutMs ?? DEFAULT_OPERATION_TIMEOUT_MS;
+    const result = await dependencies.native(actions, budget, signal);
+    if (result !== undefined) return dependencies.finish(result, resourceRefs);
+    timeoutMs = Math.floor(budget - (performance.now() - started));
+    if (timeoutMs < 1 || signal?.aborted) return dependencies.finish({
+      ok: false, kind: signal?.aborted ? "aborted" : "timeout", mutationStarted: false,
+      error: "Der Feldplan wurde vor dem ersten Schreibzugriff abgebrochen.",
+    }, resourceRefs);
+  }
   const finalReadbackArgs: Record<string, unknown> = { pageId };
   for (const key of ["hwnd", "pid"] as const) {
     if (args[key] !== undefined) finalReadbackArgs[key] = args[key];

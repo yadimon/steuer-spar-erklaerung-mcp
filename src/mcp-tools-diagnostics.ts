@@ -134,7 +134,8 @@ export function registerDiagnosticTools(registry: McpRegistry): void {
       title: "SSE-Arbeitsdateien auflisten",
       description:
         "Listet maschinenneutrale Dateireferenzen, Groesse und SHA256 in einem konfigurierten API-Ressourcenbereich. " +
-        "truncated kennzeichnet eindeutig, ob weitere Dateien hinter dem angeforderten Limit liegen. " +
+        "nameContains sucht vor dem Hashen nach Teiltexten im Dateinamen. templates:. listet die installierten SSE-Musterbriefe. " +
+        "truncated zeigt an, ob weitere passende Dateien hinter dem Limit liegen. " +
         "Absolute Pfade, Pfadwechsel und symbolische Links aus dem Arbeitsbereich heraus sind gesperrt.",
     },
   );
@@ -144,7 +145,10 @@ export function registerDiagnosticTools(registry: McpRegistry): void {
     {
       title: "SSE-Textdatei lesen",
       description:
-        "Liest hoechstens 1 MiB UTF-8-Text aus einer maschinenneutralen Ressourcenreferenz und liefert SHA256. " +
+        "Liest UTF-8-Text, SSE-Briefe im RTF-Format oder eine gescannte PDF-Seite mit lokaler Windows-OCR. " +
+        "UTF-8 und format='rtf' sind auf 1 MiB begrenzt, format='pdf-ocr' auf 16 MiB. ocr nennt Seite, Seitenzahl und Erkennungssprache. " +
+        "templates:Briefname.rtf liest einen installierten SSE-Musterbrief direkt. expectedSourceHash bindet die Ausgabe an die Quelldatei. " +
+        "Betrag, Datum und Aktenzeichen aus OCR am Original pruefen. " +
         "Greift nie ueber einen frei angegebenen PC-Pfad zu. Enthaltene lokale Pfade werden sichtbar redigiert; " +
         "textRedigiert=true sperrt einen unveraenderten Schreib-Roundtrip.",
     },
@@ -367,8 +371,8 @@ export function registerDiagnosticTools(registry: McpRegistry): void {
     {
       title: "Automatische Pruefhinweise lesen",
       description:
-        "Liest das offene Qt-Fenster 'Die Pruefung hat ergeben ...' vollstaendig. Meldungstitel und " +
-        "Aktionen kommen strukturiert aus UIA; nur der von Qt nicht exponierte Fliesstext wird lokal " +
+        "Liest das offene Qt-Fenster 'Die Pruefung hat ergeben ...'. Meldungstitel und " +
+        "Aktionen kommen strukturiert aus Qt oder UIA. Bei aktivierter OCR wird der Fliesstext lokal " +
         "per Windows-OCR gelesen. Liefert den Dialog-Fingerprint fuer eine spaetere bewusste Antwort " +
         "mit sse_dialog_answer. Bei mehreren Warnfenstern kann deren exakter HWND angegeben werden. " +
         "Aendert weder Steuerdaten noch den Gelesen-/Ignoriert-Status.",

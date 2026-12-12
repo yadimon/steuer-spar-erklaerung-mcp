@@ -2,6 +2,7 @@ import type { WorkerResult } from "./api-contract.js";
 import type { ProductProfile } from "./product-profiles.js";
 import { QtNativeTransportError, type QtNativeClient } from "./qt-native-client.js";
 import { qtNativeContentBounds, qtNativeHeading } from "./qt-native-pages.js";
+import { resultDetailsFromGrid, VALUE_TABLE_SUFFIX } from "./qt-native-extra-result.js";
 import {
   auxiliaryWindowKind, byWindowArea, checkerResultComplete, checkerResults, dirtyState, isSystemOverlay, powershellCompactJson, psEquals,
   readProcessWindowInventory, resultDetailsFromNodes, splitWindowScope, textSha256, TIPS_TITLE, WERTE_INFO_TITLE,
@@ -144,11 +145,12 @@ export async function executeQtNativeUiState(
 
   let ergebnis = resultDetailsFromNodes(own, mainSnapshot.stats);
   if (werteInfo.length === 1) {
-    const tool = await readQtNativeSnapshot(client, { maxNodes: 5000, toolTitle: werteInfo[0]!.title }, budget(), signal);
+    const tool = await readQtNativeSnapshot(client, { maxNodes: 5000, toolTitle: werteInfo[0]!.title }, budget(), signal,
+      { tableProofAidSuffix: VALUE_TABLE_SUFFIX });
     nativeDurationMs += tool.nativeDurationMs;
     if (tool.hwnd !== werteInfo[0]!.hwnd) throw new QtNativeTransportError("The Werte-Info snapshot returned another window.", "native-contract");
     // The inventory proves the window; a tree without its table is 'open but unreadable', never 'not open'.
-    ergebnis = resultDetailsFromNodes(tool.nodes, tool.stats, true);
+    ergebnis = resultDetailsFromGrid(tool);
   }
 
   // This path never fingerprints a foreign dialog, so 'dialog'/'warnung' cannot occur here.

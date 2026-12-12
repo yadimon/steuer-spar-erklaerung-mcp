@@ -1,5 +1,7 @@
 #pragma once
 #include <QtWidgets/QCheckBox>
+#include <QtWidgets/QCompleter>
+#include <QtWidgets/QAbstractItemView>
 #include <QtWidgets/QTextEdit>
 #include <QtCore/QRegularExpression>
 #include <QtGui/QTextLayout>
@@ -122,6 +124,10 @@ static Json replaceAccessibleEdit(QWidget *root, QAccessibleInterface *target, c
     if (!liveRoot || !widget || !belongsTo(widget, liveRoot) || widget->thread() != QThread::currentThread()
         || state.readOnly || state.passwordEdit)
         return noMutationError("ACTION_UNSUPPORTED", "The exact target is not a writable owned Qt edit");
+    const bool plain = request.value("requirePlainLineEdit", false);
+    if (plain && (!request.contains("expectedWindowTitle") || !request.contains("expectedCasePath")
+        || !qobject_cast<QLineEdit *>(widget.data())))
+        return noMutationError("ACTION_UNSUPPORTED", "A bound plain Qt line edit is required");
     const auto observedName = accessibleText(target->text(QAccessible::Name), true);
     if (!liveRoot || !widget) return noMutationError("stale", "The exact Qt edit disappeared before preparation");
     const PreparedEditBinding binding{boundRoot, liveRoot, widget, guiSession, currentNativeDispatchFence,
@@ -142,6 +148,8 @@ static Json replaceAccessibleEdit(QWidget *root, QAccessibleInterface *target, c
             return noMutationError("EDIT_VALIDATION_FAILED", "The requested literal exceeds the Qt line edit length limit");
         const auto font = live->font();
         const auto mask = live->inputMask();
+        if (plain && (!mask.isEmpty() || live->signalsBlocked() || qobject_cast<QAbstractSpinBox *>(live->parentWidget())))
+            return noMutationError("ACTION_UNSUPPORTED", "The target is not a plain Qt line edit");
         markNativeEdit(NativeEditPhase::PrepareBefore);
         if (mask.isEmpty()) {
             // Prepare shared font/fallback caches with the actual copied font.
@@ -176,21 +184,66 @@ static Json replaceAccessibleEdit(QWidget *root, QAccessibleInterface *target, c
             || qobject_cast<QComboBox *>(live->parentWidget()) || !live->font().isCopyOf(font)
             || live->inputMask() != mask || live->maxLength() != maxLength)
             return noMutationError("stale", "The exact Qt line edit binding changed during preparation");
+        if (request.contains("expectedWindowTitle") && !qtFieldContextMatches(liveRoot, request))
+            return noMutationError("interference", "The exact field context changed during edit preparation");
+        const auto plainEditLive = [&]() {
+            return preparedEditContextLive(binding) && live && !live->signalsBlocked()
+                && live->isEnabled() && live->isVisible() && !live->isReadOnly() && live->echoMode() == QLineEdit::Normal
+                && live->inputMask().isEmpty() && !qobject_cast<QAbstractSpinBox *>(live->parentWidget())
+                && !qobject_cast<QComboBox *>(live->parentWidget());
+        };
+        if (plain && (!plainEditLive() || live->text() != expected))
+            return noMutationError("stale", "The plain edit changed during preparation");
         if (auto denied = requireEditMutationPermit(); !denied.is_null()) return denied;
         markNativeEdit(NativeEditPhase::SelectAllBefore);
         live->selectAll();
         markNativeEdit(NativeEditPhase::SelectAllAfter);
         if (!live) return error("stale", "The Qt line edit disappeared during selection");
+        if (plain && (!qtFieldContextMatches(liveRoot, request) || !plainEditLive()))
+            return error("interference", "The bound edit context changed during selection");
         if (live->text() != expected || live->isReadOnly() || !live->isEnabled())
             return error("stale", "The Qt line edit changed during selection");
         // insert preserves validation and emits textEdited as user input does.
         // setText only changes presentation for clients listening to textEdited.
+        const QPointer<QCompleter> completion(plain ? live->completer() : nullptr);
+        bool completionHidden = false;
         markNativeEdit(NativeEditPhase::InsertBefore);
         live->insert(value);
         markNativeEdit(NativeEditPhase::InsertAfter);
         if (!live) return error("stale", "The Qt line edit disappeared during insertion");
         if (live->text() != value || !live->hasAcceptableInput())
             return error("EDIT_VALIDATION_FAILED", "The requested literal was not accepted as complete Qt input");
+        if (plain) {
+            // The pre-insert guard proved no popup. Only a completion list
+            // synchronously opened by this very editor can now be hidden.
+            const QPointer<QWidget> popup(QApplication::activePopupWidget());
+            if (popup) {
+                if (!plainEditLive() || !completion || live->completer() != completion.data()
+                    || completion->widget() != live.data() || completion->completionMode() == QCompleter::InlineCompletion
+                    || !qtFieldContextMatches(liveRoot, request, popup.data()) || !completion || !popup)
+                    return error("interference", "An unbound popup appeared before commit");
+                const QPointer<QAbstractItemView> view(completion->popup());
+                if (!view || !popup || view.data() != popup.data() || !view->isVisible()
+                    || !plainEditLive() || !completion || live->completer() != completion.data()
+                    || completion->widget() != live.data() || view->model() != completion->completionModel()
+                    || live->text() != value || QApplication::activePopupWidget() != view.data())
+                    return error("interference", "The active popup is not the bound completion view");
+                view->hide();
+                if (!view || view->isVisible() || !plainEditLive() || !completion
+                    || live->completer() != completion.data() || completion->widget() != live.data()
+                    || completion->popup() != view.data() || live->text() != value)
+                    return error("interference", "The completion view or its line edit changed while hiding");
+                completionHidden = true;
+            }
+            if (!qtFieldContextMatches(liveRoot, request))
+                return error("interference", "The bound window, page or input context changed before commit");
+            if (!preparedEditContextLive(binding))
+                return error("interference", "The prepared edit session changed before commit");
+            if (!plainEditLive())
+                return error("interference", "The plain line edit properties changed before commit");
+            if (live->text() != value)
+                return error("interference", "The plain line edit value changed before commit");
+        }
         QPointer<QWidget> commitTarget(live);
         if (auto *spin = qobject_cast<QAbstractSpinBox *>(live->parentWidget())) {
             QPointer<QAbstractSpinBox> liveSpin(spin);
@@ -204,6 +257,7 @@ static Json replaceAccessibleEdit(QWidget *root, QAccessibleInterface *target, c
             return error("ACTION_DISPATCH_FAILED", "The Qt edit model commit could not be dispatched");
         markNativeEdit(NativeEditPhase::CommitAfter);
         if (!live) return error("stale", "The Qt line edit disappeared during model commit");
+        if (plain) return {{"ok", true}, {"value", utf8(live->text())}, {"plainLineEdit", true}, {"completionHidden", completionHidden}};
         return {{"ok", true}, {"value", utf8(live->text())}};
     }
     if (auto *text = qobject_cast<QTextEdit *>(widget.data())) {
@@ -289,7 +343,15 @@ static Json toggleAccessibleCheckBox(QWidget *root, QAccessibleInterface *target
         return noMutationError("stale", "The exact Qt checkbox changed before dispatch");
     if (check->isChecked() == wanted) return {{"ok", true}, {"checked", wanted}};
     QPointer<QCheckBox> live(check);
-    mutationStarted = true;
+    if (request.contains("expectedWindowTitle")) {
+        const PreparedEditBinding binding{boundRoot, root, check, guiSession, currentNativeDispatchFence,
+            generation.load(), request.at("expectedName").get<std::string>()};
+        if (!preparedEditContextLive(binding) || !qtFieldContextMatches(root, request) || !preparedEditContextLive(binding)
+            || !live || !live->isEnabled() || !live->isVisible() || live->signalsBlocked() || live->isDown()
+            || live->isChecked() != request.at("expectedChecked").get<bool>())
+            return noMutationError("stale", "The bound checkbox changed before activation");
+        if (auto refusal = requireEditMutationPermit(); !refusal.is_null()) return refusal;
+    } else mutationStarted = true;
     check->click();
     if (!live) return error("stale", "The Qt checkbox disappeared during click");
     return {{"ok", true}, {"checked", live->isChecked()}};

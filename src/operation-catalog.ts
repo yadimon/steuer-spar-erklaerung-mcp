@@ -12,6 +12,7 @@ import { formatSchemaArgumentError } from "./operation-argument-errors.js";
 import {
   BARE_RESOURCE_REF,
   PROCESS_ID,
+  PRODUCT_LETTER_REF,
   RESOURCE_REF,
   RESULT_REF,
   SHA256,
@@ -157,8 +158,8 @@ export const SSE_MCP_COMPOSITION_ONLY_OPERATIONS = [
   "checker_detail",
 ] as const satisfies readonly SseApiOperation[];
 
-const RESOURCE_AREA = z.enum(["cases", "documents", "workspace", "results", "backups"])
-  .describe("Lokal konfigurierter Ressourcenbereich fuer einen relativen ref-Wert");
+const RESOURCE_AREA = z.enum(["cases", "documents", "workspace", "results", "backups", "templates"])
+  .describe("Ressourcenbereich fuer einen relativen ref-Wert, einschliesslich installierter SSE-Briefvorlagen");
 const API_TEXT_WRITE_AREA = z.enum(["workspace", "results"])
   .describe(
     "Schreibbarer Ressourcenbereich; den Bereich nicht im relativen ref wiederholen",
@@ -352,18 +353,22 @@ const checkerReadOnlyClickSchema = extendStrict(SSE_MCP_TOOL_SCHEMAS.sse_click_p
 schemasByOperation.goto = SSE_API_GOTO_SCHEMA as AnyOperationSchema;
 
 schemasByOperation.workspace_file_list = z.object({
-  ref: z.union([RESOURCE_REF(), BARE_RESOURCE_REF()]).optional()
+  ref: z.union([RESOURCE_REF(), BARE_RESOURCE_REF(), z.literal("templates:.")]).optional()
     .describe("Bereichsreferenz oder relativer Pfad innerhalb von area"),
   area: RESOURCE_AREA.optional(),
   limit: z.number({ error: "'limit' muss eine ganze Zahl sein." })
     .int("'limit' muss eine ganze Zahl sein.").min(1).max(2000).optional()
     .describe("Maximale Zahl gelisteter Dateien; Vorgabe 500, Maximum 2000"),
   includeHashes: z.boolean().optional().describe("SHA256 berechnen; Vorgabe true"),
+  nameContains: SSE_MCP_TOOL_SCHEMAS.sse_workspace_files.shape.nameContains,
 }).strict();
 schemasByOperation.workspace_file_read_text = z.object({
-  ref: z.union([RESOURCE_REF(), BARE_RESOURCE_REF()])
+  ref: z.union([RESOURCE_REF(), BARE_RESOURCE_REF(), PRODUCT_LETTER_REF])
     .describe("Bereichsreferenz oder relativer Textdateipfad innerhalb von area"),
   area: RESOURCE_AREA.optional(),
+  format: SSE_MCP_TOOL_SCHEMAS.sse_workspace_read_text.shape.format,
+  pageNumber: SSE_MCP_TOOL_SCHEMAS.sse_workspace_read_text.shape.pageNumber,
+  expectedSourceHash: SSE_MCP_TOOL_SCHEMAS.sse_workspace_read_text.shape.expectedSourceHash,
 }).strict();
 schemasByOperation.workspace_file_write_text = z.object({
   ref: z.union([TEXT_WRITE_REF(), BARE_RESOURCE_REF()])

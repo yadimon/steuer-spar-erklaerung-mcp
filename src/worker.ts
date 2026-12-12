@@ -310,12 +310,13 @@ async function dispatchWorkerOnDesktop(
   desk: string | null, markerAllowsWarmSpare: boolean,
 ): Promise<WorkerResult> {
 
-  if (!desk) {
+  const mayUseSpare = !desk || markerAllowsWarmSpare;
+  if (mayUseSpare) {
     // Ist keine Reserve bereit, aber eine schon weit im Start, dann ist sie
     // frueher fertig als ein Kaltstart, der dasselbe Skript noch einmal von
     // vorn zerlegt. Ob und wie lange sich das lohnt, entscheidet der Vorrat;
     // die Wartezeit zaehlt zur Frist dieses Aufrufs und nimmt ihr hoechstens
-    // die Haelfte. Der markierte Desktop behaelt seinen Kaltstart.
+    // die Haelfte. Desktopgebundene Auftraege warten nie auf eine sichtbare Reserve.
     const waitBudgetMs = Math.min(startingSpareWaitMs(), Math.floor(timeoutMs / 2));
     if (waitBudgetMs > 0) {
       const waitStarted = performance.now();
@@ -331,7 +332,7 @@ async function dispatchWorkerOnDesktop(
   }
   // The private plan belongs to this concrete child, including an already
   // warmed spare. Caller environment never supplies the capability.
-  const spare = !desk || markerAllowsWarmSpare ? takeWarmSpare() : null;
+  const spare = mayUseSpare ? takeWarmSpare() : null;
   const transportCapability = spare?.transportCapability ?? createTableWorkerCapability();
   let argsFile: string;
   try {

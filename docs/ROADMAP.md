@@ -39,9 +39,10 @@ Die [Native-Matrix](NATIVE-COVERAGE.md) nennt für jede Operation den direkten
 optionalen Qt-DLL-Pfad und seine Grenzen. Dateioperationen brauchen häufig
 keine DLL in SSE; die Anzahl nativer Handler ist deshalb kein gewichteter
 Fertigstellungsgrad. Der Qt-Pfad verlangt explizite Konfiguration und ein
-separates kompatibles Paket. Begrenzte Belegänderungen und Navigation sind
-angeschlossen; allgemeine Schreibzugriffe und Speichern bleiben auf den
-bestehenden Transaktionswegen.
+separates kompatibles Paket. Für profilierte Feldänderungen, Tabellenzeilen
+und das Speichern bestehender Fälle gelten auch bei Ausführung über Qt
+die jeweiligen Bindungs-, Commit- und Abschlussprüfungen. Interne Belegtests
+geben keine zusätzlichen Aktionen für den normalen Betrieb frei.
 
 ### Warum die Qt-Umstellung schrittweise erfolgt
 
@@ -171,17 +172,15 @@ Der Katalog ist trotzdem klein. `profiles/2025/page-objects.json` enthaelt heute
 Zusatzangaben, drei Themenfilter und vier ELSTER-Seiten von den Grunddaten bis
 zum Antrag auf Anpassung der Vorauszahlungen), sieben aus der Gewinnermittlung
 - darunter neu die Umsatzsteuer-Jahreserklaerung -, zwei aus der
-Gewinn-Erfassung. Es gibt genau
-**einen** profilierten fokuslosen Schreibpfad.
+Gewinn-Erfassung.
 
-Wer also fragt „koennen wir SSE vollstaendig steuern?", bekommt eine
-zweigeteilte Antwort: Die *Reichweite* ist nicht auf katalogisierte Seiten
-beschränkt; jede konkrete Bindung muss trotzdem stimmen. Auf einem privaten Desktop
-schreibt dagegen nur der eine profilierte Focusless-Pfad; alles andere stoppt
-dort fail-closed mit `hidden-desktop`. Was fehlt, ist *hinterlegtes Wissen ueber die Oberflaeche*:
-stabile Namen, Beschriftungen, Wertarten, Sollzustaende und der geplante
-Mehrfeld-Schreibweg. Ein Katalogeintrag verwandelt „der Aufrufer muss die
-Seite kennen" in „die API kennt sie".
+Generische Operationen können weitere Seiten erreichen, sofern die Zielbindung
+stimmt. Auf dem isolierten Desktop gelten pro Backend die jeweiligen
+Freigaben zur Bedienung ohne Vordergrund. Die Qt-Brücke unterstützt unter
+anderem ausgewählte Textfelder, binäre Kontrollkästchen, UStVA-Schritte und
+profilierte Tabellenzeilen. Die zulässigen Bedingungen stehen in der
+[Native-Matrix](NATIVE-COVERAGE.md). Weitere Seitenobjekte machen stabile
+Bezeichner, Wertarten, Sollzustände und Mehrfeldpläne zugänglich.
 
 ## 2. Die Bauwege
 
@@ -191,13 +190,13 @@ Risiko und ob der Benutzer dabei zusehen muss.
 | Weg | Was er kann | Was er kostet | Wo er heute traegt |
 | --- | --- | --- | --- |
 | **Fokusloses UIA-Lesen** | Baum und Einzelwerte lesen, ohne den Vordergrund anzufassen | ein Baumlauf ist teuer, gezielte Bindung ueber AutomationId ist billig | Seitenlesen, Tabellen, Pruefer, Fallbindung |
-| **Fokusloses Schreiben** | Werte in ausdrücklich profilierten Feldpfaden schreiben, mit Commit und Readback | auf privatem Desktop nur für freigegebene Focusless-Pfade; generische Selektoren erweitern diese Freigabe nicht | ein profilierter Feldpfad; `tracked_set_value` und `fill_fields` behalten ihre Grenzen |
+| **Fokusloses Schreiben** | Werte mit Commit und Readback ändern | nur für freigegebene Profile mit passender Bindung | ausgewählte Varianten von `tracked_set_value`, `fill_fields`, `toggle` und Tabellenoperationen |
 | **Vordergrund-Lease mit physischer Eingabe** | Qt-Steuerelemente bedienen, die kein brauchbares UIA-Muster anbieten | braucht eine ausdrückliche Freigabe und eine unbenutzte Sitzung; öffentlich gesperrte Wege bleiben gesperrt | `click`, `combo_select`; neun BelegManager-Wege sind nur über die interne Test-Lease erreichbar |
 | **C#-Worker-Helfer (`sse-native.dll`)** | Fensteraufzaehlung, Prozesskommandozeile, MSAA-Punktprobe, UIA-Baumlauf, Controller-Lease | bleibt Teil des bisherigen Worker-Pfads; nicht die Qt-Brücke in SSE | bestehende UIA-/Win32-Operationen |
 | **C++-Qt-Brücke (`sse-qt-read.dll`)** | frische QObject-Werte, begrenzte Tabellenmodelle und Qt-Accessibility-Bäume im SSE-Prozess | exakte Produkt-/Qt-Bindung, GUI-Thread, Controller-Lease und dauerhaft gebundener Transport | optional die direkt angeschlossenen Operationen der [vollständigen Matrix](NATIVE-COVERAGE.md) |
-| **Direkte native Lebenszyklushelfer** | Desktopstatus und eigentumsgebundener Prozessstart über Win32; Stop über Win32 und begrenztes COM-UIA | Produkt-/Markerprüfung, atomare Prozesszuordnung, verifizierte Bereinigung; reale Dialogvarianten brauchen eigene Nachweise | optional `desktop_status`, `desktop_start`, `desktop_stop` |
+| **Externe Windows-Helfer** | Win32-Inventare, Start, Bereitschaft und Abschluss mit begrenztem COM-UIA | geprüfte Prozess- und Fensterbindung, verifiziertes Ende | Produkt und Instanzen, Fenster, `launch`, `close` und isolierter Desktop |
 | **Dateiebene** | Falldateien hashen, sichern, archivieren, Kopien binden | keine UI noetig, aber auch kein Blick in den Inhalt | `case_hash`, `backup_cases`, `archive_cases` |
-| **OCR** (`Windows.Media.Ocr`) | Text aus Bildern lesen | Erkennungsqualitaet ist nicht zusicherbar | Belegbilder |
+| **OCR** (`Windows.Media.Ocr`) | Text aus Bildern lesen | Erkennungsqualität ist vom Bild abhängig | Belegbilder, Prüfungswarnungen und Prüferkarten im Worker |
 | **PDF-Aufbereitung** (`render-pdf.ps1`) | PDF-Seiten rendern und lesen | eigener Prozess, eigene Grenzen | Belegdokumente |
 | **Hersteller-IPC** | direkte, typisierte Kommandos statt Oberflaechenbedienung | **derzeit geschlossen**, siehe Abschnitt 4 | – |
 
@@ -214,7 +213,7 @@ im Repository belegt sind.
 | **Steuerjahr 2024 im Vollbetrieb** | Profil steht auf `experimental` mit `verification-only`; nur mit ausdruecklichem Opt-in erreichbar | vorhandene Wege, neues Profil | vollstaendige Live-Verifikation gegen Engine 30, wie sie fuer 2025 vorliegt |
 | **Steuerjahr 2026** | im Repository gibt es kein freigegebenes Profil | vorhandene Wege, neues Profil | Produkt-/Buildbindung, Katalog und eigene Live-Verifikation; das Vorhandensein eines Herstellerprodukts allein ist keine Freigabe |
 | **Ausgabe ausser CSV** | es gibt genau `export_csv` | Vordergrund-Lease fuer den Druckdialog, danach PDF-Aufbereitung | Entscheidung, ob ein Druck-nach-PDF-Weg die Mutationsgrenze beruehrt |
-| **Weitere schnelle native Operationen** | Qt-Pfade und drei direkte native Lebenszykluspfade gemäß aktueller Matrix vorhanden; weitere öffentliche Handler fehlen | Qt-Brücke für UI/Modell, direkte Systemzugriffe für Dateien/Lebenszyklus | vollständige Ergebnisparität, Commit/Readback, unbekannte Ausgänge und Ende-zu-Ende-Messung; siehe [Native-Matrix](NATIVE-COVERAGE.md) |
+| **Weitere schnelle native Operationen** | Qt- und Win32-Pfade decken ausgewählte Varianten ab | Qt für Oberfläche und Modell, direkte Systemzugriffe für Dateien und Lebenszyklus | Ergebnisparität, Commit und Readback, unklare Ausgänge und Ende-zu-Ende-Messung gemäß [Native-Matrix](NATIVE-COVERAGE.md) |
 | **`headingPrefix` trägt zwei Rollen** – Suchbegriff für `goto` und Präfix für die Seitenbindung können unterschiedliche Werte benötigen; ähnliche Überschriften können die Suche auf einen Nachbartreffer führen | beide Rollen wollen verschiedene Werte | Bindungsregel | ein eigenes Feld für das Navigationsziel, getrennt vom Bindungspräfix |
 | **Kaltes `goto` per `pageId` kann in der Gewinnermittlung scheitern** – ein verifiziertes Zwischenziel kann erforderlich sein | ungeklärt, ob Fallaufbau, Suchtreffer oder Blättertiefe die Ursache sind; die Feldbindung selbst ist davon nicht betroffen | Messung, dann Navigationsweg | Erreichbarkeit auf weiteren Herstellermusterfällen prüfen und erforderliche Zwischenziele im Profil festhalten |
 | **Seiten, deren Felder sich nicht eindeutig adressieren lassen** – etwa `Kapitalertraege, ermaessigt besteuert`: Die Felder beider Ehepartner tragen im adressierbaren Endstueck denselben Pfad, unterschieden werden sie erst weiter oben im Baum | ein Seitenobjekt braucht je Feld genau einen Treffer; hier waeren es zwei | UI, aber zuerst die Bindungsregel | entweder laengere Pfade im Seitenobjekt zulassen oder die Bindung um eine Positionsangabe erweitern |

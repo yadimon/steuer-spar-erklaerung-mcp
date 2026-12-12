@@ -16,7 +16,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { once } from "node:events";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
@@ -80,19 +80,35 @@ function newArgumentsFile() {
   return path;
 }
 
-function runWorker(argv, { jobLine } = {}) {
-  return new Promise((resolve) => {
+function runWorker(argv, { jobLine, beforeJob, env = process.env } = {}) {
+  return new Promise((resolve, reject) => {
     const child = spawn(
       powershell,
       ["-ExecutionPolicy", "Bypass", "-NoLogo", "-NoProfile", "-NonInteractive", "-File", worker, ...argv],
-      { windowsHide: true },
+      { windowsHide: true, env, timeout: 60_000 },
     );
     let stdout = "";
     let stderr = "";
-    child.stdout.on("data", (chunk) => { stdout += chunk; });
+    let waiting = Boolean(beforeJob);
+    child.stdout.on("data", (chunk) => {
+      stdout += chunk;
+      if (waiting && stdout.includes("\n")) {
+        waiting = false;
+        try {
+          assert.equal(JSON.parse(splitPrewarmOutput(stdout).announcement).prewarm, "ready");
+          beforeJob();
+          child.stdin.end(`${jobLine}\n`, "utf8");
+        } catch (error) {
+          child.kill();
+          reject(error);
+        }
+      }
+    });
     child.stderr.on("data", (chunk) => { stderr += chunk; });
+    child.on("error", reject);
+    child.stdin.on("error", reject);
     if (jobLine === null) child.stdin.end();
-    else if (jobLine !== undefined) child.stdin.end(`${jobLine}\n`, "utf8");
+    else if (jobLine !== undefined && !waiting) child.stdin.end(`${jobLine}\n`, "utf8");
     child.on("close", (code) => resolve({ code, stdout, stderr }));
   });
 }
@@ -146,6 +162,32 @@ assert(warmResult.workerInitializationMs.dispatcherRegistrationMs >= 0);
 assert.equal(Number.isFinite(warmResult.workerInitializationMs.staticProfileCacheMs), true);
 assert(warmResult.workerInitializationMs.staticProfileCacheMs >= 0);
 assert.equal(coldResult.workerInitializationMs.staticProfileCacheMs, undefined);
+
+// The installation can appear or disappear while a ready worker is idle.
+const installationDirectory = mkdtempSync(join(tmpdir(), "sse-prewarm-installation-"));
+const executable = join(installationDirectory, "SSE.exe");
+const installationArgs = newArgumentsFile();
+try {
+  for (const [exists, change] of [
+    [true, () => writeFileSync(executable, "Synthetic versionless executable", { flag: "wx" })],
+    [false, () => unlinkSync(executable)],
+  ]) {
+    const result = await runWorker(["-Prewarm"], {
+      env: { ...process.env, SSE_EXECUTABLE: executable },
+      jobLine: JSON.stringify({ op: "product_info", argsFile: installationArgs }),
+      beforeJob: change,
+    });
+    assert.equal(result.code, 0, result.stderr);
+    const info = JSON.parse(splitPrewarmOutput(result.stdout).payload);
+    assert.equal(info.ok, true);
+    assert.equal(info.defaultExecutable.exists, exists);
+    assert.equal(info.defaultExecutable.supported, false);
+  }
+} finally {
+  rmSync(executable, { force: true });
+  rmdirSync(installationDirectory);
+  unlinkSync(installationArgs);
+}
 
 // Ein gueltiger Privatdesktop darf statische, controllerfreie Reads nicht auf
 // den kalten Launcherpfad zwingen. Der Unterprozess isoliert TEMP, Modulcache

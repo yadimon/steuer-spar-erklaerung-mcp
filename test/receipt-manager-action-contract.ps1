@@ -919,8 +919,10 @@ Assert-True ($receiptReadBlock.Contains('$detailIdentityMatchesTarget')) 'receip
 Assert-True ($receiptReadBlock.Contains('-not [string]$rowBefore.documentNumber')) 'Eine im Grid nachweislich nicht exponierte Belegnummer darf die exakte Titel-/Zeilenbindung nicht kuenstlich stale machen.'
 Assert-True ($receiptReadBlock.Contains('Resolve-SSEReceiptManagerVisibleRowTarget')) 'receipt_manager_read muss virtualisierte Offscreen-Belege vor dem Klick sicher sichtbar binden.'
 Assert-True ($receiptReadBlock.Contains("method='already-open-detail'")) 'receipt_manager_read muss eine exakt gebundene bereits offene Detailansicht ohne erneuten Zeilenklick lesen.'
-Assert-True ($receiptReadBlock.IndexOf('$detailState = Get-SSEReceiptManagerState $toolHwnd $policy -WithValues') -lt
-  $receiptReadBlock.IndexOf('Resolve-SSEReceiptManagerVisibleRowTarget')) 'receipt_manager_read muss eine offene Detailansicht mit vollstaendigen Werten pruefen, bevor es die Tabellenzeile erneut bindet.'
+$freshRead = $receiptReadBlock.IndexOf('$detailState = Get-SSEReceiptManagerState $toolHwnd $policy -WithValues')
+$listGuard = $receiptReadBlock.IndexOf('[string]$detailList.listFingerprint -cne $expectedListFingerprint')
+$rowBinding = $receiptReadBlock.IndexOf('$toolHwnd $detailState $detailList $rows[0] $policy')
+Assert-True ($freshRead -ge 0 -and $freshRead -lt $listGuard -and $listGuard -lt $rowBinding) 'Der letzte vollstaendige Snapshot muss vor jeder Zeilenbindung den Listenfingerprint erneut bestaetigen.'
 
 $updateStart = $receiptReadEnd
 $updateEnd = $worker.IndexOf("  'receipt_manager_import' {", $updateStart)
@@ -1131,7 +1133,7 @@ Assert-True ($dialogImportBlock.Contains('TryGetCurrentPattern([Windows.Automati
 Assert-True ($dialogImportBlock.Contains('[SW]::GetDlgItem($dialogHwnd, 1)')) 'Der native Oeffnen-Fallback muss exakt an Control-ID 1 gebunden sein.'
 Assert-True ($dialogImportBlock.Contains('0x00F5')) 'Der geometrisch und textuell verifizierte native Oeffnen-Fallback muss BM_CLICK verwenden.'
 Assert-True (-not $dialogImportBlock.Contains('Click-VerifiedPoint $dialogHwnd $openButtons[0]')) 'Der Windows-Hit-Test darf den nativen Oeffnen-Schalter nicht erneut gegen das darunterliegende Qt-Fenster verwerfen.'
-Assert-True (-not $dialogImportBlock.Contains("SendKeys]::SendWait('^a')")) 'Belegimport darf Ctrl+A nicht zum Leeren des nativen Dateiname-Felds verwenden.'
+Assert-True (-not $dialogImportBlock.Contains("SendKeys]::SendWait('^a')") -and -not $dialogImportBlock.Contains('keybd_event(0x41')) 'Belegimport darf Ctrl+A nicht zum Leeren des nativen Dateiname-Felds verwenden.'
 Assert-True (-not $dialogImportBlock.Contains('ConvertTo-SendKeysLiteral $Path')) 'Belegimport darf den Dateipfad nicht vom aktiven Tastaturlayout abhaengig eingeben.'
 
 $readStart = $worker.IndexOf("  'receipt_manager_read' {")

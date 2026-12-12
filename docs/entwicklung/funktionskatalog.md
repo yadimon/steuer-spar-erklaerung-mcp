@@ -234,7 +234,7 @@ Vier Fallen aus der Praxis:
 
 | Gruppe | Hersteller nennt | Bei uns |
 | --- | --- | --- |
-| **Eingabe Einkommensteuer** | alle Einkuenfte und Anlagen: nichtselbstaendige Arbeit, Renten, V+V, Kapitalertraege, Kinder, Unterhalt, Immobilien, Handwerker | **ein** Seitenobjekt. Generische Mechanik (`goto`, `page`, `read_page`, `table_read`) traegt ueberall; der einzige profilierte Focusless-Schreibpfad liegt dagegen in der **Gewinnermittlung** (`gew.beitraege_gebuehren_abgaben.betrag`) |
+| **Eingabe Einkommensteuer** | alle Einkuenfte und Anlagen: nichtselbstaendige Arbeit, Renten, V+V, Kapitalertraege, Kinder, Unterhalt, Immobilien, Handwerker | Katalogisierte Seiten und generische Zugriffe über `goto`, `page`, `read_page` und `table_read`. Die [Qt-Feldprofile](../NATIVE-QT.md#profilierte-feldänderungen) bestimmen die erlaubten direkten Schreibwege. |
 | **Selbstaendige** | EUeR, Summenerfassung, USt-Jahreserklaerung, UStVA, Dauerfristverlaengerung, Lohnsteuer-Anmeldung, Gewerbesteuer, Anlagenverzeichnis, Fahrzeugkosten | UStVA gut ausgebaut (fuenf Operationen), Anlagevermoegen und Fahrzeug profiliert. **Fehlen:** Gewerbesteuer, USt-Jahreserklaerung, Lohnsteuer-Anmeldung, Dauerfristverlaengerung |
 | **Datenuebernahme und Import** | Vorjahr (auch aus MeinElster-Versandnachweis), VaSt-Abruf, Ehepartner B, Nebenkostenabrechnung, Gewinnermittlung nach Anlage G/S, Fremdformate SSX/QIF/CSV/SDI | **fast nichts.** VaSt existiert, ist live aber nur auf dem Fehlerpfad belegt |
 | **Ausgabe** | Druckauswahl mit Filter, Belegempfehler, Checkliste, Druckvorschau, Formulardruck in amtliche Formulare, PDF, RTF, GoBD-CSV, neun Musterbrief-Typen | **genau eine** Entsprechung: `export_csv` (GoBD). Sonst nichts |

@@ -370,7 +370,9 @@ function Invoke-SSEKnowledgeQuery($Binding, [string]$Term, [int]$Minimum, [int]$
   if (-not $field) { Fail 'Das Suchfeld ist nicht eindeutig und vollstaendig lesbar.' 'not-found' }
   Assert-SSEKnowledgeTarget $binding $false $initialTick
   $null = [SW]::SetForegroundWindow([IntPtr]$binding.hwnd)
-  Start-Sleep -Milliseconds 150
+  if (-not (Wait-SSEExactForeground ([IntPtr]$binding.hwnd) 150)) {
+    Fail 'Steuerwissen hat den Vordergrund nicht erhalten; keine weitere Eingabe.' 'precondition-failed'
+  }
   Assert-SSEKnowledgeTarget $binding $true $inputState.tick
   $fresh = Read-SSEKnowledgeSnapshot $binding
   $liveField = Get-SSEKnowledgeField $fresh

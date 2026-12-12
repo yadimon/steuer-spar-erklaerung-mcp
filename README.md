@@ -186,7 +186,7 @@ flowchart TD
     API --> Worker["PowerShell-Worker: UIA und Win32"]
     API --> Native["Optionales natives Paket"]
     Native --> Qt["C++-Qt-Brücke: Objekte, Modelle und begrenzte Aktionen"]
-    Native --> Win32["Direkte Win32-/COM-UIA-Helfer für den Lebenszyklus"]
+    Native --> Win32["Win32 und COM-UIA für Produkt, Fenster und Prozesssteuerung"]
     Worker --> SSE["SteuerSparErklärung"]
     Qt --> SSE
     Win32 --> SSE
@@ -203,11 +203,14 @@ Werte und Tabellenmodelle direkt im gebundenen Produktprozess lesen und
 bestimmte Aktionen quittiert ausführen. Damit sollen wiederholte UIA-Baumläufe,
 zusätzliche Workerstarts und unnötige Fokuswechsel vermieden werden.
 
-Die Umstellung erfolgt je Operation. Ein passendes natives Paket muss separat
-gebaut und über `qtNativeRuntime` konfiguriert sein. Die normale
-Plugin-Installation aktiviert die Qt-Brücke nicht automatisch. Dateiarbeit,
-Speichern, Dialoge und nicht umgestellte Operationen behalten ihre jeweils
-vorgesehenen Ausführungswege. Die C#-Helfer des Workers sind keine Qt-Brücke.
+Das native Paket muss separat gebaut und über `qtNativeRuntime` konfiguriert
+sein. Die normale Plugin-Installation aktiviert die Qt-Brücke nicht automatisch.
+Zu den unterstützten Varianten gehören Seiten und Prüferkarten, einzelne
+Menü- und Dialogaktionen sowie profilierte Feldänderungen und Speichern.
+Der externe Windows-Helfer desselben Pakets kann Produkt, Instanzen und
+Fenster prüfen sowie SSE starten und schließen. Die
+[Native-Matrix](docs/NATIVE-COVERAGE.md) zeigt für jede Operation, welche
+Varianten verfügbar sind und wo der Worker zuständig bleibt.
 
 Ein nativer Handler allein beweist weder vollständige Live-Abdeckung noch
 eine feste Antwortzeit. Nach einem unklaren Schreibausgang wird kein anderer

@@ -52,6 +52,26 @@ try {
   assert.deepEqual(cooperative.files, synchronous,
     "Kooperative Dateiliste muss denselben sortierten Inhalt wie der synchrone Kompatibilitaetspfad liefern");
   assert.equal(cooperative.truncated, false);
+  const documents = join(workspaceDir, "documents");
+  mkdirSync(join(documents, "Bescheide"), { recursive: true });
+  writeFileSync(join(documents, "a.bin"), Buffer.alloc(512));
+  writeFileSync(join(documents, "Bescheide", "a.txt"), "Ordnername allein");
+  writeFileSync(join(documents, "Bescheide", "Änderungsbescheid.txt"), "A");
+  writeFileSync(join(documents, "Bescheide", "Stundung.txt"), "B");
+  const filter = { nameContains: ["A\u0308NDERUNG", "stundung"] };
+  const matching = await listWorkspaceFilesBounded(documents, ".", 2, true, { ...filter, maxTotalHashBytes: 2 });
+  assert.deepEqual(matching.files.map(file => file.ref), ["Bescheide/Änderungsbescheid.txt", "Bescheide/Stundung.txt"]);
+  assert.deepEqual(matching.files.map(file => file.sha256), ["A", "B"].map(text => createHash("sha256").update(text).digest("hex")));
+  assert.equal(matching.truncated, false);
+  const limitedMatches = await execute("workspace_file_list", { ref: "documents:.", nameContains: ["bescheid", "STUNDUNG"], limit: 1 });
+  assert.deepEqual(limitedMatches.files.map(file => file.ref), ["documents:Bescheide/Änderungsbescheid.txt"]);
+  assert.equal(limitedMatches.truncated, true);
+  const noMatches = await execute("workspace_file_list", { ref: "documents:.", nameContains: ["unknown"] });
+  assert.deepEqual(noMatches.files, []);
+  assert.equal(noMatches.truncated, false);
+  for (const invalid of [[], [" "], ["a".repeat(129)], Array(17).fill("a")]) {
+    assert.equal((await execute("workspace_file_list", { ref: "documents:.", nameContains: invalid })).kind, "bad-args");
+  }
   assert.equal(
     cooperative.files.find((file) => file.ref === "fixture-0.txt")?.sha256,
     createHash("sha256").update("Inhalt 0\n", "utf8").digest("hex"),
@@ -236,6 +256,26 @@ try {
     results: resultDir,
     backups: workspaceDir,
   };
+  const templateBudgets = [];
+  const requestTemplates = (nativeMs) => {
+    let elapsed = 0;
+    return executeWorkspaceOperation("workspace_file_list", { area: "templates" }, {
+      roots: directRoots, workspaceDir, resultDir, timeoutMs: 2000, now: () => elapsed,
+      nativeProductInfo: async (ms) => {
+        templateBudgets.push(["win32", ms]);
+        elapsed += nativeMs;
+        return undefined;
+      },
+      worker: async (name, args, ms) => {
+        templateBudgets.push([name, ms]);
+        return { ok: false, kind: "product-unavailable" };
+      },
+    });
+  };
+  await assert.rejects(requestTemplates(375), { kind: "product-unavailable" });
+  await assert.rejects(requestTemplates(2000), { kind: "timeout" });
+  assert.deepEqual(templateBudgets, [["win32", 2000], ["product_info", 1625], ["win32", 2000]]);
+
   const clockValues = [0, 0, 10_000];
   const postDeadlineRead = await executeWorkspaceOperation(
     "workspace_file_read_text",
@@ -256,6 +296,26 @@ try {
   assert.equal(postDeadlineRead.text, undefined, "Spaet fertiger Dateiinhalt darf nicht publiziert werden");
 
   const blockedWritePath = join(workspaceDir, "blocked-write.txt");
+  const letter = Buffer.from("{\\rtf1\\ansi\\ansicpg1252{\\fonttbl{\\f0 Arial;}}Antrag\\par f\\'fcr \\u8364? 10,00}", "ascii");
+  writeFileSync(join(documents, "Antrag.rtf"), letter);
+  const rtfArgs = { ref: "documents:Antrag.rtf", format: "rtf" };
+  const letterHash = createHash("sha256").update(letter).digest("hex");
+  const plain = await execute("workspace_file_read_text", { ...rtfArgs, expectedSourceHash: letterHash.toUpperCase() });
+  assert.equal(plain.ok, true, JSON.stringify(plain));
+  assert.equal(plain.text.trimEnd().replaceAll("\r\n", "\n"), "Antrag\nfür € 10,00");
+  assert.equal(plain.bytes, letter.length);
+  assert.equal(plain.sha256, letterHash);
+  const mismatch = await execute("workspace_file_read_text", { ...rtfArgs, expectedSourceHash: "0".repeat(64) });
+  assert.equal(mismatch.kind, "precondition-failed");
+  assert.equal(mismatch.text, undefined);
+  const raw = await execute("workspace_file_read_text", { ref: rtfArgs.ref });
+  assert.equal(raw.text, letter.toString("ascii"));
+  assert.equal((await execute("workspace_file_read_text", { ref: "documents:a.bin", format: "rtf" })).ok, false);
+  assert.equal((await execute("workspace_file_read_text", rtfArgs, 0)).kind, "timeout");
+  const cancellingRead = new AbortController();
+  const reading = execute("workspace_file_read_text", rtfArgs, 30_000, cancellingRead.signal);
+  setImmediate(() => cancellingRead.abort());
+  assert.equal((await reading).kind, "aborted");
   const abortedWrite = await execute(
     "workspace_file_write_text",
     { ref: "workspace:blocked-write.txt", text: "darf nicht geschrieben werden" },

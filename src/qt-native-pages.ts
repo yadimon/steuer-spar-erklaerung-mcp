@@ -117,6 +117,7 @@ export async function executeQtNativeKnownPageState(
   timeoutMs: number,
   signal?: AbortSignal,
   profile?: ProductProfile,
+  onSnapshot?: (data: Awaited<ReturnType<typeof readQtNativeSnapshot>>) => void,
 ): Promise<WorkerResult> {
   if (!profile || typeof args.pageId !== "string" || !args.pageId) {
     return fail("bad-args", "known_page_state requires pageId and a product profile.");
@@ -130,6 +131,7 @@ export async function executeQtNativeKnownPageState(
     return fail("window-obstructed", "The native window is disabled or blocked by a modal dialog.");
   }
   if (result.stats.truncated) return fail("native-incomplete", "The current native tree exceeds the page-state read bound.");
+  onSnapshot?.(result);
   const page = resolved.page as Record<string, unknown>;
   const currentHeading = qtNativeKnownHeading(result.nodes, profile, page);
   const rawFields = page.fields && typeof page.fields === "object" && !Array.isArray(page.fields)
@@ -202,8 +204,15 @@ export async function executeQtNativeReadPage(
   const bounds = contentBounds(result.nodes, result.windowRect);
   const minX = typeof args.minX === "number" ? args.minX : bounds.minX;
   const maxX = typeof args.maxX === "number" ? args.maxX : bounds.maxX;
+  const lines = qtNativePageLines(result.nodes, minX, maxX);
+  return { ok: true, backend: "qt", heading: heading(result.nodes, profile), bounds, lines, stats: result.stats,
+    nativeDurationMs: result.nativeDurationMs };
+}
+
+/** Group cells into lines inside each viewport, before deduplicating across scroll positions. */
+export function qtNativePageLines(nodes: readonly QtSnapshotNode[], minX: number, maxX: number) {
   const keep = new Set(["Text", "DataItem", "Edit", "CheckBox", "Header", "RadioButton", "Button", "Hyperlink", "ComboBox"]);
-  const rows = result.nodes.filter(node => (node.name || node.val?.trim()) && node.x >= minX && node.x <= maxX && keep.has(node.type)).sort(byPosition);
+  const rows = nodes.filter(node => (node.name || node.val?.trim()) && node.x >= minX && node.x <= maxX && keep.has(node.type)).sort(byPosition);
   const lines: { y: number; cells: string[] }[] = [];
   let anchor: QtSnapshotNode | undefined;
   for (const node of rows) {
@@ -214,8 +223,7 @@ export async function executeQtNativeReadPage(
     }
     lines.at(-1)!.cells.push(node.val?.trim() ? (node.name ? `${node.name} = ${node.val}` : node.val) : node.name);
   }
-  return { ok: true, backend: "qt", heading: heading(result.nodes, profile), bounds, lines, stats: result.stats,
-    nativeDurationMs: result.nativeDurationMs };
+  return lines;
 }
 
 /** Same transmission-name boundary as Test-Versand; this projection never offers a blocked action. */

@@ -80,6 +80,15 @@ Die Diagnose enthält nur Zahlen und Wahrheitswerte. Der erfolgreiche Öffnungsw
 führt keine zusätzlichen Diagnoseabfragen aus. Diese synthetischen Gegenproben
 belegen keine allgemeine Zuverlässigkeit des realen Menüöffnens.
 
+`table-profiled-row-contract.mjs` prüft den fokusfreien Qt-Pfad für
+„Beiträge, Gebühren und Abgaben“. Eine einzelne Bezeichnung oder ein Betrag
+ohne Umsatzsteuer wird über das Tabellenmodell geändert. Zum Löschen wählt
+Qt die gebundene Zeile und ruft den Löschbefehl der Tabelle einmal auf.
+Die API liest die verzögerte Löschung bis zum vollständigen Modellvergleich
+nach. Sie prüft auch Belegnummern, übrige Zellen, Seitensumme, Speicherstatus
+und Prüfermeldungen. Ein ausbleibender Nachweis führt zu einem Fehler.
+Die opt-in API-Prüfung `npm run perf:api-mega` misst den Weg über HTTP.
+
 `table-native-mutation-contract.mjs` prüft die zusätzliche passive
 Runtime-ID-Zuordnung bei gleichen Zeilentexten vor jeder Fokus- oder
 Positionsaktion: ein Zuordnungsaufruf, weiterhin beide vollständigen
@@ -598,15 +607,39 @@ Mutationen. Ein fehlgeschlagener Lauf bleibt ein fehlgeschlagener Live-Nachweis.
 
 ## Native-Integration getrennt zählen
 
-Die [Native-Matrix](NATIVE-COVERAGE.md) führt für jede der 103 Operationen
-den Qt-DLL-Status neben dem bestehenden Live-Stand. Gegenwärtig sind 22
-Operationen direkt integriert: `get_value`, `table_read`, `snapshot`, `find`,
-`read_page`, `subpages`, `known_page_state`, `positions`, `ustva_read`,
-`receipt_manager_list`, `receipt_manager_read`, `receipt_manager_action`,
-`page`, `ui_state`, `help`, `read_table`, `checker_results`, `goto`,
-`receipt_manager_update`, `receipt_manager_link`,
-`receipt_manager_classification_options` und `receipt_manager_classify`.
-Sie werden nur mit expliziter Konfiguration aktiviert.
+Die [Native-Matrix](NATIVE-COVERAGE.md) führt die 103 Operationen getrennt
+vom historischen Live-Stand. 61 haben einen Qt-Pfad, davon 55 im normalen
+Betrieb und sechs ausschließlich mit interner Testfreigabe. 33 sind im
+Qt-Executor registriert, 28 weitere nutzen Qt für bestimmte Profile oder
+Abläufe. Zehn zusätzliche Operationen unterstützen den Windows-Helfer.
+`dialog_list` zählt trotz zweier nativer Varianten nur bei Qt.
+
+Die [synthetischen Tests](../test/qt-native-extra.mjs) prüfen die Übergabe
+an den Worker vor einer Aktion und den verbindlichen Stopp bei unbekanntem
+Ausgang. Eigene Verträge prüfen die [Produktabfrage](../test/native-product.mjs),
+[Wiederherstellung](../test/native-product-restore.mjs), [Startprobe](../test/native-launch-probe.mjs)
+und das [Schließen](../test/native-close.mjs). Die
+[Startorchestrierung](../test/launch-orchestration.mjs) trennt den einmaligen
+Prozessstart vom lesenden Wechsel zur Worker-Probe.
+
+Die [Diagnosetests](../test/qt-native-diagnostics.mjs) prüfen die Bindung der
+PNG-Aufnahme, eine konkurrierend angelegte Zieldatei und ausstehende native
+Quittungen. Die [Sammlung](../test/qt-native-collect.mjs) unterscheidet
+Zweigende, Seitenlimit und Abbruch. Neben den [Prüferkarten](../test/qt-native-checker-card.mjs)
+werden die [Menüaktionen](../test/qt-native-menus.mjs), die
+[Scrollmuster](../test/qt-native-scroll.mjs) und die Grenzen der
+[öffentlichen Feldprofile](../test/qt-native-public-fields.mjs) geprüft.
+
+Die [Qt-Integration](../test/qt-native-integration.mjs) verwendet eigene
+Fenster für Menü, Nebenfenster und [Vervollständigung](../test/qt-native-completion-live.mjs).
+Der [Warnungstest](../test/qt-native-warning-live.mjs) vergleicht den
+Fingerabdruck mit einer unabhängigen UIA-Lesung. Er ändert ausschließlich
+den gezeichneten Fließtext zwischen OCR und Antwort. Weder der veraltete
+Bildnachweis noch der alte Textfingerabdruck darf einen Klick auslösen.
+Nach frischer Lesung muss genau eine Antwort nachweisbar sein. Diese
+Prüfung setzt eine verfügbare Windows-OCR voraus. Für die aktive Warnung
+in SSE bleibt ein eigener Produktnachweis erforderlich.
+
 Die Navigation per `pageId` erkennt dynamische Titel auch im sichtbaren
 Navigationsbaum über dieselbe Katalogregel wie auf der Zielseite. Der Eintrag
 muss eindeutig, aktiv und vollständig im Baumausschnitt liegen; ein expliziter
@@ -620,10 +653,9 @@ Die native Qt-Prüfung vergleicht Suchtreffer, Seitenzeilen und Unterseiten mit
 den tatsächlichen Worker-Projektionsfunktionen über unabhängig gelesene UIA-Knoten
 und Win32-Fenstergrenzen. Die Offline-Suite prüft zusätzlich Wildcards,
 Zeilenanker, mehrdeutige Überschriftencontainer und Übermittlungsfilter sowie
-die Seiten-, Hilfe-, Tabellen-, Prüfer- und Zustandsprojektionen der fünf
-zuletzt angeschlossenen Lesepfade gegen synthetische Qt-Bäume; unter Windows
-führt der Differenzorakel-Test dieselben Worker-Zweige über denselben
-Knotenbestand aus.
+die Seiten-, Hilfe-, Tabellen-, Prüfer- und Zustandsprojektionen gegen
+synthetische Qt-Bäume. Unter Windows führt der Differenzorakel-Test dieselben
+Worker-Zweige über denselben Knotenbestand aus.
 Die rechte Inhaltsgrenze bindet in UIA und Qt bevorzugt den eindeutigen
 `LibraryFrameSSE`-Container. Damit wird auch eine breite Einführungsansicht
 ohne die Überschrift „Eingabehilfe“ gelesen. Positive Geometrie begrenzt den
@@ -686,7 +718,8 @@ ersetzt bei manuellen Übersichtswerten nicht die Prüfung des live gelesenen
 Kennzeichens. Öffentliche `page`-Lesungen bleiben unverändert. Diese Gegenfälle
 ersetzen keine reale UStVA-Abnahme.
 
-Die Zahl 96 funktional live belegter Operationen ist keine Qt-Abdeckung.
+Die 97 funktionalen Live-Nachweise im [Testledger](../test/operation-coverage.json)
+zählen unabhängig vom verwendeten Backend.
 Zweck und schrittweise Abnahme der Umstellung stehen in der
 [Roadmap](ROADMAP.md); technische Bindung und Ausführung beschreibt
 [NATIVE-QT.md](NATIVE-QT.md). Keine Nachweisstufe wird allein durch einen
@@ -709,9 +742,10 @@ Der native CTest-Lauf prüft reale DLL, Broker, Discovery und HTTP-Runtime mit
 einem synthetischen Qt-Programm. Er ersetzt weder SSE-Live-Parität noch einen
 vollständigen Lauf mit dem ausgelieferten Produktprofil. Ein statisch gefundenes
 Symbol, ein privater Prototyp und ein integrierter Handler sind unterschiedliche
-Nachweisstufen. Die öffentliche Qt-Brücke führt begrenzte, quittierte
-Belegmutationen und Navigation aus. Allgemeine Feld-/Tabellenmutationen und
-Speichern behalten ihre bestehenden Transaktionswege.
+Nachweisstufen. Die Qt-Brücke führt profilierte Aktionen für Navigation,
+Felder, Tabellen und Speichern durch. Ihre fachlichen Abschlussprüfungen
+bleiben je Operation erforderlich. Interne Belegtests erweitern die
+öffentliche Freigabe nicht.
 
 Der atomare Texteingriffs-Permit hat eigene native Zustands- und
 Verschachtelungsverträge: Abbruch vor Permit verhindert jeden späteren Einstieg,

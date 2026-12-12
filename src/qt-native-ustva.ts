@@ -1,6 +1,8 @@
 import type { WorkerResult } from "./api-contract.js";
 import type { ProductProfile } from "./product-profiles.js";
 import type { QtNativeClient } from "./qt-native-client.js";
+import type { BoundWindows } from "./qt-native-owned-windows.js";
+import type { QtSnapshotNode } from "./qt-native-snapshot.js";
 import { executeQtNativePage } from "./qt-native-page.js";
 import { normalizeUstvaCurrentPage } from "./ustva.js";
 
@@ -11,8 +13,9 @@ export async function executeQtNativeUstvaPage(
   timeoutMs: number,
   signal?: AbortSignal,
   profile?: ProductProfile,
+  observe?: (nodes: readonly QtSnapshotNode[], windows: BoundWindows) => void,
 ): Promise<WorkerResult> {
-  return executeQtNativePage(client, args, timeoutMs, signal, profile, (nodes, bounds) => {
+  return executeQtNativePage(client, args, timeoutMs, signal, profile, (nodes, bounds, windows) => {
     // The native walker excludes invisible interfaces before emitting nodes.
     const columns = nodes.filter(node => node.aid.endsWith(".centralWidget.SearchSplitter.TopLevelHSplitter.LibraryFrameSSE"));
     const column = columns[0];
@@ -21,6 +24,7 @@ export async function executeQtNativeUstvaPage(
       return { ok: false, backend: "qt", kind: "ustva-incomplete",
         error: "Der UStVA-Prueferbereich ist nicht sicher lesbar. Hilfespalte einblenden und erneut lesen." };
     }
+    observe?.(nodes, windows);
     return null;
   });
 }

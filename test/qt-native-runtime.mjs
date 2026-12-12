@@ -18,6 +18,7 @@ import { discoverQtNativeTarget, parseQtNativeDiscovery } from "../dist/qt-nativ
 import { DesktopMarkerError } from "../dist/desktop-marker.js";
 import { executeNativeDesktopStatus, parseNativeDesktopStatus } from "../dist/native-desktop-status.js";
 import { verifyNativeDesktopStartContract } from "./native-desktop-start-contract.mjs";
+import { verifyNativeDesktopInventory } from "./native-desktop-inventory-contract.mjs";
 import { verifyNativeDesktopStopContract } from "./native-desktop-stop-contract.mjs";
 import { verifyBrokerExitOwnership } from "./qt-native-broker-failures.mjs";
 import { verifyNativeRetirement } from "./qt-native-retirement.mjs";
@@ -103,6 +104,7 @@ try {
   writeFileSync(nativePackage.bridgePath, "bridge-fixture");
   writeFileSync(configPath, JSON.stringify({ qtNativeRuntime: nativeConfig, sseExecutable: join(temporary, "SSE.exe") }));
   const config = loadApiServerConfig({ SSE_API_CONFIG: configPath });
+  await verifyNativeDesktopInventory(config, statusOptions, statusMarker, rawStatus);
   assert.deepEqual(config.qtNativeRuntime, nativeConfig);
   assert.notEqual(configurationFingerprint(config), configurationFingerprint({ ...config, qtNativeRuntime: undefined }));
   assert.notEqual(configurationFingerprint(config), configurationFingerprint({ ...config, qtNativeRuntime: { ...nativeConfig, manifestSha256: "b".repeat(64) } }));
@@ -258,6 +260,11 @@ try {
   await assert.rejects(h.runtime.client({}, 1000), kind("native-connection"));
   await assert.rejects(h.runtime.client({}, 1000), kind("native-connection"));
   assert.equal(h.starts.length, 1, "Failed bound sessions must not automatically reconnect.");
+  const refused = await h.runtime.closeVisible({ hwnd: 42, save: true }, 10000);
+  assert.equal(refused.kind, "confirmation-required");
+  assert.equal(h.state.closed, 0, "A rejected native close must not invalidate a failed binding.");
+  await assert.rejects(h.runtime.client({}, 1000), kind("native-connection"));
+  assert.equal(h.starts.length, 1);
   await h.runtime.afterWorker("close", { ok: true, pid: 99, outcomeUnknown: true });
   assert.equal(h.state.closed, 0, "Contradictory ok/unknown must retain the failed binding.");
   await h.runtime.afterWorker("close", { ok: false, pid: 99, outcomeUnknown: true });
@@ -314,6 +321,19 @@ try {
   await assert.rejects(rediscovered.runtime.client({}, 1000), kind("native-binding"));
   assert.equal(rediscovered.starts.length, 1, "Recycled process/window identity must not overwrite a retained binding.");
   await rediscovered.runtime.close();
+
+  const exited = harness();
+  await exited.runtime.client({}, 1000);
+  exited.state.processPresence = () => null;
+  assert.equal((await exited.runtime.product("health", {}, 1)).kind, "native-binding");
+  assert.deepEqual(exited.state.processProbes, [99]);
+  exited.state.processPresence = () => false;
+  await exited.runtime.product("health", {}, 0);
+  assert.deepEqual(exited.state.processProbes, [99, 99]);
+  exited.state.target = { pid: 101, hwnd: 42, creationTime: "2" };
+  assert.equal((await exited.runtime.client({}, 1000)).binding.pid, 101);
+  assert.equal(exited.starts.length, 2);
+  await exited.runtime.close();
 
   const atCapacity = harness();
   for (let index = 0; index < 4; index++) {

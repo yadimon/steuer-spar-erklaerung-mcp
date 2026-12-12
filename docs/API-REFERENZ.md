@@ -256,7 +256,7 @@ Operation: `checker_close` (Aufraeumen).
 
 **Steuerpruefer-Meldung oeffnen und lesen**
 
-Oeffnet genau eine Meldung aus sse_checker_results und liest ihre aufgeklappte Detailkarte.
+Oeffnet genau eine Meldung aus sse_checker_results anhand ihres exakten Textes.
 
 Operation: `checker_open` (zustandsaendernd).
 
@@ -264,7 +264,7 @@ Operation: `checker_open` (zustandsaendernd).
 
 **Steuerpruefer-Detailkarten sicher schliessen**
 
-Schliesst alle aufgeklappten Detailkarten im globalen Steuerpruefer von unten nach oben mit gezielten Klicks.
+Schliesst die Detailkarten im globalen Steuerpruefer von unten nach oben.
 
 Operation: `checker_reset` (Aufraeumen).
 
@@ -320,7 +320,7 @@ Operation: `collect` (zustandsaendernd).
 
 **Dropdown-Optionen sicher lesen**
 
-Oeffnet genau eine ComboBox ueber ExpandCollapsePattern, liest die aktuell materialisierten, ihr zugeordneten Optionen und schliesst sie danach wieder ohne Auswahl.
+Liest den aktuellen Wert und die Optionen genau eines Dropdowns ohne Auswahl.
 
 Operation: `combo_options` (zustandsaendernd).
 
@@ -328,7 +328,7 @@ Operation: `combo_options` (zustandsaendernd).
 
 **Dropdown-Option verifiziert waehlen**
 
-Waehlt eine exakt beschriftete Option aus genau einer ComboBox.
+AENDERT STEUERDATEN.
 
 Operation: `combo_select` (destruktiv, drift-gesperrt).
 
@@ -398,9 +398,9 @@ Operation: `file_dialog_select` (destruktiv, drift-gesperrt).
 
 ### `sse_fill_fields`
 
-**Mehrere bekannte Felder in einem Worker befuellen**
+**Mehrere bekannte Felder gemeinsam befuellen**
 
-Befuellt ein bis 20 katalogisierte pageId/fieldId-Felder derselben bereits geoeffneten Seite in genau einem frischen PowerShell-Worker.
+Befuellt ein bis 20 katalogisierte pageId/fieldId-Felder derselben bereits geoeffneten Seite gemeinsam ueber Qt oder in einem Worker.
 
 Operation: `fill_fields` (destruktiv, drift-gesperrt).
 
@@ -718,9 +718,9 @@ Operation: `scroll_page` (zustandsaendernd).
 
 ### `sse_set_value`
 
-**[Fallback] Globales Suchfeld transaktional setzen**
+**[Fallback] Globales Suchfeld setzen und pruefen**
 
-[Fallback] Kompatibilitaetszugang nur fuer gezielte Suchfeldbedienung; fuer Seitennavigation sse_goto bevorzugen.
+[Fallback] Setzt oder leert nur das steuerneutrale globale SSE-Suchfeld.
 
 Operation: `set_value` (zustandsaendernd, drift-gesperrt).
 
@@ -760,7 +760,7 @@ Operation: `table_add` (destruktiv, drift-gesperrt).
 
 **Mehrere Tabellenzeilen in einem Auftrag anlegen**
 
-Legt 1 bis 50 Zeilen in einem Arbeitsprozess an.
+Legt 1 bis 50 Zeilen an.
 
 Operation: `table_add_rows` (destruktiv, drift-gesperrt).
 
@@ -784,7 +784,7 @@ Operation: `table_read` (zustandsaendernd).
 
 **Sichtbare Tabellenzeile sicher aktualisieren**
 
-Aktualisiert eine eindeutig ueber einen vorhandenen Zelltext gefundene, sichtbare Tabellenzeile ueber Qt-ValuePattern sowie fuer boolesche Tabellenzellen ueber TogglePattern und funktioniert deshalb auch auf dem versteckten Desktop.
+Bindet die Zeile ueber einen Zelltext, auch auf dem versteckten Desktop.
 
 Operation: `table_update` (destruktiv, drift-gesperrt).
 
@@ -800,7 +800,7 @@ Operation: `tax_knowledge_search` (zustandsaendernd).
 
 **Checkbox transaktional setzen**
 
-Setzt genau eine echte UIA-CheckBox auf einen erwarteten booleschen Zustand.
+Setzt genau eine Checkbox auf einen erwarteten booleschen Zustand.
 
 Operation: `toggle` (destruktiv, drift-gesperrt).
 
@@ -808,7 +808,7 @@ Operation: `toggle` (destruktiv, drift-gesperrt).
 
 **[Fallback] Navigationsbaum kontrolliert rollen**
 
-[Fallback] Nur bei konkret fehlender spezialisierter Navigation; zuerst sse_goto verwenden.
+[Fallback] Zuerst sse_goto verwenden.
 
 Operation: `tree_scroll` (zustandsaendernd).
 
@@ -816,7 +816,7 @@ Operation: `tree_scroll` (zustandsaendernd).
 
 **[Fallback] Navigationsbaum nach oben rollen**
 
-[Fallback] Nur bei konkret benoetigter manueller Baumnavigation; zuerst sse_goto verwenden.
+[Fallback] Zuerst sse_goto verwenden.
 
 Operation: `tree_top` (zustandsaendernd).
 
@@ -830,9 +830,9 @@ Operation: `ui_state` (lesend).
 
 ### `sse_ustva_change_value`
 
-**UStVA-Wert transaktional aendern**
+**UStVA-Wert aendern und pruefen**
 
-Aendert ein katalogisiertes UStVA-Betrags- oder Korrekturfeld im gebundenen, zuvor hashverifiziert gesicherten Arbeitsfall mit exaktem Vorwert, Qt-Commit und Readback.
+AENDERT STEUERDATEN.
 
 Operation: `ustva_change_value` (destruktiv, drift-gesperrt).
 
@@ -840,7 +840,7 @@ Operation: `ustva_change_value` (destruktiv, drift-gesperrt).
 
 **Eindeutigen UStVA-Unterbereich oeffnen**
 
-Oeffnet einen UStVA-Unterbereich ueber dessen stabile AutomationId und verifiziert die exakte Zielseite.
+Navigiert von der UStVA-Uebersicht zu §13b, Vorsteuer, Kleinunternehmer-Angaben, steuerfreien oder nicht steuerbaren Umsaetzen.
 
 Operation: `ustva_open_section` (zustandsaendernd, drift-gesperrt).
 
@@ -856,7 +856,7 @@ Operation: `ustva_read` (lesend).
 
 **UStVA-Zeitraum sicher auswaehlen**
 
-Waehlt genau EIN UStVA-Dropdown ueber stabile semantische Schluessel: frequency, month oder quarter.
+AENDERT STEUERDATEN.
 
 Operation: `ustva_select_period` (destruktiv, drift-gesperrt).
 
@@ -864,7 +864,7 @@ Operation: `ustva_select_period` (destruktiv, drift-gesperrt).
 
 **UStVA-Kennzeichen sicher setzen**
 
-Setzt genau ein fachlich benanntes UStVA-Kennzeichen mit Vor-/Nachzustand, Fenster-, Fall- und Hashbindung.
+AENDERT STEUERDATEN.
 
 Operation: `ustva_set_flag` (destruktiv, drift-gesperrt).
 
@@ -928,7 +928,7 @@ Operation: `verify` (lesend).
 
 **Automatische Pruefhinweise lesen**
 
-Liest das offene Qt-Fenster 'Die Pruefung hat ergeben ...' vollstaendig.
+Liest das offene Qt-Fenster 'Die Pruefung hat ergeben ...'.
 
 Operation: `warning_popup_read` (lesend).
 
@@ -968,7 +968,7 @@ Operation: `workspace_file_list` (lesend).
 
 **SSE-Textdatei lesen**
 
-Liest hoechstens 1 MiB UTF-8-Text aus einer maschinenneutralen Ressourcenreferenz und liefert SHA256.
+Liest UTF-8-Text, SSE-Briefe im RTF-Format oder eine gescannte PDF-Seite mit lokaler Windows-OCR.
 
 Operation: `workspace_file_read_text` (lesend).
 
@@ -1028,7 +1028,10 @@ Der MCP-Server gibt Clients diese Anweisung mit:
 >   ein Aufruf laeuft, darf der Mensch Maus und Tastatur nicht benutzen. Vor dem
 >   ersten solchen Aufruf einer Aufgabe darauf hinweisen. Werkzeuge ohne Marke
 >   stoeren seine Arbeit nicht.
-> - sse_table_add_rows holt das Fenster nach vorn, sendet aber keine Eingabe und
+> - Fuer sse_table_add, sse_table_add_rows, sse_table_update und sse_table_delete
+>   bei laufender Arbeit des Menschen focuslessOnly:true setzen.
+>   Der Aufruf verwendet den fokusfreien Qt-Pfad oder endet vor dem Worker.
+> - Der Worker fuer sse_table_add_rows holt das Fenster nach vorn, sendet aber keine Eingabe und
 >   ueberwacht keine: Eine Mausbewegung stoert nicht, Tasten des Menschen wuerden
 >   aber im Programm landen. Ob alles wie beauftragt steht, entscheidet der
 >   Tabellenzustand vor und nach dem Schreiben. Weicht er ab, frisch nachlesen und

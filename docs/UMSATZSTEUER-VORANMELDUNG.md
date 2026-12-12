@@ -75,7 +75,7 @@ Steuerberatung.
    dem linearen `Weiter`-Pfad verwenden. Nur erkannte lange Tabellen zusätzlich
    mit `table_read`/`sse_table_read` vollständig lesen. Die globale Suche ist
    ein Rücksprungmechanismus, kein Vollständigkeitsnachweis. Wenn Qt eine
-   sichtbare Seite, Tabellenzuordnung oder Auswahl nicht strukturiert über UIA
+   sichtbare Seite, Tabellenzuordnung oder Auswahl nicht strukturiert
    liefert, zusätzlich `screenshot`/`sse_screenshot` in eine neue
    Ergebnisreferenz schreiben und das Layout visuell prüfen. Das Bild ergänzt
    den Feld-, Tabellen- und Summen-Readback, ersetzt ihn aber nicht.
@@ -99,14 +99,14 @@ Steuerberatung.
 
 ## API und MCP
 
-Die HTTP-API ist der ausführende Kern. MCP ist nur ein PC-blinder Wrapper mit
-denselben fünf Operationen:
+Die HTTP-API führt die fünf Operationen aus. MCP reicht die Aufträge an die
+API weiter.
 
 | API | MCP | Wirkung |
 | --- | --- | --- |
 | `ustva_read` | `sse_ustva_read` | strukturierter, read-only UStVA-Snapshot |
-| `ustva_select_period` | `sse_ustva_select_period` | genau ein Dropdown transaktional auswählen |
-| `ustva_set_flag` | `sse_ustva_set_flag` | genau ein Kennzeichen transaktional setzen |
+| `ustva_select_period` | `sse_ustva_select_period` | Frequenz, Monat oder Quartal auswählen und prüfen |
+| `ustva_set_flag` | `sse_ustva_set_flag` | genau ein Kennzeichen setzen und prüfen |
 | `ustva_change_value` | `sse_ustva_change_value` | katalogisiertes Betragsfeld mit Readback ändern |
 | `ustva_open_section` | `sse_ustva_open_section` | eindeutigen Unterbereich öffnen |
 
@@ -114,41 +114,57 @@ Die API nimmt semantische Schlüssel wie `month` + `july` oder `quarter` + `q3`
 entgegen und übersetzt sie erst lokal in die deutsche Oberfläche. Absolute
 Pfade gelangen nicht in den MCP-Vertrag.
 
-### Die Seitenüberschrift durchreichen statt neu lesen
+### Seite und Fall binden
 
-Die vier schreibenden Operationen müssen wissen, welche UStVA-Seite offen ist —
-sie geben deren Überschrift als `expectedPage` an die eigentliche
-Worker-Operation weiter, die unmittelbar vor der Änderung dagegen prüft.
+Nach `ustva_read` den Wert aus `page` als `expectedPage` an die nächste
+Operation übergeben. So entfällt die zusätzliche Lesung zur Ermittlung der
+Überschrift. Die API prüft die Seitenart und unmittelbar vor der Aktion die
+tatsächlich offene Seite. Bei manuellen Übersichtsfeldern liest sie zusätzlich
+das Kennzeichen „Beträge manuell erfassen“. Es muss aktiv sein.
 
-Ohne Zutun beschaffen sie sich diese Überschrift mit einer **eigenen
-Seitenlesung**: ein zweiter Arbeitsprozess mit eigenem Baumlauf.
-Wer unmittelbar davor ohnehin `ustva_read` aufgerufen
-hat — der übliche Ablauf —, kennt sie längst und reicht sie durch:
+Für Zeitraum, Kennzeichen und Beträge sind `expectedCaseRef` und
+`expectedCaseHash` der zuvor gesicherten Falldatei erforderlich. Die Navigation
+mit `ustva_open_section` beginnt auf der Übersicht und prüft die Zielseite.
+Bei mehreren offenen Fenstern das gewünschte Hauptfenster mit `hwnd` angeben.
 
-```json
-{ "flag": "corrected", "expectedBefore": false, "value": true,
-  "expectedAfter": true, "expectedPage": "Umsatzsteuer-Voranmeldungen 2025" }
-```
+### Direkter Qt-Zugriff
 
-Das ist **keine** Abkürzung an der Prüfung vorbei:
+Mit dem optionalen [Qt-Backend](NATIVE-QT.md) laufen alle fünf Operationen
+direkt in der gebundenen SSE-Sitzung, ohne Maus- oder Tastatureingaben.
+Für die strukturierte Lesung muss die Hilfespalte mit dem Prüferbereich
+sichtbar sein. Auf der Übersicht bedeutet `transmission.blockedByApi`, dass
+die API nicht senden kann. Ob bereits eine Meldung abgegeben wurde, muss
+separat geprüft werden.
 
-- Die durchgereichte Überschrift wird gegen die geforderte Seitenart geprüft;
-  eine fremde oder unbekannte Seite bricht fail-closed ab, **bevor** irgendeine
-  Worker-Operation läuft.
-- Der Arbeiter vergleicht sie unmittelbar vor der Änderung gegen die
-  tatsächlich offene Seite und ändert nichts, wenn sie abweicht.
-- Der Weg ist sogar enger als der bisherige: zwischen Lesung und Änderung liegt
-  kein zweiter Prozesswechsel mehr, in dem die Seite hätte wechseln können.
+Bei gekürztem Fenstertitel prüft die API den sichtbaren Pfad einschließlich
+Dateinamen, den Startpfad oder den aktuellen Qt-Dateipfad und den
+angegebenen Datei-Hash. Wenn SSE keinen aktuellen Dateipfad bereitstellt,
+kann ein Wechsel per „Speichern unter“ in einen gleichnamigen Fall mit
+identisch gekürztem Titel unerkannt bleiben. In diesem Fall die Zieldatei
+in einer eigenen Instanz erneut öffnen und das Fenster frisch binden.
 
-**Eine Ausnahme bleibt.** `ustva_change_value` liest bei den manuellen
-Übersichtsfeldern weiterhin selbst, denn dort ist die Lesung nicht bloß
-Überschriftenbeschaffung, sondern der Nachweis, dass das Kennzeichen „Beträge
-manuell erfassen" aktiv ist. Eine Zusicherung des Aufrufers wäre dafür keine
-Prüfung. Ein trotzdem übergebenes `expectedPage` wird dort gegen die Lesung
-gehalten und bei Widerspruch abgelehnt, statt stillschweigend übergangen zu
-werden.
+- `ustva_select_period` prüft die gewählte Modellzeile und den angezeigten Text
+  bei geschlossenem Dropdown. Nach einem Frequenzwechsel mit `ustva_read` den
+  neuen Vorwert für Monat oder Quartal ermitteln.
+- `ustva_set_flag` verlangt für `value` und `expectedAfter` denselben
+  Wahrheitswert. Ein bereits passendes Kennzeichen bleibt unverändert.
+- `ustva_change_value` verlangt Vor- und Nachwert im exakten Anzeigeformat.
+  `value` und `expectedAfter` müssen denselben Betrag in deutscher Schreibweise
+  bezeichnen. Bei `special_advance_payment` prüft die API zusätzlich die
+  Auswirkung auf Zahllast oder Erstattung.
+- Bei Kennzeichen und Beträgen prüft die API außerdem, dass der Zeitraum
+  unverändert bleibt und SSE eine Änderung als ungespeichert ausweist.
+  Manuell erfasste Beträge können in mehreren Zeiträumen erscheinen. Für
+  diese Felder sind `manualInputConfirmed=true` und
+  `acknowledgeSharedManualAmounts=true` erforderlich.
+- `ustva_open_section` betätigt die über ihre AutomationId gebundene
+  Schaltfläche und liest die Überschrift der Zielseite zurück.
 
-Für die Folgejahr-Ausnahme ist der maschinenlesbare Ablauf:
+Bei `outcomeUnknown=true` kann die Aktion bereits erfolgt sein. Die API
+wiederholt sie nicht über den Worker. Zuerst die aktuelle Seite und den
+Zustand des Falls neu lesen, dann über weitere Schritte entscheiden.
+
+### Folgejahr prüfen
 
 1. `product_info` lesen und `supportedCaseYears.einurvor` auf `2026` prüfen;
 2. die `*.GewErfass2026`-Referenz mit `launch` und `mode=einurvor` öffnen;
@@ -157,8 +173,9 @@ Für die Folgejahr-Ausnahme ist der maschinenlesbare Ablauf:
    Beträge sowie den Übermittlungs-Guard prüfen.
 
 Der opt-in Live-Nachweis `npm run test:live-ustva-next-year` führt genau diesen
-Weg über MCP, HTTP-API und echten Worker auf einer bereitgestellten
-Wegwerfkopie aus. Er schließt ohne Speichern, prüft SHA-256 vor/nach und
+Weg über MCP und HTTP-API auf einer bereitgestellten Wegwerfkopie aus.
+Er wechselt die Zeiträume, liest die Werte zurück und stellt die ursprüngliche
+Auswahl wieder her. Er schließt ohne Speichern, prüft SHA-256 vor/nach und
 behandelt eine verbleibende SSE-Instanz als Fehler.
 
 ## Bewusste Stopps

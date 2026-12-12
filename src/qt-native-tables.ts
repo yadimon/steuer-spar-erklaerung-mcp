@@ -26,8 +26,8 @@ const TABLE = z.object({
 const text = (value: z.infer<typeof SCALAR>): string => value === null ? "" : String(value);
 const fail = (kind: string, error: string): WorkerResult => ({ ok: false, backend: "qt", kind, error });
 
-/** Normalize an atomic Qt model snapshot to the existing table result contract. */
-function normalizeTable(raw: z.infer<typeof TABLE>, maxRows: number): WorkerResult {
+/** Private proofs need the same checks as public reads, without allocating the display rows. */
+function tableValidationFailure(raw: z.infer<typeof TABLE>, maxRows: number): WorkerResult | undefined {
   const uniqueBounded = (indices: number[], length: number) => new Set(indices).size === indices.length && indices.every(index => index < length);
   if (raw.readRows > raw.rows || raw.readRows > maxRows + 1 || raw.values.length !== raw.readRows
     || raw.headers.length !== raw.columns || raw.rowFingerprints.length !== raw.readRows
@@ -37,6 +37,13 @@ function normalizeTable(raw: z.infer<typeof TABLE>, maxRows: number): WorkerResu
     return fail("native-contract", "Native table dimensions or completeness evidence are inconsistent.");
   }
   if (!raw.windowEnabled || raw.modalBlocked) return fail("window-obstructed", "The native table is disabled or blocked by a modal dialog.");
+  return undefined;
+}
+
+/** Normalize an atomic Qt model snapshot to the existing table result contract. */
+function normalizeTable(raw: z.infer<typeof TABLE>, maxRows: number): WorkerResult {
+  const failure = tableValidationFailure(raw, maxRows);
+  if (failure) return failure;
   const columns = Array.from({ length: raw.columns }, (_, index) => index).filter(index => !raw.hiddenColumns.includes(index));
   const rows = raw.values.map((cells, modelRowIndex) => ({ modelRowIndex, cells: columns.map(index => cells[index]!) }))
     .filter(row => !raw.hiddenRows.includes(row.modelRowIndex))
@@ -102,6 +109,24 @@ export function findQtNativeTableTarget(raw: Awaited<ReturnType<typeof readQtNat
   return matches.length === 1 ? matches[0]! : null;
 }
 
+/** Rebind a text/RID pair to its current flat model coordinates without moving the view. */
+export async function readQtNativeTargetIdentity(client: QtNativeClient, raw: Awaited<ReturnType<typeof readQtNativeCompleteTable>>,
+  text: string, targetRid: unknown, timeoutMs: number, signal?: AbortSignal) {
+  const binding = raw.cursorFocusBinding;
+  if (!binding) throw new Error("Unbound table target");
+  const reply = await client.request("table_target_identity", { expectedRootHwnd: client.binding.hwnd, expectedPid: client.binding.pid,
+    objectId: binding.tableId, modelId: binding.modelId, tableAid: binding.tableAid, modelFingerprint: binding.modelFingerprint,
+    text, ...(targetRid === undefined ? {} : { targetRid }) }, timeoutMs, signal);
+  if (!reply.result.ok) throw new QtNativeTransportError(String(reply.result.error ?? "The native target could not be bound."),
+    String(reply.result.code ?? "native-contract"), reply.result.outcomeUnknown === true);
+  const location = z.object({ ok: z.literal(true), controllerBound: z.literal(true), mutationAttempted: z.literal(false),
+    row: z.number().int().min(0).max(999), column: z.number().int().min(0).max(99), targetRid: z.string().min(1) }).parse(reply.result);
+  if ((targetRid !== undefined && location.targetRid !== targetRid)
+    || !findQtNativeTableTargets(raw, text).some(cell => cell.row === location.row && cell.column === location.column))
+    throw new Error("The runtime ID does not bind the requested model cell");
+  return { row: location.row, column: location.column, targetRid: location.targetRid };
+}
+
 /** Private, unfiltered model evidence for a guarded cursor transaction. */
 export async function readQtNativeCompleteTable(
   client: QtNativeClient, args: Readonly<Record<string, unknown>>, timeoutMs: number, signal?: AbortSignal,
@@ -114,7 +139,7 @@ export async function readQtNativeCompleteTable(
     ...(args.sumOccurrence ? { sumOccurrence: args.sumOccurrence } : {}),
   }, timeoutMs, signal);
   const raw = TABLE.parse(read.result);
-  if (normalizeTable(raw, 1000).ok !== true || !raw.complete || raw.canFetchMore || raw.readRows !== raw.rows) {
+  if (tableValidationFailure(raw, 1000) || !raw.complete || raw.canFetchMore || raw.readRows !== raw.rows) {
     throw new Error("Cursor proof requires a complete, unfiltered native model.");
   }
   return raw;

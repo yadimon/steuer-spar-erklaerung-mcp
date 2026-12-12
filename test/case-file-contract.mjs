@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -9,9 +9,11 @@ import {
   listCaseFiles,
   parseAkadCaseSummary,
   readCaseFileInfo,
+  readCaseFileSha256,
 } from "../dist/case-file.js";
 import { loadProductProfile } from "../dist/product-profiles.js";
 import { callWorker } from "../dist/worker.js";
+import { createApiExecutor } from "../dist/api-executor.js";
 import { testParallelCaseListing } from "./case-file-list-parallel-fixture.mjs";
 
 /** Fuehrt fn in jedem Eventloop-Durchlauf aus, bis die Rueckgabe aufgerufen wird. */
@@ -153,7 +155,9 @@ for (const malformed of [Buffer.from([1, 2, 3]), Buffer.alloc(64)]) {
   assert.deepEqual(Object.values(summary.header), [null, null, null, null, null, null]);
 }
 
-const temporary = mkdtempSync(join(tmpdir(), "sse-case-file-contract-"));
+// Windows kann TEMP in 8.3-Schreibweise liefern. Beide Leser sollen
+// denselben vollständigen Eingabepfad erhalten und exakt vergleichen.
+const temporary = mkdtempSync(join(realpathSync.native(tmpdir()), "sse-case-file-contract-"));
 try {
   const fixture = akadFixture("placeholder");
   const path = join(temporary, "muster.Gew2025");
@@ -163,6 +167,7 @@ try {
   assert.equal(result.path, path);
   assert.equal(result.exists, true);
   assert.equal(result.size, fixture.length);
+  assert.equal(await readCaseFileSha256(path, loadProductProfile("2025")), result.sha256);
   assert.equal(result.sha256, createHash("sha256").update(fixture).digest("hex").toUpperCase());
   assert.match(result.mtimeUtc, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{7}Z$/);
   assert.equal(result.transmitted, false);
@@ -272,6 +277,16 @@ try {
   const listDirectory = join(temporary, "list");
   mkdirSync(listDirectory);
   const largeEncryptedFixture = akadFixture("sent", 600 * 1024);
+  const changingTail = join(temporary, "tail.Gew2025");
+  writeFileSync(changingTail, largeEncryptedFixture);
+  const originalDigest = await readCaseFileSha256(changingTail, loadProductProfile("2025"));
+  const editedTail = Buffer.from(largeEncryptedFixture);
+  editedTail[editedTail.length - 1] = 2;
+  writeFileSync(changingTail, editedTail);
+  const currentDigest = await readCaseFileSha256(changingTail, loadProductProfile("2025"));
+  assert.notEqual(currentDigest, originalDigest);
+  assert.equal(currentDigest, createHash("sha256").update(editedTail).digest("hex").toUpperCase());
+  await assert.rejects(readCaseFileSha256(changingTail, loadProductProfile("2025"), { signal: aborted.signal }), { kind: "aborted" });
   writeFileSync(join(listDirectory, "primaer.Gew2025"), largeEncryptedFixture);
   writeFileSync(join(listDirectory, "sicherung.Gew2025_Backup"), akadFixture("placeholder"));
   writeFileSync(join(listDirectory, "folge.GewErfass2026"), akadFixture("whitespace"));
@@ -311,6 +326,25 @@ try {
   const withBackups = await listCaseFiles(listDirectory, loadProductProfile("2025"), { includeBackups: true });
   assert.equal(withBackups.count, 4);
   assert(withBackups.cases.some((entry) => entry.name === "sicherung.Gew2025_Backup"));
+
+  const detailed = await listCaseFiles(listDirectory, loadProductProfile("2025"), { verbose: true, includeBackups: true });
+  const workerDetailed = await callWorker("list_cases", { dir: listDirectory, verbose: true, includeBackups: true }, 30_000);
+  assert.equal(workerDetailed.ok, true, workerDetailed.error);
+  assert.deepEqual(detailed.cases, workerDetailed.cases);
+  const metadata = detailed.cases.find(entry => entry.name === primary.name).meta;
+  assert.deepEqual(metadata.FileSavedDate, { typ: "datum", value: "03.08.2026" });
+  assert.deepEqual(metadata.MitElsterVersendetText, { typ: "zahl", value: 1 });
+  assert.deepEqual(metadata.svCrypted, { typ: 12, encryptedBytes: primary.encryptedBytes });
+  const delegated = [];
+  const execute = createApiExecutor({
+    host: "127.0.0.1", port: 1, configPath: join(temporary, "config.json"), caseDir: listDirectory,
+    workspaceDir: join(temporary, "workspace"), resultDir: join(temporary, "results"),
+  }, async operation => { delegated.push(operation); return { ok: false }; });
+  const verbose = await execute("list_cases", { verbose: true, includeBackups: true }, 30_000);
+  assert.deepEqual(delegated, []);
+  assert.equal(verbose.count, detailed.count);
+  assert.equal(verbose.dir, "cases:.");
+  assert.deepEqual(verbose.cases.find(entry => entry.path === "cases:primaer.Gew2025").meta, metadata);
 
   const listAbort = new AbortController();
   listAbort.abort();
@@ -356,6 +390,16 @@ try {
   writeFileSync(join(noEncryptedDirectory, "ohne-blob.ESt2025"), akadFixture("placeholder", 0, false));
   const withoutEncryptedRecord = await listCaseFiles(noEncryptedDirectory, loadProductProfile("2025"));
   assert.equal(withoutEncryptedRecord.cases[0].encryptedBytes, 0);
+  writeFileSync(join(noEncryptedDirectory, "mixed.ESt2025"), akadFixture("mixed-case"));
+  const mixed = await listCaseFiles(noEncryptedDirectory, loadProductProfile("2025"), { verbose: true });
+  const mixedCase = mixed.cases.find(entry => entry.name === "mixed.ESt2025");
+  assert.deepEqual(mixedCase.meta.SVCRYPTED, { typ: 12, encryptedBytes: 8 });
+  assert.deepEqual(mixedCase.meta.elstertransfertime, { typ: "text", value: "-" });
+  assert.equal(mixed.cases.find(entry => entry.name === "ohne-blob.ESt2025").meta.svCrypted, undefined);
+  writeFileSync(join(noEncryptedDirectory, "duplicate.ESt2025"), Buffer.concat([
+    akadFixture("sent", 0, false), prefixedRecord("FILETYPE", 4, textValue("ESt")),
+  ]));
+  await assert.rejects(listCaseFiles(noEncryptedDirectory, loadProductProfile("2025"), { verbose: true }), CaseFileParserFallbackError);
 
   await assert.rejects(
     listCaseFiles(join(temporary, "fehlender-ordner"), loadProductProfile("2025")),

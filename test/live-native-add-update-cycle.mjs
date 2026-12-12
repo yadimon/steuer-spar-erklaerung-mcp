@@ -211,19 +211,27 @@ try {
     const labeledAddSum = formatCents(baseCents + 19 + 23), labeledUpdateSum = formatCents(baseCents + 19 + 29);
     const mutationArgs = { hwnd: owned.hwnd, expectedPage: table.heading,
       sumLabel: table.sumLabel, sumOccurrence: table.sumOccurrence };
-    assert.equal((await call("table_add", { ...mutationArgs,
+    const labeledReceipt = await call("table_add", { ...mutationArgs,
       werte: start.kopf.map(column => column === table.amountColumn ? "0,23" : column === "Bezeichnung" ? label : ""),
-      expectedBefore: updateSum, expectedAfter: labeledAddSum })).verified, true);
+      expectedBefore: updateSum, expectedAfter: labeledAddSum });
+    assert.equal(labeledReceipt.verified, true);
+    // New rows can still lack a number. Bind both operations to the same
+    // populated label cell, independently of the amount being edited.
+    const labels = labeledReceipt.zellen.filter(cell => cell.spalte === start.kopf.indexOf("Bezeichnung"));
+    assert.equal(labels.length, 1);
+    assert.equal(labels[0].ist, label);
+    assert.equal(typeof labels[0].rid, "string");
+    const labeledTarget = { ...mutationArgs, text: label, targetRid: labels[0].rid };
     const labeledAdded = stateJourneyInventory(await call("table_read", modelArgs()), "native labeled Add");
     assertStateMutation(updatedInventory, labeledAdded, { kind: "append", value: "0,23", label }, table.amountColumn, "Labeled Add exact delta");
     assert.equal(labeledAdded.sum, labeledAddSum);
-    assert.equal((await call("table_update", { ...mutationArgs, text: label,
+    assert.equal((await call("table_update", { ...labeledTarget,
       werte: start.kopf.map(column => column === table.amountColumn ? "0,29" : null),
       expectedBefore: labeledAddSum, expectedAfter: labeledUpdateSum })).verified, true);
     const labeledUpdated = stateJourneyInventory(await call("table_read", modelArgs()), "native labeled Update");
     assertStateMutation(labeledAdded, labeledUpdated, { kind: "update", before: "0,23", value: "0,29" }, table.amountColumn, "Labeled Update exact delta");
     assert.equal(labeledUpdated.sum, labeledUpdateSum);
-    assert.equal((await call("table_delete", { ...mutationArgs, text: label,
+    assert.equal((await call("table_delete", { ...labeledTarget,
       expectedBefore: labeledUpdateSum, expectedAfter: updateSum })).verified, true);
     const labeledDeleted = stateJourneyInventory(await call("table_read", modelArgs()), "native labeled Delete");
     assertStateRowsUnchanged(updatedInventory, labeledDeleted, "Labeled Add/Update/Delete restored every previous cell");

@@ -4,13 +4,15 @@ import { DEFAULT_OPERATION_TIMEOUT_MS, type WorkerResult } from "./api-contract.
 import type { ScenarioExecutor } from "./scenario.js";
 import type { QtNativeExecutorDependencies } from "./qt-native-executor.js";
 import type { PageObjectsCatalog } from "./product-profiles.js";
-import { findQtNativeTableTarget, findQtNativeTableTargets, readQtNativeCompleteTable } from "./qt-native-tables.js";
+import { findQtNativeTableTarget, findQtNativeTableTargets, readQtNativeCompleteTable, readQtNativeTargetIdentity } from "./qt-native-tables.js";
 import { bindingSchema, numberPolicy, publicCursorResult, rejectProof, tableCursorModelFingerprint, CursorProofFailure,
   type CursorPhase, type CompleteModel } from "./table-cursor-proofs.js";
 import { executeNativeTargetPosition } from "./table-cursor-position.js";
 import { amountEqual, bindRequestedNativeEditRoles } from "./table-cursor-edit-roles.js";
 import { TABLE_WRITE_MINIMUM_BUDGET_MS, TABLE_NATIVE_POSTCONDITION_RESERVE_MS, TABLE_TARGET_SEEK_ALLOWANCE_MS } from "./table-write-budget.js";
 import { normalizeUiaTableDeleteResult } from "./table-uia-delete-result.js";
+import { tryProfiledRowMutation } from "./table-profiled-row.js";
+import { QtNativeTransportError } from "./qt-native-client.js";
 
 function unprovenMutationOutcome(operation: "table_update" | "table_delete", result: WorkerResult): WorkerResult {
   return { ...publicCursorResult(result), ok: false, verified: false,
@@ -19,20 +21,30 @@ function unprovenMutationOutcome(operation: "table_update" | "table_delete", res
     ...(operation === "table_delete" ? { geloescht: null, nochVorhanden: null } : {}) };
 }
 
-/** Server-private row seek before exactly one existing mutation worker. */
-export async function executeTableCursorMutation(operation: "table_update" | "table_delete", args: Record<string, unknown>,
+/** Bind and verify one row mutation through its supported Qt or Worker path. */
+export async function executeTableCursorMutation(operation: "table_update" | "table_delete", requestArgs: Record<string, unknown>,
   worker: ScenarioExecutor, dependencies: QtNativeExecutorDependencies,
   timeoutMs = DEFAULT_OPERATION_TIMEOUT_MS, signal?: AbortSignal, pageObjectsCatalog?: PageObjectsCatalog): Promise<WorkerResult> {
-  if (!dependencies.qtNativeClient && !dependencies.qtNativeClientFor) {
-    const result = await worker(operation, args, timeoutMs, signal);
-    return operation === "table_delete" ? normalizeUiaTableDeleteResult(args, result) : publicCursorResult(result);
-  }
+  const { focuslessOnly, ...args } = requestArgs;
+  const hasQt = !!(dependencies.qtNativeClient || dependencies.qtNativeClientFor);
   const started = performance.now();
   const remaining = () => {
     const value = Math.floor(timeoutMs - (performance.now() - started));
     if (signal?.aborted || value < 1) throw new Error("Table target transaction expired.");
     return value;
   };
+  if (hasQt) {
+    const profiled = await tryProfiledRowMutation(operation, args, pageObjectsCatalog, dependencies, remaining, signal);
+    if (profiled) return profiled;
+  }
+  if (focuslessOnly === true) return { ok: false, kind: "focusless-unavailable", verified: false,
+    error: "This row operation has no supported focusless Qt path for the current configuration and arguments.",
+    mutationStarted: false, outcomeUnknown: false, resultingState: "unchanged", retryable: false,
+    physicalInputUsed: false, foregroundLeaseUsed: false };
+  if (!hasQt) {
+    const result = await worker(operation, args, timeoutMs, signal);
+    return operation === "table_delete" ? normalizeUiaTableDeleteResult(args, result) : publicCursorResult(result);
+  }
   const readArgs = { hwnd: args.hwnd, noKeys: false, sumLabel: args.sumLabel, sumOccurrence: args.sumOccurrence ?? 1, maxRows: 1000 };
   const phase: CursorPhase = (name, binding, extra = {}) => worker("table_read", {
     ...readArgs, ...(binding ? { hwnd: binding.hwnd, pid: binding.pid } : {}),
@@ -96,10 +108,27 @@ export async function executeTableCursorMutation(operation: "table_update" | "ta
       headers: columns.map(column => String(before.headers[column] ?? "")),
       cells: columns.map(nativeColumn => ({ nativeColumn, ...before.values[matched.row]![nativeColumn]! })) };
     numberPolicy(before, binding);
+    const ping = await client.request("ping", {}, remaining(), signal);
+    if (ping.result.ok !== true || ping.result.pid !== binding.pid || ping.result.hwnd !== binding.hwnd
+      || ping.result.recoveryRequired !== false || ping.result.mutationAcknowledgmentRequired !== false
+      || !ping.result.capabilities || typeof ping.result.capabilities !== "object"
+      || (ping.result.capabilities as Record<string, unknown>).tableFocusOnlyProtocol !== 1
+      || (ping.result.capabilities as Record<string, unknown>).tablePositionNumberProtocol !== 1) rejectProof("mutation-native-position-protocol");
+    const nativeIdentity = (ping.result.capabilities as Record<string, unknown>).tableTargetIdentityProtocol === 1
+      && typeof before.values[matched.row]![matched.column]!.display === "string";
+    const targetProof = async (model: CompleteModel): Promise<WorkerResult> => {
+      if (!nativeIdentity) return phase("mutation-target", binding, { target, ...(args.targetRid === undefined ? {} : { targetRid: args.targetRid }) });
+      try {
+        return { ok: true, mutationTarget: await readQtNativeTargetIdentity(client, model, String(args.text), args.targetRid, remaining(), signal) };
+      } catch (error) {
+        if (!(error instanceof QtNativeTransportError) || error.outcomeUnknown) throw error;
+        return { ok: false, kind: error.kind, error: error.message, mutationStarted: false, outcomeUnknown: false };
+      }
+    };
     // A supplied RuntimeId must be proven before navigation. It is neither
     // discarded nor substituted when a caller's cell is already stale.
     if (args.targetRid !== undefined) {
-      const supplied = await phase("mutation-target", binding, { target, targetRid: args.targetRid });
+      const supplied = await targetProof(before);
       if (!supplied.ok) return { ...publicCursorResult(supplied), mutationStarted: false, retryable: false };
       const proof = z.object({ row: z.literal(matched.row), column: z.literal(matched.column), targetRid: z.literal(String(args.targetRid)) }).strict();
       proof.parse(supplied.mutationTarget);
@@ -107,12 +136,6 @@ export async function executeTableCursorMutation(operation: "table_update" | "ta
     if (duplicateText && tableCursorModelFingerprint(await readQtNativeCompleteTable(client, nativeArgs, remaining(), signal)) !== fingerprint) {
       rejectProof("mutation-rid-target-model");
     }
-    const ping = await client.request("ping", {}, remaining(), signal);
-    if (ping.result.ok !== true || ping.result.pid !== binding.pid || ping.result.hwnd !== binding.hwnd
-      || ping.result.recoveryRequired !== false || ping.result.mutationAcknowledgmentRequired !== false
-      || !ping.result.capabilities || typeof ping.result.capabilities !== "object"
-      || (ping.result.capabilities as Record<string, unknown>).tableFocusOnlyProtocol !== 1
-      || (ping.result.capabilities as Record<string, unknown>).tablePositionNumberProtocol !== 1) rejectProof("mutation-native-position-protocol");
     stage = "mutation-target-seek"; cursorAttempted = true;
     cursorResult = await executeNativeTargetPosition(client, phase, readArgs, binding, before, remaining, release, matched.row, signal);
     if (!cursorResult.ok) {
@@ -124,11 +147,12 @@ export async function executeTableCursorMutation(operation: "table_update" | "ta
     stage = "mutation-target-readback";
     const afterSeek = await readQtNativeCompleteTable(client, nativeArgs, remaining(), signal);
     if (tableCursorModelFingerprint(afterSeek) !== fingerprint) rejectProof("mutation-seek-whole-model");
-    const fresh = await phase("mutation-target", binding, { target, ...(args.targetRid === undefined ? {} : { targetRid: args.targetRid }) });
+    const fresh = await targetProof(afterSeek);
     if (!fresh.ok) return { ...publicCursorResult(fresh), mutationStarted: false, retryable: false };
     const proof = z.object({ row: z.literal(matched.row), column: z.literal(matched.column), targetRid: z.string().min(1) }).strict().parse(fresh.mutationTarget);
-    // Last complete atomic model check after the UIA proof, before one write.
-    if (tableCursorModelFingerprint(await readQtNativeCompleteTable(client, nativeArgs, remaining(), signal)) !== fingerprint) {
+    // The native identity read checks the whole model in the same GUI turn.
+    // A separate UIA proof still needs the final atomic Qt model check.
+    if (!nativeIdentity && tableCursorModelFingerprint(await readQtNativeCompleteTable(client, nativeArgs, remaining(), signal)) !== fingerprint) {
       rejectProof("mutation-final-whole-model");
     }
     const available = Math.floor(timeoutMs - (performance.now() - started));

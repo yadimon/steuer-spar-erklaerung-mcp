@@ -103,7 +103,6 @@ static DWORD remoteCall(HANDLE process, LPTHREAD_START_ROUTINE function, const v
 }
 #include "bridge-discovery.h"
 #include "bridge-image.h"
-#include "bridge-broker.h"
 #include "bridge-desktop-status.h"
 static DWORD parentProcessId() {
     Handle snapshot(CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0));
@@ -128,6 +127,10 @@ static void bindOwner(BridgeConfig &config, const Json &request) {
 }
 #include "bridge-desktop-start.h"
 #include "bridge-desktop-stop.h"
+#include "bridge-close.h"
+#include "bridge-product.h"
+#include "bridge-launch-probe.h"
+#include "bridge-broker.h"
 
 #include "bridge-interactive-session.h"
 
@@ -162,8 +165,11 @@ int main(int argc, char **argv) {
             std::cout << state.dump() << std::endl;
             return 0;
         }
-        if (mode == "desktop-status" || mode == "desktop-start" || mode == "desktop-stop") {
-            auto status = mode == "desktop-stop" ? nativeDesktopStop(request)
+        if (mode == "desktop-status" || mode == "desktop-start" || mode == "desktop-stop" || mode == "product-status" || mode == "launch-probe" || mode == "launch" || mode == "close") {
+            auto status = mode == "close" ? nativeVisibleClose(request)
+                : mode == "launch" ? nativeVisibleLaunch(request)
+                : mode == "launch-probe" ? nativeLaunchProbe(request)
+                : mode == "product-status" ? nativeProductStatus(request) : mode == "desktop-stop" ? nativeDesktopStop(request)
                 : mode == "desktop-start" ? nativeDesktopStart(request) : desktopStatus(request);
             status["loaderMs"] = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count();
             std::cout << status.dump() << std::endl;
@@ -281,7 +287,7 @@ int main(int argc, char **argv) {
         if (broker) {
             auto ready = identity.dump() + "\n";
             brokerStdio(GetStdHandle(STD_OUTPUT_HANDLE), ready.data(), static_cast<DWORD>(ready.size()), true);
-            runBroker(brokerConnection->value, process.value);
+            runBroker(brokerConnection->value, process.value, config);
         } else std::cout << identity.dump() << std::endl;
         return 0;
     } catch (const DiscoveryError &e) {

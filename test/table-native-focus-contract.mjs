@@ -149,6 +149,12 @@ for (const options of [
 for (const options of [
   { model: value => { delete value.cursorFocusBinding; } },
   { model: value => { value.cursorFocusBinding.tableAid += ".Foreign"; } },
+  { model: value => { value.windowEnabled = false; } },
+  { model: value => { value.modalBlocked = true; } },
+  { model: value => { value.values[1].pop(); } },
+  { model: value => { value.hiddenColumns = [0, 0]; } },
+  { model: value => { value.hiddenRows = [value.rows]; } },
+  { model: value => { value.complete = false; } },
 ]) {
   const stopped = await run(options);
   assert.equal(stopped.result.ok, false);

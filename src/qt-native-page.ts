@@ -3,7 +3,7 @@ import type { WorkerResult } from "./api-contract.js";
 import type { ProductProfile } from "./product-profiles.js";
 import { QtNativeTransportError, type QtNativeClient } from "./qt-native-client.js";
 import { qtNativeContentBounds, qtNativeHeading } from "./qt-native-pages.js";
-import { readBoundWindows, readOwnedWindowSubtrees } from "./qt-native-owned-windows.js";
+import { readBoundWindows, readOwnedWindowSubtrees, type BoundWindows } from "./qt-native-owned-windows.js";
 import { byPosition, navigationSelection, psEquals, qtNativeFieldCaption, splitWindowScope, transmissionName } from "./qt-native-projections.js";
 import { nativeTreeBoundReason, readQtNativeSnapshot, type QtSnapshotNode } from "./qt-native-snapshot.js";
 
@@ -89,7 +89,7 @@ function pageActions(own: readonly QtSnapshotNode[], bounds: Bounds, windowTop: 
 }
 
 /** Checker entries right of the content area; Select-Object -Unique keeps case-sensitive distinct names. */
-function checkerMessages(own: readonly QtSnapshotNode[], bounds: Bounds): string[] {
+export function qtNativePageCheckerMessages(own: readonly QtSnapshotNode[], bounds: Bounds): string[] {
   return [...new Set(own
     .filter(node => node.type === "TreeItem" && node.name && node.x >= bounds.maxX)
     .map(node => node.name)
@@ -103,7 +103,7 @@ export async function executeQtNativePage(
   timeoutMs: number,
   signal?: AbortSignal,
   profile?: ProductProfile,
-  validateObservation?: (nodes: readonly QtSnapshotNode[], bounds: Bounds) => WorkerResult | null,
+  validateObservation?: (nodes: readonly QtSnapshotNode[], bounds: Bounds, windows: BoundWindows) => WorkerResult | null,
 ): Promise<WorkerResult> {
   if (!profile) return fail("bad-args", "page requires a product profile.");
   if (args.hwnd !== undefined && args.hwnd !== client.binding.hwnd) {
@@ -135,7 +135,7 @@ export async function executeQtNativePage(
   const ownedRead = await readOwnedWindowSubtrees(client, owned, 5000, "Seite", snapshot.nodes.length, budget, signal);
   if (ownedRead.failure) return ownedRead.failure;
   const bounds = qtNativeContentBounds(own, snapshot.windowRect);
-  const invalidObservation = validateObservation?.(own, bounds);
+  const invalidObservation = validateObservation?.(own, bounds, bound.windows);
   if (invalidObservation) return invalidObservation;
   // Get-CaptionMinX: without a recognised navigation tree the caption column lies left of the guessed content edge.
   const textMinX = bounds.navErkannt ? bounds.minX : bounds.winX;
@@ -143,7 +143,7 @@ export async function executeQtNativePage(
   const felder = pageFields(own, bounds, textMinX);
   const tabelle = pageTable(own);
   const aktionen = pageActions(own, bounds, snapshot.windowRect.y);
-  const prueferMeldungen = checkerMessages(own, bounds);
+  const prueferMeldungen = qtNativePageCheckerMessages(own, bounds);
   const leerePflichtfelder = felder.filter(field => field.typ === "ComboBox" && !String(field.wert ?? "").trim()).map(field => field.label);
   // Every field unlabelled means the caption column was not found; that must not pass silently.
   const hinweis = felder.length && felder.every(field => !String(field.label ?? "").trim()) ? UNLABELLED_HINT : null;

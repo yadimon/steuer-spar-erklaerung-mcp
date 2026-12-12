@@ -116,4 +116,31 @@ Assert-True (-not $stableRidReparentedTree.equivalent -and
     $stableRidReparentedTree.missingCount -eq 0 -and $stableRidReparentedTree.extraCount -eq 0) `
   'Reparenting mit stabiler RuntimeId wurde in einem gueltigen Baum nicht als Metadatenabweichung erkannt.'
 
+# Reihenfolge und Messreihen bleiben erhalten, auch wenn bereits im zweiten
+# Paar Paritaet belegt ist. Es darf keinen dritten teuren Vergleich geben.
+$loop = @($ast.FindAll({
+  param($node)
+  $node -is [Management.Automation.Language.ForStatementAst] -and
+    $node.Extent.Text.Contains('Compare-SSESnapshotNodes $candidateLegacy.nodes $candidateBulk.nodes')
+}, $true))
+Assert-True ($loop.Count -eq 1) 'Vergleichsschleife fehlt.'
+$measure = [scriptblock]::Create($loop[0].Extent.Text)
+$script:legacyReads = 0
+$script:bulkReads = 0
+function Walk-TreeLegacy { $script:legacyReads++; [pscustomobject]@{ nodes = @($script:legacyReads) } }
+function Get-UiSnapshot { $script:bulkReads++; [pscustomobject]@{ nodes = @($script:bulkReads) } }
+function Compare-SSESnapshotNodes { $script:scores.Dequeue() }
+$script:scores = [Collections.Queue]::new()
+$script:scores.Enqueue([pscustomobject]@{ equivalent=$false; missingCount=2 })
+$script:scores.Enqueue([pscustomobject]@{ equivalent=$true; missingCount=0 })
+$script:scores.Enqueue([pscustomobject]@{ equivalent=$false; missingCount=1 })
+$repetitions = 4
+$legacyRuns = [Collections.ArrayList]::new()
+$bulkRuns = [Collections.ArrayList]::new()
+$comparison = $null
+$bestScore = [int]::MaxValue
+. $measure
+Assert-True ($legacyRuns.Count -eq 4 -and $bulkRuns.Count -eq 4 -and $script:legacyReads -eq 4 -and $script:bulkReads -eq 4) 'Messreihe abgeschnitten.'
+Assert-True ($comparison.equivalent -and $legacy.nodes[0] -eq 2 -and $bulk.nodes[0] -eq 2 -and $script:scores.Count -eq 1) 'Exaktes Paar nicht beibehalten.'
+
 Write-Output 'Snapshot-Vergleich: RuntimeId-Churn gepaart, echte private Struktur-/Wertabweichungen fail-closed.'

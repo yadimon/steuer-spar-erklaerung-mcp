@@ -4,6 +4,17 @@ $ErrorActionPreference = 'Stop'
 $source=Get-Content -LiteralPath (Join-Path $PSScriptRoot '../powershell/tax-knowledge.ps1') -Raw
 $source=$source.Replace('[System.Windows.Forms.SendKeys]','[SseKnowledgeFixture.SendKeys]')
 . ([scriptblock]::Create($source))
+# Exercise the actual foreground wait against the recorded window sequence.
+$workerPath=Join-Path $PSScriptRoot '../powershell/sse-worker.ps1'
+$errors=$null
+$workerAst=[Management.Automation.Language.Parser]::ParseFile($workerPath,[ref]$null,[ref]$errors)
+if ($errors.Count) { throw $errors[0].Message }
+$waitDefinition=@($workerAst.FindAll({
+  param($node)
+  $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq 'Wait-SSEExactForeground'
+},$true))
+if ($waitDefinition.Count -ne 1) { throw 'Expected exactly one foreground wait.' }
+. ([scriptblock]::Create($waitDefinition[0].Extent.Text))
 $realKnowledgeCandidates = (Get-Command Get-SSEKnowledgeCandidates).ScriptBlock
 $realKnowledgeIdentity = (Get-Command Get-SSEKnowledgeIdentity).ScriptBlock
 $realKnowledgePoint = (Get-Command Test-SSEKnowledgePoint).ScriptBlock
@@ -14,6 +25,8 @@ using System;
 using System.Collections.Generic;
 public static class SW {
   public static long Foreground=100, Tick=10;
+  public static int ForegroundRequests=0;
+  public static Queue<long> ForegroundReadings=new Queue<long>();
   public static int WindowPid=42, Clicks=0, DpiEntries=0, DpiRestores=0;
   public static bool Visible=true, Iconic=false, Acquire=true, LoseAfterClick=false, DpiAvailable=true, Hung=false;
   public static IntPtr EnterPhysicalDpiContext() { if(!DpiAvailable)return IntPtr.Zero;DpiEntries++;return new IntPtr(-1); }
@@ -21,8 +34,12 @@ public static class SW {
   public static bool IsWindowVisible(IntPtr value) { return Visible; }
   public static bool IsIconic(IntPtr value) { return Iconic; }
   public static bool IsHungAppWindow(IntPtr value) { return Hung; }
-  public static IntPtr GetForegroundWindow() { return (IntPtr)Foreground; }
-  public static bool SetForegroundWindow(IntPtr value) { if(Acquire) Foreground=value.ToInt64(); return Acquire; }
+  public static IntPtr GetForegroundWindow() {
+    return (IntPtr)(ForegroundReadings.Count>0 ? ForegroundReadings.Dequeue() : Foreground);
+  }
+  public static bool SetForegroundWindow(IntPtr value) {
+    ForegroundRequests++; if(Acquire) Foreground=value.ToInt64(); return Acquire;
+  }
   public static uint GetWindowThreadProcessId(IntPtr value, out int pid) { pid=WindowPid; return 1; }
   public static void mouse_event(uint flags,uint x,uint y,uint data,IntPtr extra) {
     Clicks++; Tick++; if(flags==4 && LoseAfterClick) Foreground=999;
@@ -150,6 +167,7 @@ function Reset-Scenario {
   [SW]::Foreground=100; [SW]::Tick=10; [SW]::WindowPid=42; [SW]::Clicks=0
   [SW]::Visible=$true; [SW]::Iconic=$false; [SW]::Acquire=$true; [SW]::LoseAfterClick=$false
   [SW]::Hung=$false; [SW]::ChordStep=0
+  [SW]::ForegroundRequests=0; [SW]::ForegroundReadings.Clear()
   [SW]::DpiAvailable=$true; [SW]::DpiEntries=0; [SW]::DpiRestores=0
   [SseKnowledgeFixture.SendKeys]::Keys.Clear()
   [SseKnowledgeFixture.SendKeys]::LoseAfter=0
@@ -281,11 +299,22 @@ Assert-NoInput
 
 Reset-Scenario
 [SW]::Acquire=$false; [SW]::Foreground=999
-Must-Fail { Invoke-SSETaxKnowledgeSearch @{begriff='Alpha'} } 'precondition-failed'
+Must-Fail { Invoke-SSETaxKnowledgeSearch @{begriff='Alpha'} } 'precondition-failed' 'Vordergrund'
+if ([SW]::ForegroundRequests -ne 1) { throw 'A timed-out activation was repeated.' }
 Assert-NoInput
 Reset-Scenario
+# A delayed activation must reach the point guard without another activation.
+[SW]::ForegroundReadings.Enqueue(999)
 $script:unobstructed=$false
-Must-Fail { Invoke-SSETaxKnowledgeSearch @{begriff='Alpha'} } 'precondition-failed'
+Must-Fail { Invoke-SSETaxKnowledgeSearch @{begriff='Alpha'} } 'precondition-failed' 'verdeckt'
+if ([SW]::ForegroundRequests -ne 1) { throw 'Waiting for activation requested focus more than once.' }
+Assert-NoInput
+Reset-Scenario
+# The first observation succeeds, but the independent target check sees a loss.
+[SW]::ForegroundReadings.Enqueue(100)
+[SW]::ForegroundReadings.Enqueue(999)
+Must-Fail { Invoke-SSETaxKnowledgeSearch @{begriff='Alpha'} } 'precondition-failed' 'Vordergrund'
+if ($script:reads -ne 1 -or [SW]::ForegroundRequests -ne 1) { throw 'Focus loss must stop before reading the field again.' }
 Assert-NoInput
 Reset-Scenario
 $script:exactPoint=$false

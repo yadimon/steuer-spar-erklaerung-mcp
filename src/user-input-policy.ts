@@ -33,7 +33,7 @@ export const SSE_INPUT_FREE_COMPOSED_OPERATIONS = [
   "workspace_file_write_text", "workspace_status",
 ] as const satisfies readonly SseApiOperation[];
 
-export const SSE_USER_INPUT_POLICIES = ["free", "hands-off", "hands-off-with-cursor-run"] as const;
+export const SSE_USER_INPUT_POLICIES = ["free", "hands-off", "hands-off-with-cursor-run", "hands-off-unless-focusless"] as const;
 export type SseUserInputPolicy = typeof SSE_USER_INPUT_POLICIES[number];
 
 const GUARDED = new Set<string>([
@@ -44,21 +44,22 @@ const GUARDED = new Set<string>([
 export function userInputPolicy(operation: SseApiOperation): SseUserInputPolicy {
   // Nur der ausdruecklich angeforderte Cursorlauf bedient das Fenster.
   if (operation === "table_read") return "hands-off-with-cursor-run";
+  if (operation === "table_update" || operation === "table_delete" || operation === "table_add" || operation === "table_add_rows")
+    return "hands-off-unless-focusless";
   return GUARDED.has(operation) ? "hands-off" : "free";
 }
 
 const DESCRIPTION_TAGS: Record<Exclude<SseUserInputPolicy, "free">, string> = {
   "hands-off": "[Eingabepause]",
   "hands-off-with-cursor-run": "[Eingabepause nur bei noKeys:false]",
+  "hands-off-unless-focusless": "[Eingabepause ohne focuslessOnly:true]",
 };
 
 /** Marke fuer die Beschreibung eines MCP-Werkzeugs; die strengste Regel seiner Operationen gilt. */
 export function userInputDescriptionTag(operations: readonly SseApiOperation[]): string | undefined {
-  const policies = new Set(operations.map((operation) => userInputPolicy(operation)));
-  for (const policy of ["hands-off", "hands-off-with-cursor-run"] as const) {
-    if (policies.has(policy)) return DESCRIPTION_TAGS[policy];
-  }
-  return undefined;
+  const policies = [...new Set(operations.map(userInputPolicy))].filter(policy => policy !== "free");
+  if (policies.length > 1) return DESCRIPTION_TAGS["hands-off"];
+  return policies[0] && DESCRIPTION_TAGS[policies[0]];
 }
 
 export const SSE_USER_INPUT = Object.freeze({
@@ -70,6 +71,8 @@ export const SSE_USER_INPUT = Object.freeze({
       "Solange der Aufruf laeuft, darf der Mensch Maus und Tastatur nicht benutzen.",
     "hands-off-with-cursor-run": "Die passive Lesung stoert nicht. Nur der ausdruecklich angeforderte Cursorlauf " +
       "(noKeys:false) bedient das Fenster und braucht die Eingabepause.",
+    "hands-off-unless-focusless": "Mit focuslessOnly:true darf der Mensch weiterarbeiten. Nur der gebundene Qt-Pfad " +
+      "ist zugelassen. Ohne diese Option kann der Worker das SSE-Fenster nach vorn holen.",
   },
   rule: "Vor einem Aufruf mit Eingabepause den Menschen darauf hinweisen. kind 'interference' heisst: Eine Eingabe oder ein " +
     "Fensterwechsel hat den Auftrag gestoppt. Nur bei retryable:true ist der gemeldete Zustand belegt und der fehlende Teil " +
