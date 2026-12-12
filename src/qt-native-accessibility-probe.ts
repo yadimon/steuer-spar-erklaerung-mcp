@@ -109,6 +109,8 @@ async function observe(read: PageRead, args: Args) {
   }, read.budget(), read.signal);
   read.nativeDurationMs += durationMs;
   read.budget();
+  if (result.ok === false && result.code === "UNSUPPORTED_OPERATION" && result.controllerBound === true
+    && result.mutationAttempted === false && result.outcomeUnknown !== true) return;
   if (!result.ok && result.code !== "probe-unsupported") throw new QtNativeTransportError(
     String(result.error ?? "Die UIA-Prüfung ist unvollständig."), String(result.code ?? "native-contract"));
   proof(result.controllerBound === true && result.mutationAttempted === false && result.outcomeUnknown !== true

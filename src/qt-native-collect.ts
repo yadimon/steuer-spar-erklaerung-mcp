@@ -122,7 +122,9 @@ export async function tryQtNativeCollect(
       seiten: output ? null : seiten, fortsetzenAb: seiten.at(-1)?.ueberschrift ?? null,
       ...(!unknown || read.actionStarted ? { mutationStarted: read.actionStarted } : {}),
       outcomeUnknown: unknown, reconciliationRequired: unknown, physicalInputUsed: false,
-      dialoge: [], inputGuard: read.inputGuard, resourceGuard: read.resourceGuard,
+      // The window guard detects blockers without reading a verified dialog descriptor.
+      ...(stopKind === "dialog-open" ? { dialoge: null, dialogsComplete: false } : { dialoge: [] }),
+      inputGuard: read.inputGuard, resourceGuard: read.resourceGuard,
       hinweis: stopKind === "dialog-open" ? "Dialog mit sse_dialog_list prüfen. Weiter nicht wiederholen. Danach sse_ui_state neu lesen."
         : vollstaendig ? "Der ab der Startseite erreichbare Blätterpfad ist beendet."
           : "Teilstand ist nicht vollständig. sse_ui_state lesen und gezielt an der gemeldeten Lage fortsetzen." };

@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { win32 } from "node:path";
+import { unsupportedLoaderMode } from "./native-loader-mode.js";
 import type { WorkerResult } from "./api-contract.js";
 import { desktopMarkerPath, DesktopMarkerError, resolveDesktopMarkerForOperation, type DesktopMarker } from "./desktop-marker.js";
 import { projectSimpleDialogList } from "./native-desktop-status.js";
@@ -144,9 +145,10 @@ async function load(options: NativeProductOptions, marker: DesktopMarker | null,
       const uncertain = !!(restore && marker && child.pid);
       if (error) {
         if (error.killed || options.signal?.aborted) return reject(failure(options.signal?.aborted ? "aborted" : "native-timeout", uncertain));
+        if (unsupportedLoaderMode(error.code, error.signal, stdout.length, stderr)) return resolve(undefined);
         try {
           const diagnostic = decode(stderr) as { kind?: string; error?: string };
-          if ((!restore && diagnostic.kind === "unsupported-product-state") || diagnostic.error === "Unsupported loader mode") return resolve(undefined);
+          if (!restore && diagnostic.kind === "unsupported-product-state") return resolve(undefined);
           if (["worker-busy", "worker-isolation-lost", "desktop-marker-invalid", "ownership"].includes(diagnostic.kind ?? ""))
             return reject(failure(diagnostic.kind));
         } catch { /* Do not forward native diagnostics or private paths. */ }

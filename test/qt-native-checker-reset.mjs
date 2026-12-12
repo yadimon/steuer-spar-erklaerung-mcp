@@ -37,6 +37,7 @@ async function run(page, { windows = inventory(), args = input, signal } = {}) {
   const calls = [], writes = [], workers = [];
   const replies = { window_inventory: windows, accessibility_snapshot: page };
   const client = {
+    extensionsAvailable: { checkerCard: true },
     binding: { hwnd: 42, pid: 7 },
     request: async (operation, payload) => {
       calls.push({ operation, payload });

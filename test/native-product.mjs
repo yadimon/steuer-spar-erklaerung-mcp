@@ -224,6 +224,12 @@ try {
   assert.deepEqual(workers[0].args, { includeHash: true });
   assert(workers[0].timeoutMs > 0 && workers[0].timeoutMs <= 12000);
 
+  const cancellation = new AbortController();
+  const stopped = createApiExecutor(config, async () => assert.fail("Cancelled inspection cannot reach the worker."), {
+    nativeProduct: async () => { cancellation.abort(); return undefined; },
+  });
+  assert.equal((await stopped("health", {}, 12000, cancellation.signal)).kind, "aborted");
+
   const checks = [];
   let owned = { ok: true, aktiv: true, markeVeraltet: false, desktopErreichbar: true, sseLaeuft: true, windowCoordinates: "system-aware",
     pid: 7, fenster: listed.windows, weitereInstanzen: [], nativeMs: 1 };

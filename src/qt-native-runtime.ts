@@ -183,6 +183,17 @@ export function createQtNativeRuntime(
       signal?.addEventListener("abort", abort, { once: true });
     });
   }
+  // Removing a dead broker alone would permit a retry against a live or reused
+  // PID. Keep uncertain bindings and the target currently being discovered.
+  function pruneExited(keep?: number): void {
+    for (const [hwnd, session] of sessions) {
+      const pid = session.client.binding.pid;
+      if (pid === keep || session.processExited !== true) continue;
+      try { if (processExists(pid) !== false) continue; } catch { continue; }
+      sessions.delete(hwnd);
+      if (selected === hwnd) selected = undefined;
+    }
+  }
   async function obtain(args: Readonly<Record<string, unknown>>, deadline: number, signal?: AbortSignal): Promise<QtNativeSession> {
     if (stopped || shutdown.aborted || signal?.aborted) throw failure("Native runtime is stopping or the request was cancelled.", "aborted");
     if (lifecycleInFlight) throw failure("A native desktop lifecycle operation is still running.", "native-session-changed");
@@ -213,19 +224,7 @@ export function createQtNativeRuntime(
         selected = binding.hwnd;
         return existing;
       }
-      if (sessions.size >= 4) {
-        // Only an exited owned broker AND an absent target process can free a slot.
-        // Failed transports, live/reused PIDs and uncertain existence retain their binding.
-        // Never use this cleanup to reconnect the just-discovered process or resolve an old outcome.
-        for (const [hwnd, retained] of sessions) {
-          if (retained.client.binding.pid === binding.pid || retained.processExited !== true) continue;
-          let exists: boolean | null;
-          try { exists = processExists(retained.client.binding.pid); } catch { continue; }
-          if (exists !== false) continue;
-          sessions.delete(hwnd);
-          if (selected === hwnd) selected = undefined;
-        }
-      }
+      if (sessions.size >= 4) pruneExited(binding.pid);
       if (sessions.size >= 4) throw failure("Native window session limit reached.", "native-session-limit");
       if ([...sessions.values()].some(session => session.client.binding.pid === binding.pid)) {
         throw failure("This process already has a native session bound to another window.", "native-window-conflict");
@@ -306,9 +305,12 @@ export function createQtNativeRuntime(
     },
     async closeVisible(args, timeoutMs, signal) {
       const bound = typeof args.hwnd === "number" ? sessions.get(args.hwnd)?.client.binding : undefined;
-      return desktopLifecycle(timeoutMs, MAX_NATIVE_CLOSE_TIMEOUT_MS, "win32-uia", signal, (remaining, combined) =>
-        executeNativeClose({ package: nativePackage, executable: executable[0]!, args, timeoutMs: remaining,
-          signal: combined, ...(bound && { creationTime: bound.creationTime }) }));
+      return desktopLifecycle(timeoutMs, MAX_NATIVE_CLOSE_TIMEOUT_MS, "win32-uia", signal, async (remaining, combined) => {
+        const result = await executeNativeClose({ package: nativePackage, executable: executable[0]!, args, timeoutMs: remaining,
+          signal: combined, ...(bound && { creationTime: bound.creationTime }) });
+        if (result) await runtime.afterWorker("close", result, args);
+        return result;
+      }, true);
     },
     async launchVisible(args, timeoutMs, signal) {
       const result = await withCombinedAbortSignal([signal, shutdown], combined => executeNativeLaunch({
@@ -323,6 +325,7 @@ export function createQtNativeRuntime(
       }));
     },
     async product(operation, args, timeoutMs, signal) {
+      if (operation === "health") pruneExited();
       const inspect = (remaining: number, combined: AbortSignal) => inspectNativeProduct(sessions, {
         operation, args, package: nativePackage, profile, executable: executable[0]!, timeoutMs: remaining, signal: combined,
       });

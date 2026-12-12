@@ -27,6 +27,7 @@ export async function tryQtNativeCheckerReset(
     if (!tree.on || !tree.w || !tree.h || !page.complete) return;
     const closed: string[] = [];
     if (page.details.length) {
+      if (!client.extensionsAvailable?.checkerCard) return;
       if (!page.heading || page.dirty === undefined || page.details.length > 40) return;
       const context = await checkerContext(read, args);
       const targets = [];

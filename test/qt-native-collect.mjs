@@ -73,6 +73,7 @@ const final = page("Ende", [
 const result = await run({}, [memory, ...before, final]);
 assert.equal(result.ok, true, JSON.stringify(result));
 assert.equal(result.stopKind, "end-of-branch");
+assert.deepEqual(result.dialoge, []);
 assert.equal(result.dateiHash, null);
 assert.deepEqual(result.seiten[0].felder, [{ label: "Firma", wert: "Muster", ro: false }, { label: "Summe", wert: "1.000,00", ro: true }]);
 assert.deepEqual(result.seiten[0].tabelle, { kopf: ["Konto", "Wert"], zeilen: [["K1", "20,00"], ["K2", ""]] });
@@ -96,7 +97,6 @@ for (const [kind, steps] of [
   ["degraded", [memory, sample(true, { canaryMs: 1501, canaryOk: true })]],
   ["degraded", [memory, sample(true, { canaryMs: 5, canaryOk: false })]],
   ["interference", [sample(false, { inputTick: 123 })]],
-  ["dialog-open", [memory, healthy, context, inventory(main, { ...main, hwnd: 43, title: "Unbekannt", class: "#32770" })]],
   ["snapshot-truncated", [...before, page("Start", [], { truncated: true })]],
   ["stale-navigation", [...before, page("Start", [{ ...forward, aid: "bad.HoverButton" }])]],
   ["stale-navigation", [...before, page("Start", [forward, { ...forward, i: 4, rid: "42.42.4.234" }])]],
@@ -108,6 +108,15 @@ for (const [kind, steps] of [
   assert.equal(partial.stopKind, kind);
   assert.equal(partial.mutationStarted, false);
 }
+const blocker = [memory, healthy, context, inventory(main, { ...main, hwnd: 43, title: "Unbekannt", class: "#32770" })];
+const blocked = await run({}, [memory, ...blocker]);
+assert.equal(blocked.kind, "collection-incomplete");
+assert.equal(blocked.stopKind, "dialog-open");
+assert.equal(blocked.dialoge, null);
+assert.equal(blocked.dialogsComplete, false);
+assert.equal(blocked.mutationStarted, false);
+assert.equal(blocked.anzahl, 0);
+assert.match(blocked.hinweis, /sse_dialog_list/u);
 const high = sample(false, { privateBytes: 1537 * mib });
 assert.equal((await run({}, [high, high])).stopKind, "degraded-memory");
 const lost = await run({}, [memory, ...before, page("A", [forward]), press("A", 21, {}, false)]);
@@ -125,13 +134,20 @@ try {
     erwartungen: [{ seite: "Ende", label: "Firma", wert: "Muster" }] }, resourceRefs: {}, timeoutMs: 2000, redactPaths: value => value });
   assert.equal(verified.kind, "result");
   assert.equal(verified.result.vergleichOk, true);
-  const [limited, cycle, same, delayed, stopped] = await Promise.all([
+  const [limited, cycle, same, delayed, stopped, interrupted] = await Promise.all([
     run({ path, maxPages: 1 }, [memory, ...before, page("A", [forward]), press("A", null), ...observed("B")], { desktop: "isolated" }),
     run({}, [memory, ...visit("A"), ...observed("B"), ...visit("B"), ...observed("A"), ...visit("A"), ...observed("B")]),
     run({}, [memory, ...visit("A"), ...observed("A")]),
     run({}, [memory, ...visit("A"), memory, sample(true, { canaryMs: 1750, canaryOk: false })]),
     run({}, [memory, ...visit("A"), high]),
+    run({}, [memory, ...visit("A"), ...blocker]),
   ]);
+  assert.equal(interrupted.stopKind, "dialog-open");
+  assert.equal(interrupted.dialoge, null);
+  assert.equal(interrupted.dialogsComplete, false);
+  assert.equal(interrupted.outcomeUnknown, true);
+  assert.equal(interrupted.currentHeadingAfter, null);
+  assert.deepEqual(interrupted.ueberschriften, ["A"]);
   assert.equal(limited.stopKind, "limit-reached");
   assert.equal(limited.currentHeadingAfter, "B");
   assert.equal(limited.advancedAfterLastCaptured, true);

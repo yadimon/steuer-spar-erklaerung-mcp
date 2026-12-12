@@ -32,6 +32,9 @@ const control = {
 };
 const provider = { title: main.title, order: nodes.map(n => n.rid), control };
 const args = { hwnd: 42, rid: menu.rid };
+const older = { ok: false, code: "UNSUPPORTED_OPERATION" };
+assert.equal((await trial(args, control, older)).workers.length, 1);
+assert.deepEqual((await trial(args, control, { ...older, outcomeUnknown: true })).workers, []);
 async function trial(input = args, data = control, patch = {}, page = snapshot, windows = inventory) {
   const calls = [], writes = [], workers = [];
   const client = {

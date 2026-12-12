@@ -49,7 +49,7 @@ const proof = (expanded, extra = {}) => ({ action: "checker_card", expanded, nam
 const receipt = (action, expanded, extra = {}) => ({ action, expanded, name: title, rid: rid(7), card, ...extra });
 const opened = receipt("checker_expand", true), collapsed = receipt("checker_collapse", false);
 
-async function trial(operation, pages, proofs, mutations = [], { input = args, ticks = [123, 123], desktop = "Synthetic" } = {}) {
+async function trial(operation, pages, proofs, mutations = [], { input = args, ticks = [123, 123], desktop = "Synthetic", checkerCard = true } = {}) {
   const calls = [], writes = [], workers = [];
   const reads = {
     window_context: () => ({ windows: [main], unique: true, boundMain: true, title: main.title,
@@ -59,6 +59,7 @@ async function trial(operation, pages, proofs, mutations = [], { input = args, t
     checker_card: () => proofs.shift(),
   };
   const client = {
+    extensionsAvailable: { checkerCard },
     binding: { hwnd: 42, pid: 7, desktop },
     async request(op, params) {
       calls.push([op, params]);
@@ -78,6 +79,10 @@ async function trial(operation, pages, proofs, mutations = [], { input = args, t
   const result = await execute(operation, ({ checker_reset: { hwnd: 42 }, checker_open: input, checker_detail: input })[operation], 4000);
   return { result: parseApiOperationResult(operation, result), calls, writes, workers };
 }
+const legacy = await trial("checker_open", [], [], [], { checkerCard: false });
+assert.deepEqual(legacy.calls, []);
+assert.deepEqual(legacy.writes, []);
+assert.equal(legacy.workers.length, 1);
 const start = await trial("checker_open", [closed, active], [proof(false), proof(true)], [opened]);
 assert.equal(start.result.ok, true, JSON.stringify(start.result));
 assert.equal(start.result.text, text);

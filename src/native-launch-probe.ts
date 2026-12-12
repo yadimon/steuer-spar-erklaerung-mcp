@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { win32 } from "node:path";
 import { z } from "zod";
+import { unsupportedLoaderMode } from "./native-loader-mode.js";
 import type { WorkerResult } from "./api-contract.js";
 import { DesktopMarkerError, desktopMarkerPath, resolveDesktopMarkerForOperation, type DesktopMarker } from "./desktop-marker.js";
 import type { ProductProfile } from "./product-profiles.js";
@@ -91,9 +92,9 @@ function runLoader(options: NativeLaunchProbeOptions, input: string, timeout: nu
       const decode = (buffer: Buffer): unknown => JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(buffer));
       if (error) {
         if (error.killed || signal?.aborted) return reject(failure(signal?.aborted ? "aborted" : "native-timeout"));
+        if (unsupportedLoaderMode(error.code, error.signal, stdout.length, stderr)) return resolve(undefined);
         try {
           const diagnostic = decode(stderr) as { kind?: string; error?: string; ok?: boolean };
-          if (diagnostic.ok === false && diagnostic.error === "Unsupported loader mode") return resolve(undefined);
           if (diagnostic.ok === false && diagnostic.kind && ["worker-busy", "worker-isolation-lost", "desktop-marker-invalid",
             "ownership", "aborted", "unsupported-product-state"].includes(diagnostic.kind)) return reject(failure(diagnostic.kind));
         } catch { /* Never return loader diagnostics or paths to the caller. */ }

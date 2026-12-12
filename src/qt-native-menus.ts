@@ -72,6 +72,7 @@ export async function tryQtNativeMenu(
       requireMenu(!transmissionName(name), "blocked", "Menüs zur Übermittlung bleiben gesperrt.");
     }
     const client = dependencies.qtNativeClient ?? await dependencies.qtNativeClientFor!(args, budget, signal);
+    if (operation === "menu_click" && !client.extensionsAvailable?.menuTrigger) return;
     read = new PageRead(client, profile, budget - (performance.now() - started), signal);
     const context = await verifyQtCaseBinding(client, args, read.budget(), signal, profile);
     read.nativeDurationMs += context.nativeDurationMs;

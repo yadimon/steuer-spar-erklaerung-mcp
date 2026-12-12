@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { loadProductProfile } from "../dist/product-profiles.js";
 import { MenuSession } from "../dist/qt-native-menu-session.js";
 import { tryQtNativeMenu } from "../dist/qt-native-menus.js";
+import "./qt-native-menu-trigger.mjs";
 
 const profile = loadProductProfile("2025");
 const title = "SteuerSparErklärung 2025";
@@ -39,12 +40,13 @@ async function run(operation, args, transcript) {
     return { result: { ok: true, controllerBound: true, mutationAttempted: acknowledged, ...result },
       durationMs: 1, receiptAcknowledged };
   };
-  const client = { binding, request: send(false), requestAcknowledged: send(true) };
+  const client = { binding, extensionsAvailable: { menuTrigger: true }, request: send(false), requestAcknowledged: send(true) };
   const result = await tryQtNativeMenu(operation, args, { qtNativeClient: client }, 5000, undefined, profile);
   assert.deepEqual(calls, transcript.map(([op, params, , acknowledged = false]) => [op, params, acknowledged]));
   return result;
 }
 
+assert.equal(await tryQtNativeMenu("menu_click", { name: "Steuerprüfer" }, { qtNativeClient: { binding } }, 5000, undefined, profile), undefined);
 assert.equal(await run("menu_click", { name: "Senden" }, []), undefined);
 assert.equal((await run("menu_click", { name: "Steuerprüfer" }, [windowContext, opened])).kind, "precondition-failed");
 const extras = bar("Extras", 4);

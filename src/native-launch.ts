@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { win32 } from "node:path";
 import { z } from "zod";
+import { unsupportedLoaderMode } from "./native-loader-mode.js";
 import type { WorkerResult } from "./api-contract.js";
 import { DesktopMarkerError, desktopMarkerPath, resolveDesktopMarkerForOperation } from "./desktop-marker.js";
 import { withVisibleGuiLaunchGuard } from "./gui-launch-lifetime.js";
@@ -34,8 +35,6 @@ const uncertain = (kind: string, launchedPid?: number): WorkerResult => ({
   ok: false, backend: "win32", kind, error: "Der native SSE-Start konnte nicht sicher bestätigt werden.",
   ...(launchedPid && { pid: launchedPid }), outcomeUnknown: true, retryable: false, reconciliationRequired: true,
 });
-// Only the loader's pre-dispatch mode parser emits this exact diagnostic.
-const legacyModeError = z.object({ ok: z.literal(false), error: z.literal("Unsupported loader mode") }).strict();
 const unsupportedMode = refused("unsupported-loader-mode", "Das Paket kennt den Startmodus nicht.");
 
 export function projectNativeLaunch(raw: unknown, prepared: Prepared, options: Options): WorkerResult {
@@ -109,7 +108,7 @@ export function runVisibleLauncher(loader: string, input: Buffer, timeoutMs: num
       if (stopped || signal?.aborted || exitSignal) return fail();
       const read = (buffers: Buffer[]): unknown => JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(buffers)));
       try {
-        if (code === 1 && exitSignal === null && !chunks.length && legacyModeError.safeParse(read(diagnostics)).success) {
+        if (unsupportedLoaderMode(code, exitSignal, chunks.length, Buffer.concat(diagnostics))) {
           settled = true;
           return resolve(undefined);
         }
@@ -133,6 +132,10 @@ export async function executeNativeLaunch(options: Options): Promise<WorkerResul
     return refused("native-deadline", "Der native Start erfordert ein begrenztes Startbudget.");
   if (profile.status !== "supported" || profile.operationAccess !== "full" || !profile.nativeQtVersion) return undefined;
   if (Object.keys(args).some(key => !["exe", "mode", "file"].includes(key))) return undefined;
+  // Network shares use the established worker path. Do not treat device
+  // namespaces or their extended variants as ordinary server/share paths.
+  if (typeof args.file === "string" && /^\\\\[^\\/?."*:<>|\x00-\x1f][^\\/?":*<>|\x00-\x1f]*\\[^\\/?":*<>|\x00-\x1f]+\\/u.test(args.file))
+    return undefined;
   if (args.exe !== undefined && args.exe !== options.executable)
     return refused("native-binding", "Der Startpfad stimmt nicht mit der Konfiguration überein.");
   const markerPath = desktopMarkerPath();

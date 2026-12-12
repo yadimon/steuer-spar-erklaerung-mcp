@@ -82,6 +82,7 @@ export async function tryQtNativeCheckerCard(
   });
   try {
     const client = dependencies.qtNativeClient ?? await dependencies.qtNativeClientFor!(args, budget, signal);
+    if (!client.extensionsAvailable?.checkerCard) return;
     read = new PageRead(client, profile, budget - (performance.now() - started), signal);
     const result = await detail(read, operation, args, steps);
     return result && finish(result);

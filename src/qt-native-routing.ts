@@ -79,7 +79,8 @@ export function createQtNativeRouting(
     const start = performance.now(), budget = timeoutMs ?? DEFAULT_OPERATION_TIMEOUT_MS;
     const remaining = () => {
       const ms = Math.floor(budget - (performance.now() - start));
-      if (ms < 1 || signal?.aborted) throw new Error("Native operation deadline exceeded.");
+      if (signal?.aborted) throw Object.assign(new Error("Native operation aborted."), { kind: "aborted" });
+      if (ms < 1) throw Object.assign(new Error("Native operation deadline exceeded."), { kind: "timeout" });
       return ms;
     };
     const append = operation === "table_add" || operation === "table_add_rows";

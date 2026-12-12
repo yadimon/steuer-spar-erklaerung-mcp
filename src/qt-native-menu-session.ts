@@ -48,7 +48,8 @@ export class MenuSession {
     const { menus, activeRid, popupCount, popupHwnd, entries } = state;
     requireMenu(new Set(menus.map(m => m.barId)).size === 1 && new Set(menus.map(m => m.rid)).size === menus.length
       && new Set(menus.map(m => m.menuId)).size === menus.length && new Set(menus.map(m => m.actionId)).size === menus.length
-      && (activeRid ? popupCount > 0 && popupHwnd > 0 && menus.some(m => m.rid === activeRid)
+      && (activeRid ? popupCount > 0 && popupCount <= 2 && popupHwnd > 0
+        && popupHwnd !== this.read.client.binding.hwnd && menus.some(m => m.rid === activeRid)
         : popupCount === 0 && popupHwnd === 0), "native-contract", "Menüleiste oder Popup ist nicht eindeutig gebunden.");
     requireMenu(!this.menus || JSON.stringify(menus) === JSON.stringify(this.menus), "stale", "Menüleiste wurde ersetzt.");
     if (entries) requireMenu(target?.rid === activeRid && entries.length < (all ? 400 : 600)
@@ -84,14 +85,20 @@ export class MenuSession {
     requireMenu(before.activeRid === target.rid && before.popupHwnd > 0,
       "stale", "Kein eindeutig gebundenes Popup zum Schließen.");
     await this.change("menu_close", target, before.popupHwnd);
-    const end = performance.now() + 500;
+    return this.observeClosure(performance.now() + 500, before);
+  }
+
+  /** After trigger only a transient native shadow may delay observation.
+   * An explicit close can also wait for the same popup to disappear. */
+  async observeClosure(end: number, before?: MenuState) {
     do {
       try {
         const after = await this.observe();
-        if (!after.popupCount || performance.now() >= end || after.popupHwnd !== before.popupHwnd
-          || after.activeRid !== target.rid) return after;
+        if (!before || !after.popupCount || performance.now() >= end || after.popupHwnd !== before.popupHwnd
+          || after.activeRid !== before.activeRid) return after;
       } catch (error) {
-        if (!(error instanceof QtNativeTransportError && error.kind === "menu-transition") || performance.now() >= end) throw error;
+        if (!(error instanceof QtNativeTransportError && error.kind === "menu-transition" && !error.outcomeUnknown)
+          || performance.now() >= end) throw error;
       }
       await delay(Math.min(25, this.read.budget()), undefined, { signal: this.read.signal });
     } while (true);

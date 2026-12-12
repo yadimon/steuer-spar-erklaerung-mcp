@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { win32 } from "node:path";
 import { performance } from "node:perf_hooks";
 import { z } from "zod";
+import { unsupportedLoaderMode } from "./native-loader-mode.js";
 import type { WorkerResult } from "./api-contract.js";
 import { DesktopMarkerError, desktopMarkerPath, resolveDesktopMarkerForOperation } from "./desktop-marker.js";
 import { QtNativeTransportError } from "./qt-native-client.js";
@@ -92,8 +93,10 @@ export async function executeNativeClose(options: NativeCloseOptions): Promise<W
     const result = await new Promise<WorkerResult | undefined>((resolve, reject) => {
       const child = execFile(options.package.loaderPath, ["--stdin"], {
         windowsHide: true, encoding: "buffer", maxBuffer: 64 * 1024, timeout: remaining, signal: options.signal,
-      }, (error, stdout) => {
+      }, (error, stdout, stderr) => {
         try {
+          if (error && !options.signal?.aborted && !error.killed && unsupportedLoaderMode(error.code, error.signal, stdout.length, stderr))
+            return resolve(undefined);
           if (error || options.signal?.aborted) throw fail(options.signal?.aborted ? "aborted" : error?.killed ? "native-timeout" : "native-transport",
             "Die Schließbestätigung fehlt. Instanzen und Dialoge vor weiteren Schritten prüfen.", Boolean(child.pid));
           resolve(parseNativeClose(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(stdout)), options));

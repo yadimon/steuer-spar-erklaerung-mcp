@@ -4,6 +4,15 @@ import { executeNativeClose, parseNativeClose } from "../dist/native-close.js";
 import { createApiExecutor } from "../dist/api-executor.js";
 import { parseApiOperationResult } from "../dist/result-contract.js";
 
+import { unsupportedLoaderMode } from "../dist/native-loader-mode.js";
+
+const modeError = { ok: false, error: "Unsupported loader mode" };
+const diagnostic = Buffer.from(JSON.stringify(modeError));
+assert.equal(unsupportedLoaderMode(1, null, 0, diagnostic), true);
+for (const args of [[0, null, 0, diagnostic], [1, "SIGTERM", 0, diagnostic], [1, null, 1, diagnostic],
+  [1, null, 0, Buffer.from(JSON.stringify({ ...modeError, mutationAttempted: true }))], [1, null, 0, Buffer.from("{")]]) {
+  assert.equal(unsupportedLoaderMode(...args), false);
+}
 const loaderBuildIdentity = "SyntheticBuild";
 const args = { hwnd: 42, pid: 7 };
 const creationTime = "134000000000000000";

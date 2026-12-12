@@ -56,6 +56,9 @@ async function trial(args, patterns, page = snapshot, probe = {}, changes = {}, 
   return { result, calls, workers };
 }
 
+const older = { ok: false, code: "UNSUPPORTED_OPERATION" };
+assert.deepEqual((await trial(list, [], snapshot, {}, older)).workers, [["scroll", list]]);
+assert.deepEqual((await trial(list, [], snapshot, {}, { ...older, outcomeUnknown: true })).workers, []);
 const all = await trial(list, tested);
 assert.deepEqual(all.calls, [["window_inventory", {}], ["accessibility_snapshot", { maxNodes: 4000, withValues: false }],
   ["scroll_probe", { expectedRootHwnd: 42, expectedPid: 7, expectedWindowTitle: main.title, targetRid: "", timeoutMs: 5000 }]]);

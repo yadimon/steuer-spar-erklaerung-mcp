@@ -9,16 +9,22 @@ const checker = "Steuerprüfer";
 const values = "Werte-Info Strg+F8";
 export const supportedExtra = (name: string) => name === checker || name === values;
 
-async function observe(session: MenuSession, popupCount: number) {
+async function observe(session: MenuSession, { popupHwnd, popupCount }: MenuState) {
   const { read } = session;
   const { binding } = read.client;
   const inventory = await readProcessWindowInventory(read.client, read.budget(), read.signal);
   read.nativeDurationMs += inventory.durationMs;
   const known = [...inventory.windows, ...inventory.untitledWindows];
-  requireMenu(known.length + popupCount === inventory.visibleWindowCount && known.every(w =>
-    !w.hung && !w.minimized && w.pid === binding.pid) && inventory.untitledWindows.every(isSystemOverlay),
+  // DropShadow popups and SysShadow are counted but omitted from the lists.
+  // A plain private-desktop QMenu is already present in one of the lists.
+  const popup = known.find(w => w.hwnd === popupHwnd);
+  requireMenu((!popup || (binding.desktop && popupCount === 1 && popupHwnd !== binding.hwnd
+    && popup.class === "Qt692QWindowPopupSaveBits")) && new Set(known.map(w => w.hwnd)).size === known.length
+    && known.length + popupCount - Number(!!popup) === inventory.visibleWindowCount
+    && known.every(w => !w.hung && !w.minimized && w.pid === binding.pid && (w === popup || !/Popup|Shadow/iu.test(w.class)))
+    && inventory.untitledWindows.every(w => w === popup || isSystemOverlay(w)),
   "precondition-failed", "Das Fensterinventar passt nicht zum Menü.");
-  const others = inventory.windows.filter(w => w.hwnd !== binding.hwnd && !isSystemOverlay(w));
+  const others = inventory.windows.filter(w => w !== popup && w.hwnd !== binding.hwnd && !isSystemOverlay(w));
   const tools = others.filter(w => w.title === WERTE_INFO_TITLE && w.w <= 900 && w.h <= 700);
   const tips = others.filter(w => w.title === TIPS_TITLE && w.w <= 850 && w.h <= 650);
   requireMenu(inventory.windows.some(w => w.hwnd === binding.hwnd) && tools.length <= 1 && tips.length <= 1
@@ -41,15 +47,16 @@ export async function activateExtra(session: MenuSession, before: MenuState, nam
   const entry = matches[0];
   requireMenu(matches.length === 1 && entry?.on && entry.commandId, "precondition-failed",
     "Der aktive Eintrag ist nicht eindeutig an eine unterstützte Qt-Aktion gebunden.");
-  const start = await observe(session, after.popupCount);
+  const start = await observe(session, after);
   requireMenu(name === checker ? !start.checker : !start.tool, "precondition-failed", "Das Werkzeug ist bereits geöffnet.");
   requireMenu(session.read.budget() > waitMs + 100, "timeout", "Zeitbudget für Menüaktion und Rücklesung zu klein.");
   await session.trigger(menu, after, entry, start.dirty);
   const until = performance.now() + waitMs;
+  const settleBy = Math.min(until, performance.now() + 500);
   for (;;) {
-    const state = await session.observe();
+    const state = await session.observeClosure(settleBy);
     requireMenu(!state.popupCount, "postcondition-failed", "Menü blieb nach der Aktion offen.");
-    const end = await observe(session, 0);
+    const end = await observe(session, state);
     requireMenu(end.dirty === start.dirty && end.tip === start.tip
       && (name === checker ? end.tool === start.tool : end.checker === start.checker),
     "postcondition-failed", "Unerwartete Änderung nach der Menüaktion.");

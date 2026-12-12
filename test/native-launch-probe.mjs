@@ -19,6 +19,7 @@ const marker = { schemaVersion: 1, owner: "sse", name: "SyntheticDesktop", pid }
 const state = { ok: true, launchProbeProtocol: 1, loaderBuildIdentity: "build", loaderMs: 502, plan, createdMs: 109,
   marker: null, outcome: "observed", mainWindowUnstable: true, consecutive: 3, windows: [main, overlay] };
 const options = { plan: probePlan, package: { manifest: { buildIdentity: "build" } }, profile, executable, timeoutMs: 21000 };
+assert.equal(await executeNativeLaunch({ ...options, args: { file: "\\\\server\\cases\\Sample.Gew2025" } }), undefined);
 const project = updates => projectNativeLaunchProbe({ ...state, ...updates }, null, options);
 const ready = project({});
 assert.equal(ready.outcome, "observed");
