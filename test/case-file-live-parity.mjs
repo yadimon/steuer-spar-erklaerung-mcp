@@ -34,23 +34,29 @@ process.stdout.write(
   `${profile.id}-Fallhash-Paritaet: 8 Felder identisch; lokal ${localMs} ms, PowerShell ${workerMs} ms.\n`,
 );
 
-const localListStarted = performance.now();
-const localList = await listCaseFiles(musterDir, profile);
-const localListMs = Math.round(performance.now() - localListStarted);
-const workerListStarted = performance.now();
-const workerList = await callWorker("list_cases", { dir: musterDir }, 30_000);
-const workerListMs = Math.round(performance.now() - workerListStarted);
-assert.equal(workerList.ok, true, workerList.error);
+for (const verbose of [false, true]) {
+  await compareCaseLists(verbose);
+}
 
-assert.equal(localList.dir, workerList.dir, `${profile.id}: Falllisten-Verzeichnis unterscheidet sich.`);
-assert.equal(localList.count, workerList.count, `${profile.id}: Falllisten-Anzahl unterscheidet sich.`);
-assert.equal(localList.parserError ?? null, workerList.parserError ?? null, `${profile.id}: Parserstatus unterscheidet sich.`);
-assert.deepEqual(
-  localList.cases,
-  workerList.cases,
-  `${profile.id}: lokale und PowerShell-Fallliste unterscheiden sich.`,
-);
-process.stdout.write(
-  `${profile.id}-Falllisten-Paritaet: ${localList.count} Faelle identisch; lokal ${localListMs} ms, ` +
-    `PowerShell ${workerListMs} ms.\n`,
-);
+async function compareCaseLists(verbose) {
+  const localListStarted = performance.now();
+  const localList = await listCaseFiles(musterDir, profile, { verbose });
+  const localListMs = Math.round(performance.now() - localListStarted);
+  const workerListStarted = performance.now();
+  const workerList = await callWorker("list_cases", { dir: musterDir, verbose }, 30_000);
+  const workerListMs = Math.round(performance.now() - workerListStarted);
+  assert.equal(workerList.ok, true, workerList.error);
+
+  assert.equal(localList.dir, workerList.dir, `${profile.id}: Falllisten-Verzeichnis unterscheidet sich.`);
+  assert.equal(localList.count, workerList.count, `${profile.id}: Falllisten-Anzahl unterscheidet sich.`);
+  assert.equal(localList.parserError ?? null, workerList.parserError ?? null, `${profile.id}: Parserstatus unterscheidet sich.`);
+  assert.deepEqual(
+    localList.cases,
+    workerList.cases,
+    `${profile.id}: lokale und PowerShell-Fallliste unterscheiden sich.`,
+  );
+  process.stdout.write(
+    `${profile.id}-Falllisten-Paritaet (verbose=${verbose}): ${localList.count} Faelle identisch; lokal ${localListMs} ms, ` +
+      `PowerShell ${workerListMs} ms.\n`,
+  );
+}

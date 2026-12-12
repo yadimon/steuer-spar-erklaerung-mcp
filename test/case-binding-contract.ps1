@@ -10,7 +10,7 @@ $errors = $null
 $ast = [Management.Automation.Language.Parser]::ParseFile($workerPath, [ref]$tokens, [ref]$errors)
 if ($errors.Count) { throw "Worker-Parserfehler: $($errors[0].Message)" }
 
-foreach ($name in @('Get-CasePathFromCommandLineText', 'Get-CasePathFromCommandLine', 'Test-CaseBinding')) {
+foreach ($name in @('Get-CasePathFromCommandLineText', 'Get-CasePathFromCommandLine', 'Test-CaseBinding', 'Wait-SSESaveAsTarget')) {
   $definition = @($ast.FindAll({
     param($node)
     $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name
@@ -191,6 +191,26 @@ Assert-True ($remaining.Count -eq 1 -and $remaining[0] -eq $ownedDialog -and $ma
 $script:SaveWindows = @($foreignMain, [pscustomobject]@{ hwnd=4242; pid=9998; title='Wiederverwendetes Handle'; w=800; h=600 })
 . $saveAsReadback
 Assert-True ($null -eq $mainAfter) 'save_as akzeptierte ein wiederverwendetes Handle aus einem anderen Prozess.'
+
+# Auch bei konstanten Dateiattributen darf erst der zweite aufeinanderfolgende
+# identische Hash das Warten beenden. Die finale Bindung wird separat geprueft.
+Add-Type -Path (Join-Path $root 'powershell\sse-native.dll')
+$script:SaveHashes = [Collections.Queue]::new()
+function Get-Sha256([string]$Path) { $script:SaveHashes.Dequeue() }
+$script:TitlePathStub = $workerPath
+$script:SaveWindows = @($foreignMain, $boundMain, $foreignDialog)
+$script:SaveHashes.Enqueue('A')
+$script:SaveHashes.Enqueue('B')
+$script:SaveHashes.Enqueue('B')
+$script:SaveHashes.Enqueue('C')
+$observedHash = Wait-SSESaveAsTarget $hwnd $targetPid ([IntPtr]::Zero) $workerPath 2500
+Assert-True ($observedHash -ceq 'B' -and $script:SaveHashes.Count -eq 1) 'SaveAs wartete nicht exakt bis zum stabilen Hash.'
+$script:SaveWindows = @($boundMain, $ownedDialog)
+function Get-Sha256([string]$Path) { 'B' }
+Assert-True ($null -eq (Wait-SSESaveAsTarget $hwnd $targetPid ([IntPtr]::Zero) $workerPath 260)) 'SaveAs verkuerzte die Wartezeit trotz offenem Dialog.'
+$script:SaveWindows = @($boundMain)
+$script:TitlePathStub = 'vorher'
+Assert-True ($null -eq (Wait-SSESaveAsTarget $hwnd $targetPid ([IntPtr]::Zero) $workerPath 260)) 'SaveAs akzeptierte einen alten Titel.'
 
 $identityDefinition = @($ast.FindAll({
   param($node)

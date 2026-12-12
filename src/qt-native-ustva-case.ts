@@ -1,7 +1,7 @@
 import { performance } from "node:perf_hooks";
 import { win32 } from "node:path";
 import { z } from "zod";
-import { isProfileCaseFileName, readCaseFileInfo } from "./case-file.js";
+import { isProfileCaseFileName, readCaseFileSha256 } from "./case-file.js";
 import type { ProductProfile } from "./product-profiles.js";
 import { QtNativeTransportError, type QtNativeClient } from "./qt-native-client.js";
 
@@ -41,8 +41,8 @@ export async function verifyQtCaseBinding(
       || typeof hash !== "string" || !/^[a-f0-9]{64}$/iu.test(hash)) {
       throw new QtNativeTransportError("Die Bindung an Falldatei und Disk-Hash ist unvollständig.", "bad-args");
     }
-    const disk = await readCaseFileInfo(path, profile, { timeoutMs, ...(signal ? { signal } : {}) }).catch(() => undefined);
-    if (!disk || disk.sha256 !== hash.toUpperCase()) {
+    const diskHash = await readCaseFileSha256(path, profile, { timeoutMs, ...(signal ? { signal } : {}) }).catch(() => undefined);
+    if (diskHash !== hash.toUpperCase()) {
       throw new QtNativeTransportError("Der aktuelle Disk-Hash der Falldatei ist nicht bestätigt.",
         signal?.aborted ? "aborted" : performance.now() - started >= timeoutMs ? "timeout" : "case-mismatch");
     }

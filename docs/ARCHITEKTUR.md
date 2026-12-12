@@ -175,11 +175,14 @@ verbleibenden Grenzen stehen in [NATIVE-QT.md](NATIVE-QT.md).
   wie Request-ID und Dauer liegen außerhalb des fachlichen Ergebnisses.
 - Nur die API kennt absolute Installations-, Fall-, Dokument-, Arbeits- und
   Ergebnisverzeichnisse.
-- `case_hash` hasht und liest den begrenzten AKAD-Kopf direkt im API-Prozess;
-  das nicht-ausführliche `list_cases` liest denselben Kopf lokal für alle
-  profilkonformen Fälle. `verbose: true` und ein lokal nicht sicher lesbarer
-  AKAD-Kopf fallen auf den kompatiblen Worker zurück. Das opt-in Live-Gate
-  vergleicht beide Implementierungen auf jedem Profil feldgenau. Die API
+- `case_hash` hasht die Datei und liest den begrenzten AKAD-Kopf im API-Prozess.
+  Interne Prüfungen, die nur den Hash benötigen, lesen weiterhin die gesamte
+  Datei und prüfen deren Identität, ohne Kopf und Metadaten aufzubereiten.
+  `list_cases` liest die Köpfe aller profilkonformen Fälle lokal. Bei
+  `verbose: true` liefert derselbe Durchlauf zusätzlich die typisierten
+  Metadaten. Nicht sicher lesbare Köpfe oder uneindeutige Metadaten bleiben
+  beim Worker. Das optionale Live-Gate vergleicht beide Varianten auf jedem
+  Profil feldgenau. Die API
   verwirft lokale Ergebnisse, wenn eine Datei während des Lesens geändert oder
   ersetzt wird. Versteckte/System-Falldateien gehören dabei ausdrücklich zum
   Bestand; Liste, Sicherung und Archiv-Inventar verwenden dieselbe Regel.

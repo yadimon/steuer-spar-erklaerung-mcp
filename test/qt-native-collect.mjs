@@ -134,14 +134,21 @@ try {
     erwartungen: [{ seite: "Ende", label: "Firma", wert: "Muster" }] }, resourceRefs: {}, timeoutMs: 2000, redactPaths: value => value });
   assert.equal(verified.kind, "result");
   assert.equal(verified.result.vergleichOk, true);
-  const [limited, cycle, same, delayed, stopped, interrupted] = await Promise.all([
+  const [limited, cycle, same, delayed, stopped, interrupted, twoPages] = await Promise.all([
     run({ path, maxPages: 1 }, [memory, ...before, page("A", [forward]), press("A", null), ...observed("B")], { desktop: "isolated" }),
-    run({}, [memory, ...visit("A"), ...observed("B"), ...visit("B"), ...observed("A"), ...visit("A"), ...observed("B")]),
+    run({}, [memory, ...visit("A"), ...visit("B"), ...visit("A"), ...observed("B")]),
     run({}, [memory, ...visit("A"), ...observed("A")]),
     run({}, [memory, ...visit("A"), memory, sample(true, { canaryMs: 1750, canaryOk: false })]),
     run({}, [memory, ...visit("A"), high]),
     run({}, [memory, ...visit("A"), ...blocker]),
+    // Exact trace: the second snapshot confirms navigation and supplies the
+    // last page, including its values. There is no third tree read or press.
+    run({ maxPages: 2 }, [memory, ...visit("Start"), ...before, final]),
   ]);
+  assert.equal(twoPages.stopKind, "end-of-branch");
+  assert.deepEqual(twoPages.ueberschriften, ["Start", "Ende"]);
+  assert.deepEqual(twoPages.seiten[1], { ...result.seiten[0], nr: 2 });
+  assert.equal(twoPages.advancedAfterLastCaptured, false);
   assert.equal(interrupted.stopKind, "dialog-open");
   assert.equal(interrupted.dialoge, null);
   assert.equal(interrupted.dialogsComplete, false);

@@ -293,6 +293,34 @@ $script:popupCounts = @(1); $script:popupReads = 0
 $stillOpen = Measure-Wait { Wait-SSEMenuPopup $null 77 $false 250 }
 Assert-True ($stillOpen.result -eq $false -and $stillOpen.elapsedMs -ge 250) 'Ein sichtbares Popup galt als geschlossen.'
 
+# Der CSV-Export darf weder auf Verdacht schlafen noch nach einem Fehler
+# ein zweites Mal oeffnen. Nur Beobachtungen laufen in der Warteschleife.
+$exportSwitch = @($ast.FindAll({ param($node)
+  $node -is [Management.Automation.Language.SwitchStatementAst] -and
+    @($node.Clauses | Where-Object { $_.Item1.Extent.Text -ceq "'export_csv'" }).Count -eq 1
+}, $true))
+Assert-True ($exportSwitch.Count -eq 1) 'CSV-Export ist nicht eindeutig im Dispatcher vorhanden.'
+$exportBody = @($exportSwitch[0].Clauses | Where-Object { $_.Item1.Extent.Text -ceq "'export_csv'" })[0].Item2
+$exportCommands = @($exportBody.FindAll({ param($node)
+  $node -is [Management.Automation.Language.CommandAst]
+}, $true))
+$exportOpens = @($exportCommands | Where-Object { $_.GetCommandName() -ceq 'Open-SSEMenuByName' })
+$exportLookups = @($exportCommands | Where-Object { $_.GetCommandName() -ceq 'Get-SSEOpenMenuEntryMatches' })
+$exportClicks = @($exportCommands | Where-Object { $_.GetCommandName() -ceq 'Click-VerifiedPoint' })
+$exportSleeps = @($exportCommands | Where-Object { $_.GetCommandName() -ceq 'Start-Sleep' })
+$exportName = "Export f$([char]252)r das Finanzamt (CSV-Dateien)"
+Assert-True ($exportOpens.Count -eq 1 -and $exportOpens[0].Extent.Text -ceq 'Open-SSEMenuByName $hwnd ''Datei''' -and
+  $exportBody.Extent.Text -notmatch '\.(Expand|Invoke)\(') 'CSV-Export umgeht das bestaetigte Oeffnen des Datei-Menues.'
+Assert-True ($exportLookups.Count -eq 1 -and $exportLookups[0].Extent.Text -ceq
+  ('Get-SSEOpenMenuEntryMatches $hwnd $targetPid ''{0}''' -f $exportName) -and $exportBody.Extent.Text.Contains('$exportEntries.Count -ne 1')) `
+  'CSV-Export sucht den Eintrag nicht eindeutig im gebundenen Popup.'
+Assert-True ($exportClicks.Count -eq 1 -and $exportClicks[0].Extent.Text.Contains('-ExpectedRuntimeId ([string]$eintrag.node.rid)') -and
+  $exportBody.Extent.Text.Contains('[int]$exportWindows[0].pid -ne $targetPid')) `
+  'CSV-Export verliert den gebundenen Menueeintrag oder den Zielprozess.'
+Assert-True ($exportSleeps.Count -eq 1 -and $exportSleeps[0].Extent.StartOffset -gt $exportClicks[0].Extent.EndOffset -and
+  $exportSleeps[0].Extent.Text.Contains('[Math]::Min(120, $remaining)') -and $exportBody.Extent.Text.Contains('3000 - $wait.ElapsedMilliseconds')) `
+  'CSV-Export wartet vor dem Klick fest oder ueberschreitet das Zeitbudget der Dialogsuche.'
+
 Write-Output 'Bedingte Wartezeiten: volles Signal oder volle Frist, zeichengenau, Sichern bestaetigt - bestanden'
 
 # Engine 31 liefert fuer FromPoint das Fenster unter seinem Combo-Popup.

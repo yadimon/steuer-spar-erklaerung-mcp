@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { stat } from "node:fs/promises";
 import { win32 } from "node:path";
 import { abortable } from "./abortable.js";
-import { isProfileCaseFileName, readCaseFileInfo } from "./case-file.js";
+import { isProfileCaseFileName, readCaseFileSha256 } from "./case-file.js";
 import type { NativeProductOptions, ProductInventory } from "./native-product-contract.js";
 import { QtNativeTransportError } from "./qt-native-client.js";
 
@@ -29,7 +29,7 @@ async function observeCase(path: string | null, options: NativeProductOptions, s
     const info = await abortable(stat(path), signal);
     if (!info.isFile()) return { caseSha256: null, caseFileMissing: true };
     const caseSha256 = options.args.includeHash === true
-      ? (await readCaseFileInfo(path, options.profile, { timeoutMs: options.timeoutMs, signal })).sha256 : null;
+      ? await readCaseFileSha256(path, options.profile, { timeoutMs: options.timeoutMs, signal }) : null;
     return { caseSha256, caseFileMissing: false };
   } catch (error) {
     if (signal.aborted) throw new QtNativeTransportError("Fallabfrage abgebrochen.", options.signal?.aborted ? "aborted" : "native-timeout");

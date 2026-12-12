@@ -4,7 +4,7 @@ import { open, readdir, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { performance } from "node:perf_hooks";
 import { DEFAULT_OPERATION_TIMEOUT_MS, type WorkerResult } from "./api-contract.js";
-import { isProfileCaseFileName, readCaseFileInfo } from "./case-file.js";
+import { isProfileCaseFileName, readCaseFileSha256 } from "./case-file.js";
 import { operationError } from "./executor-errors.js";
 import { sameFileIdentity, sameFileState } from "./file-identity.js";
 import {
@@ -84,12 +84,12 @@ async function assertVerifiedTargetStillOwned(
   if (!sameFileIdentity(file.identity, before)) {
     throw new LocalFileError(`Sicherungskopie fuer '${file.name}' wurde ersetzt.`, "postcondition-failed");
   }
-  const info = await readCaseFileInfo(file.path, profile, {
+  const currentHash = await readCaseFileSha256(file.path, profile, {
     timeoutMs,
     ...(signal ? { signal } : {}),
   });
   const after = await stat(file.path, { bigint: true });
-  if (info.sha256 !== file.sha256 || !sameFileState(before, after)) {
+  if (currentHash !== file.sha256 || !sameFileState(before, after)) {
     throw new LocalFileError(`Sicherungskopie fuer '${file.name}' ist nicht mehr bytegleich.`, "postcondition-failed");
   }
 }
@@ -186,13 +186,13 @@ export async function executeLocalBackup(options: LocalBackupOptions): Promise<W
       }
       const source = join(directory, name);
       const target = join(destination, name);
-      const sourceInfo = await readCaseFileInfo(source, options.profile, {
+      const sourceHash = await readCaseFileSha256(source, options.profile, {
         timeoutMs: remainingMs(),
         ...(options.signal ? { signal: options.signal } : {}),
       });
       let targetIdentity: BigIntStats | undefined;
       const copy = await executeLocalWorkingCopy({
-        args: { source, target, expectedSourceHash: sourceInfo.sha256 },
+        args: { source, target, expectedSourceHash: sourceHash },
         resourceRefs: {},
         profile: options.profile,
         timeoutMs: remainingMs(),
@@ -214,7 +214,7 @@ export async function executeLocalBackup(options: LocalBackupOptions): Promise<W
       const record: CopiedFile = {
         name,
         path: target,
-        sha256: sourceInfo.sha256,
+        sha256: sourceHash,
         bytes: Number(targetIdentity.size),
         identity: targetIdentity,
       };

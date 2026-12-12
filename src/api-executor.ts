@@ -395,7 +395,6 @@ export function createApiExecutor(
       }
       if (
         operation === "list_cases" &&
-        configured.args.verbose !== true &&
         typeof configured.args.dir === "string" &&
         existsSync(configured.args.dir)
       ) {
@@ -404,6 +403,7 @@ export function createApiExecutor(
         try {
           const result = await local(operation, () => listCaseFiles(String(configured.args.dir), profile, {
             includeBackups: configured.args.includeBackups === true,
+            verbose: configured.args.verbose === true,
             timeoutMs: effectiveTimeoutMs,
             ...(signal ? { signal } : {}),
           }));

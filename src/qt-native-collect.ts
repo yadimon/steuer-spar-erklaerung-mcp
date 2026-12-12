@@ -24,10 +24,12 @@ async function segment(read: CollectSession, args: Args, limit: number) {
   const seen = new Set<string>();
   let from = "(Start)", currentHeadingAfter: string | null = null, advancedAfterLastCaptured = false;
   let navigating = false, submitted = false, unknown = false, bytes = 0;
+  let pending: Awaited<ReturnType<CollectSession["observe"]>> | undefined;
   let stopKind = "limit-reached", stopReason = `Seitenlimit ${limit} erreicht. Vollständigkeit ist nicht bewiesen.`;
   try {
     for (let nr = 1; nr <= limit; nr++) {
-      const state = await read.observe(`vor Seite ${nr}`, true, args);
+      const state = pending ?? await read.observe(`vor Seite ${nr}`, true, args);
+      pending = undefined;
       const page = collectPage(nr, state.own, state.foreign, state.rect, read.profile);
       const head = page.ueberschrift;
       if (advancedAfterLastCaptured && currentHeadingAfter !== head) {
@@ -70,6 +72,9 @@ async function segment(read: CollectSession, args: Args, limit: number) {
       advancedAfterLastCaptured = true;
       if (seen.has(edge(head, after.heading)))
         throw stop("cycle", `Weiter auf '${head}' führte erneut über denselben Weg zur Seite '${after.heading}'.`);
+      // No await separates this verified readback from the next capture.
+      // Owned windows need their full subtree read and a fresh binding.
+      if (nr < limit && !after.needsOwnedCapture) pending = after;
       from = head;
     }
   } catch (error) {

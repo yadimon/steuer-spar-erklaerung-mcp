@@ -353,7 +353,10 @@ try {
   assert.match(existingScreenshot.error, /existiert bereits/);
   assert.equal(calls.length, callsBeforeExistingScreenshot, "Screenshot darf vorhandene Ergebnisdatei nicht ersetzen");
 
-  const listedCases = await execute("list_cases", { verbose: true }, 1_000);
+  // The text fixture has no AKAD header and needs the compatibility parser.
+  const listedCases = await execute("list_cases", { verbose: true }, 10_000);
+  assert.equal(calls.at(-1).operation, "list_cases");
+  assert.equal(calls.at(-1).args.verbose, true);
   assert.equal(calls.at(-1).args.dir, roots.cases);
   assert(!JSON.stringify(listedCases).includes(roots.cases));
 
@@ -379,8 +382,8 @@ try {
   assert.equal(emptyList.dir, "cases:.");
   assert.equal(emptyListWorkerCalls.length, 0, "Leere lokale Fallliste darf keinen Worker starten");
   const verboseList = await emptyListExecute("list_cases", { verbose: true }, 1_000);
-  assert.equal(verboseList.verboseWorker, true);
-  assert.equal(emptyListWorkerCalls.at(-1).operation, "list_cases", "Verbose-Liste muss beim Worker bleiben");
+  assert.deepEqual(verboseList, emptyList);
+  assert.equal(emptyListWorkerCalls.length, 0, "Auch eine ausführliche leere Fallliste bleibt lokal");
   const callsBeforeArchive = calls.length;
   const archived = await execute("archive_cases", {
     destinationRef: "backups:archiv-2",

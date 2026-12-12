@@ -96,7 +96,8 @@ export class CollectSession extends PageRead {
       foreign.push(...tools.subtrees.scopes);
       truncated = snapshot.nodes.length + tools.subtrees.nodes.length > maxNodes;
     }
-    return { own, foreign, truncated, rootAid: this.rootAid, heading: qtNativeHeading(own, this.profile, true), rect: snapshot.windowRect };
+    return { own, foreign, truncated, rootAid: this.rootAid, heading: qtNativeHeading(own, this.profile, true),
+      rect: snapshot.windowRect, needsOwnedCapture: !capture && owned.length > 0 };
   }
 
   async advance(button: QtSnapshotNode, heading: string) {

@@ -43,6 +43,8 @@ export interface CaseFileInfo extends WorkerResult, AkadCaseSummary {
   sha256: string;
 }
 
+type ListedMetadata = Record<string, { typ: string; value: string | number } | { typ: number; encryptedBytes: number }>;
+
 export interface ListedCaseFile {
   name: string;
   path: string;
@@ -57,7 +59,7 @@ export interface ListedCaseFile {
   transmitted: TransmissionState;
   transmittedReason: string;
   encryptedBytes: number;
-  meta: null;
+  meta: ListedMetadata | null;
 }
 
 export interface ListedCaseFiles extends WorkerResult {
@@ -136,7 +138,7 @@ function variant(data: Buffer, offset: number, length: number): RecordVariant | 
   return { raw: data.subarray(offset, offset + length), next: offset + length };
 }
 
-function parseAkadMeta(data: Buffer): ParsedAkadMeta | undefined {
+function parseAkadMeta(data: Buffer, details?: Map<string, ListedMetadata[string]>): ParsedAkadMeta | undefined {
   if (data.length < 64 || data.toString("ascii", 0, 4) !== "AKAD") return undefined;
   const uuidLength = data.readUInt32LE(12);
   if (uuidLength < 8 || uuidLength > 256 || 16 + uuidLength + 8 > data.length) return undefined;
@@ -182,8 +184,13 @@ function parseAkadMeta(data: Buffer): ParsedAkadMeta | undefined {
     if (!chosen) break;
     offset = chosen.next;
 
-    if (name.toLowerCase() === "svcrypted") {
+    const key = name.toLowerCase();
+    // A PowerShell ordered dictionary merges case variants. Leave ambiguous
+    // names to that parser rather than publishing conflicting metadata.
+    if (details && (meta.has(key) || !/^[\x21-\x7e]+$/u.test(name))) return undefined;
+    if (key === "svcrypted") {
       encryptedBytes = data.length - (valueHeaderOffset + 5);
+      details?.set(name, { typ: type, encryptedBytes });
       break;
     }
     let value: string | number;
@@ -199,7 +206,8 @@ function parseAkadMeta(data: Buffer): ParsedAkadMeta | undefined {
     } else {
       value = decodeText(chosen.raw);
     }
-    meta.set(name.toLowerCase(), { type, value });
+    meta.set(key, { type, value });
+    details?.set(name, { typ: AKAD_TYPE_NAMES[type] ?? String(type), value });
   }
   return { meta, encryptedBytes };
 }
@@ -251,7 +259,7 @@ function caseSummaryFromMeta(meta: Map<string, AkadMetaEntry>): AkadCaseSummary 
  */
 export function parseAkadCaseSummary(input: Uint8Array): AkadCaseSummary {
   try {
-    const data = Buffer.from(input).subarray(0, AKAD_MAX_HEADER_BYTES);
+    const data = Buffer.isBuffer(input) ? input.subarray(0, AKAD_MAX_HEADER_BYTES) : Buffer.from(input.subarray(0, AKAD_MAX_HEADER_BYTES));
     const parsed = parseAkadMeta(data);
     return parsed ? caseSummaryFromMeta(parsed.meta) : unknownSummary();
   } catch {
@@ -259,10 +267,12 @@ export function parseAkadCaseSummary(input: Uint8Array): AkadCaseSummary {
   }
 }
 
-function parseAkadCaseListSummary(input: Uint8Array): (AkadCaseSummary & { encryptedBytes: number }) | undefined {
+function parseAkadCaseListSummary(data: Buffer, verbose: boolean): (AkadCaseSummary & Pick<ListedCaseFile, "encryptedBytes" | "meta">) | undefined {
   try {
-    const parsed = parseAkadMeta(Buffer.from(input).subarray(0, AKAD_MAX_HEADER_BYTES));
-    return parsed ? { ...caseSummaryFromMeta(parsed.meta), encryptedBytes: parsed.encryptedBytes } : undefined;
+    const details = verbose ? new Map<string, ListedMetadata[string]>() : undefined;
+    const parsed = parseAkadMeta(data.subarray(0, AKAD_MAX_HEADER_BYTES), details);
+    return parsed ? { ...caseSummaryFromMeta(parsed.meta), encryptedBytes: parsed.encryptedBytes,
+      meta: details ? Object.fromEntries(details) : null } : undefined;
   } catch {
     return undefined;
   }
@@ -352,7 +362,7 @@ function localTimestamp(milliseconds: bigint): string {
 export async function listCaseFiles(
   directoryInput: string,
   profile: ProductProfile,
-  options: { includeBackups?: boolean; signal?: AbortSignal; timeoutMs?: number } = {},
+  options: { includeBackups?: boolean; verbose?: boolean; signal?: AbortSignal; timeoutMs?: number } = {},
 ): Promise<ListedCaseFiles> {
   const dir = resolve(directoryInput);
   const controller = new AbortController();
@@ -375,7 +385,7 @@ export async function listCaseFiles(
       if (controller.signal.aborted) throw abortError();
       const path = resolve(dir, name);
       const { data, stats } = await readStableCaseHeader(path, controller.signal);
-      const parsed = parseAkadCaseListSummary(data);
+      const parsed = parseAkadCaseListSummary(data, options.verbose === true);
       if (!parsed) throw new CaseFileParserFallbackError(`AKAD-Kopf von '${name}' braucht den Worker-Parser.`);
       const header = parsed.header;
       return {
@@ -392,7 +402,7 @@ export async function listCaseFiles(
         transmitted: parsed.transmitted,
         transmittedReason: parsed.transmittedReason,
         encryptedBytes: parsed.encryptedBytes,
-        meta: null,
+        meta: parsed.meta,
       };
     };
     const cases: ListedCaseFile[] = [];
@@ -437,11 +447,28 @@ function normalizeFileError(error: unknown, path: string, timedOut: boolean, abo
   return new CaseFileError(error instanceof Error ? error.message : String(error), "worker");
 }
 
+type CaseReadOptions = { signal?: AbortSignal; timeoutMs?: number };
+
 export async function readCaseFileInfo(
   pathInput: string,
   profile: ProductProfile,
-  options: { signal?: AbortSignal; timeoutMs?: number } = {},
+  options: CaseReadOptions = {},
 ): Promise<CaseFileInfo> {
+  const header: Buffer[] = [];
+  const { path, before, sha256 } = await readStableCaseFile(pathInput, profile, options, header);
+  return {
+    ok: true, path, exists: true, size: Number(before.size),
+    mtimeUtc: preciseIsoTime(before.mtimeMs, before.mtimeNs), sha256,
+    ...parseAkadCaseSummary(Buffer.concat(header)),
+  };
+}
+
+/** Internal guards need the same fresh, stable file hash, without retaining or decoding AKAD records. */
+export async function readCaseFileSha256(path: string, profile: ProductProfile, options: CaseReadOptions = {}): Promise<string> {
+  return (await readStableCaseFile(path, profile, options)).sha256;
+}
+
+async function readStableCaseFile(pathInput: string, profile: ProductProfile, options: CaseReadOptions, headerChunks?: Buffer[]) {
   const path = resolve(pathInput);
   const controller = new AbortController();
   let timedOut = false;
@@ -470,7 +497,6 @@ export async function readCaseFileInfo(
     }
 
     const hash = createHash("sha256");
-    const headerChunks: Buffer[] = [];
     let headerBytes = 0;
     if (controller.signal.aborted) throw new DOMException("Aborted", "AbortError");
     const stream = handle.createReadStream({ autoClose: false, signal: controller.signal });
@@ -482,7 +508,7 @@ export async function readCaseFileInfo(
     for await (const entry of stream) {
       const chunk = Buffer.isBuffer(entry) ? entry : Buffer.from(entry);
       hash.update(chunk);
-      if (headerBytes < AKAD_MAX_HEADER_BYTES) {
+      if (headerChunks && headerBytes < AKAD_MAX_HEADER_BYTES) {
         const slice = chunk.subarray(0, AKAD_MAX_HEADER_BYTES - headerBytes);
         headerChunks.push(slice);
         headerBytes += slice.length;
@@ -497,15 +523,7 @@ export async function readCaseFileInfo(
       );
     }
 
-    return {
-      ok: true,
-      path,
-      exists: true,
-      size: Number(before.size),
-      mtimeUtc: preciseIsoTime(before.mtimeMs, before.mtimeNs),
-      sha256: hash.digest("hex").toUpperCase(),
-      ...parseAkadCaseSummary(Buffer.concat(headerChunks, headerBytes)),
-    };
+    return { path, before, sha256: hash.digest("hex").toUpperCase() };
   } catch (error) {
     throw normalizeFileError(error, path, timedOut, options.signal?.aborted === true);
   } finally {

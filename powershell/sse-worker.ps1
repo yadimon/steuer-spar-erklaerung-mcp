@@ -3427,6 +3427,34 @@ function Test-SSEImmutableSavedCaseIdentity([Collections.IDictionary]$Before, [C
   return $true
 }
 
+# Die Abfrage wartet nur auf einen frueh nachweisbaren Abschluss. Ein
+# gekuerzter Titel oder ein gesperrtes Ziel braucht die regulaere Endpruefung.
+function Wait-SSESaveAsTarget([IntPtr]$MainHwnd, [int]$TargetPid, [IntPtr]$DialogHwnd, [string]$Path, [int]$TimeoutMs) {
+  $watch = [Diagnostics.Stopwatch]::StartNew()
+  $previous = $null
+  while ($watch.ElapsedMilliseconds -lt $TimeoutMs) {
+    $observed = $null
+    if (-not [SW]::IsWindow($DialogHwnd) -and (Test-Path -LiteralPath $Path -PathType Leaf)) {
+      try {
+        $file = Get-Item -LiteralPath $Path -ErrorAction Stop
+        $hash = Get-Sha256 $Path
+        if ($file.Length -gt 0 -and $hash) { $observed = "$($file.Length):$($file.LastWriteTimeUtc.Ticks):$hash" }
+      } catch {
+        # Ein Schreibzugriff zwischen den Messungen trennt die Stichproben.
+        $observed = $null
+      }
+      if ($observed -and $observed -ceq $previous) {
+        $owned = @(Get-Windows 'SSE' | Where-Object { [int]$_.pid -eq $TargetPid -and $_.title -ne 'Steuer-Spar-Tipps' })
+        if ($owned.Count -eq 1 -and [int64]$owned[0].hwnd -eq [int64]$MainHwnd -and
+            (Get-CasePathFromTitle ([string]$owned[0].title)) -eq $Path) { return $hash }
+      }
+    }
+    $previous = $observed
+    $left = $TimeoutMs - $watch.ElapsedMilliseconds
+    if ($left -gt 0) { Start-Sleep -Milliseconds ([Math]::Min([long]100, $left)) }
+  }
+}
+
 function Test-SSESaveAsCaseIdentity($Before, $After) {
   if ($null -eq $Before -or $null -eq $After -or $null -eq $Before.header -or $null -eq $After.header -or
       $Before.transmitted -isnot [bool] -or $After.transmitted -isnot [bool] -or
@@ -15517,6 +15545,9 @@ function Invoke-SSEWorkerOperation([string]$Operation, $Arguments) {
       $candidateBulkMs = $bulkWatch.ElapsedMilliseconds
       $null = $legacyRuns.Add($candidateLegacyMs)
       $null = $bulkRuns.Add($candidateBulkMs)
+      # Alle angeforderten Messpaare aufnehmen. Das erste exakte Paar
+      # bleibt das Ergebnis, weitere Vergleiche koennen es nicht verbessern.
+      if ($null -ne $comparison -and $comparison.equivalent) { continue }
       $candidateComparison = Compare-SSESnapshotNodes $candidateLegacy.nodes $candidateBulk.nodes
       $candidateScore = [int]($candidateComparison.missingCount + $candidateComparison.extraCount +
         $candidateComparison.metadataMismatchCount + $candidateComparison.valueMismatchCount)
@@ -18589,7 +18620,7 @@ function Invoke-SSEWorkerOperation([string]$Operation, $Arguments) {
       Emit ([pscustomobject]@{ ok = $false; kind = 'dialog-unmapped'; error = "$($saveButtons.Count) aktive Speichern-Schaltflaechen gefunden."; dialog = $dialog; nodes = $dialogTree2.nodes })
     }
     $null = Click-VerifiedPoint $dialogHwnd $saveButtons[0]
-    Start-Sleep -Milliseconds ([int](Arg $a 'waitMs' 2500))
+    $earlyHash = Wait-SSESaveAsTarget $hwnd $targetPid $dialogHwnd $targetPath ([int](Arg $a 'waitMs' 2500))
 
     # Ein unerwarteter Dialog (einschliesslich eines durch ein Rennen neu
     # entstandenen Ueberschreibdialogs) wird niemals automatisch bestaetigt.
@@ -18612,7 +18643,8 @@ function Invoke-SSEWorkerOperation([string]$Operation, $Arguments) {
     $targetBinding = Test-CaseBinding $mainAfter $targetPath
     $attachedPath = $targetBinding.titlePath
     $headerMatches = Test-SSESaveAsCaseIdentity $sourceSummary $targetSummary
-    $verified = ($targetHash -and $sourceHashAfter -eq $sourceHash -and $targetBinding.ok -and $headerMatches)
+    $verified = ($targetHash -and (-not $earlyHash -or $targetHash -ceq $earlyHash) -and
+      $sourceHashAfter -eq $sourceHash -and $targetBinding.ok -and $headerMatches)
     if (-not $verified) {
       Emit ([pscustomobject]@{
         ok = $false; kind = 'postcondition-failed'; error = 'Zieldatei oder neuer Fensterpfad konnte nicht verifiziert werden.'
@@ -20545,41 +20577,36 @@ function Invoke-SSEWorkerOperation([string]$Operation, $Arguments) {
     if ($ordner -and (Test-Path -LiteralPath $ordner)) {
       $vorher = @(Get-ChildItem -LiteralPath $ordner -Filter *.csv -File | ForEach-Object { $_.FullName })
     }
-    $hwnd = [IntPtr][int64](Resolve-SSEMainWindowDescriptor $a -RestoreMinimized).hwnd
+    $main = Resolve-SSEMainWindowDescriptor $a -RestoreMinimized
+    $hwnd = [IntPtr][int64]$main.hwnd
+    $targetPid = [int]$main.pid
     $windowsBefore = @(Get-Windows 'SSE')
     $preexistingExport = @($windowsBefore | Where-Object { $_.title -like 'Export für das Finanzamt (*.csv)*' })
     if ($preexistingExport.Count) { Fail 'Der CSV-Exportdialog ist bereits offen; zuerst diesen Zustand bewusst bearbeiten.' 'dialog-open' }
     $topPopupBefore = Get-SSEDeepestLastActivePopup $hwnd
     if ($topPopupBefore -ne $hwnd) { Fail 'Vor dem CSV-Export ist bereits ein modaler Dialog offen; zuerst diesen lesen.' 'dialog-open' }
-    $t = Walk-Tree $hwnd 1200
-    $datei = @($t.nodes | Where-Object { $_.type -eq 'MenuItem' -and $_.name -eq 'Datei' })[0]
-    if (-not $datei) { Fail "Menue 'Datei' nicht gefunden." 'not-found' }
-    $el = Get-LiveElement $hwnd $datei.rid
-    try { $el.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand() }
-    catch { try { $el.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() } catch { Fail 'Datei-Menue liess sich nicht oeffnen.' 'pattern-failed' } }
-    Start-Sleep -Milliseconds 800
-    $eintrag = $null
-    foreach ($w in (Get-Windows 'SSE')) {
-      try {
-        $tw = Walk-Tree ([IntPtr][int64]$w.hwnd) 600 10
-        $n = @($tw.nodes | Where-Object { $_.type -eq 'MenuItem' -and $_.name -like 'Export für das Finanzamt*' })[0]
-        if ($n) { $eintrag = [pscustomobject]@{ hwnd = [IntPtr][int64]$w.hwnd; node = $n }; break }
-      } catch { }
+    # Nur das sichtbare Popup des gebundenen Prozesses auswerten. Der
+    # Menuehelfer wartet auf Expand und Popup, ohne die Aktion zu wiederholen.
+    $null = Open-SSEMenuByName $hwnd 'Datei'
+    $exportEntries = @(Get-SSEOpenMenuEntryMatches $hwnd $targetPid 'Export für das Finanzamt (CSV-Dateien)')
+    if (-not $exportEntries.Count) { Fail "Menueeintrag 'Export für das Finanzamt (CSV-Dateien)' nicht gefunden." 'not-found' }
+    if ($exportEntries.Count -ne 1) { Fail 'CSV-Exporteintrag ist nicht eindeutig. Nichts angeklickt.' 'ambiguous' }
+    $eintrag = $exportEntries[0]
+    if (-not [string]$eintrag.node.rid -or $eintrag.node.on -isnot [bool] -or -not $eintrag.node.on) {
+      Fail 'CSV-Exporteintrag ist nicht eindeutig identifiziert und aktiv.' 'precondition-failed'
     }
-    if (-not $eintrag) { Fail "Menueeintrag 'Export für das Finanzamt (CSV-Dateien)' nicht gefunden." 'not-found' }
-    $ee = Get-LiveElement $eintrag.hwnd $eintrag.node.rid
     $invokeError = $null
-    try { $null = Click-VerifiedPoint $eintrag.hwnd $eintrag.node }
+    try { $null = Click-VerifiedPoint $eintrag.hwnd $eintrag.node -ExpectedRuntimeId ([string]$eintrag.node.rid) }
     catch { $invokeError = $_.Exception.Message }
-    $deadline = [DateTime]::UtcNow.AddMilliseconds(3000)
-    $wins = @(); $exportWindows = @()
+    $wait = [Diagnostics.Stopwatch]::StartNew()
     do {
-      Start-Sleep -Milliseconds 120
-      $wins = @(Get-Windows 'SSE')
-      $exportWindows = @($wins | Where-Object { $_.title -like 'Export für das Finanzamt (*.csv)*' })
+      $exportWindows = @(Get-Windows 'SSE' | Where-Object { $_.title -like 'Export für das Finanzamt (*.csv)*' })
       if ($exportWindows.Count) { break }
-    } while ([DateTime]::UtcNow -lt $deadline)
-    if ($exportWindows.Count -ne 1) {
+      $remaining = 3000 - $wait.ElapsedMilliseconds
+      if ($remaining -le 0) { break }
+      Start-Sleep -Milliseconds ([Math]::Min(120, $remaining))
+    } while ($true)
+    if ($exportWindows.Count -ne 1 -or [int]$exportWindows[0].pid -ne $targetPid -or [int64]$exportWindows[0].hwnd -eq [int64]$hwnd) {
       $detail = $(if ($invokeError) { " InvokePattern: $invokeError" } else { '' })
       Fail "Exporteintrag fuehrte nicht zu genau einem CSV-Exportdialog.$detail" 'postcondition-failed'
     }

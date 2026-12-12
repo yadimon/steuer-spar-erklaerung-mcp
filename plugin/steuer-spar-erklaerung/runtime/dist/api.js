@@ -23681,7 +23681,7 @@ function variant(data, offset, length2) {
   if (length2 < 0 || offset < 0 || offset + length2 > data.length) return void 0;
   return { raw: data.subarray(offset, offset + length2), next: offset + length2 };
 }
-function parseAkadMeta(data) {
+function parseAkadMeta(data, details) {
   if (data.length < 64 || data.toString("ascii", 0, 4) !== "AKAD") return void 0;
   const uuidLength = data.readUInt32LE(12);
   if (uuidLength < 8 || uuidLength > 256 || 16 + uuidLength + 8 > data.length) return void 0;
@@ -23721,8 +23721,11 @@ function parseAkadMeta(data) {
     const chosen = variants.find((candidate) => candidate.next === data.length || plausibleRecord(data, candidate.next)) ?? variants[0];
     if (!chosen) break;
     offset = chosen.next;
-    if (name2.toLowerCase() === "svcrypted") {
+    const key = name2.toLowerCase();
+    if (details && (meta3.has(key) || !/^[\x21-\x7e]+$/u.test(name2))) return void 0;
+    if (key === "svcrypted") {
       encryptedBytes = data.length - (valueHeaderOffset + 5);
+      details?.set(name2, { typ: type, encryptedBytes });
       break;
     }
     let value;
@@ -23736,7 +23739,8 @@ function parseAkadMeta(data) {
     } else {
       value = decodeText(chosen.raw);
     }
-    meta3.set(name2.toLowerCase(), { type, value });
+    meta3.set(key, { type, value });
+    details?.set(name2, { typ: AKAD_TYPE_NAMES[type] ?? String(type), value });
   }
   return { meta: meta3, encryptedBytes };
 }
@@ -23777,17 +23781,22 @@ function caseSummaryFromMeta(meta3) {
 }
 function parseAkadCaseSummary(input2) {
   try {
-    const data = Buffer.from(input2).subarray(0, AKAD_MAX_HEADER_BYTES);
+    const data = Buffer.isBuffer(input2) ? input2.subarray(0, AKAD_MAX_HEADER_BYTES) : Buffer.from(input2.subarray(0, AKAD_MAX_HEADER_BYTES));
     const parsed = parseAkadMeta(data);
     return parsed ? caseSummaryFromMeta(parsed.meta) : unknownSummary();
   } catch {
     return unknownSummary("Datei nicht lesbar - keine Aussage moeglich");
   }
 }
-function parseAkadCaseListSummary(input2) {
+function parseAkadCaseListSummary(data, verbose) {
   try {
-    const parsed = parseAkadMeta(Buffer.from(input2).subarray(0, AKAD_MAX_HEADER_BYTES));
-    return parsed ? { ...caseSummaryFromMeta(parsed.meta), encryptedBytes: parsed.encryptedBytes } : void 0;
+    const details = verbose ? /* @__PURE__ */ new Map() : void 0;
+    const parsed = parseAkadMeta(data.subarray(0, AKAD_MAX_HEADER_BYTES), details);
+    return parsed ? {
+      ...caseSummaryFromMeta(parsed.meta),
+      encryptedBytes: parsed.encryptedBytes,
+      meta: details ? Object.fromEntries(details) : null
+    } : void 0;
   } catch {
     return void 0;
   }
@@ -23882,7 +23891,7 @@ async function listCaseFiles(directoryInput, profile, options = {}) {
       if (controller.signal.aborted) throw abortError();
       const path3 = resolve9(dir, name2);
       const { data, stats } = await readStableCaseHeader(path3, controller.signal);
-      const parsed = parseAkadCaseListSummary(data);
+      const parsed = parseAkadCaseListSummary(data, options.verbose === true);
       if (!parsed) throw new CaseFileParserFallbackError(`AKAD-Kopf von '${name2}' braucht den Worker-Parser.`);
       const header = parsed.header;
       return {
@@ -23899,7 +23908,7 @@ async function listCaseFiles(directoryInput, profile, options = {}) {
         transmitted: parsed.transmitted,
         transmittedReason: parsed.transmittedReason,
         encryptedBytes: parsed.encryptedBytes,
-        meta: null
+        meta: parsed.meta
       };
     };
     const cases = [];
@@ -23940,6 +23949,22 @@ function normalizeFileError(error62, path3, timedOut, aborted2) {
   return new CaseFileError(error62 instanceof Error ? error62.message : String(error62), "worker");
 }
 async function readCaseFileInfo(pathInput, profile, options = {}) {
+  const header = [];
+  const { path: path3, before, sha256: sha2562 } = await readStableCaseFile(pathInput, profile, options, header);
+  return {
+    ok: true,
+    path: path3,
+    exists: true,
+    size: Number(before.size),
+    mtimeUtc: preciseIsoTime(before.mtimeMs, before.mtimeNs),
+    sha256: sha2562,
+    ...parseAkadCaseSummary(Buffer.concat(header))
+  };
+}
+async function readCaseFileSha256(path3, profile, options = {}) {
+  return (await readStableCaseFile(path3, profile, options)).sha256;
+}
+async function readStableCaseFile(pathInput, profile, options, headerChunks) {
   const path3 = resolve9(pathInput);
   const controller = new AbortController();
   let timedOut = false;
@@ -23966,7 +23991,6 @@ async function readCaseFileInfo(pathInput, profile, options = {}) {
       throw new CaseFileError("Falldatei ist fuer eine sichere JSON-Groessenangabe zu gross.", "worker");
     }
     const hash5 = createHash("sha256");
-    const headerChunks = [];
     let headerBytes = 0;
     if (controller.signal.aborted) throw new DOMException("Aborted", "AbortError");
     const stream = handle.createReadStream({ autoClose: false, signal: controller.signal });
@@ -23974,7 +23998,7 @@ async function readCaseFileInfo(pathInput, profile, options = {}) {
     for await (const entry2 of stream) {
       const chunk = Buffer.isBuffer(entry2) ? entry2 : Buffer.from(entry2);
       hash5.update(chunk);
-      if (headerBytes < AKAD_MAX_HEADER_BYTES) {
+      if (headerChunks && headerBytes < AKAD_MAX_HEADER_BYTES) {
         const slice = chunk.subarray(0, AKAD_MAX_HEADER_BYTES - headerBytes);
         headerChunks.push(slice);
         headerBytes += slice.length;
@@ -23988,15 +24012,7 @@ async function readCaseFileInfo(pathInput, profile, options = {}) {
         "resource-changed"
       );
     }
-    return {
-      ok: true,
-      path: path3,
-      exists: true,
-      size: Number(before.size),
-      mtimeUtc: preciseIsoTime(before.mtimeMs, before.mtimeNs),
-      sha256: hash5.digest("hex").toUpperCase(),
-      ...parseAkadCaseSummary(Buffer.concat(headerChunks, headerBytes))
-    };
+    return { path: path3, before, sha256: hash5.digest("hex").toUpperCase() };
   } catch (error62) {
     throw normalizeFileError(error62, path3, timedOut, options.signal?.aborted === true);
   } finally {
@@ -28065,12 +28081,12 @@ async function assertVerifiedTargetStillOwned(file2, profile, timeoutMs, signal)
   if (!sameFileIdentity(file2.identity, before)) {
     throw new LocalFileError(`Sicherungskopie fuer '${file2.name}' wurde ersetzt.`, "postcondition-failed");
   }
-  const info = await readCaseFileInfo(file2.path, profile, {
+  const currentHash = await readCaseFileSha256(file2.path, profile, {
     timeoutMs,
     ...signal ? { signal } : {}
   });
   const after = await stat6(file2.path, { bigint: true });
-  if (info.sha256 !== file2.sha256 || !sameFileState(before, after)) {
+  if (currentHash !== file2.sha256 || !sameFileState(before, after)) {
     throw new LocalFileError(`Sicherungskopie fuer '${file2.name}' ist nicht mehr bytegleich.`, "postcondition-failed");
   }
 }
@@ -28158,13 +28174,13 @@ async function executeLocalBackup(options) {
       }
       const source = join9(directory, name2);
       const target2 = join9(destination, name2);
-      const sourceInfo = await readCaseFileInfo(source, options.profile, {
+      const sourceHash = await readCaseFileSha256(source, options.profile, {
         timeoutMs: remainingMs(),
         ...options.signal ? { signal: options.signal } : {}
       });
       let targetIdentity;
       const copy = await executeLocalWorkingCopy({
-        args: { source, target: target2, expectedSourceHash: sourceInfo.sha256 },
+        args: { source, target: target2, expectedSourceHash: sourceHash },
         resourceRefs: {},
         profile: options.profile,
         timeoutMs: remainingMs(),
@@ -28186,7 +28202,7 @@ async function executeLocalBackup(options) {
       const record2 = {
         name: name2,
         path: target2,
-        sha256: sourceInfo.sha256,
+        sha256: sourceHash,
         bytes: Number(targetIdentity.size),
         identity: targetIdentity
       };
@@ -31728,8 +31744,8 @@ async function verifyQtCaseBinding(client, args, timeoutMs, signal, profile) {
     if (typeof path3 !== "string" || !win323.isAbsolute(path3) || !isProfileCaseFileName(path3, profile, false) || typeof hash5 !== "string" || !/^[a-f0-9]{64}$/iu.test(hash5)) {
       throw new QtNativeTransportError("Die Bindung an Falldatei und Disk-Hash ist unvollständig.", "bad-args");
     }
-    const disk = await readCaseFileInfo(path3, profile, { timeoutMs, ...signal ? { signal } : {} }).catch(() => void 0);
-    if (!disk || disk.sha256 !== hash5.toUpperCase()) {
+    const diskHash = await readCaseFileSha256(path3, profile, { timeoutMs, ...signal ? { signal } : {} }).catch(() => void 0);
+    if (diskHash !== hash5.toUpperCase()) {
       throw new QtNativeTransportError(
         "Der aktuelle Disk-Hash der Falldatei ist nicht bestätigt.",
         signal?.aborted ? "aborted" : performance12.now() - started >= timeoutMs ? "timeout" : "case-mismatch"
@@ -32954,7 +32970,15 @@ var init_qt_native_collect_session = __esm({
           foreign.push(...tools.subtrees.scopes);
           truncated = snapshot2.nodes.length + tools.subtrees.nodes.length > maxNodes;
         }
-        return { own: own2, foreign, truncated, rootAid: this.rootAid, heading: heading(own2, this.profile, true), rect: snapshot2.windowRect };
+        return {
+          own: own2,
+          foreign,
+          truncated,
+          rootAid: this.rootAid,
+          heading: heading(own2, this.profile, true),
+          rect: snapshot2.windowRect,
+          needsOwnedCapture: !capture2 && owned.length > 0
+        };
       }
       async advance(button, heading2) {
         if (this.budget() < 1250) throw new QtNativeTransportError("Zeitbudget für Weiter und Rücklesung fehlt.", "timeout");
@@ -32999,10 +33023,12 @@ async function segment(read, args, limit) {
   const seen = /* @__PURE__ */ new Set();
   let from = "(Start)", currentHeadingAfter = null, advancedAfterLastCaptured = false;
   let navigating = false, submitted = false, unknown2 = false, bytes = 0;
+  let pending;
   let stopKind = "limit-reached", stopReason = `Seitenlimit ${limit} erreicht. Vollständigkeit ist nicht bewiesen.`;
   try {
     for (let nr = 1; nr <= limit; nr++) {
-      const state = await read.observe(`vor Seite ${nr}`, true, args);
+      const state = pending ?? await read.observe(`vor Seite ${nr}`, true, args);
+      pending = void 0;
       const page2 = collectPage(nr, state.own, state.foreign, state.rect, read.profile);
       const head = page2.ueberschrift;
       if (advancedAfterLastCaptured && currentHeadingAfter !== head) {
@@ -33042,6 +33068,7 @@ async function segment(read, args, limit) {
       advancedAfterLastCaptured = true;
       if (seen.has(edge(head, after.heading)))
         throw stop("cycle", `Weiter auf '${head}' führte erneut über denselben Weg zur Seite '${after.heading}'.`);
+      if (nr < limit && !after.needsOwnedCapture) pending = after;
       from = head;
     }
   } catch (error62) {
@@ -42606,12 +42633,13 @@ function createApiExecutor(config2, rawWorker, dependencies = {}) {
         const result2 = await executeLaunchOperation(configured.args, timeoutMs, signal, worker, dependencies.nativeLaunchProbe, dependencies.nativeLaunch);
         return withResourceIdentity4(redactPaths, result2, configured.resourceRefs);
       }
-      if (operation === "list_cases" && configured.args.verbose !== true && typeof configured.args.dir === "string" && existsSync10(configured.args.dir)) {
+      if (operation === "list_cases" && typeof configured.args.dir === "string" && existsSync10(configured.args.dir)) {
         const effectiveTimeoutMs = timeoutMs ?? DEFAULT_OPERATION_TIMEOUT_MS;
         const localStartedAt = performance18.now();
         try {
           const result2 = await local(operation, () => listCaseFiles(String(configured.args.dir), profile, {
             includeBackups: configured.args.includeBackups === true,
+            verbose: configured.args.verbose === true,
             timeoutMs: effectiveTimeoutMs,
             ...signal ? { signal } : {}
           }));
@@ -47319,7 +47347,7 @@ async function observeCase(path3, options, signal) {
   try {
     const info = await abortable(stat10(path3), signal);
     if (!info.isFile()) return { caseSha256: null, caseFileMissing: true };
-    const caseSha256 = options.args.includeHash === true ? (await readCaseFileInfo(path3, options.profile, { timeoutMs: options.timeoutMs, signal })).sha256 : null;
+    const caseSha256 = options.args.includeHash === true ? await readCaseFileSha256(path3, options.profile, { timeoutMs: options.timeoutMs, signal }) : null;
     return { caseSha256, caseFileMissing: false };
   } catch (error62) {
     if (signal.aborted) throw new QtNativeTransportError("Fallabfrage abgebrochen.", options.signal?.aborted ? "aborted" : "native-timeout");

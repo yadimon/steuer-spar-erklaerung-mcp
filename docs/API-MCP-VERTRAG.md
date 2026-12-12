@@ -1615,7 +1615,7 @@ Abbruch während eines echten 64-KiB-Hashblocks bleibt davon getrennt im
 Workspace-Dateivertrag geprüft.
 
 Die API serialisiert Windows-Worker- und damit UI-Aufträge. Rein lokale,
-read-only Pfade wie `case_hash`, das nicht-ausführliche `list_cases`, der
+read-only Pfade wie `case_hash`, `list_cases` mit oder ohne Metadaten, der
 öffentliche Profilkatalog `page_objects` und die hashgebundene
 `verify`-Auswertung laufen ohne PowerShell-Prozess und beachten denselben
 Abbruch und Timeout.
@@ -1754,8 +1754,11 @@ sind beide Pfade fremd, wird zusätzlich eine exklusive, hashverifizierte
 angelegt. `rollbackFiles`, `recoveryFiles`, `retainedTargets` und
 `recoverable` machen diesen Zustand strukturiert sichtbar. Nach der ersten
 Zielerstellung gibt es keinen Worker-Fallback.
-`list_cases` bleibt bei `verbose: true` oder einem nicht sicher lesbaren
-AKAD-Kopf auf dem Worker-Kompatibilitätspfad. `page_objects` lädt und validiert
+`list_cases` gibt bei `verbose: true` die typisierten AKAD-Metadaten aus demselben
+begrenzten Lesevorgang zurück. Für den verschlüsselten Teil werden nur Typ und
+Bytezahl im gelesenen Ausschnitt gemeldet. Ohne `verbose` bleibt `meta` leer
+(`null`). Bei nicht sicher lesbaren Köpfen oder mehrdeutigen Metadaten bleibt
+der Worker-Kompatibilitätspfad erhalten. `page_objects` lädt und validiert
 Manifest und Katalog pro Aufruf neu; bei lokaler Profilinkonsistenz bleibt der
 echte Worker der Kompatibilitätspfad. Lokaler Versuch und Worker-Fallback
 teilen dabei dasselbe Client-Zeitbudget; der Fallback erhält nur die
