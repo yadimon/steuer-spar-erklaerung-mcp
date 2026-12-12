@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { lstatSync, mkdtempSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, sep } from "node:path";
-import { createReviewedUpstreamHistory } from "./repository-privacy-upstream.mjs";
+import { createReviewedUpstreamHistory, scanHistory } from "./repository-privacy-upstream.mjs";
 
 const temporary = mkdtempSync(join(tmpdir(), "sse-privacy-upstream-"));
 const ownedRoot = realpathSync(temporary);
@@ -40,6 +40,14 @@ try {
   git(["commit", "-m", "test: change reviewed fixture"]);
   const changed = text(["rev-parse", "HEAD"]);
   assert.equal(text(["rev-parse", `${first}:${path}`]), text(["rev-parse", `${second}:${path}`]));
+  git(["rm", "--", path, "other.hpp"]);
+  git(["commit", "-m", "test: remove both copies"]);
+  assert.deepEqual(scanHistory(fixture, "Reviewed upstream", reviewed, env), [`${first}:other.hpp:blob:`],
+    "A reviewed file copied elsewhere must be reported even after both copies are deleted.");
+  assert.deepEqual(scanHistory(fixture, "Changed", reviewed, env), [`${changed}:${path}:blob:`],
+    "Changed content at a reviewed path must be reported without printing its contents.");
+  assert.deepEqual(scanHistory(fixture, "absent-pattern", reviewed, env), []);
+  assert.throws(() => scanHistory(fixture, "[", reviewed, env), /content scan failed/u);
   const calls = [];
   const countedGit = (command, args, options) => {
     calls.push(args);
