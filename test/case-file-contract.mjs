@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -155,7 +155,9 @@ for (const malformed of [Buffer.from([1, 2, 3]), Buffer.alloc(64)]) {
   assert.deepEqual(Object.values(summary.header), [null, null, null, null, null, null]);
 }
 
-const temporary = mkdtempSync(join(tmpdir(), "sse-case-file-contract-"));
+// Windows kann TEMP in 8.3-Schreibweise liefern. Beide Leser sollen
+// denselben vollständigen Eingabepfad erhalten und exakt vergleichen.
+const temporary = mkdtempSync(join(realpathSync.native(tmpdir()), "sse-case-file-contract-"));
 try {
   const fixture = akadFixture("placeholder");
   const path = join(temporary, "muster.Gew2025");
