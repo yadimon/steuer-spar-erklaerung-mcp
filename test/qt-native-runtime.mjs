@@ -18,6 +18,7 @@ import { discoverQtNativeTarget, parseQtNativeDiscovery } from "../dist/qt-nativ
 import { DesktopMarkerError } from "../dist/desktop-marker.js";
 import { executeNativeDesktopStatus, parseNativeDesktopStatus } from "../dist/native-desktop-status.js";
 import { verifyNativeDesktopStartContract } from "./native-desktop-start-contract.mjs";
+import { verifyNativeDesktopInventory } from "./native-desktop-inventory-contract.mjs";
 import { verifyNativeDesktopStopContract } from "./native-desktop-stop-contract.mjs";
 import { verifyBrokerExitOwnership } from "./qt-native-broker-failures.mjs";
 import { verifyNativeRetirement } from "./qt-native-retirement.mjs";
@@ -103,6 +104,7 @@ try {
   writeFileSync(nativePackage.bridgePath, "bridge-fixture");
   writeFileSync(configPath, JSON.stringify({ qtNativeRuntime: nativeConfig, sseExecutable: join(temporary, "SSE.exe") }));
   const config = loadApiServerConfig({ SSE_API_CONFIG: configPath });
+  await verifyNativeDesktopInventory(config, statusOptions, statusMarker, rawStatus);
   assert.deepEqual(config.qtNativeRuntime, nativeConfig);
   assert.notEqual(configurationFingerprint(config), configurationFingerprint({ ...config, qtNativeRuntime: undefined }));
   assert.notEqual(configurationFingerprint(config), configurationFingerprint({ ...config, qtNativeRuntime: { ...nativeConfig, manifestSha256: "b".repeat(64) } }));

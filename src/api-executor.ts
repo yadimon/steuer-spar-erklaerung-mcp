@@ -34,6 +34,8 @@ import { executeLocalWorkingCopy } from "./working-copy-executor.js";
 import { executeLocalBackup } from "./backup-executor.js";
 import { executeLocalArchive } from "./archive-executor.js";
 import { createQtNativeRouting } from "./qt-native-routing.js";
+import { tryNativeDesktopInventory } from "./native-desktop-status.js";
+import type { QtNativeRuntime } from "./qt-native-runtime.js";
 import type { QtNativeExecutorDependencies } from "./qt-native-executor.js";
 import { executeTableCursorRead, executeTableCursorMutation } from "./table-cursor-executor.js";
 import { executeTableAddSeek } from "./table-add-seek.js";
@@ -69,9 +71,9 @@ const EXPERIMENTAL_PROFILE_VERIFICATION = new Set<SseApiOperation>(
 export interface ApiExecutorDependencies extends QtNativeExecutorDependencies {
   /** Internal opt-in; never supplied by public API arguments or configuration. */
   telemetry?: ExecutionTelemetry;
-  nativeDesktopStatus?: (timeoutMs: number, signal?: AbortSignal) => Promise<WorkerResult>;
-  nativeDesktopStart?: (args: Readonly<Record<string, unknown>>, timeoutMs: number, signal?: AbortSignal) => Promise<WorkerResult>;
-  nativeDesktopStop?: (args: Readonly<Record<string, unknown>>, timeoutMs: number, signal?: AbortSignal) => Promise<WorkerResult>;
+  nativeDesktopStatus?: QtNativeRuntime["desktopStatus"];
+  nativeDesktopStart?: QtNativeRuntime["desktopStart"];
+  nativeDesktopStop?: QtNativeRuntime["desktopStop"];
   /** Interne Testgrenze; kein benutzerkonfigurierbarer API-Dateipfad. */
   profilesRoot?: string;
   /** Interne Testgrenze fuer die fail-closed SSE-Prozesspruefung der Fallarchivierung. */
@@ -355,6 +357,13 @@ export function createApiExecutor(
         });
       }
       const configured = configuredArgs(operation, args, config);
+      if (dependencies.nativeDesktopStatus && (operation === "dialog_list"
+        || (operation === "windows" && (args.process === undefined || args.process === "SSE")))) {
+        const route = await tryNativeDesktopInventory(operation, args, timeoutMs ?? DEFAULT_OPERATION_TIMEOUT_MS,
+          budget => win32(() => dependencies.nativeDesktopStatus!(budget, signal, true)), signal);
+        if ("result" in route) return redactPaths(route.result);
+        timeoutMs = route.timeoutMs;
+      }
       if (operation === "save" || operation === "checker_run" || operation === "table_add" || operation === "table_add_rows") {
         const route = await qt.profiled(operation, configured, timeoutMs, signal);
         if ("result" in route) return route.result;

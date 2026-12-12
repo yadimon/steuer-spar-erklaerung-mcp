@@ -68,6 +68,11 @@ try {
   const peerStatus = await helper(ownerWithPeer, { mode: "desktop-status" }, productionPath).finished;
   assert.equal(peerStatus.exitCode, 0, JSON.stringify(peerStatus));
   assert(peerStatus.result.additionalInstances.some(window => window.pid === peer.child.pid));
+  assert.equal(peerStatus.result.windowCoordinates, undefined);
+  const inventory = await helper(ownerWithPeer, { mode: "desktop-status", windowInventory: true }, productionPath).finished;
+  assert.equal(inventory.exitCode, 0, JSON.stringify(inventory));
+  assert.equal(inventory.result.windowCoordinates, "system-aware");
+  assert(inventory.result.additionalInstances.some(window => window.pid === peer.child.pid));
   const peerStop = await helper(ownerWithPeer, { discardChanges: true }).finished;
   assert.equal(peerStop.result.kind, "desktop-other-instances", JSON.stringify(peerStop));
   assert.equal(peerStop.result.mutationAttempted, false); assert.equal(peerStop.result.markerBeibehalten, true);

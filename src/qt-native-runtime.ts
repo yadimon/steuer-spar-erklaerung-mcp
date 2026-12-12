@@ -28,7 +28,7 @@ const NAMED_WINDOW_POLL_MS = 150;
 const SHUTDOWN_TIMEOUT_MS = 5_000;
 
 export interface QtNativeRuntime {
-  desktopStatus(timeoutMs: number, signal?: AbortSignal): Promise<WorkerResult>;
+  desktopStatus(timeoutMs: number, signal?: AbortSignal, forInventory?: boolean): Promise<WorkerResult>;
   desktopStart(args: Readonly<Record<string, unknown>>, timeoutMs: number, signal?: AbortSignal): Promise<WorkerResult>;
   desktopStop(args: Readonly<Record<string, unknown>>, timeoutMs: number, signal?: AbortSignal): Promise<WorkerResult>;
   client(args: Readonly<Record<string, unknown>>, timeoutMs: number, signal?: AbortSignal): Promise<QtNativeClient>;
@@ -295,9 +295,9 @@ export function createQtNativeRuntime(
         package: nativePackage, profile, executable: executable[0]!, args, timeoutMs: remaining, signal: combined,
       }));
     },
-    async desktopStatus(timeoutMs, signal) {
+    async desktopStatus(timeoutMs, signal, forInventory = false) {
       return withCombinedAbortSignal([signal, shutdown], combined => executeNativeDesktopStatus({
-        package: nativePackage, profile, timeoutMs: Math.min(timeoutMs, 60_000), signal: combined,
+        package: nativePackage, profile, timeoutMs: Math.min(timeoutMs, 60_000), signal: combined, forInventory,
       }));
     },
     async client(args, timeoutMs, signal) {

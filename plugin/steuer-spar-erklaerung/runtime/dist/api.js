@@ -30647,12 +30647,17 @@ var init_qt_native_values = __esm({
 });
 
 // src/qt-native-tables.ts
-function normalizeTable(raw, maxRows) {
+function tableValidationFailure(raw, maxRows) {
   const uniqueBounded = (indices, length2) => new Set(indices).size === indices.length && indices.every((index) => index < length2);
   if (raw.readRows > raw.rows || raw.readRows > maxRows + 1 || raw.values.length !== raw.readRows || raw.headers.length !== raw.columns || raw.rowFingerprints.length !== raw.readRows || raw.values.some((row) => row.length !== raw.columns) || !uniqueBounded(raw.hiddenColumns, raw.columns) || !uniqueBounded(raw.hiddenRows, raw.readRows) || raw.complete && (raw.readRows !== raw.rows || raw.canFetchMore)) {
     return fail5("native-contract", "Native table dimensions or completeness evidence are inconsistent.");
   }
   if (!raw.windowEnabled || raw.modalBlocked) return fail5("window-obstructed", "The native table is disabled or blocked by a modal dialog.");
+  return void 0;
+}
+function normalizeTable(raw, maxRows) {
+  const failure7 = tableValidationFailure(raw, maxRows);
+  if (failure7) return failure7;
   const columns = Array.from({ length: raw.columns }, (_, index) => index).filter((index) => !raw.hiddenColumns.includes(index));
   const rows = raw.values.map((cells, modelRowIndex) => ({ modelRowIndex, cells: columns.map((index) => cells[index]) })).filter((row) => !raw.hiddenRows.includes(row.modelRowIndex)).filter((row) => row.cells.some((cell) => {
     const value = text2(cell.display);
@@ -30776,7 +30781,7 @@ async function readQtNativeCompleteTable(client, args, timeoutMs, signal) {
     ...args.sumOccurrence ? { sumOccurrence: args.sumOccurrence } : {}
   }, timeoutMs, signal);
   const raw = TABLE.parse(read.result);
-  if (normalizeTable(raw, 1e3).ok !== true || !raw.complete || raw.canFetchMore || raw.readRows !== raw.rows) {
+  if (tableValidationFailure(raw, 1e3) || !raw.complete || raw.canFetchMore || raw.readRows !== raw.rows) {
     throw new Error("Cursor proof requires a complete, unfiltered native model.");
   }
   return raw;
@@ -34199,16 +34204,16 @@ async function executeQtNativeGoto(client, input2, timeoutMs, signal, profile) {
       const warnings = inventory.windows.filter((window) => window.pid === client.binding.pid && window.title.startsWith("Die Prüfung hat ergeben"));
       throw new GotoError(warnings.length ? "A validation warning blocks navigation; read and answer its fingerprint before continuing." : "The exact navigation window is disabled or obstructed.", warnings.length ? "warning-dialog" : "window-obstructed");
     }
-    lastHeading = gotoTargetState(snapshot, activeProfile, target2, page2).heading;
-    return snapshot;
+    const targetState = gotoTargetState(snapshot, activeProfile, target2, page2);
+    lastHeading = targetState.heading;
+    return { ...snapshot, targetState };
   };
-  const stateOf = (snapshot) => gotoTargetState(snapshot, activeProfile, target2, page2);
   const complete = (snapshot, direction) => ({
     ok: true,
     backend: "qt",
     erreicht: true,
     pageId: args.pageId ?? null,
-    ueberschrift: stateOf(snapshot).heading,
+    ueberschrift: snapshot.targetState.heading,
     schritte: steps,
     weg: steps === 0 ? ["schon dort"] : path,
     ...direction ? { richtung: direction } : {},
@@ -34251,12 +34256,12 @@ async function executeQtNativeGoto(client, input2, timeoutMs, signal, profile) {
     let snapshot;
     do {
       snapshot = await read();
-      const state = stateOf(snapshot);
+      const state = snapshot.targetState;
       if (state.ready || stopOnOther && state.heading && state.heading !== previous && !state.headingMatches) return snapshot;
       if (performance.now() >= deadline) break;
       await wait(deadline);
     } while (performance.now() < deadline);
-    if (stateOf(snapshot).headingMatches) throw new GotoError("The target heading is visible, but its exact fields, tables or sums are incomplete; no further navigation dispatched.");
+    if (snapshot.targetState.headingMatches) throw new GotoError("The target heading is visible, but its exact fields, tables or sums are incomplete; no further navigation dispatched.");
     return snapshot;
   };
   const closeSearch = async (snapshot) => {
@@ -34276,10 +34281,10 @@ async function executeQtNativeGoto(client, input2, timeoutMs, signal, profile) {
   };
   try {
     let snapshot = await read();
-    if (stateOf(snapshot).ready) return complete(snapshot);
-    if (stateOf(snapshot).headingMatches) {
+    if (snapshot.targetState.ready) return complete(snapshot);
+    if (snapshot.targetState.headingMatches) {
       snapshot = await pollPage(lastHeading, 1800, false);
-      if (stateOf(snapshot).ready) return complete(snapshot);
+      if (snapshot.targetState.ready) return complete(snapshot);
       throw new GotoError("The target heading changed before its exact fields, tables or sums were ready; no further navigation dispatched.");
     }
     if (button(snapshot, "Suche schließen")) throw new GotoError("A search view is already open; close it before starting a new native goto.", "precondition-failed");
@@ -34303,7 +34308,7 @@ async function executeQtNativeGoto(client, input2, timeoutMs, signal, profile) {
         steps++;
         snapshot = await pollPage(start, 4e3);
         path.push(`Navigationsbaum '${item.name}' -> '${lastHeading ?? ""}'`);
-        if (stateOf(snapshot).ready) return complete(snapshot, "Navigationsbaum");
+        if (snapshot.targetState.ready) return complete(snapshot, "Navigationsbaum");
         if (!lastHeading || lastHeading === start) throw new GotoError("The exact navigation-tree activation produced no verified page change; no second navigation dispatched.");
         throw new GotoError(
           `The exact navigation-tree activation reached '${lastHeading}' instead of '${target2}'; use the exact page heading or a catalogued pageId. No further navigation dispatched.`,
@@ -34356,7 +34361,7 @@ async function executeQtNativeGoto(client, input2, timeoutMs, signal, profile) {
           steps++;
           snapshot = await pollPage(start, 4e3);
           path.push("Qt-Navigationsmodell " + candidate.path.map((node2) => node2.label).join(" / "));
-          if (stateOf(snapshot).ready) return complete(snapshot, "Navigationsmodell");
+          if (snapshot.targetState.ready) return complete(snapshot, "Navigationsmodell");
           throw new GotoError("The model activation did not reach the bound page. No further navigation dispatched.");
         }
         if (!exhaustive) throw new GotoError("The navigation model could not be read completely.", "native-incomplete");
@@ -34403,7 +34408,7 @@ async function executeQtNativeGoto(client, input2, timeoutMs, signal, profile) {
         snapshot = await closeSearch(snapshot);
         phase = "search-close-readback";
         snapshot = await pollPage(start, 1800);
-        if (stateOf(snapshot).ready) return complete(snapshot, "Suche");
+        if (snapshot.targetState.ready) return complete(snapshot, "Suche");
         if (hit && (!lastHeading || lastHeading === start))
           throw new GotoError("The acknowledged search hit produced no verified page change; no form-path action dispatched.");
         if (lastHeading) start = lastHeading;
@@ -34417,10 +34422,10 @@ async function executeQtNativeGoto(client, input2, timeoutMs, signal, profile) {
     while (consumed < route.budget) {
       phase = "paging";
       snapshot = await read();
-      if (stateOf(snapshot).ready) return complete(snapshot, route.direction);
-      if (stateOf(snapshot).headingMatches) {
+      if (snapshot.targetState.ready) return complete(snapshot, route.direction);
+      if (snapshot.targetState.headingMatches) {
         snapshot = await pollPage(lastHeading, 1800, false);
-        if (stateOf(snapshot).ready) return complete(snapshot, route.direction);
+        if (snapshot.targetState.ready) return complete(snapshot, route.direction);
         throw new GotoError("The target heading changed before its exact fields, tables or sums were ready; no further navigation dispatched.");
       }
       const previous = lastHeading;
@@ -34437,15 +34442,15 @@ async function executeQtNativeGoto(client, input2, timeoutMs, signal, profile) {
       const deadline = performance.now() + Math.min(900, budget());
       do {
         snapshot = await read();
-        if (stateOf(snapshot).ready || previous && lastHeading && lastHeading !== previous) break;
+        if (snapshot.targetState.ready || previous && lastHeading && lastHeading !== previous) break;
         if (performance.now() >= deadline) break;
         await wait(deadline);
       } while (performance.now() < deadline);
       path.push(`${route.direction} -> ${lastHeading ?? ""}`);
-      if (stateOf(snapshot).ready) return complete(snapshot, route.direction);
-      if (stateOf(snapshot).headingMatches) {
+      if (snapshot.targetState.ready) return complete(snapshot, route.direction);
+      if (snapshot.targetState.headingMatches) {
         snapshot = await pollPage(previous, 1800, false);
-        if (stateOf(snapshot).ready) return complete(snapshot, route.direction);
+        if (snapshot.targetState.ready) return complete(snapshot, route.direction);
         throw new GotoError("The target heading changed before its exact fields, tables or sums were ready; no further navigation dispatched.");
       }
       if (lastHeading === previous) {
@@ -34467,7 +34472,7 @@ async function executeQtNativeGoto(client, input2, timeoutMs, signal, profile) {
     }
     phase = "late-readback";
     snapshot = await pollPage(null, 1200);
-    if (stateOf(snapshot).ready) return complete(snapshot, "spaete Gegenprobe");
+    if (snapshot.targetState.ready) return complete(snapshot, "spaete Gegenprobe");
     throw new GotoError(`Page '${target2}' was not reached within the bounded route. Visited: ${[...new Set(visited)].join(" | ")}.`, "not-found");
   } catch (error62) {
     const unknown2 = error62 instanceof GotoError ? error62.unknown || mutationStarted : error62 instanceof QtNativeTransportError ? error62.outcomeUnknown || mutationStarted : error62 instanceof QtNativeAcknowledgmentError && error62.mutationResult.mutationAttempted === true || mutationStarted;
@@ -37364,6 +37369,347 @@ var init_qt_native_routing = __esm({
   }
 });
 
+// src/desktop-marker.ts
+import { join as join12 } from "node:path";
+function desktopMarkerPath(env = process.env) {
+  return join12(env.TEMP ?? env.TMP ?? ".", "sse-mcp-desktop.txt");
+}
+function invalidMarker() {
+  throw new DesktopMarkerError(
+    "Desktop-Marker ist ungueltig; sichtbarer Desktop wird nicht ersatzweise verwendet.",
+    "desktop-marker-invalid"
+  );
+}
+function hasExactProperties(value, expected) {
+  const actual = Object.keys(value).sort();
+  return actual.length === expected.length && expected.slice().sort().every((name, index) => name === actual[index]);
+}
+function validName(value) {
+  return typeof value === "string" && VALID_DESKTOP_NAME.test(value);
+}
+function validPid(value) {
+  return Number.isSafeInteger(value) && Number(value) > 0 && Number(value) <= 4294967295;
+}
+function parseDesktopMarker(text3) {
+  const raw = text3.trim();
+  if (!raw) return invalidMarker();
+  if (!raw.startsWith("{")) {
+    if (!validName(raw)) return invalidMarker();
+    return { schemaVersion: 0, owner: "sse", name: raw, pid: null };
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return invalidMarker();
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return invalidMarker();
+  const marker = parsed;
+  if (hasExactProperties(marker, ["name", "pid"])) {
+    if (!validName(marker.name) || !validPid(marker.pid)) return invalidMarker();
+    return { schemaVersion: 0, owner: "sse", name: marker.name, pid: marker.pid };
+  }
+  if (!hasExactProperties(marker, ["name", "owner", "pid", "schemaVersion"]) || marker.schemaVersion !== 1) {
+    return invalidMarker();
+  }
+  if (marker.owner !== "sse" && marker.owner !== "center-test" || !validName(marker.name) || !validPid(marker.pid)) {
+    return invalidMarker();
+  }
+  return {
+    schemaVersion: 1,
+    owner: marker.owner,
+    name: marker.name,
+    pid: marker.pid
+  };
+}
+function readDesktopMarker(markerPath) {
+  let raw;
+  try {
+    raw = new TextDecoder("utf-8", { fatal: true }).decode(readFileBounded(markerPath, MAX_DESKTOP_MARKER_BYTES));
+  } catch (error62) {
+    if (error62.code === "ENOENT") return null;
+    if (error62 instanceof DesktopMarkerError) throw error62;
+    return invalidMarker();
+  }
+  return parseDesktopMarker(raw);
+}
+function resolveDesktopMarkerForOperation(markerPath, operation, allowCenterTest) {
+  const marker = readDesktopMarker(markerPath);
+  if (!marker) return null;
+  if (marker.owner === "sse" && CENTER_TEST_OPERATION_SET.has(operation)) {
+    throw new DesktopMarkerError(
+      "SSE-Desktop-Marker besitzt keinen Steuertipps-Center; Center-Operation wurde nicht dorthin geroutet.",
+      "desktop-marker-owner"
+    );
+  }
+  if (marker.owner === "center-test" && (!allowCenterTest || !CENTER_TEST_OPERATION_SET.has(operation))) {
+    throw new DesktopMarkerError(
+      "Desktop-Marker gehoert dem isolierten Center-Test; Operation wurde nicht dorthin geroutet.",
+      "desktop-marker-owner"
+    );
+  }
+  return marker;
+}
+var MAX_DESKTOP_MARKER_BYTES, DESKTOP_MARKER_PATH, VALID_DESKTOP_NAME, CENTER_TEST_OPERATIONS, CENTER_TEST_OPERATION_SET, DesktopMarkerError;
+var init_desktop_marker = __esm({
+  "src/desktop-marker.ts"() {
+    "use strict";
+    init_bounded_files();
+    MAX_DESKTOP_MARKER_BYTES = 4 * 1024;
+    DESKTOP_MARKER_PATH = desktopMarkerPath();
+    VALID_DESKTOP_NAME = /^[A-Za-z0-9_-]{1,64}$/;
+    CENTER_TEST_OPERATIONS = Object.freeze(["center_cases", "center_refresh"]);
+    CENTER_TEST_OPERATION_SET = new Set(CENTER_TEST_OPERATIONS);
+    DesktopMarkerError = class extends Error {
+      constructor(message, kind) {
+        super(message);
+        this.kind = kind;
+        this.name = "DesktopMarkerError";
+      }
+      kind;
+    };
+  }
+});
+
+// src/native-desktop-status.ts
+import { execFile as execFile3 } from "node:child_process";
+import { createHash as createHash15 } from "node:crypto";
+import { win32 as win323 } from "node:path";
+import { performance as performance14 } from "node:perf_hooks";
+async function tryNativeDesktopInventory(operation, args, budget, readStatus, signal) {
+  const start = performance14.now();
+  const result = projectDesktopInventory(await readStatus(budget), operation, args);
+  if (result) return { result };
+  const timeoutMs = Math.floor(budget - (performance14.now() - start));
+  if (signal?.aborted) return { result: operationError("Fensterabfrage abgebrochen.", "aborted") };
+  if (timeoutMs < 1) return { result: operationError("Zeitbudget für die Fensterabfrage erschöpft.", "timeout") };
+  return { timeoutMs };
+}
+function projectDesktopInventory(status, operation, args) {
+  if (!status.ok) return status;
+  if (status.windowCoordinates !== "system-aware" || status.aktiv !== true || status.markeVeraltet !== false || status.desktopErreichbar !== true || status.sseLaeuft !== true || !Array.isArray(status.weitereInstanzen) || status.weitereInstanzen.length || args.pid !== void 0 && args.pid !== status.pid) return void 0;
+  const parsed = inventorySchema.safeParse(status.fenster);
+  if (!parsed.success || parsed.data.some((w) => w.pid !== status.pid || !w.pid) || new Set(parsed.data.map((w) => w.hwnd)).size !== parsed.data.length)
+    return { ok: false, backend: "win32", kind: "native-contract", error: "Ungültige Fensterliste des SSE-Desktops." };
+  const metadata = {
+    ok: true,
+    backend: "win32",
+    nativeMs: status.nativeMs,
+    ...status.ms === void 0 ? {} : { ms: status.ms }
+  };
+  if (operation === "windows") return { ...metadata, windows: parsed.data };
+  const windows = [];
+  let mains = 0;
+  for (const { hwnd, pid: pid2, cls, title, x, y, w, h, minimiert } of parsed.data) {
+    let kind;
+    if ((w >= 900 || minimiert) && /SteuerSparErklärung/iu.test(title) && /^Qt\d+QWindowIcon$/u.test(cls)) {
+      kind = "main";
+      mains++;
+    } else if (isSystemOverlay({ class: cls, w, h }) && !title) kind = "shadow";
+    else if (title === "Steuer-Spar-Tipps" && /^Qt\d+QWindowIcon$/u.test(cls)) kind = "tips";
+    else return void 0;
+    windows.push({
+      hwnd,
+      pid: pid2,
+      cls,
+      title,
+      x,
+      y,
+      w,
+      h,
+      minimiert,
+      kind,
+      buttons: [],
+      texts: [],
+      fingerprint: null,
+      recoveryPrompt: false,
+      requiresCaseBinding: false,
+      updatePrompt: false,
+      uiaReadOk: false,
+      uiaError: null,
+      msaaReadOk: false,
+      msaaError: null
+    });
+  }
+  if (mains !== 1) return void 0;
+  return { ...metadata, count: windows.length, windows, dialogs: [] };
+}
+function parseNativeDesktopStatus(value, marker, options) {
+  const status = statusSchema.parse(value), profile = options.profile;
+  if (status.loaderBuildIdentity !== options.package.manifest.buildIdentity || status.desktop !== marker.name || status.pid !== (marker.pid ?? 0) || status.windows.some((window) => window.pid !== marker.pid) || status.additionalInstances.some((window) => !window.pid || window.pid === marker.pid) || status.windows.length + status.additionalInstances.length > 256 || !status.reachable && (status.windows.length || status.additionalInstances.length))
+    throw failure3("Native status returned a different ownership binding.", "native-binding");
+  let identity2 = null;
+  if (status.process) {
+    const process2 = status.process, name = win323.basename(process2.image), folder = win323.basename(win323.dirname(process2.image));
+    if (!marker.pid || !win323.isAbsolute(process2.image)) throw failure3("Native process identity is invalid.");
+    const fallbackMajor = /^\s*(\d+)/u.exec(process2.fileVersion)?.[1];
+    const major = process2.fileMajor || (fallbackMajor ? Number(fallbackMajor) : null);
+    const fileNameOk = name.toLowerCase() === profile.executable.name.toLowerCase();
+    const folderOk = folder.toLowerCase() === profile.executable.installationFolderName.toLowerCase();
+    const supported = fileNameOk && folderOk && major === profile.engineFileMajor;
+    const reason = !fileNameOk ? `Dateiname '${name}' ist nicht ${profile.executable.name}.` : !folderOk ? `Installationsordner '${folder}' ist nicht ${profile.executable.installationFolderName}.` : major !== profile.engineFileMajor ? `Engine-Hauptversion '${major ?? ""}' ist nicht ${profile.engineFileMajor}.` : `${profile.product} verifiziert.`;
+    identity2 = {
+      pid: marker.pid,
+      processName: win323.basename(name, win323.extname(name)),
+      path: process2.image,
+      supported,
+      reason,
+      fileMajor: major,
+      fileMajorSource: process2.fileMajor ? "FileMajorPart" : "FileVersion-fallback",
+      fileVersion: process2.fileVersion,
+      folder,
+      productName: process2.productName,
+      taxYear: supported ? profile.taxYear : null
+    };
+  }
+  const running = identity2?.supported === true;
+  const windows = running ? status.windows.map((window) => ({
+    ...window,
+    titleFingerprint: createHash15("sha256").update(window.title, "utf8").digest("hex").toUpperCase()
+  })) : [];
+  const active = Boolean(marker.pid && running && status.reachable && windows.length);
+  return {
+    ok: true,
+    backend: "win32",
+    aktiv: active,
+    desktop: marker.name,
+    pid: marker.pid ?? 0,
+    ...options.forInventory && status.windowCoordinates ? { windowCoordinates: status.windowCoordinates } : {},
+    sseLaeuft: running,
+    processIdentity: identity2,
+    desktopErreichbar: status.reachable,
+    markeVeraltet: !active,
+    fenster: windows,
+    weitereInstanzen: status.additionalInstances,
+    nativeMs: status.loaderMs,
+    note: marker.owner === "center-test" ? "Status hat einen Center-Testmarker nur diagnostiziert; keine SSE-Instanz wurde uebernommen oder veraendert." : `Status hat den markierten Desktop '${marker.name}' explizit geoeffnet und seine Fenster diagnostiziert.`
+  };
+}
+async function readNativeStatus(marker, options) {
+  return new Promise((resolve18, reject2) => {
+    const child = execFile3(options.package.loaderPath, ["--stdin"], {
+      windowsHide: true,
+      encoding: "buffer",
+      maxBuffer: 1024 * 1024,
+      timeout: options.timeoutMs,
+      signal: options.signal
+    }, (error62, stdout, stderr) => {
+      if (options.signal?.aborted) {
+        reject2(failure3("Native status cancelled.", "aborted"));
+        return;
+      }
+      if (error62) {
+        let kind = error62.killed ? "native-timeout" : "native-binding";
+        try {
+          const diagnostic = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(stderr));
+          if (["worker-busy", "worker-isolation-lost", "desktop-marker-invalid"].includes(String(diagnostic.kind))) kind = String(diagnostic.kind);
+        } catch {
+        }
+        reject2(failure3("Native desktop status could not complete its bounded read.", kind));
+        return;
+      }
+      try {
+        resolve18(parseNativeDesktopStatus(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(stdout)), marker, options));
+      } catch (error63) {
+        reject2(error63 instanceof QtNativeTransportError ? error63 : failure3("Native status returned an invalid result."));
+      }
+    });
+    child.stdin?.on("error", () => {
+    });
+    child.stdin?.end(JSON.stringify({
+      mode: "desktop-status",
+      desktop: marker.name,
+      pid: marker.pid ?? 0,
+      ...options.forInventory ? { windowInventory: true } : {}
+    }));
+  });
+}
+async function executeNativeDesktopStatus(options) {
+  const start = performance14.now();
+  try {
+    if (options.signal?.aborted) throw failure3("Native status cancelled before launch.", "aborted");
+    if (!Number.isSafeInteger(options.timeoutMs) || options.timeoutMs < 1 || options.timeoutMs > 6e4)
+      throw failure3("Invalid native status deadline.", "native-deadline");
+    const readMarker = options.readMarker ?? (() => readDesktopMarker(desktopMarkerPath()));
+    const marker = readMarker();
+    if (options.forInventory && marker && marker.owner !== "sse")
+      throw new DesktopMarkerError("Die Fenstersuche benötigt einen SSE-Desktop.", "desktop-marker-owner");
+    const remaining = Math.floor(options.timeoutMs - (performance14.now() - start));
+    if (remaining < 1) throw failure3("Native status deadline exceeded before launch.", "native-timeout");
+    const result = marker ? await readNativeStatus(marker, { ...options, timeoutMs: remaining }) : {
+      ok: true,
+      backend: "win32",
+      aktiv: false,
+      desktop: null,
+      pid: 0,
+      sseLaeuft: false,
+      processIdentity: null,
+      desktopErreichbar: false,
+      markeVeraltet: false,
+      fenster: [],
+      weitereInstanzen: [],
+      note: "Keine gueltige Desktopmarke geladen."
+    };
+    if (options.signal?.aborted) throw failure3("Native status cancelled.", "aborted");
+    if (JSON.stringify(readMarker()) !== JSON.stringify(marker)) throw failure3("Desktop ownership changed during native status.", "native-binding");
+    return { ...result, ms: performance14.now() - start };
+  } catch (error62) {
+    return {
+      ok: false,
+      backend: "win32",
+      kind: error62 instanceof QtNativeTransportError || error62 instanceof DesktopMarkerError ? error62.kind : "native-contract",
+      error: error62 instanceof QtNativeTransportError || error62 instanceof DesktopMarkerError ? error62.message : "Native desktop status failed.",
+      ms: performance14.now() - start
+    };
+  }
+}
+var pidSchema, windowSchema, statusSchema, failure3, inventorySchema;
+var init_native_desktop_status = __esm({
+  "src/native-desktop-status.ts"() {
+    "use strict";
+    init_zod();
+    init_desktop_marker();
+    init_qt_native_client();
+    init_qt_native_projections();
+    init_executor_errors();
+    pidSchema = external_exports.number().int().min(0).max(4294967295);
+    windowSchema = external_exports.object({
+      hwnd: external_exports.number().int().positive().safe(),
+      pid: pidSchema,
+      x: external_exports.number().int(),
+      y: external_exports.number().int(),
+      w: external_exports.number().int().nonnegative(),
+      h: external_exports.number().int().nonnegative(),
+      cls: external_exports.string().max(256),
+      title: external_exports.string().max(512),
+      hung: external_exports.boolean(),
+      minimiert: external_exports.boolean()
+    }).strict();
+    statusSchema = external_exports.object({
+      ok: external_exports.literal(true),
+      desktop: external_exports.string(),
+      pid: pidSchema,
+      reachable: external_exports.boolean(),
+      process: external_exports.object({
+        image: external_exports.string().max(32768),
+        fileMajor: external_exports.number().int().min(0).max(65535),
+        fileVersion: external_exports.string().max(4096),
+        productName: external_exports.string().max(4096),
+        creationTime: external_exports.string().regex(/^[1-9][0-9]{0,19}$/u).refine((value) => BigInt(value) <= 0xffffffffffffffffn)
+      }).strict().nullable(),
+      windows: external_exports.array(windowSchema).max(256),
+      additionalInstances: external_exports.array(windowSchema).max(256),
+      windowCoordinates: external_exports.literal("system-aware").optional(),
+      loaderBuildIdentity: external_exports.string(),
+      loaderMs: external_exports.number().finite().nonnegative()
+    }).strict();
+    failure3 = (message, kind = "native-contract") => new QtNativeTransportError(message, kind);
+    inventorySchema = external_exports.array(windowSchema.extend({
+      titleFingerprint: external_exports.string().regex(/^[A-F0-9]{64}$/u)
+    })).min(1).max(256);
+  }
+});
+
 // src/table-cursor-step.ts
 import { randomUUID as randomUUID3 } from "node:crypto";
 function sameSteppedContext(before, after) {
@@ -38126,7 +38472,7 @@ var init_table_uia_delete_result = __esm({
 });
 
 // src/table-cursor-mutation.ts
-import { performance as performance14 } from "node:perf_hooks";
+import { performance as performance15 } from "node:perf_hooks";
 function unprovenMutationOutcome(operation, result) {
   return {
     ...publicCursorResult(result),
@@ -38143,9 +38489,9 @@ function unprovenMutationOutcome(operation, result) {
 async function executeTableCursorMutation(operation, requestArgs, worker, dependencies, timeoutMs = DEFAULT_OPERATION_TIMEOUT_MS, signal, pageObjectsCatalog) {
   const { focuslessOnly, ...args } = requestArgs;
   const hasQt = !!(dependencies.qtNativeClient || dependencies.qtNativeClientFor);
-  const started = performance14.now();
+  const started = performance15.now();
   const remaining = () => {
-    const value = Math.floor(timeoutMs - (performance14.now() - started));
+    const value = Math.floor(timeoutMs - (performance15.now() - started));
     if (signal?.aborted || value < 1) throw new Error("Table target transaction expired.");
     return value;
   };
@@ -38292,7 +38638,7 @@ async function executeTableCursorMutation(operation, requestArgs, worker, depend
     if (!nativeIdentity && tableCursorModelFingerprint(await readQtNativeCompleteTable(client, nativeArgs, remaining(), signal)) !== fingerprint) {
       rejectProof("mutation-final-whole-model");
     }
-    const available = Math.floor(timeoutMs - (performance14.now() - started));
+    const available = Math.floor(timeoutMs - (performance15.now() - started));
     if (signal?.aborted || available < TABLE_WRITE_MINIMUM_BUDGET_MS) return {
       ok: false,
       kind: signal?.aborted ? "aborted" : "timeout",
@@ -38426,7 +38772,7 @@ var init_table_cursor_mutation = __esm({
 });
 
 // src/table-cursor-executor.ts
-import { performance as performance15 } from "node:perf_hooks";
+import { performance as performance16 } from "node:perf_hooks";
 function cursorFailureEvidence(result, modelUnchanged = false) {
   const source = result ? publicCursorResult(result) : {};
   const evidence = {};
@@ -38555,9 +38901,9 @@ async function executeNativeCursorFocus(client, phase, args, initial2, before, r
 }
 async function executeTableCursorRead(args, worker, dependencies, timeoutMs = DEFAULT_OPERATION_TIMEOUT_MS, signal, seekToEnd = false) {
   if (!dependencies.qtNativeClient && !dependencies.qtNativeClientFor) return worker("table_read", args, timeoutMs, signal);
-  const started = performance15.now();
+  const started = performance16.now();
   const remaining = () => {
-    const value = Math.floor(timeoutMs - (performance15.now() - started));
+    const value = Math.floor(timeoutMs - (performance16.now() - started));
     if (signal?.aborted || value < 1) throw new Error(signal?.aborted ? "Cursor transaction aborted." : "Cursor transaction deadline exceeded.");
     return value;
   };
@@ -38865,7 +39211,7 @@ var init_table_add_cursor_result = __esm({
 });
 
 // src/table-add-seek.ts
-import { performance as performance16 } from "node:perf_hooks";
+import { performance as performance17 } from "node:perf_hooks";
 async function executeTableAddSeek(original, args, readArgs, worker, dependencies, timeoutMs, startedAt, signal) {
   if (original.mutationStarted !== false || original.outcomeUnknown === true || original.reconciliationRequired === true || original.cleanupRequired === true) {
     return tableAddCursorFailure(original, {
@@ -38876,7 +39222,7 @@ async function executeTableAddSeek(original, args, readArgs, worker, dependencie
       outcomeUnknown: original.mutationStarted !== false || original.outcomeUnknown === true || original.cleanupRequired === true
     });
   }
-  const remaining = () => Math.max(0, Math.floor((timeoutMs ?? DEFAULT_OPERATION_TIMEOUT_MS) - (performance16.now() - startedAt)));
+  const remaining = () => Math.max(0, Math.floor((timeoutMs ?? DEFAULT_OPERATION_TIMEOUT_MS) - (performance17.now() - startedAt)));
   const deadline = (phase, cursor) => tableAddCursorFailure(original, {
     ...cursor ?? { cleanupRequired: false, physicalInputAttempted: false, physicalInputUsed: false },
     ok: false,
@@ -38949,14 +39295,14 @@ var init_table_add_seek = __esm({
 // src/api-executor.ts
 import { existsSync as existsSync10, mkdirSync as mkdirSync3, readdirSync as readdirSync3, rmdirSync } from "node:fs";
 import { dirname as dirname11 } from "node:path";
-import { performance as performance17 } from "node:perf_hooks";
+import { performance as performance18 } from "node:perf_hooks";
 function withResourceIdentity4(redactPaths, result, resourceRefs = {}) {
   const redacted = redactPaths(result);
   if (!Object.keys(resourceRefs).length) return redacted;
   return { ...redacted, resourceRefs };
 }
 function remainingTimeoutMs(timeoutMs, startedAt) {
-  return Math.max(0, Math.floor(timeoutMs - (performance17.now() - startedAt)));
+  return Math.max(0, Math.floor(timeoutMs - (performance18.now() - startedAt)));
 }
 function isExperimentalDialogAnswerCandidate(operation, args) {
   return operation === "dialog_answer" && args.button === "OK";
@@ -39194,6 +39540,17 @@ function createApiExecutor(config2, rawWorker, dependencies = {}) {
         });
       }
       const configured = configuredArgs(operation, args, config2);
+      if (dependencies.nativeDesktopStatus && (operation === "dialog_list" || operation === "windows" && (args.process === void 0 || args.process === "SSE"))) {
+        const route = await tryNativeDesktopInventory(
+          operation,
+          args,
+          timeoutMs ?? DEFAULT_OPERATION_TIMEOUT_MS,
+          (budget) => win326(() => dependencies.nativeDesktopStatus(budget, signal, true)),
+          signal
+        );
+        if ("result" in route) return redactPaths(route.result);
+        timeoutMs = route.timeoutMs;
+      }
       if (operation === "save" || operation === "checker_run" || operation === "table_add" || operation === "table_add_rows") {
         const route = await qt.profiled(operation, configured, timeoutMs, signal);
         if ("result" in route) return route.result;
@@ -39240,7 +39597,7 @@ function createApiExecutor(config2, rawWorker, dependencies = {}) {
       }
       if (operation === "list_cases" && configured.args.verbose !== true && typeof configured.args.dir === "string" && existsSync10(configured.args.dir)) {
         const effectiveTimeoutMs = timeoutMs ?? DEFAULT_OPERATION_TIMEOUT_MS;
-        const localStartedAt = performance17.now();
+        const localStartedAt = performance18.now();
         try {
           const result2 = await local(operation, () => listCaseFiles(String(configured.args.dir), profile, {
             includeBackups: configured.args.includeBackups === true,
@@ -39285,7 +39642,7 @@ function createApiExecutor(config2, rawWorker, dependencies = {}) {
         }
         createdExportDirectory = firstCreatedDirectory;
       }
-      const workerStartedAt = performance17.now();
+      const workerStartedAt = performance18.now();
       let result;
       try {
         result = await worker(operation, configured.args, timeoutMs, signal);
@@ -39360,6 +39717,7 @@ var init_api_executor = __esm({
     init_backup_executor();
     init_archive_executor();
     init_qt_native_routing();
+    init_native_desktop_status();
     init_table_cursor_executor();
     init_table_add_seek();
     init_api_resource_bindings();
@@ -41325,7 +41683,7 @@ var init_api_supervisor_contract = __esm({
 
 // src/api-server.ts
 import { randomUUID as randomUUID4 } from "node:crypto";
-import { performance as performance18 } from "node:perf_hooks";
+import { performance as performance19 } from "node:perf_hooks";
 import {
   createServer
 } from "node:http";
@@ -41441,7 +41799,7 @@ function createSseApiServer(options) {
   const inFlightSnapshot = () => {
     if (!inFlight) return null;
     const { startedMonotonic, ...publicState } = inFlight;
-    return { ...publicState, elapsedMs: Math.round(performance18.now() - startedMonotonic) };
+    return { ...publicState, elapsedMs: Math.round(performance19.now() - startedMonotonic) };
   };
   const safeLog = (record2) => {
     try {
@@ -41451,7 +41809,7 @@ function createSseApiServer(options) {
   };
   const server = createServer(async (request, response) => {
     const requestId = randomUUID4();
-    const started = performance18.now();
+    const started = performance19.now();
     const foreignClient = foreignClientReason(request);
     if (foreignClient) {
       sendJson(response, 403, apiError(requestId, "forbidden", foreignClient));
@@ -41625,7 +41983,7 @@ function createSseApiServer(options) {
         });
         return;
       }
-      inFlight = { operation: operationName, requestId, startedAt: Date.now(), startedMonotonic: performance18.now() };
+      inFlight = { operation: operationName, requestId, startedAt: Date.now(), startedMonotonic: performance19.now() };
       let rawResult;
       try {
         rawResult = await execute(operationName, args, body.timeoutMs, controller.signal);
@@ -41654,7 +42012,7 @@ function createSseApiServer(options) {
         apiVersion: SSE_API_VERSION,
         requestId,
         operation: operationName,
-        durationMs: Math.round(performance18.now() - started),
+        durationMs: Math.round(performance19.now() - started),
         result
       };
       const operationLog = {
@@ -41695,7 +42053,7 @@ function createSseApiServer(options) {
         event: "operation-error",
         requestId,
         operation: operationName,
-        durationMs: Math.round(performance18.now() - started),
+        durationMs: Math.round(performance19.now() - started),
         code,
         errorName: error62 instanceof Error ? error62.name : "Error"
       });
@@ -41760,108 +42118,6 @@ var init_api_server = __esm({
       }
       status;
       code;
-    };
-  }
-});
-
-// src/desktop-marker.ts
-import { join as join12 } from "node:path";
-function desktopMarkerPath(env = process.env) {
-  return join12(env.TEMP ?? env.TMP ?? ".", "sse-mcp-desktop.txt");
-}
-function invalidMarker() {
-  throw new DesktopMarkerError(
-    "Desktop-Marker ist ungueltig; sichtbarer Desktop wird nicht ersatzweise verwendet.",
-    "desktop-marker-invalid"
-  );
-}
-function hasExactProperties(value, expected) {
-  const actual = Object.keys(value).sort();
-  return actual.length === expected.length && expected.slice().sort().every((name, index) => name === actual[index]);
-}
-function validName(value) {
-  return typeof value === "string" && VALID_DESKTOP_NAME.test(value);
-}
-function validPid(value) {
-  return Number.isSafeInteger(value) && Number(value) > 0 && Number(value) <= 4294967295;
-}
-function parseDesktopMarker(text3) {
-  const raw = text3.trim();
-  if (!raw) return invalidMarker();
-  if (!raw.startsWith("{")) {
-    if (!validName(raw)) return invalidMarker();
-    return { schemaVersion: 0, owner: "sse", name: raw, pid: null };
-  }
-  let parsed;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return invalidMarker();
-  }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return invalidMarker();
-  const marker = parsed;
-  if (hasExactProperties(marker, ["name", "pid"])) {
-    if (!validName(marker.name) || !validPid(marker.pid)) return invalidMarker();
-    return { schemaVersion: 0, owner: "sse", name: marker.name, pid: marker.pid };
-  }
-  if (!hasExactProperties(marker, ["name", "owner", "pid", "schemaVersion"]) || marker.schemaVersion !== 1) {
-    return invalidMarker();
-  }
-  if (marker.owner !== "sse" && marker.owner !== "center-test" || !validName(marker.name) || !validPid(marker.pid)) {
-    return invalidMarker();
-  }
-  return {
-    schemaVersion: 1,
-    owner: marker.owner,
-    name: marker.name,
-    pid: marker.pid
-  };
-}
-function readDesktopMarker(markerPath) {
-  let raw;
-  try {
-    raw = new TextDecoder("utf-8", { fatal: true }).decode(readFileBounded(markerPath, MAX_DESKTOP_MARKER_BYTES));
-  } catch (error62) {
-    if (error62.code === "ENOENT") return null;
-    if (error62 instanceof DesktopMarkerError) throw error62;
-    return invalidMarker();
-  }
-  return parseDesktopMarker(raw);
-}
-function resolveDesktopMarkerForOperation(markerPath, operation, allowCenterTest) {
-  const marker = readDesktopMarker(markerPath);
-  if (!marker) return null;
-  if (marker.owner === "sse" && CENTER_TEST_OPERATION_SET.has(operation)) {
-    throw new DesktopMarkerError(
-      "SSE-Desktop-Marker besitzt keinen Steuertipps-Center; Center-Operation wurde nicht dorthin geroutet.",
-      "desktop-marker-owner"
-    );
-  }
-  if (marker.owner === "center-test" && (!allowCenterTest || !CENTER_TEST_OPERATION_SET.has(operation))) {
-    throw new DesktopMarkerError(
-      "Desktop-Marker gehoert dem isolierten Center-Test; Operation wurde nicht dorthin geroutet.",
-      "desktop-marker-owner"
-    );
-  }
-  return marker;
-}
-var MAX_DESKTOP_MARKER_BYTES, DESKTOP_MARKER_PATH, VALID_DESKTOP_NAME, CENTER_TEST_OPERATIONS, CENTER_TEST_OPERATION_SET, DesktopMarkerError;
-var init_desktop_marker = __esm({
-  "src/desktop-marker.ts"() {
-    "use strict";
-    init_bounded_files();
-    MAX_DESKTOP_MARKER_BYTES = 4 * 1024;
-    DESKTOP_MARKER_PATH = desktopMarkerPath();
-    VALID_DESKTOP_NAME = /^[A-Za-z0-9_-]{1,64}$/;
-    CENTER_TEST_OPERATIONS = Object.freeze(["center_cases", "center_refresh"]);
-    CENTER_TEST_OPERATION_SET = new Set(CENTER_TEST_OPERATIONS);
-    DesktopMarkerError = class extends Error {
-      constructor(message, kind) {
-        super(message);
-        this.kind = kind;
-        this.name = "DesktopMarkerError";
-      }
-      kind;
     };
   }
 });
@@ -42223,10 +42479,10 @@ var init_worker_read_deadline = __esm({
 
 // src/gui-launch-lifetime.ts
 import { spawn as spawn2 } from "node:child_process";
-import { createHash as createHash15 } from "node:crypto";
+import { createHash as createHash16 } from "node:crypto";
 import { dirname as dirname13, join as join14 } from "node:path";
 import { fileURLToPath as fileURLToPath4 } from "node:url";
-import { performance as performance19 } from "node:perf_hooks";
+import { performance as performance20 } from "node:perf_hooks";
 async function readGuiLaunchJob(signal, dependencies = {}) {
   if (signal?.aborted) throw new Error("aborted");
   const manifest = JSON.parse((await readFileBounded(join14(ROOT, "gui-launch-lifetime.sha256"), 1024)).toString("utf8"));
@@ -42237,7 +42493,7 @@ async function readGuiLaunchJob(signal, dependencies = {}) {
     ["gui-launch-lifetime.cs", manifest.sourceSha256, 64 * 1024],
     ["gui-launch-lifetime.exe", manifest.exeSha256, 128 * 1024]
   ]) {
-    if (typeof expected !== "string" || !/^[A-F0-9]{64}$/u.test(expected) || createHash15("sha256").update(await readFileBounded(join14(ROOT, name), maximum)).digest("hex").toUpperCase() !== expected) {
+    if (typeof expected !== "string" || !/^[A-F0-9]{64}$/u.test(expected) || createHash16("sha256").update(await readFileBounded(join14(ROOT, name), maximum)).digest("hex").toUpperCase() !== expected) {
       throw new Error("GUI lifetime probe integrity failed.");
     }
   }
@@ -42321,7 +42577,7 @@ async function readGuiLaunchJob(signal, dependencies = {}) {
 }
 async function withVisibleGuiLaunchGuard(operation, desktop, signal, startWorker, probe = readGuiLaunchJob, budget) {
   if (operation !== "launch" || desktop !== null) return startWorker(budget?.timeoutMs);
-  const now = budget?.now ?? (() => performance19.now());
+  const now = budget?.now ?? (() => performance20.now());
   const startedAt = now();
   const refused = (error62) => ({
     ok: false,
@@ -42370,7 +42626,7 @@ var init_gui_launch_lifetime = __esm({
 
 // src/worker.ts
 import { spawn as spawn3 } from "node:child_process";
-import { createHash as createHash16, randomUUID as randomUUID5 } from "node:crypto";
+import { createHash as createHash17, randomUUID as randomUUID5 } from "node:crypto";
 import { closeSync as closeSync3, openSync as openSync3, unlinkSync as unlinkSync3, writeFileSync as writeFileSync3 } from "node:fs";
 import { tmpdir } from "node:os";
 import { fileURLToPath as fileURLToPath5 } from "node:url";
@@ -42424,7 +42680,7 @@ function removeWorkerArgumentsFile(path) {
 function summarizeWorkerDiagnostic(value) {
   if (value.length <= MAX_WORKER_DIAGNOSTIC_CHARACTERS) return value;
   const bytes = Buffer.from(value, "utf8");
-  const digest2 = createHash16("sha256").update(bytes).digest("hex");
+  const digest2 = createHash17("sha256").update(bytes).digest("hex");
   return `${value.slice(0, MAX_WORKER_DIAGNOSTIC_CHARACTERS)}
 [Diagnose gekuerzt: ${bytes.length} UTF-8-Bytes, sha256=${digest2}]`;
 }
@@ -42550,7 +42806,8 @@ async function callWorkerUnsynchronised(op, args = {}, timeoutMs = DEFAULT_TIMEO
   );
 }
 async function dispatchWorkerOnDesktop(op, args, timeoutMs, signal, desk, markerAllowsWarmSpare) {
-  if (!desk) {
+  const mayUseSpare = !desk || markerAllowsWarmSpare;
+  if (mayUseSpare) {
     const waitBudgetMs = Math.min(startingSpareWaitMs(), Math.floor(timeoutMs / 2));
     if (waitBudgetMs > 0) {
       const waitStarted = performance.now();
@@ -42564,7 +42821,7 @@ async function dispatchWorkerOnDesktop(op, args, timeoutMs, signal, desk, marker
       timeoutMs = Math.max(1, timeoutMs - Math.ceil(performance.now() - waitStarted));
     }
   }
-  const spare = !desk || markerAllowsWarmSpare ? takeWarmSpare() : null;
+  const spare = mayUseSpare ? takeWarmSpare() : null;
   const transportCapability = spare?.transportCapability ?? createTableWorkerCapability();
   let argsFile;
   try {
@@ -42965,14 +43222,14 @@ var init_jsonl_logger = __esm({
 });
 
 // src/qt-native-package.ts
-import { createHash as createHash17 } from "node:crypto";
+import { createHash as createHash18 } from "node:crypto";
 import { lstatSync as lstatSync4, realpathSync as realpathSync5 } from "node:fs";
 import { join as join16 } from "node:path";
 function verifiedFile(path, expected, maximumBytes) {
   const info = lstatSync4(path);
   if (!info.isFile() || info.isSymbolicLink()) throw new Error("Native package entries must be regular files.");
   const bytes = readFileBounded(path, maximumBytes);
-  if (createHash17("sha256").update(bytes).digest("hex") !== expected) throw new Error("Native package file digest mismatch.");
+  if (createHash18("sha256").update(bytes).digest("hex") !== expected) throw new Error("Native package file digest mismatch.");
   return bytes;
 }
 function loadQtNativePackage(config2, profile) {
@@ -43259,173 +43516,6 @@ var init_qt_native_broker = __esm({
         callback(error62);
       }
     };
-  }
-});
-
-// src/native-desktop-status.ts
-import { execFile as execFile3 } from "node:child_process";
-import { createHash as createHash18 } from "node:crypto";
-import { win32 as win323 } from "node:path";
-import { performance as performance20 } from "node:perf_hooks";
-function parseNativeDesktopStatus(value, marker, options) {
-  const status = statusSchema.parse(value), profile = options.profile;
-  if (status.loaderBuildIdentity !== options.package.manifest.buildIdentity || status.desktop !== marker.name || status.pid !== (marker.pid ?? 0) || status.windows.some((window) => window.pid !== marker.pid) || status.additionalInstances.some((window) => !window.pid || window.pid === marker.pid) || status.windows.length + status.additionalInstances.length > 256 || !status.reachable && (status.windows.length || status.additionalInstances.length))
-    throw failure3("Native status returned a different ownership binding.", "native-binding");
-  let identity2 = null;
-  if (status.process) {
-    const process2 = status.process, name = win323.basename(process2.image), folder = win323.basename(win323.dirname(process2.image));
-    if (!marker.pid || !win323.isAbsolute(process2.image)) throw failure3("Native process identity is invalid.");
-    const fallbackMajor = /^\s*(\d+)/u.exec(process2.fileVersion)?.[1];
-    const major = process2.fileMajor || (fallbackMajor ? Number(fallbackMajor) : null);
-    const fileNameOk = name.toLowerCase() === profile.executable.name.toLowerCase();
-    const folderOk = folder.toLowerCase() === profile.executable.installationFolderName.toLowerCase();
-    const supported = fileNameOk && folderOk && major === profile.engineFileMajor;
-    const reason = !fileNameOk ? `Dateiname '${name}' ist nicht ${profile.executable.name}.` : !folderOk ? `Installationsordner '${folder}' ist nicht ${profile.executable.installationFolderName}.` : major !== profile.engineFileMajor ? `Engine-Hauptversion '${major ?? ""}' ist nicht ${profile.engineFileMajor}.` : `${profile.product} verifiziert.`;
-    identity2 = {
-      pid: marker.pid,
-      processName: win323.basename(name, win323.extname(name)),
-      path: process2.image,
-      supported,
-      reason,
-      fileMajor: major,
-      fileMajorSource: process2.fileMajor ? "FileMajorPart" : "FileVersion-fallback",
-      fileVersion: process2.fileVersion,
-      folder,
-      productName: process2.productName,
-      taxYear: supported ? profile.taxYear : null
-    };
-  }
-  const running = identity2?.supported === true;
-  const windows = running ? status.windows.map((window) => ({
-    ...window,
-    titleFingerprint: createHash18("sha256").update(window.title, "utf8").digest("hex").toUpperCase()
-  })) : [];
-  const active = Boolean(marker.pid && running && status.reachable && windows.length);
-  return {
-    ok: true,
-    backend: "win32",
-    aktiv: active,
-    desktop: marker.name,
-    pid: marker.pid ?? 0,
-    sseLaeuft: running,
-    processIdentity: identity2,
-    desktopErreichbar: status.reachable,
-    markeVeraltet: !active,
-    fenster: windows,
-    weitereInstanzen: status.additionalInstances,
-    nativeMs: status.loaderMs,
-    note: marker.owner === "center-test" ? "Status hat einen Center-Testmarker nur diagnostiziert; keine SSE-Instanz wurde uebernommen oder veraendert." : `Status hat den markierten Desktop '${marker.name}' explizit geoeffnet und seine Fenster diagnostiziert.`
-  };
-}
-async function readNativeStatus(marker, options) {
-  return new Promise((resolve18, reject2) => {
-    const child = execFile3(options.package.loaderPath, ["--stdin"], {
-      windowsHide: true,
-      encoding: "buffer",
-      maxBuffer: 1024 * 1024,
-      timeout: options.timeoutMs,
-      signal: options.signal
-    }, (error62, stdout, stderr) => {
-      if (options.signal?.aborted) {
-        reject2(failure3("Native status cancelled.", "aborted"));
-        return;
-      }
-      if (error62) {
-        let kind = error62.killed ? "native-timeout" : "native-binding";
-        try {
-          const diagnostic = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(stderr));
-          if (["worker-busy", "worker-isolation-lost", "desktop-marker-invalid"].includes(String(diagnostic.kind))) kind = String(diagnostic.kind);
-        } catch {
-        }
-        reject2(failure3("Native desktop status could not complete its bounded read.", kind));
-        return;
-      }
-      try {
-        resolve18(parseNativeDesktopStatus(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(stdout)), marker, options));
-      } catch (error63) {
-        reject2(error63 instanceof QtNativeTransportError ? error63 : failure3("Native status returned an invalid result."));
-      }
-    });
-    child.stdin?.on("error", () => {
-    });
-    child.stdin?.end(JSON.stringify({ mode: "desktop-status", desktop: marker.name, pid: marker.pid ?? 0 }));
-  });
-}
-async function executeNativeDesktopStatus(options) {
-  const start = performance20.now();
-  try {
-    if (options.signal?.aborted) throw failure3("Native status cancelled before launch.", "aborted");
-    if (!Number.isSafeInteger(options.timeoutMs) || options.timeoutMs < 1 || options.timeoutMs > 6e4)
-      throw failure3("Invalid native status deadline.", "native-deadline");
-    const readMarker = options.readMarker ?? (() => readDesktopMarker(desktopMarkerPath()));
-    const marker = readMarker();
-    const remaining = Math.floor(options.timeoutMs - (performance20.now() - start));
-    if (remaining < 1) throw failure3("Native status deadline exceeded before launch.", "native-timeout");
-    const result = marker ? await readNativeStatus(marker, { ...options, timeoutMs: remaining }) : {
-      ok: true,
-      backend: "win32",
-      aktiv: false,
-      desktop: null,
-      pid: 0,
-      sseLaeuft: false,
-      processIdentity: null,
-      desktopErreichbar: false,
-      markeVeraltet: false,
-      fenster: [],
-      weitereInstanzen: [],
-      note: "Keine gueltige Desktopmarke geladen."
-    };
-    if (options.signal?.aborted) throw failure3("Native status cancelled.", "aborted");
-    if (JSON.stringify(readMarker()) !== JSON.stringify(marker)) throw failure3("Desktop ownership changed during native status.", "native-binding");
-    return { ...result, ms: performance20.now() - start };
-  } catch (error62) {
-    return {
-      ok: false,
-      backend: "win32",
-      kind: error62 instanceof QtNativeTransportError || error62 instanceof DesktopMarkerError ? error62.kind : "native-contract",
-      error: error62 instanceof QtNativeTransportError || error62 instanceof DesktopMarkerError ? error62.message : "Native desktop status failed.",
-      ms: performance20.now() - start
-    };
-  }
-}
-var pidSchema, windowSchema, statusSchema, failure3;
-var init_native_desktop_status = __esm({
-  "src/native-desktop-status.ts"() {
-    "use strict";
-    init_zod();
-    init_desktop_marker();
-    init_qt_native_client();
-    pidSchema = external_exports.number().int().min(0).max(4294967295);
-    windowSchema = external_exports.object({
-      hwnd: external_exports.number().int().positive().safe(),
-      pid: pidSchema,
-      x: external_exports.number().int(),
-      y: external_exports.number().int(),
-      w: external_exports.number().int().nonnegative(),
-      h: external_exports.number().int().nonnegative(),
-      cls: external_exports.string().max(256),
-      title: external_exports.string().max(512),
-      hung: external_exports.boolean(),
-      minimiert: external_exports.boolean()
-    }).strict();
-    statusSchema = external_exports.object({
-      ok: external_exports.literal(true),
-      desktop: external_exports.string(),
-      pid: pidSchema,
-      reachable: external_exports.boolean(),
-      process: external_exports.object({
-        image: external_exports.string().max(32768),
-        fileMajor: external_exports.number().int().min(0).max(65535),
-        fileVersion: external_exports.string().max(4096),
-        productName: external_exports.string().max(4096),
-        creationTime: external_exports.string().regex(/^[1-9][0-9]{0,19}$/u).refine((value) => BigInt(value) <= 0xffffffffffffffffn)
-      }).strict().nullable(),
-      windows: external_exports.array(windowSchema).max(256),
-      additionalInstances: external_exports.array(windowSchema).max(256),
-      loaderBuildIdentity: external_exports.string(),
-      loaderMs: external_exports.number().finite().nonnegative()
-    }).strict();
-    failure3 = (message, kind = "native-contract") => new QtNativeTransportError(message, kind);
   }
 });
 
@@ -44200,12 +44290,13 @@ function createQtNativeRuntime(config2, profile, shutdown, dependencies = {}) {
         signal: combined
       }));
     },
-    async desktopStatus(timeoutMs, signal) {
+    async desktopStatus(timeoutMs, signal, forInventory = false) {
       return withCombinedAbortSignal([signal, shutdown], (combined) => executeNativeDesktopStatus({
         package: nativePackage,
         profile,
         timeoutMs: Math.min(timeoutMs, 6e4),
-        signal: combined
+        signal: combined,
+        forInventory
       }));
     },
     async client(args, timeoutMs, signal) {

@@ -17,9 +17,9 @@ und [Qt-Executor](../src/qt-native-executor.ts).
 | Davon UStVA-Kompositionen | 4 |
 | Davon profilierte Zeilenschreiboperationen | 4 |
 | Ohne Qt-DLL-Pfad | 60 |
-| Davon direkte Win32-Operationen | 2 |
+| Davon direkte Win32-Operationen | 4 |
 | Davon Win32-/COM-UIA-Operationen | 1 |
-| Davon ohne eigenen nativen Pfad | 57 |
+| Davon ohne eigenen nativen Pfad | 55 |
 | Funktional live belegt, unabhängig vom Backend | 97 |
 | Live nur auf dem Fehlerpfad belegt | 6 |
 | Live ungetestet | 0 |
@@ -39,7 +39,7 @@ Belegaktionen gelten weiter. **Nicht umgestellt** kennzeichnet Operationen
 ohne eigenen nativen Pfad. Dazu gehören auch lokale Node-Dateioperationen,
 die keine DLL in SSE benötigen.
 
-**Win32 optional** umfasst `desktop_status` und `desktop_start`. Sie prüfen
+**Win32 optional** umfasst vier Operationen. `desktop_status` und `desktop_start` prüfen
 Markierung, Prozess und Desktopfenster beziehungsweise binden nach Profil- und
 Fallprüfung den Prozess an ein Job Object. Der Start übergibt den Prozess nach
 exklusiver Prüfung der Eigentumsmarkierung. Startdialoge und unklare Ausgänge
@@ -47,6 +47,16 @@ bleiben explizit. Für die Startintegration gibt es synthetische Tests und
 einen öffentlichen HTTP-Lauf mit einer Herstellerfallkopie, frischer
 Qt-Seitenlesung und normalem Beenden. Weitere Startmodi und Dialogzustände
 benötigen eigene Nachweise.
+
+`windows` verwendet auf einem markierten SSE-Desktop die frisch erhobene
+Win32-Fensterliste, wenn die Prozessbindung bestätigt ist und keine Fenster
+anderer Prozesse vorhanden sind. Der Helfer muss den systemweiten
+DPI-Kontext für die Koordinaten bestätigen. Mit älteren Paketen bleibt
+die Abfrage beim Worker. Für `dialog_list` muss zusätzlich genau ein
+eindeutiges Hauptfenster vorliegen. Daneben dürfen nur bekannte kleine
+Systemindikatoren und das Tipps-Fenster sichtbar sein. Weitere Fenster,
+abweichende Ziel-PIDs und die Center-Abfrage bleiben beim Worker. Ein Fehler
+der nativen Abfrage beendet den Auftrag.
 
 **Win32/UIA optional** umfasst `desktop_stop`. Der externe C++-Helfer liest
 Speicherstatus und begrenzte Dialogbäume über COM-UIA, schließt ohne physische
@@ -90,7 +100,7 @@ und Transportquittungen sind gemeinsame Infrastruktur.
 | `desktop_status` | Programm und Fenster | **Win32 optional** | funktional belegt |
 | `desktop_stop` | Programm und Fenster | **Win32/UIA optional** | funktional belegt |
 | `dialog_answer` | Felder und Bedienung | Nicht umgestellt | funktional belegt |
-| `dialog_list` | Felder und Bedienung | Nicht umgestellt | funktional belegt |
+| `dialog_list` | Felder und Bedienung | **Win32 optional** (eindeutig dialogfreier SSE-Desktop) | funktional belegt |
 | `dismiss` | Felder und Bedienung | Nicht umgestellt | funktional belegt |
 | `export_csv` | Dateien und API | Nicht umgestellt | funktional belegt |
 | `file_dialog_select` | Felder und Bedienung | Nicht umgestellt | funktional belegt |
@@ -163,7 +173,7 @@ und Transportquittungen sind gemeinsame Infrastruktur.
 | `warning_popup_read` | Seite und Navigation | Nicht umgestellt | funktional belegt |
 | `window_close` | Programm und Fenster | Nicht umgestellt | funktional belegt |
 | `window_restore` | Programm und Fenster | Nicht umgestellt | funktional belegt |
-| `windows` | Programm und Fenster | Nicht umgestellt | funktional belegt |
+| `windows` | Programm und Fenster | **Win32 optional** (isolierter SSE-Desktop) | funktional belegt |
 | `workspace_file_list` | Dateien und API | Nicht umgestellt | funktional belegt |
 | `workspace_file_read_text` | Dateien und API | Nicht umgestellt | funktional belegt |
 | `workspace_file_write_text` | Dateien und API | Nicht umgestellt | funktional belegt |

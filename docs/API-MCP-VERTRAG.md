@@ -28,6 +28,9 @@ als **Qt optional** geführten Operationen gilt zusätzlich der
 Dasselbe optionale Paket übernimmt `desktop_status` und `desktop_start` direkt
 über Win32. Die Startoperation behält Ressourcenauflösung und Eigentumsprüfung;
 ein verlorener Antwortweg wird als unbekannter Ausgang ohne Wiederholung behandelt.
+Bei eindeutigem Prozess auf dem isolierten SSE-Desktop können `windows` und
+bei dialogfreier Fensterliste auch `dialog_list` den Wert `backend: "win32"`
+liefern. Für tatsächliche Dialoge bleibt der vollständige Worker-Leseweg erhalten.
 `desktop_stop` nutzt Win32 und begrenztes COM-UIA im externen nativen Helfer.
 Speichern bleibt hashgebunden separat; Verwerfen benötigt `discardChanges: true`.
 Unsichere Dialoge und verlorene Ergebnisse lösen keinen Wiederholungsversuch aus.

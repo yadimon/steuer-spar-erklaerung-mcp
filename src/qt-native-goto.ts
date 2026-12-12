@@ -9,6 +9,8 @@ import { readQtNativeSnapshot, type QtSnapshotNode } from "./qt-native-snapshot.
 import { gotoLanding, gotoRoute, gotoTargetState, pagingOrder, selectSearchHit, visibleNavigationItem,
   type GotoPage, type GotoSnapshot } from "./qt-native-goto-projection.js";
 
+type NavigationSnapshot = GotoSnapshot & { targetState: ReturnType<typeof gotoTargetState> };
+
 class GotoError extends Error {
   constructor(message: string, readonly kind = "navigation-blocked", readonly unknown = false) { super(message); }
 }
@@ -47,7 +49,7 @@ export async function executeQtNativeGoto(
   const wait = async (deadline: number) => {
     await delay(Math.max(1, Math.min(25, deadline - performance.now(), budget())), undefined, { signal });
   };
-  const read = async (): Promise<GotoSnapshot> => {
+  const read = async (): Promise<NavigationSnapshot> => {
     const snapshot = await readQtNativeSnapshot(client, { hwnd: args.hwnd, maxNodes: 5000 }, budget(), signal);
     nativeDurationMs += snapshot.nativeDurationMs;
     if (snapshot.stats.truncated || snapshot.stats.depthLimited || snapshot.stats.err || snapshot.stats.cyc || snapshot.stats.valErr)
@@ -58,12 +60,12 @@ export async function executeQtNativeGoto(
       throw new GotoError(warnings.length ? "A validation warning blocks navigation; read and answer its fingerprint before continuing."
         : "The exact navigation window is disabled or obstructed.", warnings.length ? "warning-dialog" : "window-obstructed");
     }
-    lastHeading = gotoTargetState(snapshot, activeProfile, target, page).heading;
-    return snapshot;
+    const targetState = gotoTargetState(snapshot, activeProfile, target, page);
+    lastHeading = targetState.heading;
+    return { ...snapshot, targetState };
   };
-  const stateOf = (snapshot: GotoSnapshot) => gotoTargetState(snapshot, activeProfile, target, page);
-  const complete = (snapshot: GotoSnapshot, direction?: string): WorkerResult => ({
-    ok: true, backend: "qt", erreicht: true, pageId: args.pageId ?? null, ueberschrift: stateOf(snapshot).heading,
+  const complete = (snapshot: NavigationSnapshot, direction?: string): WorkerResult => ({
+    ok: true, backend: "qt", erreicht: true, pageId: args.pageId ?? null, ueberschrift: snapshot.targetState.heading,
     schritte: steps, weg: steps === 0 ? ["schon dort"] : path, ...(direction ? { richtung: direction } : {}),
     fokusfrei: true, physicalInputUsed: false, nativeDurationMs,
   });
@@ -91,18 +93,18 @@ export async function executeQtNativeGoto(
   };
   const pollPage = async (previous: string | null, waitMs: number, stopOnOther = true) => {
     const deadline = performance.now() + Math.min(waitMs, budget());
-    let snapshot: GotoSnapshot;
+    let snapshot: NavigationSnapshot;
     do {
       snapshot = await read();
-      const state = stateOf(snapshot);
+      const state = snapshot.targetState;
       if (state.ready || stopOnOther && state.heading && state.heading !== previous && !state.headingMatches) return snapshot;
       if (performance.now() >= deadline) break;
       await wait(deadline);
     } while (performance.now() < deadline);
-    if (stateOf(snapshot!).headingMatches) throw new GotoError("The target heading is visible, but its exact fields, tables or sums are incomplete; no further navigation dispatched.");
+    if (snapshot!.targetState.headingMatches) throw new GotoError("The target heading is visible, but its exact fields, tables or sums are incomplete; no further navigation dispatched.");
     return snapshot!;
   };
-  const closeSearch = async (snapshot: GotoSnapshot): Promise<GotoSnapshot> => {
+  const closeSearch = async (snapshot: NavigationSnapshot): Promise<NavigationSnapshot> => {
     const close = button(snapshot, "Suche schließen");
     if (close) {
       await dispatch(snapshot, close, "press");
@@ -119,10 +121,10 @@ export async function executeQtNativeGoto(
   };
   try {
     let snapshot = await read();
-    if (stateOf(snapshot).ready) return complete(snapshot);
-    if (stateOf(snapshot).headingMatches) {
+    if (snapshot.targetState.ready) return complete(snapshot);
+    if (snapshot.targetState.headingMatches) {
       snapshot = await pollPage(lastHeading, 1800, false);
-      if (stateOf(snapshot).ready) return complete(snapshot);
+      if (snapshot.targetState.ready) return complete(snapshot);
       throw new GotoError("The target heading changed before its exact fields, tables or sums were ready; no further navigation dispatched.");
     }
     if (button(snapshot, "Suche schließen")) throw new GotoError("A search view is already open; close it before starting a new native goto.", "precondition-failed");
@@ -151,7 +153,7 @@ export async function executeQtNativeGoto(
         await dispatch(snapshot, item, "activate-navigation-item"); steps++;
         snapshot = await pollPage(start, 4000);
         path.push(`Navigationsbaum '${item.name}' -> '${lastHeading ?? ""}'`);
-        if (stateOf(snapshot).ready) return complete(snapshot, "Navigationsbaum");
+        if (snapshot.targetState.ready) return complete(snapshot, "Navigationsbaum");
         if (!lastHeading || lastHeading === start) throw new GotoError("The exact navigation-tree activation produced no verified page change; no second navigation dispatched.");
         throw new GotoError(
           `The exact navigation-tree activation reached '${lastHeading}' instead of '${target}'; ` +
@@ -196,7 +198,7 @@ export async function executeQtNativeGoto(
           steps++;
           snapshot = await pollPage(start, 4000);
           path.push("Qt-Navigationsmodell " + candidate.path.map(node => node.label).join(" / "));
-          if (stateOf(snapshot).ready) return complete(snapshot, "Navigationsmodell");
+          if (snapshot.targetState.ready) return complete(snapshot, "Navigationsmodell");
           throw new GotoError("The model activation did not reach the bound page. No further navigation dispatched.");
         }
         // The bridge also returns null for incomplete walks, duplicates and a
@@ -246,7 +248,7 @@ export async function executeQtNativeGoto(
         snapshot = await closeSearch(snapshot);
         phase = "search-close-readback";
         snapshot = await pollPage(start, 1800);
-        if (stateOf(snapshot).ready) return complete(snapshot, "Suche");
+        if (snapshot.targetState.ready) return complete(snapshot, "Suche");
         // An acknowledged activation with no page proof may still be pending.
         // It is never followed by another navigation strategy or a replay.
         if (hit && (!lastHeading || lastHeading === start))
@@ -261,10 +263,10 @@ export async function executeQtNativeGoto(
     while (consumed < route.budget) {
       phase = "paging";
       snapshot = await read();
-      if (stateOf(snapshot).ready) return complete(snapshot, route.direction);
-      if (stateOf(snapshot).headingMatches) {
+      if (snapshot.targetState.ready) return complete(snapshot, route.direction);
+      if (snapshot.targetState.headingMatches) {
         snapshot = await pollPage(lastHeading, 1800, false);
-        if (stateOf(snapshot).ready) return complete(snapshot, route.direction);
+        if (snapshot.targetState.ready) return complete(snapshot, route.direction);
         throw new GotoError("The target heading changed before its exact fields, tables or sums were ready; no further navigation dispatched.");
       }
       const previous: string | null = lastHeading;
@@ -281,15 +283,15 @@ export async function executeQtNativeGoto(
       const deadline = performance.now() + Math.min(900, budget());
       do {
         snapshot = await read();
-        if (stateOf(snapshot).ready || previous && lastHeading && lastHeading !== previous) break;
+        if (snapshot.targetState.ready || previous && lastHeading && lastHeading !== previous) break;
         if (performance.now() >= deadline) break;
         await wait(deadline);
       } while (performance.now() < deadline);
       path.push(`${route.direction} -> ${lastHeading ?? ""}`);
-      if (stateOf(snapshot).ready) return complete(snapshot, route.direction);
-      if (stateOf(snapshot).headingMatches) {
+      if (snapshot.targetState.ready) return complete(snapshot, route.direction);
+      if (snapshot.targetState.headingMatches) {
         snapshot = await pollPage(previous, 1800, false);
-        if (stateOf(snapshot).ready) return complete(snapshot, route.direction);
+        if (snapshot.targetState.ready) return complete(snapshot, route.direction);
         throw new GotoError("The target heading changed before its exact fields, tables or sums were ready; no further navigation dispatched.");
       }
       if (lastHeading === previous) {
@@ -311,7 +313,7 @@ export async function executeQtNativeGoto(
     }
     phase = "late-readback";
     snapshot = await pollPage(null, 1200);
-    if (stateOf(snapshot).ready) return complete(snapshot, "spaete Gegenprobe");
+    if (snapshot.targetState.ready) return complete(snapshot, "spaete Gegenprobe");
     throw new GotoError(`Page '${target}' was not reached within the bounded route. Visited: ${[...new Set(visited)].join(" | ")}.`, "not-found");
   } catch (error) {
     const unknown = error instanceof GotoError ? error.unknown || mutationStarted : error instanceof QtNativeTransportError ? error.outcomeUnknown || mutationStarted

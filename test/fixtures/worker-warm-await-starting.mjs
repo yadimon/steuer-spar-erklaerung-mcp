@@ -9,8 +9,8 @@
  * hat. Alle Zeitabstaende haben mehr als eine Sekunde Reserve zu ihrer Grenze.
  */
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
-import { isAbsolute } from "node:path";
+import { existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { dirname, isAbsolute } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 const statePath = process.env.SSE_PREWARM_FIXTURE_STATE;
@@ -21,6 +21,7 @@ assert(Number.isInteger(readyDelayMs) && readyDelayMs >= 6_000,
 
 const pool = await import("../../dist/worker-prewarm.js");
 const worker = await import("../../dist/worker.js");
+const { DESKTOP_MARKER_PATH } = await import("../../dist/desktop-marker.js");
 
 function stateLines() {
   return existsSync(statePath) ? readFileSync(statePath, "utf8").split(/\r?\n/u) : [];
@@ -57,6 +58,23 @@ async function waitFor(predicate, message, timeoutMs = 30_000) {
     await delay(10);
   }
   assert.fail(message);
+}
+
+async function markedCalls() {
+  assert.equal(dirname(DESKTOP_MARKER_PATH), dirname(statePath), "The marker must stay inside the fixture sandbox.");
+  writeFileSync(DESKTOP_MARKER_PATH, JSON.stringify({
+    schemaVersion: 1, owner: "sse", name: "SSEWarmFixture", pid: process.pid,
+  }), { flag: "wx" });
+  try {
+    assert(pool.startingSpareWaitMs() > 0, "The same starting spare must be eligible for a static read.");
+    const windows = await worker.callWorker("windows", {}, 30_000);
+    assert.equal(windows.fixture, "cold", "A marked window inventory requires the desktop launcher.");
+    assert.deepEqual(pool.warmSparePoolStatus(), { ready: 0, starting: 1, target: 1 },
+      "The window inventory must finish without waiting for the visible spare.");
+    return await worker.callWorker("product_info", {}, 30_000);
+  } finally {
+    unlinkSync(DESKTOP_MARKER_PATH);
+  }
 }
 
 try {
@@ -112,8 +130,8 @@ try {
   assert.equal(launchesOfKind("cold").length, 2, "An aborted wait must not start a worker.");
   assert.deepEqual(pool.warmSparePoolStatus(), { ready: 0, starting: 1, target: 1 });
 
-  // 5) A patient call waits for that very reserve and is served by it - the
-  //    moment it becomes ready: no observer may ever see it left in the pool.
+  // 5) With the same valid marker, only the static read waits for that reserve
+  //    and takes it as soon as it becomes ready.
   const readyCountsWhileWaiting = [];
   let awaitedSettled = false;
   const observer = (async () => {
@@ -122,10 +140,10 @@ try {
       await delay(10);
     }
   })();
-  const awaited = await worker.callWorker("product_info", {}, 30_000).finally(() => { awaitedSettled = true; });
+  const awaited = await markedCalls().finally(() => { awaitedSettled = true; });
   await observer;
   assert.deepEqual(awaited, { ok: true, fixture: "reserve", launch: launchesOfKind("reserve")[1] });
-  assert.equal(launchesOfKind("cold").length, 2, "The awaited reserve must replace a cold start.");
+  assert.equal(launchesOfKind("cold").length, 3, "Only the marked window inventory may add a cold start.");
   assert.equal(Math.max(...readyCountsWhileWaiting), 0,
     "The waiting call must take the reserve as soon as it becomes ready.");
 } finally {

@@ -101,13 +101,27 @@ static Json desktopStatus(const Json &request) {
     if (desktop) {
         result["reachable"] = true;
         StatusWindows status{pid};
+        // The PowerShell UIA worker enumerates in the system-aware coordinate
+        // space. Preserve the existing diagnostic desktop-status coordinates
+        // unless the caller explicitly requests a public window inventory.
+        const bool inventory = request.value("windowInventory", false);
+        const auto previous = inventory ? SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_SYSTEM_AWARE) : nullptr;
+        if (inventory && !previous) {
+            CloseDesktop(desktop);
+            throw DiscoveryError("native-binding", "Cannot establish window inventory DPI context");
+        }
         SetLastError(ERROR_SUCCESS);
         const auto enumerated = EnumDesktopWindows(desktop, collectStatusWindow, reinterpret_cast<LPARAM>(&status));
         const auto error = GetLastError();
         CloseDesktop(desktop);
+        if (inventory) {
+            if (!SetThreadDpiAwarenessContext(previous))
+                throw DiscoveryError("native-binding", "Cannot restore window inventory DPI context");
+            result["windowCoordinates"] = "system-aware";
+        }
         if (!status.failure.empty()) throw std::runtime_error("Owned desktop inventory failed: " + status.failure);
         // An empty desktop can return FALSE without setting an error (same contract as DSK.ListDesktopWindows).
-        if (!enumerated && error != ERROR_SUCCESS)
+        if (!enumerated && (error != ERROR_SUCCESS || !status.windows.empty() || !status.peers.empty()))
             throw std::runtime_error("Owned desktop enumeration failed: " + std::to_string(error));
         std::stable_sort(status.windows.begin(), status.windows.end(), [](const Json &a, const Json &b) {
             return a.at("w").get<std::int64_t>() * a.at("h").get<std::int64_t>()

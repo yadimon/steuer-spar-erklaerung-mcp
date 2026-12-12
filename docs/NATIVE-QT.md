@@ -10,7 +10,9 @@ Die API kann `get_value`, `table_read`, `snapshot`, `find`, `read_page`,
 über eine dauerhaft gebundene Qt-Verbindung ausführen. Der normale Runtime-Start aktiviert diesen Pfad nur,
 wenn die Konfigurationsdatei `qtNativeRuntime` enthält. Dafür wird ein separates,
 kompatibles natives Paket benötigt; die npm-Pakete enthalten diesen Qt-Helfer
-noch nicht. Dasselbe Paket führt `desktop_status` und `desktop_start` direkt über Win32 aus;
+noch nicht. Dasselbe Paket führt `desktop_status` und `desktop_start` direkt über Win32 aus.
+Die [Native-Matrix](NATIVE-COVERAGE.md) beschreibt, wann der isolierte
+Desktop auch `windows` und `dialog_list` über Win32 bereitstellt.
 `desktop_stop` verwendet einen externen C++-Helfer mit Win32 und COM-UIA.
 Auf „Beiträge, Gebühren und Abgaben“ laufen auch `table_add`, `table_add_rows`, `table_update` für eine
 einzelne Bezeichnung oder einen Betrag ohne Umsatzsteuer und `table_delete`

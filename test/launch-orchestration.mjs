@@ -99,10 +99,11 @@ try {
     assert.equal(typeof nativeObservation.inJob, "boolean");
     assert(Number.isSafeInteger(nativeObservation.limitFlags));
     const workerSource = readFileSync("src/worker.ts", "utf8");
-    assert(workerSource.indexOf("return withVisibleGuiLaunchGuard(op, desk, signal,") >
-      workerSource.indexOf("const markerAllowsWarmSpare ="));
-    assert(workerSource.indexOf("return withVisibleGuiLaunchGuard(op, desk, signal,") <
-      workerSource.indexOf("const spare = !desk"));
+    const marker = workerSource.indexOf("const markerAllowsWarmSpare =");
+    const guard = workerSource.indexOf("return withVisibleGuiLaunchGuard(op, desk, signal,");
+    const eligible = workerSource.indexOf("const mayUseSpare = !desk || markerAllowsWarmSpare;");
+    const take = workerSource.indexOf("const spare = mayUseSpare ? takeWarmSpare() : null;");
+    assert(marker >= 0 && marker < guard && guard < eligible && eligible < take);
   }
   for (const flags of [0x2000, 0x2800]) {
     let starts = 0, probes = 0;
