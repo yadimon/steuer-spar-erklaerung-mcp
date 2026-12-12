@@ -111,7 +111,7 @@ export function createApiExecutor(
     }) : rawWorker;
   const local = async <T>(operation: SseApiOperation, task: () => T | Promise<T>): Promise<T> =>
     telemetry?.enabled ? await telemetry.runNodeLocal(operation, task) : await task();
-  const win32 = (task: () => Promise<WorkerResult>): Promise<WorkerResult> =>
+  const win32 = <T>(task: () => Promise<T>): Promise<T> =>
     telemetry?.enabled ? telemetry.runWin32(task) : task();
   const roots = resourceRoots(config);
   const profilesRoot = dependencies.profilesRoot ?? defaultProfilesRoot;
@@ -307,6 +307,8 @@ export function createApiExecutor(
       if (isWorkspaceExecutorOperation(operation)) {
         return await executeWorkspaceOperation(operation, args, {
           roots, profile, worker,
+          ...(dependencies.nativeProduct ? { nativeProductInfo: (ms, abort) =>
+            win32(() => dependencies.nativeProduct!("product_info", {}, ms, abort)) } : {}),
           workspaceDir: config.workspaceDir,
           resultDir: config.resultDir,
           timeoutMs,

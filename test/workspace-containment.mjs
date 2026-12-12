@@ -113,6 +113,49 @@ try {
   assert.equal((await letterApi("workspace_file_read_text", { ref: "templates:Linked.rtf" })).ok, false);
   assert.equal((await letterApi("workspace_file_read_text", { area: "templates", ref: "nested/Nested.rtf" })).kind, "bad-args");
   assert.equal((await letterApi("workspace_file_write_text", { ref: "templates:Other.rtf", text: "txt" })).ok, false);
+  // A configured resource root can mask the executable in a public product_info
+  // result. Both template operations must bind the raw verified file internally.
+  const templateConfig = { host: "127.0.0.1", port: 1, configPath: join(temporary, "config.json"),
+    workspaceDir: root, resultDir: join(root, "results"), caseDir: productDir };
+  const observations = [];
+  const fallback = [];
+  const templateWorker = async (operation, args, ms) => {
+    fallback.push([operation, args, ms]);
+    return product;
+  };
+  const nativeLetters = createApiExecutor(templateConfig, templateWorker, {
+    nativeProduct: async (operation, args, ms) => {
+      observations.push([operation, args, ms]);
+      return product;
+    },
+  });
+  const external = await nativeLetters("product_info", {});
+  assert.equal(external.defaultExecutable.path, "cases:SSE.exe");
+  const directCatalogue = await nativeLetters("workspace_file_list", { ref: "templates:." }, 5000);
+  assert.deepEqual(directCatalogue.files, catalogue.files);
+  const directText = await nativeLetters("workspace_file_read_text", letterArgs, 5000);
+  assert.equal(directText.text.trim(), "Testbrief");
+  assert.equal(directText.ref, letterArgs.ref);
+  assert.equal((await nativeLetters("workspace_file_read_text", { ref: "templates:Linked.rtf" }, 5000)).ok, false);
+  assert.equal((await nativeLetters("workspace_file_list", { area: "templates", ref: "nested" })).kind, "bad-args");
+  assert.equal((await nativeLetters("workspace_file_list", { area: "workspace" })).ok, true);
+  assert.deepEqual(observations.map(([op, args]) => [op, args]), Array(4).fill(["product_info", {}]));
+  assert(observations.slice(1).every(([, , ms]) => ms > 0 && ms <= 5000));
+  const denied = createApiExecutor(templateConfig, templateWorker, {
+    nativeProduct: async () => ({ ok: false, kind: "native-binding" }),
+  });
+  assert.equal((await denied("workspace_file_read_text", letterArgs)).kind, "native-binding");
+  const abort = new AbortController();
+  const cancelled = createApiExecutor(templateConfig, templateWorker, {
+    nativeProduct: async () => { abort.abort(); return undefined; },
+  });
+  assert.equal((await cancelled("workspace_file_list", { area: "templates" }, 5000, abort.signal)).kind, "aborted");
+  assert.deepEqual(fallback, []);
+  const legacyLetters = createApiExecutor(templateConfig, templateWorker, { nativeProduct: async () => undefined });
+  assert.deepEqual((await legacyLetters("workspace_file_list", { area: "templates" }, 5000)).files, catalogue.files);
+  assert.equal(fallback.length, 1);
+  assert.deepEqual(fallback[0].slice(0, 2), ["product_info", {}]);
+  assert(fallback[0][2] > 0 && fallback[0][2] <= 5000);
   product.defaultExecutable.supported = false;
   const unavailable = await letterApi("workspace_file_read_text", letterArgs);
   assert.equal(unavailable.ok, false);

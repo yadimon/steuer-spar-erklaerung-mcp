@@ -1344,6 +1344,9 @@ großzügiger. Bekannt und gewollt:
   `sse_workspace_read_text` gehen. Der Katalog stammt aus dem Vorlagenordner
   der verifizierten SSE-Installation. Er enthält ausschließlich reguläre
   RTF-Dateien auf dieser Ordnerebene. Das Lesen öffnet keinen Steuerfall.
+  Bei aktivem Qt-Paket prüft der native Windows-Helfer die Installation.
+  Nur bei fehlender Unterstützung übernimmt der Worker diese Prüfung mit
+  dem verbleibenden Zeitbudget. Der RTF-Leser bleibt ein separater Helfer.
 - Die historischen `*Path`-/`dir`-Argumente mit absolutem Windows-Pfad sind
   ebenfalls API-only; MCP kennt ausschließlich Ressourcenreferenzen.
   Insbesondere bleibt `case_hash.path` für vertrauenswürdige lokale

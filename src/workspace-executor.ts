@@ -54,6 +54,7 @@ export interface WorkspaceExecutorContext {
   roots: ResourceRoots;
   profile: ProductProfile;
   worker: ScenarioExecutor;
+  nativeProductInfo?: (timeoutMs: number, signal?: AbortSignal) => Promise<WorkerResult | undefined>;
   workspaceDir: string;
   resultDir: string;
   timeoutMs: number | undefined;
@@ -92,9 +93,18 @@ export async function executeWorkspaceOperation(
     if ((args.format !== undefined && args.format !== "rtf") || args.pageNumber !== undefined) {
       throw new ExecutorArgumentError("Installierte SSE-Musterbriefe werden als RTF-Klartext gelesen.");
     }
-    const budget = Math.floor(effectiveTimeoutMs - (now() - startedAt));
-    if (budget < 1) throw Object.assign(new Error("Zeitbudget fuer die Vorlagenpruefung ist aufgebraucht."), { kind: "timeout" });
-    const root = await installedLetterDirectory(context.worker, context.profile, budget, signal);
+    // The public executor redacts executable paths inside configured roots.
+    // Bind the directory to the raw product identity before disclosing any file.
+    const remaining = () => {
+      if (signal?.aborted) throw Object.assign(new Error("Vorlagenpruefung abgebrochen."), { kind: "aborted" });
+      const ms = Math.floor(effectiveTimeoutMs - (now() - startedAt));
+      if (ms < 1) throw Object.assign(new Error("Zeitbudget fuer die Vorlagenpruefung ist aufgebraucht."), { kind: "timeout" });
+      return ms;
+    };
+    const native = await context.nativeProductInfo?.(remaining(), signal);
+    const product = native === undefined ? await context.worker("product_info", {}, remaining(), signal) : native;
+    remaining();
+    const root = installedLetterDirectory(product, context.profile);
     assertInstalledLetterPath(root, name);
     return { area: "templates" as const, root, relativePath: name, ref: `templates:${name}` };
   };

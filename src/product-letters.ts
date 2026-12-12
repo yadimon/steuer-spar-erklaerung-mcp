@@ -2,7 +2,7 @@ import { lstatSync, realpathSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { z } from "zod";
 import type { ProductProfile } from "./product-profiles.js";
-import type { ScenarioExecutor } from "./scenario.js";
+import type { WorkerResult } from "./api-contract.js";
 import { PRODUCT_LETTER_FILENAME } from "./operation-schema-primitives.js";
 
 const installedProduct = z.object({
@@ -11,10 +11,7 @@ const installedProduct = z.object({
   catalogCompatibility: z.object({ compatible: z.literal(true) }),
 });
 
-export async function installedLetterDirectory(
-  worker: ScenarioExecutor, profile: ProductProfile, timeoutMs: number, signal?: AbortSignal,
-): Promise<string> {
-  const result = await worker("product_info", {}, timeoutMs, signal);
+export function installedLetterDirectory(result: WorkerResult, profile: ProductProfile): string {
   if (!result.ok) throw Object.assign(new Error("Produktinstallation fuer Musterbriefe konnte nicht geprueft werden."), { kind: result.kind });
   const product = installedProduct.safeParse(result);
   if (!product.success || product.data.profileId !== profile.id) throw new Error("Keine verifizierte SSE-Installation fuer Musterbriefe.");

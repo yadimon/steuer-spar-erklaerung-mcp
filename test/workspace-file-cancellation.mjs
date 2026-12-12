@@ -256,6 +256,26 @@ try {
     results: resultDir,
     backups: workspaceDir,
   };
+  const templateBudgets = [];
+  const requestTemplates = (nativeMs) => {
+    let elapsed = 0;
+    return executeWorkspaceOperation("workspace_file_list", { area: "templates" }, {
+      roots: directRoots, workspaceDir, resultDir, timeoutMs: 2000, now: () => elapsed,
+      nativeProductInfo: async (ms) => {
+        templateBudgets.push(["win32", ms]);
+        elapsed += nativeMs;
+        return undefined;
+      },
+      worker: async (name, args, ms) => {
+        templateBudgets.push([name, ms]);
+        return { ok: false, kind: "product-unavailable" };
+      },
+    });
+  };
+  await assert.rejects(requestTemplates(375), { kind: "product-unavailable" });
+  await assert.rejects(requestTemplates(2000), { kind: "timeout" });
+  assert.deepEqual(templateBudgets, [["win32", 2000], ["product_info", 1625], ["win32", 2000]]);
+
   const clockValues = [0, 0, 10_000];
   const postDeadlineRead = await executeWorkspaceOperation(
     "workspace_file_read_text",

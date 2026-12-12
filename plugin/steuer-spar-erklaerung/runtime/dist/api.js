@@ -26715,8 +26715,7 @@ var init_workspace_document = __esm({
 // src/product-letters.ts
 import { lstatSync as lstatSync2, realpathSync as realpathSync4 } from "node:fs";
 import { basename as basename6, dirname as dirname8, join as join8, relative as relative4, resolve as resolve13 } from "node:path";
-async function installedLetterDirectory(worker, profile, timeoutMs, signal) {
-  const result = await worker("product_info", {}, timeoutMs, signal);
+function installedLetterDirectory(result, profile) {
   if (!result.ok) throw Object.assign(new Error("Produktinstallation fuer Musterbriefe konnte nicht geprueft werden."), { kind: result.kind });
   const product = installedProduct.safeParse(result);
   if (!product.success || product.data.profileId !== profile.id) throw new Error("Keine verifizierte SSE-Installation fuer Musterbriefe.");
@@ -26799,9 +26798,16 @@ async function executeWorkspaceOperation(operation, args, context) {
     if (args.format !== void 0 && args.format !== "rtf" || args.pageNumber !== void 0) {
       throw new ExecutorArgumentError("Installierte SSE-Musterbriefe werden als RTF-Klartext gelesen.");
     }
-    const budget = Math.floor(effectiveTimeoutMs - (now() - startedAt));
-    if (budget < 1) throw Object.assign(new Error("Zeitbudget fuer die Vorlagenpruefung ist aufgebraucht."), { kind: "timeout" });
-    const root = await installedLetterDirectory(context.worker, context.profile, budget, signal);
+    const remaining = () => {
+      if (signal?.aborted) throw Object.assign(new Error("Vorlagenpruefung abgebrochen."), { kind: "aborted" });
+      const ms = Math.floor(effectiveTimeoutMs - (now() - startedAt));
+      if (ms < 1) throw Object.assign(new Error("Zeitbudget fuer die Vorlagenpruefung ist aufgebraucht."), { kind: "timeout" });
+      return ms;
+    };
+    const native = await context.nativeProductInfo?.(remaining(), signal);
+    const product = native === void 0 ? await context.worker("product_info", {}, remaining(), signal) : native;
+    remaining();
+    const root = installedLetterDirectory(product, context.profile);
     assertInstalledLetterPath(root, name2);
     return { area: "templates", root, relativePath: name2, ref: `templates:${name2}` };
   };
@@ -42500,6 +42506,7 @@ function createApiExecutor(config2, rawWorker, dependencies = {}) {
           roots,
           profile,
           worker,
+          ...dependencies.nativeProduct ? { nativeProductInfo: (ms, abort) => win3211(() => dependencies.nativeProduct("product_info", {}, ms, abort)) } : {},
           workspaceDir: config2.workspaceDir,
           resultDir: config2.resultDir,
           timeoutMs,
