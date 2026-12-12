@@ -12732,7 +12732,13 @@ function Commit-TrackedValue([IntPtr]$Hwnd, $Node, [string]$Value, $ExpectedCurr
       Complete-SSEPhysicalSection $Hwnd
       return New-SSECommitResult 'epoch-value-changed-after-focus' $inputBefore $changedAt
     }
-    [System.Windows.Forms.SendKeys]::SendWait('^a')
+    # Ctrl+A goes out as virtual keys. SendKeys maps a letter through the active
+    # keyboard layout; under a layout without that letter the chord would arrive
+    # as a character.
+    [SW]::keybd_event(0x11, 0, 0, [IntPtr]::Zero)
+    [SW]::keybd_event(0x41, 0, 0, [IntPtr]::Zero)
+    [SW]::keybd_event(0x41, 0, 0x0002, [IntPtr]::Zero)
+    [SW]::keybd_event(0x11, 0, 0x0002, [IntPtr]::Zero)
     $afterSelectInput = Get-SSELastInputTick
     Set-SSEForegroundLeaseInputCheckpoint $afterSelectInput ([pscustomobject]@{ x=$px; y=$py })
     Start-Sleep -Milliseconds 40

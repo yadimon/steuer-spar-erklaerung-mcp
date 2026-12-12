@@ -52,7 +52,7 @@ assert.match(folder, /Set-SSEDialogFieldText \$dialogHwnd \$fieldHandle \$field 
   "Der Ordnerdialog muss den gemeinsamen gebundenen Schreibweg verwenden.");
 assert(folder.indexOf("Set-SSEDialogFieldText") < folder.indexOf("Click-VerifiedPoint $dialogHwnd $folderButton"),
   "Der exakte Pfad-Readback muss vor der gebundenen Ordnerauswahl erfolgen.");
-assert.doesNotMatch(folder, /SendWait\('\^a'\)|SendWait\("\^a"\)/,
+assert.doesNotMatch(folder, /SendWait\('\^a'\)|SendWait\("\^a"\)|keybd_event\(0x41/,
   "Der Ordnerdialog darf Ctrl+A nicht mehr als fehleranfaelligen Loeschpfad verwenden.");
 assert.doesNotMatch(folder, /SendWait\(\(ConvertTo-SendKeysLiteral \$path\)\)/,
   "Die Pfadeingabe darf nicht vom aktiven Tastaturlayout abhaengen.");
@@ -64,7 +64,7 @@ assert.match(generic, /Resolve-SSEDialogFieldHandle \$dialogHwnd \$field/u,
   "Der allgemeine Dateidialog muss sein natives Edit-Control geometrisch binden.");
 assert.match(generic, /Set-SSEDialogFieldText \$dialogHwnd \$fieldHandle \$field \$path 'Dateiname-Feld'/u,
   "Der allgemeine Dateidialog muss den gemeinsamen gebundenen Schreibweg verwenden.");
-assert.doesNotMatch(generic, /SendWait\('\^a'\)/u,
+assert.doesNotMatch(generic, /SendWait\('\^a'\)|keybd_event\(0x41/u,
   "Der allgemeine Dateidialog darf Ctrl+A nicht zum Leeren verwenden.");
 
 const saveAsEnd = worker.indexOf("\n  'close' {", end + 5);
@@ -73,6 +73,6 @@ assert.match(saveAs, /Resolve-SSEDialogFieldHandle \$dialogHwnd \$fileField/u,
   "save_as muss sein natives Dateiname-Control geometrisch binden.");
 assert.match(saveAs, /Set-SSEDialogFieldText \$dialogHwnd \$fieldHandle \$fileField \$targetPath 'Dateiname-Feld'/u,
   "save_as muss denselben gebundenen Schreibweg wie die Dateidialog-Operation verwenden.");
-assert.doesNotMatch(saveAs, /SendWait\('\^a'\)/u,
+assert.doesNotMatch(saveAs, /SendWait\('\^a'\)|keybd_event\(0x41/u,
   "save_as darf Ctrl+A nicht zum Leeren verwenden.");
 process.stdout.write("Ordnerdialog: prozessuebergreifendes Leeren/Lesen, Fokusbindung und Unicode-Eingabe bestanden.\n");

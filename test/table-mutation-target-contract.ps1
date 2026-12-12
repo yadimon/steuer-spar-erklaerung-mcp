@@ -615,9 +615,10 @@ $pendingDelete=@($ast.FindAll({param($node)$node -is [Management.Automation.Lang
   $node.Clauses[0].Item2.Extent.Text.Contains('nativeVerificationPending=$true')},$true))
 if($pendingDelete.Count -ne 1){throw 'Native delete must hand off exactly one provisional result.'}
 $undoKeys=@($ast.FindAll({param($node)$node -is [Management.Automation.Language.InvokeMemberExpressionAst] -and
-  $node.Member.Extent.Text -ceq 'SendWait' -and $node.Arguments.Count -eq 1 -and
-  $node.Arguments[0] -is [Management.Automation.Language.StringConstantExpressionAst] -and $node.Arguments[0].Value -ceq '^z' -and
-  $node.Extent.StartOffset -gt $deleteKeys[0].Extent.EndOffset},$true))
+  $node.Extent.StartOffset -gt $deleteKeys[0].Extent.EndOffset -and
+  (($node.Member.Extent.Text -ceq 'SendWait' -and $node.Arguments.Count -eq 1 -and
+    $node.Arguments[0] -is [Management.Automation.Language.StringConstantExpressionAst] -and $node.Arguments[0].Value -ceq '^z') -or
+   ($node.Member.Extent.Text -ceq 'keybd_event' -and $node.Arguments.Count -eq 4 -and $node.Arguments[0].Extent.Text -ieq '0x5A'))},$true))
 if($undoKeys.Count -ne 0){throw 'Native pending result must never fall through to legacy undo.'}
 $pendingBlock=[scriptblock]::Create($pendingDelete[0].Extent.Text)
 foreach($case in @('duplicate-remains','no-text-remains','wrong-summary')){
