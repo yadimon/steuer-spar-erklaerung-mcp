@@ -203,8 +203,8 @@ export function registerAnalysisTools(registry: McpRegistry): void {
     {
       title: "Steuerpruefer-Detailkarten sicher schliessen",
       description:
-        "Schliesst alle aufgeklappten Detailkarten im globalen Steuerpruefer von unten nach oben " +
-        "mit gezielten Klicks. Qt kann den bereits eingeklappten Zustand direkt pruefen. Steuerangaben bleiben " +
+        "Schliesst die Detailkarten im globalen Steuerpruefer von unten nach oben. Qt klappt eindeutig " +
+        "gebundene Karten direkt im Baum ein und prueft nach jeder Karte die Meldungsliste. Steuerangaben bleiben " +
         "unveraendert. Ob der Snapshot die angekuendigten Eintraege vollstaendig sieht, steht in 'konsistent'. " +
         "Eine ausgelassene leere Gruppe braucht einen vollstaendigen, fehlerfreien Baum.",
     },
@@ -231,11 +231,10 @@ export function registerAnalysisTools(registry: McpRegistry): void {
     {
       title: "Steuerpruefer-Meldung oeffnen und lesen",
       description:
-        "Oeffnet genau eine Meldung aus sse_checker_results und liest ihre aufgeklappte " +
-        "Detailkarte. MCP prueft zuerst UIA-Muster, RawView und eine begrenzte MSAA-Punktabfrage. " +
-        "Nur wenn Qt dort keinen Fliesstext bereitstellt, wird die exakte Kartenflaeche fotografiert, " +
-        "lokal mit Windows-OCR gelesen und als Text PLUS Kontrollbild zurueckgegeben. Der exakte " +
-        "Meldungstext ist Pflicht.",
+        "Oeffnet genau eine Meldung aus sse_checker_results anhand ihres exakten Textes. " +
+        "Qt liest den Text der gebundenen Detailkarte direkt und folgt keinen Links. Eine bereits " +
+        "offene Karte bleibt aufgeklappt. Bei nicht unterstuetzten Varianten prueft der Worker " +
+        "zuerst die Barrierefreiheitsschnittstellen. Nur fuer Windows-OCR liefert er auch ein Kontrollbild.",
       inputSchema: SSE_MCP_TOOL_SCHEMAS.sse_checker_open.shape,
       outputSchema: apiResultOutputSchema("checker_open"),
     },

@@ -4,15 +4,23 @@ Der optionale [Qt-Pfad](NATIVE-QT.md) beschreibt Paketprüfung, dauerhafte
 Prozessbindung und den konfigurierten nativen Runtime-Start.
 Die [Native-Matrix](NATIVE-COVERAGE.md) ordnet alle API-Operationen zu. Die
 C++-Qt-Brücke in SSE und der bisherige C#-Worker-Helfer sind getrennte Backends.
-Das optionale Paket führt zusätzlich `desktop_status` und `desktop_start` direkt über Win32 aus:
-Marker-Readback, Prozessversion und Desktopfenster werden ohne UIA oder Injektion
-diagnostiziert. Der Start bindet den Prozess atomar an ein Job Object und übergibt
-ihn erst nach Marker-Readback. Auf eindeutig gebundenen SSE-Desktops kann der Helfer
-auch `windows` und bei nachgewiesen dialogfreiem Zustand `dialog_list` bedienen.
-Diese vier Systemoperationen zählen getrennt von den Qt-Handlern.
-`desktop_stop` ist ein weiterer externer nativer Pfad mit begrenztem COM-UIA für
-Dirty-State und Dialoge. Sein gehaltenes Prozessobjekt und sein exklusiver Marker
-verbinden die einmalige Schließanforderung mit dem überprüften Prozessende.
+Der externe Windows-Helfer prüft Produkt und Prozesse über Win32. Er kann
+`launch` auf dem sichtbaren Desktop starten und die Bereitschaft getrennt
+beobachten. Der isolierte `desktop_start` bindet den Prozess atomar an ein
+Job Object und übergibt ihn erst nach Prüfung der Eigentumsmarkierung.
+`desktop_status` prüft diesen Besitz, `windows` das Fensterinventar.
+`window_restore` darf ein minimiertes Hauptfenster nativ nur auf dem eigenen
+isolierten Desktop wiederherstellen. `close` und `desktop_stop` halten
+das Prozessobjekt bis zur Abschlussprüfung. Beide verwenden für
+Speicherstatus und Dialoge begrenztes COM-UIA.
+
+Einige Qt-Aufrufe benötigen zusätzliche Nachweise außerhalb des GUI-Threads.
+Der Broker liefert die Kanarienabfrage für `collect`, prüft die
+Windows-Muster für `scroll`, die Elementbindung für `accessibility_probe`
+und die UIA-Struktur der profilierten Prüfungswarnung. Die
+Windows-OCR verarbeitet das im Speicher gerenderte Warnfenster.
+`dialog_list` wählt je nach Zustand das einfache Win32-Inventar, die
+gebundene Qt-Warnung oder die allgemeine Worker-Lesung.
 
 Dieses Dokument ist der überprüfbare Zielvertrag für API, MCP,
 Steuerjahrprofile und öffentliche Skills. Es beschreibt das Produkt, nicht die
@@ -64,7 +72,9 @@ flowchart TD
     API --> Native["Optional: geprüftes natives Paket"]
     Native --> Broker["Dauerhaft gebundener Broker"]
     Broker --> Qt["C++-Brücke im Qt-GUI-Thread von SSE"]
-    Native --> Lifecycle["Externer Win32-Helfer; Stop zusätzlich mit COM-UIA"]
+    Broker --> Provider["Begrenzte COM-UIA-Abfragen und Windows-OCR"]
+    Native --> Lifecycle["Externer Win32-Helfer für Produkt, Fenster und Prozesssteuerung"]
+    Provider --> SSE
     Worker --> SSE["SteuerSparErklärung"]
     Qt --> SSE
     Lifecycle --> SSE
@@ -329,7 +339,10 @@ verbleibenden Grenzen stehen in [NATIVE-QT.md](NATIVE-QT.md).
   projiziert nur PC-blinde Fakten und stabile Blockercodes und startet weder
   Anwendung noch Fall. Neben der Installation muss auch der tatsächlich
   laufende Build explizit `buildDrift.drifted=false` melden; unbekannte oder
-  abweichende Runtime-Evidenz bleibt fail-closed. Server-Instruktionen verlangen
+  abweichende Runtime-Evidenz sperrt die Freigabe. Ein positiver UIA-Test
+  bei `health` genügt nur zusammen mit einer erfolgreichen Antwort, ohne
+  hängendes Fenster, offenen Dialog oder ungeklärte Qt-Aktion.
+  Server-Instruktionen verlangen
   sie als ersten fachlichen Tool-Aufruf. Die API-Identitäts- und Operationsguards bleiben trotzdem
   bei jedem einzelnen Folgeaufruf maßgeblich; ein Preflight-Ergebnis ist keine
   Mutationsfreigabe.
@@ -339,7 +352,7 @@ verbleibenden Grenzen stehen in [NATIVE-QT.md](NATIVE-QT.md).
 
 ### Windows-Worker
 
-- Jeder UIA-Aufruf läuft weiterhin in einem frischen Prozess. Das isoliert den
+- Jeder UIA-Auftrag des PowerShell-Workers läuft in einem frischen Prozess. Das isoliert den
   bekannten Qt/UIA-Fehlerzustand, in dem spätere Reads still leer werden.
 - Der dauerhafte API-Server hält vollständig initialisierte, aber noch
   UIA-unbenutzte Reserveprozesse. Jeder davon übernimmt weiterhin genau einen
@@ -537,11 +550,11 @@ verbleibenden Grenzen stehen in [NATIVE-QT.md](NATIVE-QT.md).
   Cleanup-Operationen bleiben zur Ursachenklärung verfügbar. Fehlende oder
   grundsätzlich fremde Binaries behalten ihre präzisere
   Launch-/Versionsfehlerart.
-- Die Interaktionsart ist explizit: reine UIA-Leser laufen im Hintergrund;
-  Focusless-Schreiben ist nur für profilierte Feldpfade mit Feld-, Summen- und
-  Dirty-State-Readback erlaubt; nicht strukturiert bedienbare Qt-Controls
-  benötigen eine sichtbare Vordergrund-Lease und Nutzerzustimmung. Ein privater
-  Desktop ist Fokus-/UX-Isolation, keine Security-Sandbox.
+- Reine UIA-Leser können im Hintergrund arbeiten. Schreiben ohne Vordergrund
+  ist nur für profilierte Ziele mit frischer Prüfung von Feld,
+  Speicherzustand und gegebenenfalls Summen erlaubt. Physische Eingabe
+  erfordert eine sichtbare Vordergrundbindung und Zustimmung. Der private
+  Desktop trennt die Bedienoberflächen und ist keine Sicherheits-Sandbox.
 - Für den BelegManager gilt eine engere aktuelle Laufzeitgrenze:
   `receipt_manager_list` ist als `focusless-read` freigegeben. Die neun übrigen
   BelegManager-Operationen sind im normalen API-/MCP-Betrieb gesperrt. Nur die

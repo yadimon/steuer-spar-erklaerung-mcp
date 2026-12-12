@@ -506,6 +506,15 @@ try {
     redactResourcePaths(roots, join(roots.results, "erfassung.json")),
     "results:erfassung.json",
   );
+  const alternate = join(temporary, "alias-root");
+  symlinkSync(roots.results, alternate, "junction");
+  const alternateRoots = { ...roots, results: alternate };
+  const spellings = [roots.results, alternate].map(root => join(root, "future.png"));
+  for (const spelling of spellings) {
+    const title = "Fenster " + spelling.replaceAll("\\", "/");
+    assert.deepEqual(redactResourcePaths(alternateRoots, { [spelling]: title }),
+      { "results:future.png": "Fenster results:future.png" });
+  }
   const rootRelativeRoot = join(process.cwd(), ".sse-resource-redaction-contract");
   const rootRelativeResultPath = join(rootRelativeRoot, "erfassung.json").slice(2);
   assert.equal(

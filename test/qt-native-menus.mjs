@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { loadProductProfile } from "../dist/product-profiles.js";
+import { MenuSession } from "../dist/qt-native-menu-session.js";
 import { tryQtNativeMenu } from "../dist/qt-native-menus.js";
 
 const profile = loadProductProfile("2025");
@@ -42,6 +43,40 @@ async function run(operation, args, transcript) {
   const result = await tryQtNativeMenu(operation, args, { qtNativeClient: client }, 5000, undefined, profile);
   assert.deepEqual(calls, transcript.map(([op, params, , acknowledged = false]) => [op, params, acknowledged]));
   return result;
+}
+
+assert.equal(await run("menu_click", { name: "Senden" }, []), undefined);
+assert.equal((await run("menu_click", { name: "Steuerprüfer" }, [windowContext, opened])).kind, "precondition-failed");
+const extras = bar("Extras", 4);
+const popup = { ...active, activeRid: extras.rid, menus: [extras] };
+const entry = { name: "Steuerprüfer", rid: "42.77.4.101", on: true };
+assert.equal((await run("menu_click", { name: entry.name }, [
+  windowContext, ["menu_state", context, popup],
+  ["menu_state", { ...context, expectedMenus: [extras], rid: extras.rid, all: false }, { ...popup, entries: [entry] }],
+])).kind, "precondition-failed");
+async function checkTrigger(mode) {
+  const selected = { ...entry, commandId: 99 };
+  let triggered = 0;
+  const client = { binding, requestAcknowledged: async (operation, args) => {
+    triggered++;
+    assert.equal(operation, "menu_trigger");
+    assert.equal(args.expectedPopupHwnd, popup.popupHwnd);
+    assert.deepEqual(args.entry, selected);
+    return { result: { ok: true, controllerBound: true, mutationAttempted: true, menuProtocol: 1, action: operation,
+      rid: extras.rid, menuId: mode === "other-menu" ? 9 : extras.menuId,
+      entry: mode === "other-entry" ? { ...selected, commandId: 89 } : selected },
+    durationMs: 1, receiptAcknowledged: mode !== "missing-receipt" };
+  } };
+  const session = new MenuSession({ client, budget: () => 1000, nativeDurationMs: 0 }, title, 21);
+  try {
+    await session.trigger(extras, popup, selected, false);
+  } finally {
+    assert.equal(triggered, 1);
+  }
+}
+await checkTrigger("confirmed");
+for (const mode of ["missing-receipt", "other-entry", "other-menu"]) {
+  await assert.rejects(checkTrigger(mode), { kind: "native-contract", outcomeUnknown: true });
 }
 
 const named = { name: "datei" }, all = { alle: true };

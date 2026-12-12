@@ -74,7 +74,16 @@ static bool menuContext(QWidget *root, const Json &request) {
 
 // Only the visible menu's direct, real QAccessible items have actionable IDs.
 // Inactive submenus and shortcuts embedded in QAction::text() are not entries.
-static Json menuEntries(QPointer<QMenu> menu, std::uint64_t hwnd, int limit) {
+static bool profiledExtra(QAction *command, const std::string &label) {
+    if (!command || command->thread() != QThread::currentThread() || command->isSeparator() || command->menu()
+        || !command->isVisible() || !command->isEnabled() || menuTransmission(command->objectName())
+        || menuTransmission(command->text())) return false;
+    const auto text = command->text().remove('&').section('\t', 0, 0).trimmed();
+    return (label == "Werte-Info Strg+F8" && text == QStringLiteral("Werte-Info"))
+        || (label == "Steuerprüfer" && text == QStringLiteral("Steuerprüfer"));
+}
+static Json menuEntries(QPointer<QMenu> menu, std::uint64_t hwnd, int limit, QPointer<QAction> *chosen = nullptr,
+                        const std::string &targetRid = {}) {
     auto *popup = QAccessible::queryAccessibleInterface(menu);
     if (!popup || !popup->isValid() || popup->role() != QAccessible::PopupMenu
         || popup->state().invisible || accessibleHost(popup) != hwnd)
@@ -98,7 +107,16 @@ static Json menuEntries(QPointer<QMenu> menu, std::uint64_t hwnd, int limit) {
         const auto rid = accessibleRuntimeId(item, hwnd);
         bytes += name.size() + rid.size();
         if (!seen.insert(rid).second || bytes > 512 * 1024) throw std::runtime_error("Invalid popup item identity or size");
-        items.push_back({{"name", name}, {"on", !state.disabled}, {"rid", rid}});
+        Json entry = {{"name", name}, {"on", !state.disabled}, {"rid", rid}};
+        if (!state.disabled && (name == "Werte-Info Strg+F8" || name == "Steuerprüfer")) {
+            const auto rect = item->rect();
+            auto *action = rect.isEmpty() ? nullptr : menu->actionAt(menu->mapFromGlobal(rect.center()));
+            if (profiledExtra(action, name) && menu->actions().count(action) == 1) {
+                entry["commandId"] = objectId(action);
+                if (chosen && rid == targetRid) *chosen = action;
+            }
+        }
+        items.push_back(std::move(entry));
     }
     if (!menu || !menu->isVisible() || menu.data() != QApplication::activePopupWidget() || popup->childCount() != count)
         throw std::runtime_error("Popup changed during its read");
@@ -203,6 +221,28 @@ static Json qtMenu(QWidget *root, const Json &request, const std::string &op) {
         return noMutationError("stale", "The exact open or closed menu was not found");
     if (opening && (menuTransmission(action->text()) || menuTransmission(selected->title())))
         return noMutationError("blocked", "Transmission menus must remain closed");
+    // Only the two profiled nonmodal tools can be activated. The QAction must
+    // be the exact same object under the accessible row in this live popup.
+    QPointer<QAction> command;
+    std::string label;
+    const bool trigger = op == "menu_trigger";
+    const auto dirtyMatches = [&] {
+        const auto buttons = main->findChildren<QAbstractButton *>(QStringLiteral("tb_sichern"));
+        return buttons.size() == 1 && buttons.front()->isVisible()
+            && QString::fromStdString(tableSummaryAccessibleId(buttons.front())).endsWith(QStringLiteral(".MainToolBar.tb_sichern"))
+            && buttons.front()->isEnabled() == request.at("expectedDirty");
+    };
+    if (trigger) {
+        const auto &expected = request.at("entry");
+        const auto entries = menuEntries(selected, popup, 600, &command, expected.at("rid").get<std::string>());
+        label = expected.at("name").get<std::string>();
+        const auto header = selected->title().remove('&');
+        if (header != QStringLiteral("Extras") || !command || !profiledExtra(command, label)
+            || std::count(entries.begin(), entries.end(), expected) != 1
+            || std::count_if(entries.begin(), entries.end(), [&](const Json &entry) { return entry.at("name") == label; }) != 1
+            || !main || !bar || !action || !dirtyMatches())
+            return noMutationError("stale", "The command or toolbar state is no longer uniquely bound");
+    }
     const auto anchor = bar->mapToGlobal(bar->actionGeometry(action).bottomLeft());
     if (!active() || !menuContext(main, request))
         return noMutationError("interference", "Menu foreground or input changed");
@@ -213,5 +253,16 @@ static Json qtMenu(QWidget *root, const Json &request, const std::string &op) {
     else if (!selected->close()) throw std::runtime_error("The bound menu refused to close");
     if (!selected || !action || !bar || !main || action->menu() != selected)
         throw std::runtime_error("Menu identity lost during dispatch");
-    return {{"ok", true}, {"menuProtocol", 1}, {"rid", target}, {"action", op}, {"menuId", objectId(selected)}};
+    Json result = {{"ok", true}, {"menuProtocol", 1}, {"rid", target}, {"action", op}, {"menuId", objectId(selected)}};
+    if (trigger) {
+        // Closing the popup can synchronously delete/repopulate its actions.
+        // Never queue an operation that could outlive this controller lease.
+        if (selected->isVisible() || QApplication::activePopupWidget() || !menuContext(main, request)
+            || !active() || !profiledExtra(command, label) || !selected->actions().contains(command)
+            || !dirtyMatches() || objectId(command) != request.at("entry").at("commandId"))
+            throw std::runtime_error("Menu command changed while closing the popup");
+        result["entry"] = request.at("entry");
+        command->trigger();
+    }
+    return result;
 }

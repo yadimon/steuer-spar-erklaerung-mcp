@@ -5,6 +5,13 @@ import type { ExecutionTelemetry } from "./execution-telemetry.js";
 import { operationError } from "./executor-errors.js";
 import { parseApiOperationArgs } from "./operation-catalog.js";
 import type { ProductProfile } from "./product-profiles.js";
+import { tryQtNativeDialogAnswer, tryQtNativeDialogList } from "./qt-native-dialog-answer.js";
+import { tryQtNativeCheckerCard } from "./qt-native-checker-card.js";
+import { tryQtNativeAccessibilityProbe } from "./qt-native-accessibility-probe.js";
+import { tryQtNativeScroll } from "./qt-native-scroll.js";
+import { tryQtNativeScreenshot } from "./qt-native-screenshot.js";
+import { tryQtNativeCollect } from "./qt-native-collect.js";
+import type { QtNativeRuntime } from "./qt-native-runtime.js";
 import { tryQtNativeCheckerRun } from "./qt-native-checker-run.js";
 import { tryQtNativeCheckerReset } from "./qt-native-checker-reset.js";
 import { tryQtNativeWarning } from "./qt-native-warning.js";
@@ -19,8 +26,9 @@ import { tryProfiledAdd } from "./table-profiled-add.js";
 import { executeUstvaOperation, isUstvaOperation, type NestedApiExecutor } from "./ustva-executor.js";
 
 const profiles = [
-  "checker_run", "save", "table_add", "table_add_rows", "menu", "menu_close", "checker_reset", "warning_popup_read",
-  "toggle", "tracked_set_value", "window_close", "dismiss", "click",
+  "checker_run", "save", "table_add", "table_add_rows", "menu", "menu_close", "menu_click", "checker_reset", "warning_popup_read",
+  "toggle", "tracked_set_value", "window_close", "dismiss", "click", "checker_open", "checker_detail", "collect", "screenshot", "scroll", "accessibility_probe",
+  "product_info", "instances", "health", "window_restore", "windows", "dialog_list", "dialog_answer", "close",
 ] as const satisfies readonly SseApiOperation[];
 type ProfiledOperation = typeof profiles[number];
 function isProfiled(operation: SseApiOperation): operation is ProfiledOperation {
@@ -30,7 +38,7 @@ function isProfiled(operation: SseApiOperation): operation is ProfiledOperation 
 /** Only validated public arguments reach these routes. A result, including a refusal, is always terminal. */
 export function createQtNativeRouting(
   config: SseApiServerConfig, profile: ProductProfile,
-  dependencies: QtNativeExecutorDependencies & { telemetry?: ExecutionTelemetry },
+  dependencies: QtNativeExecutorDependencies & { telemetry?: ExecutionTelemetry; nativeProduct?: QtNativeRuntime["product"]; nativeClose?: QtNativeRuntime["closeVisible"] },
   finish: (result: WorkerResult, refs?: Record<string, string>) => WorkerResult,
 ) {
   const enabled = !!(dependencies.qtNativeClient || dependencies.qtNativeClientFor);
@@ -77,16 +85,52 @@ export function createQtNativeRouting(
     const append = operation === "table_add" || operation === "table_add_rows";
     const focuslessOnly = append && args.focuslessOnly === true;
     if (append) delete args.focuslessOnly;
+    if (operation === "close") {
+      if (!dependencies.nativeClose) return { timeoutMs };
+      const close = () => dependencies.nativeClose!(args, budget, signal);
+      const result = await (dependencies.telemetry?.enabled ? dependencies.telemetry.runWin32(close) : close());
+      return result ? { result: finish(result, resourceRefs) } : { timeoutMs: remaining() };
+    }
+    if (operation === "product_info" || operation === "instances" || operation === "health" || operation === "window_restore"
+      || operation === "windows" || operation === "dialog_list") {
+      if (args.process === "SteuertippsCenter") return { timeoutMs };
+      if (dependencies.nativeProduct) {
+        const inspect = () => dependencies.nativeProduct!(operation, args, budget, signal);
+        const result = await (dependencies.telemetry?.enabled ? dependencies.telemetry.runWin32(inspect) : inspect());
+        if (result) return { result: finish(result, resourceRefs) };
+      }
+      if (enabled && operation === "dialog_list") {
+        const result = await measure(() => tryQtNativeDialogList(args, dependencies, remaining(), signal, profile));
+        if (result) return { result: finish(result, resourceRefs) };
+      }
+      return { timeoutMs: dependencies.nativeProduct || enabled ? remaining() : timeoutMs };
+    }
     if (enabled) {
-      const run = () => operation === "checker_run" ? tryQtNativeCheckerRun(args, dependencies, budget, signal, profile)
-        : operation === "checker_reset" ? tryQtNativeCheckerReset(args, dependencies, budget, signal, profile)
-        : operation === "click" ? tryQtNativePageButton(args, dependencies, budget, signal, profile)
-        : operation === "warning_popup_read" ? tryQtNativeWarning(args, dependencies, budget, signal, profile)
-        : operation === "menu" || operation === "menu_close" ? tryQtNativeMenu(operation, args, dependencies, budget, signal, profile)
-        : operation === "window_close" || operation === "dismiss" ? tryQtNativeAuxiliary(operation, args, dependencies, budget, signal, profile)
-        : operation === "toggle" || operation === "tracked_set_value" ? tryQtNativeField(operation, args, dependencies, budget, signal, profile)
-        : operation === "save" ? tryQtNativeSave(args, dependencies, budget, signal, profile)
-        : tryProfiledAdd(operation, args, profile.pageObjectsCatalog, dependencies, remaining, signal);
+      const run = () => {
+        switch (operation) {
+          case "checker_run": return tryQtNativeCheckerRun(args, dependencies, budget, signal, profile);
+          case "checker_open":
+          case "checker_detail": return tryQtNativeCheckerCard(operation, args, dependencies, budget, signal, profile);
+          case "accessibility_probe": return tryQtNativeAccessibilityProbe(args, dependencies, budget, signal, profile);
+          case "scroll": return tryQtNativeScroll(args, dependencies, budget, signal, profile);
+          case "screenshot": return tryQtNativeScreenshot(args, dependencies, budget, signal);
+          case "collect": return tryQtNativeCollect(args, dependencies, budget, signal, profile);
+          case "checker_reset": return tryQtNativeCheckerReset(args, dependencies, budget, signal, profile);
+          case "click": return tryQtNativePageButton(args, dependencies, budget, signal, profile);
+          case "dialog_answer": return tryQtNativeDialogAnswer(args, dependencies, budget, signal, profile);
+          case "warning_popup_read": return tryQtNativeWarning(args, dependencies, budget, signal, profile);
+          case "menu":
+          case "menu_close":
+          case "menu_click": return tryQtNativeMenu(operation, args, dependencies, budget, signal, profile);
+          case "window_close":
+          case "dismiss": return tryQtNativeAuxiliary(operation, args, dependencies, budget, signal, profile);
+          case "toggle":
+          case "tracked_set_value": return tryQtNativeField(operation, args, dependencies, budget, signal, profile);
+          case "save": return tryQtNativeSave(args, dependencies, budget, signal, profile);
+          case "table_add":
+          case "table_add_rows": return tryProfiledAdd(operation, args, profile.pageObjectsCatalog, dependencies, remaining, signal);
+        }
+      };
       const result = await measure(run);
       if (result) return { result: finish(result, resourceRefs) };
       timeoutMs = Math.floor(budget - (performance.now() - start));

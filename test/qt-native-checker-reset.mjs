@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import "./qt-native-checker-card.mjs";
 import { tmpdir } from "node:os";
 import { createApiExecutor } from "../dist/api-executor.js";
 import { parseApiOperationResult } from "../dist/result-contract.js";

@@ -43787,7 +43787,7 @@ function registerAnalysisTools(registry2) {
     "sse_checker_reset",
     {
       title: "Steuerpruefer-Detailkarten sicher schliessen",
-      description: "Schliesst alle aufgeklappten Detailkarten im globalen Steuerpruefer von unten nach oben mit gezielten Klicks. Qt kann den bereits eingeklappten Zustand direkt pruefen. Steuerangaben bleiben unveraendert. Ob der Snapshot die angekuendigten Eintraege vollstaendig sieht, steht in 'konsistent'. Eine ausgelassene leere Gruppe braucht einen vollstaendigen, fehlerfreien Baum."
+      description: "Schliesst die Detailkarten im globalen Steuerpruefer von unten nach oben. Qt klappt eindeutig gebundene Karten direkt im Baum ein und prueft nach jeder Karte die Meldungsliste. Steuerangaben bleiben unveraendert. Ob der Snapshot die angekuendigten Eintraege vollstaendig sieht, steht in 'konsistent'. Eine ausgelassene leere Gruppe braucht einen vollstaendigen, fehlerfreien Baum."
     },
     (r) => ({
       geschlossen: asArray(r.geschlossen),
@@ -43810,7 +43810,7 @@ function registerAnalysisTools(registry2) {
     "sse_checker_open",
     {
       title: "Steuerpruefer-Meldung oeffnen und lesen",
-      description: "Oeffnet genau eine Meldung aus sse_checker_results und liest ihre aufgeklappte Detailkarte. MCP prueft zuerst UIA-Muster, RawView und eine begrenzte MSAA-Punktabfrage. Nur wenn Qt dort keinen Fliesstext bereitstellt, wird die exakte Kartenflaeche fotografiert, lokal mit Windows-OCR gelesen und als Text PLUS Kontrollbild zurueckgegeben. Der exakte Meldungstext ist Pflicht.",
+      description: "Oeffnet genau eine Meldung aus sse_checker_results anhand ihres exakten Textes. Qt liest den Text der gebundenen Detailkarte direkt und folgt keinen Links. Eine bereits offene Karte bleibt aufgeklappt. Bei nicht unterstuetzten Varianten prueft der Worker zuerst die Barrierefreiheitsschnittstellen. Nur fuer Windows-OCR liefert er auch ein Kontrollbild.",
       inputSchema: SSE_MCP_TOOL_SCHEMAS.sse_checker_open.shape,
       outputSchema: apiResultOutputSchema("checker_open")
     },
@@ -44040,7 +44040,7 @@ function evaluateMcpPreflight(workspaceStatus, productInfo, health) {
   const healthDialogs = Array.isArray(health.dialogs) ? health.dialogs : null;
   const dialogInventoryKnown = healthDialogs !== null;
   const dialogOpen = healthDialogs !== null && healthDialogs.length > 0;
-  const runtimeSignalsHealthy = running && dialogInventoryKnown && health.canaryOk === true && !dialogOpen;
+  const runtimeSignalsHealthy = running && health.ok === true && (health.recoveryRequired === void 0 || health.recoveryRequired === false) && (health.mutationAcknowledgmentRequired === void 0 || health.mutationAcknowledgmentRequired === false) && !(Array.isArray(health.windows) && health.windows.some((window) => objectValue(window)?.hung === true)) && dialogInventoryKnown && health.canaryOk === true && !dialogOpen;
   const healthy = runtimeSignalsHealthy && runtimeBuildCompatible;
   const blockers = [];
   if (!workspaceReady) {

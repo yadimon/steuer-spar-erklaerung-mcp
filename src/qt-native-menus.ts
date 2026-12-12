@@ -4,6 +4,7 @@ import { comparableForm, destructiveAction } from "./qt-native-action-policy.js"
 import { QtNativeAcknowledgmentError, QtNativeTransportError } from "./qt-native-client.js";
 import type { QtNativeExecutorDependencies } from "./qt-native-executor.js";
 import { PageRead } from "./qt-native-extra-common.js";
+import { activateExtra, supportedExtra } from "./qt-native-menu-trigger.js";
 import { MenuSession, requireMenu, type MenuEntry, type MenuState } from "./qt-native-menu-session.js";
 import { psEquals, transmissionName } from "./qt-native-projections.js";
 import { verifyQtCaseBinding } from "./qt-native-ustva-case.js";
@@ -57,13 +58,14 @@ async function tree(session: MenuSession, before: MenuState) {
 /** The passive menu bar uses executeQtNativeMenu. No Qt popup action takes
  * foreground, sends input, or permits a worker replay after dispatch. */
 export async function tryQtNativeMenu(
-  operation: "menu" | "menu_close", args: Readonly<Record<string, unknown>>, dependencies: QtNativeExecutorDependencies,
+  operation: "menu" | "menu_close" | "menu_click", args: Readonly<Record<string, unknown>>, dependencies: QtNativeExecutorDependencies,
   budget: number, signal: AbortSignal | undefined, profile: ProductProfile,
 ): Promise<WorkerResult | undefined> {
   const name = typeof args.name === "string" ? args.name : "";
   const started = performance.now();
   let read: PageRead | undefined, session: MenuSession | undefined;
   try {
+    if (operation === "menu_click" && !supportedExtra(name)) return;
     if (operation === "menu") {
       if (!name && args.alle !== true) return;
       requireMenu(!name || !args.alle, "bad-args", "alle=true und name sind nicht kombinierbar.");
@@ -84,7 +86,8 @@ export async function tryQtNativeMenu(
     // The existing worker owns the foreground lease for interactive
     // background windows. The native path never activates a window.
     if (!before.foregroundReady && (operation === "menu" || before.popupCount > 0)) return;
-    const result = operation === "menu_close" ? await close(session, before, name)
+    const result = operation === "menu_click" ? await activateExtra(session, before, name, Number(args.waitMs ?? 1500))
+      : operation === "menu_close" ? await close(session, before, name)
       : args.alle === true ? await tree(session, before) : await open(session, before, name);
     return { ...result, backend: "qt", nativeDurationMs: read.nativeDurationMs };
   } catch (error) {
@@ -96,7 +99,7 @@ export async function tryQtNativeMenu(
       kind: signal?.aborted ? "aborted" : known ? error.kind : "native-contract",
       error: known ? error.message : "Die native Menüaktion konnte nicht bestätigt werden.",
       outcomeUnknown: unknown, reconciliationRequired: unknown, retryable: false,
-      ...(session?.cleanupRequired && { cleanupRequired: true }),
+      ...((session?.cleanupRequired || (operation === "menu_click" && unknown)) && { cleanupRequired: true }),
       ...(attempted || !unknown ? { mutationStarted: attempted, mutationAttempted: attempted } : {}),
       resultingState: unknown ? "unknown" : "unchanged" };
   }

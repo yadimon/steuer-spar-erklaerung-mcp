@@ -25,15 +25,21 @@
 Für die optionale dauerhafte Qt-Anbindung der in der [Native-Matrix](NATIVE-COVERAGE.md)
 als **Qt optional** geführten Operationen gilt zusätzlich der
 [native Paket- und Laufzeitvertrag](NATIVE-QT.md).
-Dasselbe optionale Paket übernimmt `desktop_status` und `desktop_start` direkt
-über Win32. Die Startoperation behält Ressourcenauflösung und Eigentumsprüfung;
-ein verlorener Antwortweg wird als unbekannter Ausgang ohne Wiederholung behandelt.
-Bei eindeutigem Prozess auf dem isolierten SSE-Desktop können `windows` und
-bei dialogfreier Fensterliste auch `dialog_list` den Wert `backend: "win32"`
-liefern. Für tatsächliche Dialoge bleibt der vollständige Worker-Leseweg erhalten.
-`desktop_stop` nutzt Win32 und begrenztes COM-UIA im externen nativen Helfer.
-Speichern bleibt hashgebunden separat; Verwerfen benötigt `discardChanges: true`.
-Unsichere Dialoge und verlorene Ergebnisse lösen keinen Wiederholungsversuch aus.
+Der externe Helfer desselben Pakets kann `product_info`, `instances`,
+`windows` und bei eindeutiger Lage `health` direkt über Win32 bzw.
+COM-UIA ausführen. `dialog_list` unterstützt die leere Dialogliste über
+Win32, eine einzelne profilierte Prüfungswarnung über Qt und COM-UIA und
+komplexere Dialoge über den Worker. `window_restore` kann die Normallage
+bestätigen. Der native Helfer stellt ein minimiertes Fenster nur auf dem
+eigenen isolierten SSE-Desktop wieder her. PID, HWND, Titelfingerabdruck
+und der Vergleich der Nebenfenster bleiben verbindlich.
+
+Für den sichtbaren Start und Abschluss gibt es native Wege von `launch`
+und `close`. Den isolierten Desktop verwalten `desktop_status`,
+`desktop_start` und `desktop_stop`. Speichern bleibt ein eigener
+hashgebundener Auftrag. Verwerfen erfordert `discardChanges: true`.
+Ein verlorener Antwortweg nach einer Aktion erfordert einen neuen
+Zustandsabgleich. Die API wiederholt die Aktion nicht.
 
 `save` bindet den Schalter über seine eindeutige Hauptsymbolleisten-ID, auch
 wenn die Oberfläche nur ein Symbol ohne zugänglichen Namen zeigt. Typ,
@@ -893,6 +899,12 @@ verwendet dafür die entsprechende gemeinsame Schema-Komponente.
 
 ## Startbereitschaft
 
+Bei kompatiblem Vollprofil und ohne Desktopmarkierung kann der Windows-Helfer
+den sichtbaren Start übernehmen. Die getrennte, rein lesende Probe prüft
+die gestartete PID, den Produktbuild und das Startzeitfenster, bei nativem
+Start zusätzlich die genaue Erstellungszeit. Braucht die Fensterinventur
+UIA oder MSAA, übernimmt der Worker diese Lesung mit dem Restbudget.
+
 `launch` startet den Prozess einmal und liest danach dessen Fensterzustand
 innerhalb des ursprünglichen Zeitbudgets. Ein einzelnes Hauptfenster wird erst
 nach drei übereinstimmenden Beobachtungen seiner PID, HWND, Klasse, Beschriftung
@@ -1029,6 +1041,10 @@ fachlichen Erfolg. Bei `result.ok=false` ist `exitCode=1` beabsichtigt; der
 Aufrufer muss `kind`, `error` und mögliche Teilstands-/Recovery-Felder lesen.
 Insbesondere bleibt ein durch sein Seitenlimit beendetes `collect`
 `collection-incomplete`, auch wenn es verwertbare gelesene Seiten enthält.
+`advancedAfterLastCaptured` zeigt, ob die Folgeseite bereits erreicht wurde.
+Vor dem Fortsetzen `currentHeadingAfter` mit einem frischen `ui_state`
+abgleichen. Für jedes neue Segment oder Kontrollbild (`screenshot`) eine freie
+`resultRef` wählen. Vorhandene Dateien werden nicht überschrieben.
 
 Ein alleiniger `pending`-Eintrag beweist weder Erfolg noch Fehlschlag. Die
 Operation kann serverseitig begonnen worden sein, während Aufrufer, Pipe oder
@@ -1066,6 +1082,22 @@ API-Hash, physischer Hash und Hash des zurückgelesenen UTF-8-Texts müssen
 übereinstimmen. Ein bereits kodierungsbeschädigtes Ziel wird nicht
 überschrieben, sondern durch einen neuen, ausdrücklich korrigierenden Snapshot
 ersetzt.
+
+### Prüfungswarnung
+
+Meldet `goto` den Fehler `warning-dialog`, enthält `warnfenster` die
+erkannten Fenster mit PID, HWND und Titel. Das gemeldete Dialog-HWND an
+`warning_popup_read` übergeben und den vollständigen Inhalt prüfen.
+Bei einer aktiven profilierten Warnung liefert die Standardlesung mit
+Windows-OCR sowohl `fingerprint` als auch `bodyFingerprint`. Eine reine
+Strukturlesung über `dialog_list` oder `ocr: false` reicht zur Antwort
+nicht aus.
+
+Der Qt-Weg von `dialog_answer` unterstützt nur die exakte Schaltfläche
+„Jetzt ignorieren“ mit Dialog-HWND und beiden aktuellen Fingerabdrücken.
+Eine inhaltliche Änderung oder ein Übermittlungsbezug sperrt die Aktion.
+Nach einer bestätigten Antwort den aktuellen Seitenzustand und den
+Speicherstatus neu prüfen. Die übrigen Antwortregeln gelten unverändert.
 
 ### Wiederherstellungsdialog
 
@@ -1127,8 +1159,10 @@ mehrdeutige Wahl gesperrt. API-stdio bleibt vollständig vom MCP-stdout getrennt
   Boolean `incomplete` unverändert. Ein fehlendes Flag wird nicht als `false`
   ergänzt. Sichtbare Zeilen allein belegen keinen vollständigen Baumlauf.
 - Lokale Windows-, UNC-, Datei-URL- und typische POSIX-Pfade werden an der
-  MCP-Ausgabegrenze redigiert. Deshalb kann die öffentliche MCP-Antwort nicht
-  bytegleich mit einem unredigierten lokalen API-Objekt sein.
+  MCP-Ausgabegrenze redigiert. Die API berücksichtigt bei konfigurierten
+  Ressourcenordnern auch die kurze Windows-Schreibweise (8.3) und den
+  aufgelösten langen Pfad, einschließlich eingebetteter Titel und
+  Objektschlüssel.
 - Bilder werden als MCP-Bildinhalt geliefert, wenn Operation und Argumente dies
   erlauben. Die zugehörigen API-Metadaten bleiben im kanonischen
   `structuredContent`; die bereits als Bildinhalt übertragenen Base64-Bytes
@@ -1340,9 +1374,25 @@ Blockercodes aus. Es startet oder konfiguriert nichts und gilt nicht als
 Mutationsfreigabe. `ready=true` verlangt sowohl für die geprüfte Installation
 als auch für den tatsächlich laufenden Prozess einen expliziten
 `buildDrift.drifted=false`-Nachweis; fehlende oder abweichende Runtime-Evidenz
-endet mit `SSE_BUILD_DRIFT`.
-`checker_open` komponiert intern Prüferlesen und einen eng gebundenen
-read-only Detailklick. UStVA-Werkzeuge komponieren profilierte Seiten- und
+endet mit `SSE_BUILD_DRIFT`. Auch ein hängendes Fenster, ein Fehler bei
+`health`, ein offener Dialog, eine fehlgeschlagene Kanarienabfrage oder
+eine ausstehende native Wiederherstellung oder Quittung sperrt die
+Bereitschaft.
+
+`checker_open` benötigt die exakte Meldung. Im passenden Profil kann Qt
+den Prüfer starten, die Karte öffnen und ihren strukturierten Text lesen.
+`checker_detail` liest die offene Karte. Qt folgt keinen Links und liefert
+für diesen Text kein Kontrollbild. Bei unterstützten Worker-Varianten bleibt
+die Windows-OCR mit Kontrollbild als zusätzlicher Leseweg erhalten.
+`checker_reset` klappt gebundene Karten einzeln von unten nach oben ein.
+
+`accessibility_probe` kann Schaltflächen und Menüeinträge mit aktueller
+Runtime-ID über Qt und COM-UIA prüfen. Für zusätzliche Selektoren,
+MSAA und komplexe RawView-Abfragen bleibt der Worker zuständig.
+`scroll` mit `mode: "list"` prüft die verfügbaren Windows-Scrollmuster
+an den Qt-Knoten. Bewegungen über diese Muster führt der Worker aus.
+
+UStVA-Werkzeuge komponieren profilierte Seiten- und
 Feldoperationen in der API, nicht im MCP-Prozess. Ihr Seiten-Read und die
 nachfolgende gebundene UI-Aktion teilen eine absolute Aufruferdeadline. Unter
 zwei Sekunden Rest startet keine UStVA-Mutation oder Bereichsnavigation mehr.
@@ -1416,15 +1466,18 @@ Der Worker aktiviert vor `Expand` das exakt gebundene Hauptfenster. Qt
 öffnet das gebundene Menü über `QMenu::popup` auf dem privaten Desktop
 oder bei bereits aktivem Fenster. Die Einträge stammen aus dem geöffneten
 Menü, einschließlich dynamisch erzeugter Aktionen. `menu_close` prüft
-die Schließung über Qt und die Fensterliste. `menu_click` behält seinen
-eigenen Punktnachweis im Worker. Eine reine Menüzeilenlesung ohne
+die Schließung über Qt und die Fensterliste. Im geöffneten Menü „Extras“
+kann Qt mit `menu_click` ausschließlich „Steuerprüfer“ oder
+„Werte-Info Strg+F8“ direkt auslösen. Dazu muss das Zielwerkzeug geschlossen
+sein. Erfolg verlangt das geöffnete Werkzeug, ein geschlossenes Menü und
+unveränderten Speicherstatus. Eine reine Menüzeilenlesung ohne
 Namen bleibt passiv. Ein angefordertes einzelnes Popup bleibt nach der
 Antwort offen und im Vordergrund; das Wiederherstellen eines anderen
 Fensters würde es vor dem nächsten Aufruf schließen. `alle=true` klappt die
 Menüs wieder zu. Ein unbestätigtes Öffnen wird nicht wiederholt. Auch bei
 einem Aktivierungsfehler bleibt die ursprüngliche Eingabemarke für die
 Bereinigung maßgeblich.
-`menu_click` bindet den physischen Klick an die frisch gelesene Runtime-ID des
+Der Worker bindet bei `menu_click` den physischen Klick an die frisch gelesene Runtime-ID des
 Menüeintrags und die ursprüngliche Eingabemarke. Bei einem eigenen
 Qt-Popup bleibt das bereits aktive Hauptfenster gebunden; der Klick aktiviert
 weder Popup noch Hauptfenster erneut. Derselbe Prozess, die bekannte

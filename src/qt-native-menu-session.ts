@@ -7,7 +7,7 @@ import { transmissionName } from "./qt-native-projections.js";
 const id = z.number().int().positive().safe();
 const rid = z.string().regex(/^42\.-?\d+\.4\.-?\d+$/u);
 const name = z.string().min(1).max(16_384);
-const item = z.object({ name, rid, on: z.boolean() });
+const item = z.object({ name, rid, on: z.boolean(), commandId: id.optional() });
 const menu = item.extend({ barId: id, actionId: id, menuId: id, x: z.number().int() });
 const snapshot = z.object({
   ok: z.literal(true), controllerBound: z.literal(true), mutationAttempted: z.literal(false), menuProtocol: z.literal(1),
@@ -59,14 +59,22 @@ export class MenuSession {
     return state;
   }
 
-  private async change(operation: "menu_open" | "menu_close", target: MainMenu, hwnd: number) {
+  async trigger(target: MainMenu, state: MenuState, entry: MenuEntry, expectedDirty: boolean) {
+    await this.change("menu_trigger", target, state.popupHwnd, { entry, expectedDirty });
+  }
+
+  private async change(operation: "menu_open" | "menu_close" | "menu_trigger", target: MainMenu, hwnd: number,
+    command?: { entry: MenuEntry; expectedDirty: boolean }) {
     const { client, budget, signal } = this.read;
     const reply = await client.requestAcknowledged(operation, { ...this.context, expectedMenus: this.menus,
-      rid: target.rid, expectedPopupHwnd: hwnd }, budget(), signal);
+      rid: target.rid, expectedPopupHwnd: hwnd, ...command }, budget(), signal);
     this.read.nativeDurationMs += reply.durationMs;
     const result = reply.result;
     this.read.actionStarted ||= result.mutationAttempted === true;
     if (!result.ok) throw new QtNativeTransportError(String(result.error), String(result.code), result.outcomeUnknown === true);
+    const confirmed = command && item.safeParse(result.entry);
+    if (confirmed && (!confirmed.success || JSON.stringify(confirmed.data) !== JSON.stringify(command!.entry)))
+      throw new QtNativeTransportError("Die Aktion ist nicht an den Menüeintrag gebunden.", "native-contract", true);
     if (!reply.receiptAcknowledged || result.mutationAttempted !== true || result.controllerBound !== true
       || result.menuProtocol !== 1 || result.action !== operation || result.rid !== target.rid || result.menuId !== target.menuId)
       throw new QtNativeTransportError("Die einmalige Menüaktion ist nicht bestätigt.", "native-contract", true);

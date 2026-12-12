@@ -226,7 +226,8 @@ export async function runApiRuntime(
     : undefined;
   const execute = createApiExecutor(config, native ? withQtNativeLifecycle(worker, native) : worker,
     native ? { qtNativeClientFor: native.client, nativeDesktopStatus: native.desktopStatus,
-      nativeDesktopStart: native.desktopStart, nativeDesktopStop: native.desktopStop } : {});
+      nativeDesktopStart: native.desktopStart, nativeDesktopStop: native.desktopStop, nativeProduct: native.product,
+      nativeLaunch: native.launchVisible, nativeLaunchProbe: native.launchProbe, nativeClose: native.closeVisible } : {});
 
   const logDir = join(dirname(config.configPath), "logs");
   const logPath = join(logDir, "api.jsonl");

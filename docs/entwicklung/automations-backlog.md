@@ -12,8 +12,8 @@ Die [Native-Matrix](../NATIVE-COVERAGE.md) führt jede der 103 Operationen.
 Die dort als **Qt optional** markierten Operationen haben einen direkten
 Qt-Pfad für die jeweils aufgeführten Varianten. Die folgende Bilanz ergänzt die Aufgaben. Vorhandene
 Teilmechanismen erfüllen nicht automatisch deren gesamten Abnahmevertrag.
-`desktop_status` und `desktop_start` besitzen zusätzlich direkte Win32-Pfade im
-optionalen nativen Paket; `desktop_stop` nutzt dort Win32 und begrenztes COM-UIA.
+Der externe Windows-Helfer prüft Produkt, Instanzen und Fenster und unterstützt
+Start und Abschluss auf dem sichtbaren und dem isolierten Desktop.
 Weitere Lebenszyklus-Kompositionen und Live-Varianten bleiben in N07 offen.
 
 | Aufgabe | Bereits vorhanden | Noch erforderlich |
@@ -33,16 +33,15 @@ Weitere Lebenszyklus-Kompositionen und Live-Varianten bleiben in N07 offen.
 | N02 | Feldtransaktion nativ ausführen | Fall/Seite/Vorwert prüfen, normalen Commit auslösen, frischen Wert und geforderte Summen lesen; spätere Fokuswechsel dürfen nicht doppelt committen |
 | N03 | Tabellenmutationen anbinden | Zellen sowie Anlage/Löschung getrennt prüfen; Zeilenidentität, unveränderte Nachbarn und unbekannte/teilweise Ausgänge belegen |
 | N04 | Native Navigation vollständig abnehmen | `goto` ist angebunden; Auswahl, Aktivierung und fertig geladene richtige Seite getrennt nachweisen; kalte Suchbereitschaft und vollständige Reise prüfen, ohne Fehler durch längere Zeitlimits zu verdecken |
-| N05 | Speichern anbinden | bestehende Pfad-/Hash-/Korrekturgrenzen erhalten; Datei und Abschluss statt fester Pause prüfen; Wiederöffnen als Persistenznachweis |
+| N05 | Speichern vollständig abnehmen | Pfad-, Hash- und Korrekturgrenzen für jede Variante belegen und gespeicherten Stand nach Wiederöffnen bestätigen |
 | N06 | BelegManager weiter abnehmen und anbinden | Liste, Detaillesen, reversible Aktionen, Update, Verknüpfung, Klassifikationsoptionen und Klassifikation sind Qt-gebunden; vollständige reale Reise mit Abschlussdaten, Duplikaten und unveränderten Nachbarn belegen; Import, Löschen und Bulk-Upsert behalten ihre bestehenden Wege |
-| N07 | Lebenszyklus und weitere Kompositionen beschleunigen | Status und Start über Win32 sowie Stop über Win32/COM-UIA sind implementiert; weitere Start-/Dialogvarianten und verbleibende Workerwege messen |
+| N07 | Lebenszyklus und weitere Kompositionen beschleunigen | Sichtbaren Start, Bereitschaft, Dialoge, sichtbaren Abschluss und Desktopbetrieb getrennt messen. Verbleibende Workerwege und weitere Fallarten prüfen. |
 | N08 | Vergleichbare Ende-zu-Ende-Matrix führen | Handler, Paket, Produkt, Erstbindung und warme Aufrufe kenntlich machen; nur verifizierten Abschluss als Erfolgsdauer zählen |
 
-Diese vollständigen Abnahmen bleiben offen; vorhandene Handler sind Teilumsetzungen.
-Die öffentliche Qt-Brücke enthält begrenzte, gebundene Belegmutationen und
-Navigation. Allgemeine Feld-/Tabellenschreibzugriffe und Speichern bleiben auf
-den bestehenden Transaktionswegen. Handlerzahl und bestandene Offline-Verträge
-ersetzen keinen vollständigen nativen Live-Lauf.
+Diese vollständigen Abnahmen bleiben offen. Die vorhandenen Qt-Pfade für
+Felder, Tabellen und Speichern sind auf geprüfte Varianten begrenzt.
+Sechs Belegpfade benötigen eine interne Testfreigabe. Handlerzahl und
+Offline-Verträge ersetzen keinen vollständigen nativen Produktlauf.
 
 ## Priorität 1: Tabellen und Belege
 

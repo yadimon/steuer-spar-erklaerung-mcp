@@ -77,12 +77,16 @@ function projectDesktopInventory(
   const metadata = { ok: true, backend: "win32", nativeMs: status.nativeMs,
     ...(status.ms === undefined ? {} : { ms: status.ms }) };
   if (operation === "windows") return { ...metadata, windows: parsed.data };
+  return projectSimpleDialogList(parsed.data, metadata);
+}
 
+/** Applies only after the caller has confirmed process scope and a complete system-aware window inventory. */
+export function projectSimpleDialogList(inventory: readonly z.infer<typeof windowSchema>[], metadata: WorkerResult): WorkerResult | undefined {
   // Get-DialogDescriptor skips both UIA and MSAA for these specific kinds.
   // Never infer that a popup is harmless from its size or an empty title.
   const windows = [];
   let mains = 0;
-  for (const { hwnd, pid, cls, title, x, y, w, h, minimiert } of parsed.data) {
+  for (const { hwnd, pid, cls, title, x, y, w, h, minimiert } of inventory) {
     let kind: "main" | "shadow" | "tips";
     if ((w >= 900 || minimiert) && /SteuerSparErklärung/iu.test(title) && /^Qt\d+QWindowIcon$/u.test(cls)) {
       kind = "main";

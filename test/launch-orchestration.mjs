@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { createApiExecutor } from "../dist/api-executor.js";
 import { executeLaunchOperation } from "../dist/launch-executor.js";
 import { readGuiLaunchJob, withVisibleGuiLaunchGuard } from "../dist/gui-launch-lifetime.js";
+import "./native-launch-probe.mjs";
 
 const temporary = mkdtempSync(join(tmpdir(), "sse-launch-orchestration-"));
 const config = {
@@ -164,6 +165,73 @@ try {
         controller.abort(); return { ok: true, inJob: false, limitFlags: 0 };
       });
     assert.equal(result.kind, "aborted"); assert.equal(result.mutationStarted, false); assert.equal(starts, 0);
+  }
+  {
+    const calls = [];
+    const execute = createApiExecutor(config, async op => { calls.push(op); assert.fail("Unnecessary worker call."); }, {
+      nativeLaunch: async (args, timeoutMs) => {
+        calls.push("start");
+        assert.deepEqual(args, { mode: "normal", exe: config.sseExecutable });
+        assert.equal(timeoutMs, 30000);
+        return { ok: true, launched: true, backend: "win32", pid: 4112, launchCreationTime: "116444736001090000" };
+      },
+      nativeLaunchProbe: async plan => {
+        calls.push("probe");
+        assert.equal(plan.pid, 4112);
+        assert.equal(plan.expectedCreationTime, "116444736001090000");
+        assert.equal(plan.hasCase, false);
+        return { ok: true, outcome: "observed", windows: [mainWindow(plan.pid)], dialogs: [] };
+      },
+    });
+    const result = await execute("launch", { mode: "normal" }, 30000);
+    assert.deepEqual(calls, ["start", "probe"]);
+    assert.equal(result.ready, true);
+    assert.equal(result.backend, "win32");
+    assert.equal(Object.hasOwn(result, "launchCreationTime"), false);
+  }
+  {
+    const calls = [];
+    const result = await executeLaunchOperation({}, 30000, undefined, async op => {
+      calls.push(op);
+      return { ok: true, launched: true, pid: 4112 };
+    }, async () => ({ ok: true, outcome: "observed", windows: [mainWindow(4112)], dialogs: [] }),
+    async () => { calls.push("decline"); return undefined; });
+    assert.deepEqual(calls, ["decline", "launch"]);
+    assert.equal(result.ready, true);
+  }
+  {
+    const calls = [];
+    const result = await executeLaunchOperation({}, 30000, undefined, async (op, args) => {
+      calls.push(op);
+      assert.equal(Object.hasOwn(args, "expectedCreationTime"), false);
+      return { ok: true, outcome: "observed", windows: [mainWindow(4112)], dialogs: [{ kind: "qt-dialog", pid: 4112 }] };
+    }, async () => ({ ok: true, outcome: "inspect" }),
+    async () => { calls.push("start"); return { ok: true, launched: true, pid: 4112, launchCreationTime: "116444736001090000" }; });
+    assert.deepEqual(calls, ["start", "launch_probe"]);
+    assert.equal(result.ready, false);
+    assert.equal(result.blockedByDialog, true);
+    assertPreserved(result, 4112, true);
+  }
+  for (const submit of [
+    () => { throw new Error("Missing acknowledgement"); },
+    () => ({ ok: false, outcomeUnknown: true, kind: "native-contract" }),
+    () => ({ ok: true, launched: true, pid: 0 }),
+  ]) {
+    const calls = [];
+    const result = await executeLaunchOperation({}, 30000, undefined, async op => { calls.push(op); },
+      async () => { calls.push("probe"); }, async () => { calls.push("start"); return submit(); });
+    assert.deepEqual(calls, ["start"]);
+    assert.equal(result.ok, false);
+    assertPreserved(result, undefined);
+  }
+  {
+    const calls = [];
+    const controller = new AbortController();
+    const result = await executeLaunchOperation({}, 30000, controller.signal, async op => { calls.push(op); },
+      undefined, async () => { controller.abort(); return undefined; });
+    assert.deepEqual(calls, []);
+    assert.equal(result.kind, "aborted");
+    assert.equal(result.mutationStarted, false);
   }
   {
     let calls = 0;

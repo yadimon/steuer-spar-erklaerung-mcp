@@ -10,6 +10,11 @@ import { loadQtNativePackage, type QtNativePackage } from "./qt-native-package.j
 import { startQtNativeBroker, QtNativeStartupUnprovenError,
   type QtNativeBrokerOptions, type QtNativeSession, type QtNativeTarget, type QtNativeRetirementHandle } from "./qt-native-broker.js";
 import { withCombinedAbortSignal } from "./abort.js";
+import { executeNativeLaunch, type NativeLaunch } from "./native-launch.js";
+import { executeNativeLaunchProbe, type NativeLaunchProbe } from "./native-launch-probe.js";
+import { inspectNativeProduct } from "./qt-native-health.js";
+import type { NativeProductOperation } from "./native-product.js";
+import { executeNativeClose, MAX_NATIVE_CLOSE_TIMEOUT_MS } from "./native-close.js";
 import { executeNativeDesktopStatus } from "./native-desktop-status.js";
 import { executeNativeDesktopStart, MAX_NATIVE_DESKTOP_START_TIMEOUT_MS } from "./native-desktop-start.js";
 import { executeNativeDesktopStop, MAX_NATIVE_DESKTOP_STOP_TIMEOUT_MS } from "./native-desktop-stop.js";
@@ -28,6 +33,10 @@ const NAMED_WINDOW_POLL_MS = 150;
 const SHUTDOWN_TIMEOUT_MS = 5_000;
 
 export interface QtNativeRuntime {
+  launchProbe: NativeLaunchProbe;
+  launchVisible: NativeLaunch;
+  closeVisible(args: Readonly<Record<string, unknown>>, timeoutMs: number, signal?: AbortSignal): Promise<WorkerResult | undefined>;
+  product(operation: NativeProductOperation, args: Readonly<Record<string, unknown>>, timeoutMs: number, signal?: AbortSignal): Promise<WorkerResult | undefined>;
   desktopStatus(timeoutMs: number, signal?: AbortSignal, forInventory?: boolean): Promise<WorkerResult>;
   desktopStart(args: Readonly<Record<string, unknown>>, timeoutMs: number, signal?: AbortSignal): Promise<WorkerResult>;
   desktopStop(args: Readonly<Record<string, unknown>>, timeoutMs: number, signal?: AbortSignal): Promise<WorkerResult>;
@@ -260,8 +269,8 @@ export function createQtNativeRuntime(
       retire(session);
     }
   }
-  async function desktopLifecycle(timeoutMs: number, maximum: number, backend: "win32" | "win32-uia", signal: AbortSignal | undefined,
-    action: (remaining: number, combined: AbortSignal) => Promise<WorkerResult>): Promise<WorkerResult> {
+  async function desktopLifecycle<T extends WorkerResult | undefined>(timeoutMs: number, maximum: number, backend: "win32" | "win32-uia", signal: AbortSignal | undefined,
+    action: (remaining: number, combined: AbortSignal) => Promise<T>, preserveSession = false): Promise<WorkerResult | T> {
     const started = performance.now();
     const budget = Number.isSafeInteger(timeoutMs) && timeoutMs >= 0 ? Math.min(timeoutMs, maximum) : 0;
     const deadline = started + budget;
@@ -275,7 +284,7 @@ export function createQtNativeRuntime(
       if (lifecycleInFlight) return beforeDispatchError(failure("A native desktop lifecycle operation is still running.", "native-session-changed"));
       lifecycleInFlight = true;
       try {
-        clear();
+        if (!preserveSession) clear();
         try { await quiesce(deadline, combined, false); } catch (error) { return beforeDispatchError(error); }
         return await action(Math.max(0, Math.floor(deadline - performance.now())), combined);
       } finally { lifecycleInFlight = false; changed(); }
@@ -294,6 +303,31 @@ export function createQtNativeRuntime(
       return desktopLifecycle(timeoutMs, MAX_NATIVE_DESKTOP_START_TIMEOUT_MS, "win32", signal, (remaining, combined) => executeNativeDesktopStart({
         package: nativePackage, profile, executable: executable[0]!, args, timeoutMs: remaining, signal: combined,
       }));
+    },
+    async closeVisible(args, timeoutMs, signal) {
+      const bound = typeof args.hwnd === "number" ? sessions.get(args.hwnd)?.client.binding : undefined;
+      return desktopLifecycle(timeoutMs, MAX_NATIVE_CLOSE_TIMEOUT_MS, "win32-uia", signal, (remaining, combined) =>
+        executeNativeClose({ package: nativePackage, executable: executable[0]!, args, timeoutMs: remaining,
+          signal: combined, ...(bound && { creationTime: bound.creationTime }) }));
+    },
+    async launchVisible(args, timeoutMs, signal) {
+      const result = await withCombinedAbortSignal([signal, shutdown], combined => executeNativeLaunch({
+        args, package: nativePackage, profile, executable: executable[0]!, timeoutMs, signal: combined,
+      }));
+      if (result) await runtime.afterWorker("launch", result, args);
+      return result;
+    },
+    async launchProbe(plan, timeoutMs, signal) {
+      return withCombinedAbortSignal([signal, shutdown], combined => executeNativeLaunchProbe({
+        plan, package: nativePackage, profile, executable: executable[0]!, timeoutMs, signal: combined,
+      }));
+    },
+    async product(operation, args, timeoutMs, signal) {
+      const inspect = (remaining: number, combined: AbortSignal) => inspectNativeProduct(sessions, {
+        operation, args, package: nativePackage, profile, executable: executable[0]!, timeoutMs: remaining, signal: combined,
+      });
+      if (operation === "window_restore") return desktopLifecycle(timeoutMs, 60_000, "win32", signal, inspect, true);
+      return withCombinedAbortSignal([signal, shutdown], combined => inspect(Math.min(timeoutMs, 60_000), combined));
     },
     async desktopStatus(timeoutMs, signal, forInventory = false) {
       return withCombinedAbortSignal([signal, shutdown], combined => executeNativeDesktopStatus({

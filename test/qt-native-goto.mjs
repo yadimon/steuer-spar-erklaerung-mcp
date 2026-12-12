@@ -606,7 +606,9 @@ assert.deepEqual(blockedSearch.actions.map(action => action.action), ["replace-e
 const dead = fixture({ deadEnd: true });
 assert.equal((await dead.run({ useSearch: false })).kind, "dead-end"); assert.equal(dead.actions.length, 0);
 const warning = fixture({ warning: true });
-assert.equal((await warning.run({ useSearch: false })).kind, "warning-dialog"); assert.equal(warning.actions.length, 1);
+const warned = await warning.run({ useSearch: false });
+assert.deepEqual(warned.warnfenster, [{ hwnd: 84, pid: 7, title: "Die Prüfung hat ergeben..." }]);
+assert.equal(warned.kind, "warning-dialog"); assert.equal(warning.actions.length, 1);
 const truncated = fixture({ truncated: true });
 assert.equal((await truncated.run()).kind, "native-incomplete"); assert.equal(truncated.actions.length, 0);
 const depthLimited = fixture({ depthLimited: true });

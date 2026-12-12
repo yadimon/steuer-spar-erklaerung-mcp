@@ -607,22 +607,38 @@ Mutationen. Ein fehlgeschlagener Lauf bleibt ein fehlgeschlagener Live-Nachweis.
 
 ## Native-Integration getrennt zählen
 
-Die [Native-Matrix](NATIVE-COVERAGE.md) führt für jede der 103 Operationen
-den Qt-DLL-Status neben dem bestehenden Live-Stand. 52 Operationen haben
-mindestens einen implementierten Qt-Pfad. Davon sind 33 im Qt-Executor
-registriert, weitere 19 nutzen Qt für bestimmte Profile oder Abläufe.
-Die Zählung umfasst Teilabdeckung und intern gesperrte Testpfade. Auch mit
-mehreren Menüvarianten zählt `menu` nur einmal. Die Qt-Pfade benötigen
-eine explizite Konfiguration.
+Die [Native-Matrix](NATIVE-COVERAGE.md) führt die 103 Operationen getrennt
+vom historischen Live-Stand. 61 haben einen Qt-Pfad, davon 55 im normalen
+Betrieb und sechs ausschließlich mit interner Testfreigabe. 33 sind im
+Qt-Executor registriert, 28 weitere nutzen Qt für bestimmte Profile oder
+Abläufe. Zehn zusätzliche Operationen unterstützen den Windows-Helfer.
+`dialog_list` zählt trotz zweier nativer Varianten nur bei Qt.
 
-Die [synthetischen Tests](../test/qt-native-extra.mjs) prüfen unter anderem
-`warning_popup_read` mit und ohne Warnung, `checker_reset` ohne offene Karten,
-die Profilgrenzen von `toggle`, `tracked_set_value` und `fill_fields` sowie
-die Zustandsprüfungen für `menu`, `menu_close`, `window_close` und `dismiss`.
-Sie unterscheiden die Übergabe an den Worker vor einer Aktion vom Abbruch
-bei unbestätigter Änderung. Die [Qt-Integrationsprüfung](../test/qt-native-integration.mjs)
-enthält eigene Szenarien für Menüs und Nebenfenster. Für jede Variante
-bleibt der Nachweis am realen Produkt gesondert zu führen.
+Die [synthetischen Tests](../test/qt-native-extra.mjs) prüfen die Übergabe
+an den Worker vor einer Aktion und den verbindlichen Stopp bei unbekanntem
+Ausgang. Eigene Verträge prüfen die [Produktabfrage](../test/native-product.mjs),
+[Wiederherstellung](../test/native-product-restore.mjs), [Startprobe](../test/native-launch-probe.mjs)
+und das [Schließen](../test/native-close.mjs). Die
+[Startorchestrierung](../test/launch-orchestration.mjs) trennt den einmaligen
+Prozessstart vom lesenden Wechsel zur Worker-Probe.
+
+Die [Diagnosetests](../test/qt-native-diagnostics.mjs) prüfen die Bindung der
+PNG-Aufnahme, eine konkurrierend angelegte Zieldatei und ausstehende native
+Quittungen. Die [Sammlung](../test/qt-native-collect.mjs) unterscheidet
+Zweigende, Seitenlimit und Abbruch. Neben den [Prüferkarten](../test/qt-native-checker-card.mjs)
+werden die [Menüaktionen](../test/qt-native-menus.mjs), die
+[Scrollmuster](../test/qt-native-scroll.mjs) und die Grenzen der
+[öffentlichen Feldprofile](../test/qt-native-public-fields.mjs) geprüft.
+
+Die [Qt-Integration](../test/qt-native-integration.mjs) verwendet eigene
+Fenster für Menü, Nebenfenster und [Vervollständigung](../test/qt-native-completion-live.mjs).
+Der [Warnungstest](../test/qt-native-warning-live.mjs) vergleicht den
+Fingerabdruck mit einer unabhängigen UIA-Lesung. Er ändert ausschließlich
+den gezeichneten Fließtext zwischen OCR und Antwort. Weder der veraltete
+Bildnachweis noch der alte Textfingerabdruck darf einen Klick auslösen.
+Nach frischer Lesung muss genau eine Antwort nachweisbar sein. Diese
+Prüfung setzt eine verfügbare Windows-OCR voraus. Für die aktive Warnung
+in SSE bleibt ein eigener Produktnachweis erforderlich.
 
 Die Navigation per `pageId` erkennt dynamische Titel auch im sichtbaren
 Navigationsbaum über dieselbe Katalogregel wie auf der Zielseite. Der Eintrag
@@ -726,9 +742,10 @@ Der native CTest-Lauf prüft reale DLL, Broker, Discovery und HTTP-Runtime mit
 einem synthetischen Qt-Programm. Er ersetzt weder SSE-Live-Parität noch einen
 vollständigen Lauf mit dem ausgelieferten Produktprofil. Ein statisch gefundenes
 Symbol, ein privater Prototyp und ein integrierter Handler sind unterschiedliche
-Nachweisstufen. Die öffentliche Qt-Brücke führt begrenzte, quittierte
-Belegmutationen und Navigation aus. Allgemeine Feld-/Tabellenmutationen und
-Speichern behalten ihre bestehenden Transaktionswege.
+Nachweisstufen. Die Qt-Brücke führt profilierte Aktionen für Navigation,
+Felder, Tabellen und Speichern durch. Ihre fachlichen Abschlussprüfungen
+bleiben je Operation erforderlich. Interne Belegtests erweitern die
+öffentliche Freigabe nicht.
 
 Der atomare Texteingriffs-Permit hat eigene native Zustands- und
 Verschachtelungsverträge: Abbruch vor Permit verhindert jeden späteren Einstieg,

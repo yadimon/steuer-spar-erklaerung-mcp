@@ -71,6 +71,10 @@ const EXPERIMENTAL_PROFILE_VERIFICATION = new Set<SseApiOperation>(
 export interface ApiExecutorDependencies extends QtNativeExecutorDependencies {
   /** Internal opt-in; never supplied by public API arguments or configuration. */
   telemetry?: ExecutionTelemetry;
+  nativeClose?: QtNativeRuntime["closeVisible"];
+  nativeLaunch?: QtNativeRuntime["launchVisible"];
+  nativeLaunchProbe?: QtNativeRuntime["launchProbe"];
+  nativeProduct?: QtNativeRuntime["product"];
   nativeDesktopStatus?: QtNativeRuntime["desktopStatus"];
   nativeDesktopStart?: QtNativeRuntime["desktopStart"];
   nativeDesktopStop?: QtNativeRuntime["desktopStop"];
@@ -311,24 +315,6 @@ export function createApiExecutor(
           redactPaths,
         });
       }
-      if (operation === "checker_open") {
-        // Die oeffentlichen Argumente sind an dieser Stelle bereits strikt
-        // geprueft. Erst danach kompiliert checker_open seinen privaten Plan,
-        // der in genau EINEM Worker ausgefuehrt wird und nie als API-Operation
-        // oder frei waehlbare Szenarioaktion erreichbar ist.
-        const configured = configuredArgs(operation, args, config);
-        return redactPaths(await executeCheckerOpen(
-          configured.args,
-          timeoutMs,
-          signal,
-          (privateOperation, privateArgs, privateTimeoutMs, privateSignal) => worker(
-            privateOperation as SseApiOperation,
-            privateArgs,
-            privateTimeoutMs,
-            privateSignal,
-          ),
-        ));
-      }
       if (operation === "case_create") {
         return redactPaths(await executeCaseCreate(args, timeoutMs, signal, {
           execute: executeOperation,
@@ -363,10 +349,18 @@ export function createApiExecutor(
         if ("result" in route) return redactPaths(route.result);
         timeoutMs = route.timeoutMs;
       }
+      if (operation === "screenshot" && typeof configured.args.path === "string" && existsSync(configured.args.path)) {
+        throw new ExecutorArgumentError("Screenshot-Zieldatei existiert bereits; fuer Kontrollbilder immer eine neue results:-Referenz verwenden.");
+      }
       if (qt.isProfiled(operation)) {
         const route = await qt.profiled(operation, configured, timeoutMs, signal);
         if ("result" in route) return route.result;
         timeoutMs = route.timeoutMs;
+      }
+      if (operation === "checker_open") {
+        // Unsupported Qt variants retain the single private worker plan, never a public operation.
+        return redactPaths(await executeCheckerOpen(configured.args, timeoutMs, signal,
+          (name, input, ms, abort) => worker(name as SseApiOperation, input, ms, abort)));
       }
       if (operation === "table_read" && args.noKeys === false) {
         return withResourceIdentity(redactPaths,
@@ -393,17 +387,8 @@ export function createApiExecutor(
         // Private composition context, injected only after strict public validation.
         configured.args.internalUstvaPage = true;
       }
-      if (
-        operation === "screenshot" &&
-        typeof configured.args.path === "string" &&
-        existsSync(configured.args.path)
-      ) {
-        throw new ExecutorArgumentError(
-          "Screenshot-Zieldatei existiert bereits; fuer Kontrollbilder immer eine neue results:-Referenz verwenden.",
-        );
-      }
       if (operation === "launch") {
-        const result = await executeLaunchOperation(configured.args, timeoutMs, signal, worker);
+        const result = await executeLaunchOperation(configured.args, timeoutMs, signal, worker, dependencies.nativeLaunchProbe, dependencies.nativeLaunch);
         return withResourceIdentity(redactPaths, result, configured.resourceRefs);
       }
       if (

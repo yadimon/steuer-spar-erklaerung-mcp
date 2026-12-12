@@ -18,7 +18,9 @@ export function ensure(value: unknown, kind: string, message: string): asserts v
 }
 
 const textFields = new Map([
-  ["gew_erfass.allgemeine_angaben_unternehmen", ["name_unternehmer", "vorname_unternehmer", "firmenname"]],
+  ["gew_erfass.allgemeine_angaben_unternehmen", [
+    "name_unternehmer", "vorname_unternehmer", "firmenname", "art_des_unternehmens", "strasse", "adressergaenzung",
+  ]],
   ["gew.anlagevermoegen_wirtschaftsgut", ["belegnummer"]],
   ["gew_erfass.anlagevermoegen_wirtschaftsgut", ["belegnummer"]],
 ]);

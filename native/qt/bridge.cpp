@@ -1,6 +1,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#include <psapi.h>
 #include <sddl.h>
 #include <shellapi.h>
 #include <QtWidgets/QApplication>
@@ -72,11 +73,17 @@ struct NativeSession {
 static bool ownerAlive(const std::shared_ptr<NativeSession> &session) {
     return !session->released && WaitForSingleObject(session->owner, 0) == WAIT_TIMEOUT;
 }
-static bool isMutation(const std::string &op) {
-    return op == "table_set_cell" || op == "field_set_value" || op == "select_navigation" || op == "save_disposable"
-        || op == "accessibility_action" || op == "table_focus_only" || op == "table_position_number" || op == "profiled_row_mutation"
+// Share the always-fenced set between classification and GUI dispatch. The
+// accessibility operation selects its fence by the validated action below.
+static bool alwaysFenced(const std::string &op) {
+    return op == "profiled_row_mutation" || op == "menu_trigger" || op == "warning_dismiss"
         || op == "page_scroll" || op == "tree_scroll" || op == "combo_select" || op == "navigation_go"
-        || op == "menu_open" || op == "menu_close" || op == "auxiliary_close";
+        || op == "menu_open" || op == "menu_close" || op == "auxiliary_close"
+        || op == "checker_expand" || op == "checker_collapse";
+}
+static bool isMutation(const std::string &op) {
+    return alwaysFenced(op) || op == "table_set_cell" || op == "field_set_value" || op == "select_navigation" || op == "save_disposable"
+        || op == "accessibility_action" || op == "table_focus_only" || op == "table_position_number";
 }
 static thread_local const NativeSession *guiSession = nullptr;
 static thread_local bool mutationStarted = false;
@@ -229,6 +236,11 @@ static Json tableCursorFocusBinding(QTableView *view, const Json &model);
 #include "bridge-navigation-model.h"
 #include "bridge-tree-scroll.h"
 #include "bridge-menu.h"
+#include "bridge-checker.h"
+#include "bridge-screenshot.h"
+#include "bridge-dialog.h"
+#include "bridge-scroll-probe.h"
+#include "bridge-accessibility-probe.h"
 #include "bridge-auxiliary.h"
 
 static Json nativeWidgetScreenRect(QWidget *widget) {
@@ -258,7 +270,7 @@ static Json execute(const Json &request) {
         return {{"ok", false}, {"code", "RECOVERY_REQUIRED"}, {"mutationAttempted", false},
             {"error", "A previous session lost confirmation of a mutation; inspect the current state before further writes"}};
     }
-    if (isMutation(op) && (op == "accessibility_action" ? accessibilityActionObstructed(root, request)
+    if (isMutation(op) && op != "warning_dismiss" && (op == "accessibility_action" ? accessibilityActionObstructed(root, request)
         : (!root->isEnabled() || QApplication::activeModalWidget()))) {
         return noMutationError("window-obstructed", "The bound window is disabled or blocked by a modal dialog");
     }
@@ -274,7 +286,26 @@ static Json execute(const Json &request) {
             {"mutationAcknowledgmentRequired", guiSession && guiSession->pendingReceipt != 0}};
     } else if (op == "window_context") {
         result = windowContext(request);
-    } else if (op == "menu_state" || op == "menu_open" || op == "menu_close") {
+    } else if (op == "scroll_probe") {
+        result = qtScrollProbe(root, request);
+    } else if (op == "accessibility_probe") {
+        result = qtAccessibilityProbe(root, request);
+    } else if (op == "window_png") {
+        result = windowPng(root, request);
+    } else if (op == "collect_guard") {
+        LASTINPUTINFO input{sizeof(LASTINPUTINFO), 0};
+        PROCESS_MEMORY_COUNTERS_EX memory{};
+        memory.cb = sizeof(memory);
+        if (request.at("expectedRootHwnd") != config.window || request.at("expectedPid") != GetCurrentProcessId()
+            || !request.at("probe").is_boolean() || !GetLastInputInfo(&input)
+            || !GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&memory), sizeof(memory))
+            || !memory.PrivateUsage) return error("collect-guard", "Process or input evidence is unavailable");
+        // The broker performs UIA after this callback has left the GUI thread.
+        result = {{"ok", true}, {"collectProtocol", 1}, {"pid", GetCurrentProcessId()}, {"hwnd", config.window},
+            {"privateBytes", memory.PrivateUsage}, {"inputTick", input.dwTime}, {"probe", request.at("probe")}};
+    } else if (op == "checker_card" || op == "checker_expand" || op == "checker_collapse") {
+        result = qtCheckerCard(root, request, op);
+    } else if (op == "menu_state" || op == "menu_open" || op == "menu_close" || op == "menu_trigger") {
         result = qtMenu(root, request, op);
     } else if (op == "auxiliary_state" || op == "auxiliary_close") {
         result = qtAuxiliary(root, request, op == "auxiliary_close");
@@ -290,6 +321,9 @@ static Json execute(const Json &request) {
         result = qtComboSelect(root, request);
     } else if (op == "window_inventory") {
         result = processWindowInventory();
+        if (result.value("ok", false)) result["warningProtocol"] = 1;
+    } else if (op == "warning_capture" || op == "warning_check" || op == "warning_dismiss") {
+        result = qtWarningDialog(root, request, op);
     } else if (op == "accessibility_snapshot") {
         result = accessibilitySnapshot(root, request);
     } else if (op == "accessibility_table_options") {
@@ -449,9 +483,7 @@ static Json dispatch(const Json &request, const std::shared_ptr<NativeSession> &
     const auto operation = request.value("op", std::string());
     const bool boundAction = operation == "accessibility_action" && request.contains("expectedWindowTitle")
         && (request.value("action", std::string()) == "toggle-check-box" || request.value("action", std::string()) == "press");
-    auto pending = std::make_shared<Pending>(textEdit || boundAction || operation == "profiled_row_mutation"
-        || operation == "page_scroll" || operation == "tree_scroll" || operation == "combo_select" || operation == "navigation_go"
-        || operation == "menu_open" || operation == "menu_close" || operation == "auxiliary_close");
+    auto pending = std::make_shared<Pending>(textEdit || boundAction || alwaysFenced(operation));
     if (textEdit)
         pending->editTrace = std::make_unique<NativeEditTrace>();
     const auto begin = Clock::now();

@@ -67,10 +67,10 @@ keinen Live-Nachweis; unsichere Zuordnungen sind entsprechend gekennzeichnet.
 
 | Eintrag | Kuerzel | Bei uns |
 | --- | --- | --- |
-| Steuerprüfer | | `checker_open`, `checker_run`, `checker_results`, `checker_detail`, `checker_reset`, `checker_close` |
+| Steuerprüfer | | `checker_open`, `checker_run`, `checker_results`, `checker_detail`, `checker_reset`, `checker_close`. Qt kann auch den exakten Eintrag „Steuerprüfer“ im geöffneten Menü über `menu_click` auslösen. |
 | Themen-Filter | | **teilweise** – eine Themenfilterseite ist profiliert (`gew_erfass.themenfilter_umsatzsteuer`), die Funktion als solche nicht |
 | BelegManager | | `receipt_manager_*`, zehn Wege – aber nur `receipt_manager_list` ohne sichtbaren Vordergrund |
-| Werte-Info | Strg+F8 | **teilweise** – das Fenster ist bekannt und wird beim Lesen bewusst ausgeschlossen; es wird nicht bedient |
+| Werte-Info | Strg+F8 | **teilweise** – `result_details` öffnet und liest die Vergleichstabelle. Im offenen Menü kann Qt den exakten Eintrag „Werte-Info Strg+F8“ über `menu_click` auslösen. |
 | Kalender 2025 | | **fehlt** |
 | Steuerterminkalender 2026 | | **fehlt** |
 | Taschenrechner | Strg+F9 | **fehlt** – und vermutlich nicht sinnvoll |

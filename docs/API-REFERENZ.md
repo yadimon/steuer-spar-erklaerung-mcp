@@ -256,7 +256,7 @@ Operation: `checker_close` (Aufraeumen).
 
 **Steuerpruefer-Meldung oeffnen und lesen**
 
-Oeffnet genau eine Meldung aus sse_checker_results und liest ihre aufgeklappte Detailkarte.
+Oeffnet genau eine Meldung aus sse_checker_results anhand ihres exakten Textes.
 
 Operation: `checker_open` (zustandsaendernd).
 
@@ -264,7 +264,7 @@ Operation: `checker_open` (zustandsaendernd).
 
 **Steuerpruefer-Detailkarten sicher schliessen**
 
-Schliesst alle aufgeklappten Detailkarten im globalen Steuerpruefer von unten nach oben mit gezielten Klicks.
+Schliesst die Detailkarten im globalen Steuerpruefer von unten nach oben.
 
 Operation: `checker_reset` (Aufraeumen).
 

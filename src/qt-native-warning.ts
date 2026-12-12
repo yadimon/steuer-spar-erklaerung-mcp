@@ -1,7 +1,8 @@
 import type { WorkerResult } from "./api-contract.js";
 import { SSE_DIALOG_BUTTONS } from "./operation-schema-primitives.js";
 import type { ProductProfile } from "./product-profiles.js";
-import { QtNativeTransportError, type QtNativeClient } from "./qt-native-client.js";
+import { QtNativeAcknowledgmentError, QtNativeTransportError, type QtNativeClient } from "./qt-native-client.js";
+import { warningTransaction, type WarningMode } from "./qt-native-dialog-proof.js";
 import type { QtNativeExecutorDependencies } from "./qt-native-executor.js";
 import { PageRead } from "./qt-native-extra-common.js";
 import { readMainWindowBinding } from "./qt-native-owned-windows.js";
@@ -35,12 +36,12 @@ function warningContent(dialog: QtProcessWindow, nodes: QtSnapshotNode[]) {
 /**
  * An explicit handle can denote the case window or the warning itself.
  * The bridge binds only a main window. Select the unique session first, then
- * resolve the requested handle within its own process. Other scopes and
- * painted warning bodies still require the worker before any UI action.
+ * resolve the requested handle within its own process. The optional OCR and
+ * UIA provider calls run outside the GUI thread in the verified broker.
  */
 export async function tryQtNativeWarning(
   args: Readonly<Record<string, unknown>>, dependencies: QtNativeExecutorDependencies, budget: number,
-  signal: AbortSignal | undefined, profile: ProductProfile,
+  signal: AbortSignal | undefined, profile: ProductProfile, mode: WarningMode = "read",
 ): Promise<WorkerResult | undefined> {
   const started = performance.now();
   let client: QtNativeClient | undefined;
@@ -52,6 +53,7 @@ export async function tryQtNativeWarning(
     const bound = await readMainWindowBinding(client, read.budget, signal);
     if (bound.failure) return bound.failure.kind === "minimized" ? undefined : bound.failure;
     const { main, inventory } = bound.binding;
+    if (args.pid !== undefined && args.pid !== main.pid) return undefined;
     read.nativeDurationMs += inventory.durationMs;
     read.budget();
     const { windows, untitledWindows, visibleWindowCount, productWindowCount } = inventory;
@@ -67,9 +69,15 @@ export async function tryQtNativeWarning(
     const specific = args.hwnd !== undefined && args.hwnd !== main.hwnd;
     const matches = specific ? candidates.filter(window => window.hwnd === args.hwnd) : candidates;
     if (specific && !matches.length) return undefined;
+    if (matches.length > 1 && mode === "list") return undefined;
     if (matches.length > 1) throw new QtNativeTransportError("Warnfenster ist nicht eindeutig.", "ambiguous");
     const dialog = matches[0];
-    if (dialog && (args.ocr !== false || dialog.hwnd === main.hwnd || dialog.minimized || !dialog.w || !dialog.h
+    if (mode !== "read" && (!dialog || (mode === "answer" && args.hwnd !== dialog.hwnd))) return undefined;
+    const broker = mode !== "read" || args.ocr !== false;
+    if (dialog && broker && (inventory.warningProtocol !== 1 || windows.length !== 2 || productWindowCount !== visibleWindowCount
+      || !/^Qt692QWindow(?:Icon)?$/u.test(dialog.class) || !dialog.title.startsWith("Die Prüfung hat ergeben")
+      || (mode === "answer" && !["Die Prüfung hat ergeben ...", "Die Prüfung hat ergeben...", "Die Prüfung hat ergeben …"].includes(dialog.title)))) return undefined;
+    if (dialog && (dialog.hwnd === main.hwnd || dialog.minimized || !dialog.w || !dialog.h
       || !/^Qt\d+QWindow(?:Icon)?$/u.test(dialog.class) || candidates.some(w => w !== dialog && w.title === dialog.title))) return undefined;
     if (!dialog && windows.some(w => w !== main && !auxiliaryWindowKind(w, profile))) return undefined;
 
@@ -86,6 +94,12 @@ export async function tryQtNativeWarning(
     if (snapshot.stats.truncated || !snapshot.windowEnabled || snapshot.modalBlocked
       || (snapshot.activeModalHwnd !== 0 && (!dialog || snapshot.activeModalHwnd !== dialog.hwnd)))
       throw new QtNativeTransportError("Der gebundene Fensterzustand ist unvollständig oder blockiert.", "dialog-unreadable");
+    if (dialog && broker) {
+      if (snapshot.activeModalHwnd !== dialog.hwnd) return undefined;
+      const content = warningContent(dialog, snapshot.nodes);
+      const result = await warningTransaction(read, mode, args, bound.binding, dialog, snapshot.nodes, content);
+      return { ...result, backend: "qt", nativeDurationMs: read.nativeDurationMs, physicalInputUsed: false };
+    }
     const content = dialog ? warningContent(dialog, snapshot.nodes) : {
       ok: true, active: false, warnings: [], actions: [], text: "", bildBase64: null,
       hinweis: 'Kein offenes Fenster "Die Pruefung hat ergeben ..." gefunden.',
@@ -94,11 +108,14 @@ export async function tryQtNativeWarning(
   } catch (error) {
     const known = error instanceof QtNativeTransportError;
     if (!client && known && !signal?.aborted && !error.outcomeUnknown && ["no-window", "ambiguous"].includes(error.kind)) return undefined;
+    const dispatched = !!read?.actionStarted || (error instanceof QtNativeAcknowledgmentError && error.mutationResult.mutationAttempted === true);
     return {
       ok: false, backend: "qt", nativeDurationMs: read?.nativeDurationMs ?? 0,
       kind: signal?.aborted ? "aborted" : known ? error.kind : "native-contract",
       error: known ? error.message : "Das native Warnfenster konnte nicht sicher gelesen werden.",
-      outcomeUnknown: known && error.outcomeUnknown, mutationAttempted: false, retryable: false,
+      outcomeUnknown: dispatched || (known && error.outcomeUnknown), retryable: false,
+      ...(dispatched || !known || !error.outcomeUnknown ? { mutationAttempted: dispatched } : {}),
+      ...(dispatched ? { mutationStarted: true, resultingState: "unknown", newDialogsComplete: false } : {}),
     };
   }
 }

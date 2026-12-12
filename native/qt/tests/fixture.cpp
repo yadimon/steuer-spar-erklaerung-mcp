@@ -39,6 +39,7 @@
 #include <condition_variable>
 #include <mutex>
 #include <nlohmann/json.hpp>
+#include "fixture-warning.h"
 
 class ReceiptProofModel : public QStandardItemModel {
 public:
@@ -431,6 +432,7 @@ int main(int argc, char **argv) {
     const auto birth = (std::uint64_t(created.dwHighDateTime) << 32) | created.dwLowDateTime;
     HANDLE controller = nullptr;
     HWND untitled = nullptr;
+    FixtureWarning warning;
     QDialog *tool = nullptr, *duplicateTool = nullptr, *navigationTool = nullptr, *optionTool = nullptr;
     QPointer<QTableView> duplicateOptionTable;
     QPointer<PreparationProbeLineEdit> preparationProbe;
@@ -592,6 +594,13 @@ int main(int argc, char **argv) {
                 else if (command == "enable") window.setEnabled(true);
                 else if (command == "install-menus") installFixtureMenus(window);
                 else if (command == "remove-menus") removeFixtureMenus(window);
+                else if (command == "open-warning") warning.open(window);
+                else if (command == "change-warning" && warning.body) {
+                    warning.body->changed = true;
+                    warning.body->repaint();
+                }
+                else if (command == "warning-answers") { std::cout << warning.answers << std::endl; return; }
+                else if (command == "remove-warning") warning.remove();
                 else if (command == "open-tips") {
                     auto *tips = makeTool();
                     tips->setAttribute(Qt::WA_DeleteOnClose);

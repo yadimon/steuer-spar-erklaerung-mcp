@@ -41,6 +41,14 @@ export async function executeQtNativeGoto(
   if (transmissionName(target)) return { ok: false, backend: "qt", kind: "blocked", error: "Transmission navigation is not an allowed native goto target." };
   const activeProfile = profile, started = performance.now(), path: string[] = [], visited: string[] = [];
   let mutationStarted = false, nativeDurationMs = 0, steps = 0, lastHeading: string | null = null, phase = "precondition";
+  let warnings: { hwnd: number; pid: number; title: string }[] = [];
+  const validationWarnings = async () => {
+    const inventory = await readProcessWindowInventory(client, budget(), signal);
+    nativeDurationMs += inventory.durationMs;
+    warnings = inventory.windows.filter(w => w.pid === client.binding.pid && w.title.startsWith("Die Prüfung hat ergeben"))
+      .map(({ hwnd, pid, title }) => ({ hwnd, pid, title }));
+    if (warnings.length) throw new GotoError("A validation warning blocks navigation; read its fingerprint before continuing.", "warning-dialog");
+  };
   const budget = () => {
     const remaining = Math.floor(timeoutMs - (performance.now() - started));
     if (remaining < 1) throw new QtNativeTransportError("Native goto deadline expired.", "native-timeout", mutationStarted);
@@ -55,10 +63,8 @@ export async function executeQtNativeGoto(
     if (snapshot.stats.truncated || snapshot.stats.depthLimited || snapshot.stats.err || snapshot.stats.cyc || snapshot.stats.valErr)
       throw new GotoError("The navigation tree is incomplete or contains read errors.", "native-incomplete");
     if (!snapshot.windowEnabled || snapshot.modalBlocked) {
-      const inventory = await readProcessWindowInventory(client, budget(), signal); nativeDurationMs += inventory.durationMs;
-      const warnings = inventory.windows.filter(window => window.pid === client.binding.pid && window.title.startsWith("Die Prüfung hat ergeben"));
-      throw new GotoError(warnings.length ? "A validation warning blocks navigation; read and answer its fingerprint before continuing."
-        : "The exact navigation window is disabled or obstructed.", warnings.length ? "warning-dialog" : "window-obstructed");
+      await validationWarnings();
+      throw new GotoError("The exact navigation window is disabled or obstructed.", "window-obstructed");
     }
     const targetState = gotoTargetState(snapshot, activeProfile, target, page);
     lastHeading = targetState.heading;
@@ -295,9 +301,7 @@ export async function executeQtNativeGoto(
         throw new GotoError("The target heading changed before its exact fields, tables or sums were ready; no further navigation dispatched.");
       }
       if (lastHeading === previous) {
-        const inventory = await readProcessWindowInventory(client, budget(), signal); nativeDurationMs += inventory.durationMs;
-        if (inventory.windows.some(window => window.pid === client.binding.pid && window.title.startsWith("Die Prüfung hat ergeben")))
-          throw new GotoError("A validation warning blocks navigation; no repeated paging action dispatched.", "warning-dialog");
+        await validationWarnings();
         if (++stagnant >= 5) throw new GotoError("Five bounded paging attempts produced no page change.", "no-progress");
       } else {
         const transition = `${entryContext}\u001f${previous ?? ""}\u001f${lastHeading ?? ""}`;
@@ -320,6 +324,7 @@ export async function executeQtNativeGoto(
       : error instanceof QtNativeAcknowledgmentError && error.mutationResult.mutationAttempted === true || mutationStarted;
     return { ok: false, backend: "qt", kind: error instanceof GotoError ? error.kind : error instanceof QtNativeTransportError ? error.kind : "native-contract",
       error: error instanceof Error ? error.message : "Invalid native navigation response.", outcomeUnknown: unknown,
+      ...(warnings.length && { warnfenster: warnings, naechsterSchritt: "sse_warning_popup_read mit dem gemeldeten Dialog-HWND" }),
       mutationAttempted: mutationStarted, pageId: args.pageId ?? null, ueberschrift: lastHeading, weg: path, schritte: steps,
       physicalInputUsed: false, nativeDurationMs, phase };
   }

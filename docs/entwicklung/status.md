@@ -32,12 +32,11 @@ Operationen, nicht alle noch fehlenden Produktfähigkeiten.
 | Direkte Qt-DLL-Handler | – | Ausführungsweg und Grenzen je Operation in der [Native-Matrix](../NATIVE-COVERAGE.md) |
 | MCP-Werkzeuge | – | 105: 103 direkte, 1 Komposition, 1 API-Lebenszykluswerkzeug |
 
-Die Qt-Brücke enthält begrenzte, quittierte Belegänderungen und Navigation;
-allgemeine Schreibzugriffe und Speichern verwenden die bestehenden
-Transaktionswege. Ihr Paket wird separat gebaut und über
-`qtNativeRuntime` aktiviert; ohne diese Konfiguration wird kein Qt-Handler
-verwendet. Die C#-Worker-Bibliothek `sse-native.dll` zählt nicht als
-Umstellung auf die C++-Qt-Brücke `sse-qt-read.dll`.
+Die Qt-Brücke unterstützt ausgewählte Lese- und Navigationswege, Prüferkarten,
+Feld- und Tabellenänderungen sowie Speichern mit Pfad- und Hashnachweis.
+Der externe Windows-Helfer desselben Pakets übernimmt auch Produkt- und
+Fensterprüfungen sowie den Prozesslebenszyklus. Das separate Paket erfordert
+`qtNativeRuntime`. Die C#-Bibliothek `sse-native.dll` gehört zum Worker.
 
 ## Was „22 katalogisierte Seiten" wirklich heisst
 
@@ -137,10 +136,10 @@ Belege in der [Seitenlandkarte](seitenlandkarte.md).
 
 | Faehigkeit | Stand | Beleg / Detail |
 | --- | --- | --- |
-| Felder schreiben | **fertig** | `tracked_set_value` auf jeder Seite ueber `name`/`aid`/`rid`; `fill_fields` nur auf katalogisierten Seiten. Fokusloses Schreiben ist fuer **einen** Feldpfad profiliert. `set_value` bleibt auf das Suchfeld beschraenkt |
+| Felder schreiben | **fertig** | `tracked_set_value` über geprüfte Selektoren, `fill_fields` auf katalogisierten Seiten. Für beide gelten die [Qt-Feldprofile](../NATIVE-QT.md#profilierte-feldänderungen). `set_value` bleibt auf die globale Suche beschränkt. |
 | Tabellenzeilen fuehren | **fertig** | `table_add`, `table_update`, `table_delete` |
 | Auswahlfelder | **fertig** | `combo_options`, `combo_select`, `toggle` |
-| Klicken | **fertig** | `click`, `click_point` – mit sichtbarer Vordergrund-Lease |
+| Klicken | **fertig** | `click` kann gebundene Navigationsschaltflächen über Qt auslösen. Physische Klicks einschließlich `click_point` erfordern eine sichtbare Vordergrundbindung. |
 | Rueckgaengig / Wiederherstellen | **offen** | es gibt kein Undo ueber die API |
 | Zwischenablage | **offen** | Ausschneiden, Kopieren, Einfuegen |
 | Erlaeuterung, Notiz | **offen** | Menue Bearbeiten |

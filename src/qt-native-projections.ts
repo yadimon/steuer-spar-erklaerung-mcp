@@ -360,7 +360,7 @@ export type QtUntitledWindow = Omit<QtProcessWindow, "title">;
 export async function readProcessWindowInventory(
   client: QtNativeClient, timeoutMs: number, signal?: AbortSignal,
 ): Promise<{
-  windows: QtProcessWindow[]; untitledWindows: QtUntitledWindow[]; visibleWindowCount: number; productWindowCount: number; durationMs: number;
+  windows: QtProcessWindow[]; untitledWindows: QtUntitledWindow[]; visibleWindowCount: number; productWindowCount: number; durationMs: number; warningProtocol?: 1;
 }> {
   const measured = await client.request("window_inventory", {}, timeoutMs, signal);
   if (!measured.result.ok) {
@@ -374,6 +374,7 @@ export async function readProcessWindowInventory(
     throw new QtNativeTransportError("The process window inventory counts fewer windows than it lists.", "native-contract");
   }
   return {
+    ...(measured.result.warningProtocol === 1 ? { warningProtocol: 1 as const } : {}),
     windows: parsed.data.windows, untitledWindows: parsed.data.untitledWindows,
     visibleWindowCount: parsed.data.visibleWindowCount, productWindowCount: parsed.data.productWindowCount, durationMs: measured.durationMs,
   };

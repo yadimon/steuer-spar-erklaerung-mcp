@@ -3,14 +3,11 @@ import type { ProductProfile } from "./product-profiles.js";
 import { QtNativeTransportError } from "./qt-native-client.js";
 import type { QtNativeExecutorDependencies } from "./qt-native-executor.js";
 import { PageRead } from "./qt-native-extra-common.js";
-import {
-  CHECKER_TREE_SUFFIX, checkerResultComplete, checkerResults, containerDescendants, dirtyState, splitWindowScope,
-} from "./qt-native-projections.js";
+import { changeCard, checkerContext, checkerFailure, checkerPage, inspectCard, requireChecker } from "./qt-native-checker-session.js";
 
 /**
- * Read-CheckerComplete can prove the reset is already satisfied. The bridge
- * has no bound collapse action for checker TreeItems. Leave expanded cards
- * and inconclusive lists to the existing reset path before any interaction.
+ * A complete collapsed list is a pure read. For expanded cards, bind every
+ * target before collapsing the lowest first. Recheck the list after each.
  */
 export async function tryQtNativeCheckerReset(
   args: Readonly<Record<string, unknown>>, dependencies: QtNativeExecutorDependencies, budget: number,
@@ -24,41 +21,39 @@ export async function tryQtNativeCheckerReset(
     if (args.hwnd !== undefined && args.hwnd !== client.binding.hwnd)
       throw new QtNativeTransportError("Das gebundene Hauptfenster stimmt nicht überein.", "stale-window");
     read = new PageRead(client, profile, budget - (performance.now() - started), signal);
-    const { main } = await read.windows();
-    if (main.hung) throw new QtNativeTransportError("Das Hauptfenster antwortet nicht.", "hung");
-    const snapshot = await read.snapshot();
-    read.budget();
-    if (snapshot.root?.name !== main.title)
-      throw new QtNativeTransportError("Das Fallfenster hat sich während der Prüfung geändert.", "stale-window");
-    if (snapshot.activeModalHwnd) throw new QtNativeTransportError("Ein Dialog blockiert den Prüfer.", "dialog-open");
-    const { own } = splitWindowScope(snapshot.nodes);
-    const trees = own.filter(node => node.type === "Tree" && node.aid.endsWith(CHECKER_TREE_SUFFIX));
-    if (trees.length > 1) throw new QtNativeTransportError("Der Prüferbaum ist nicht eindeutig.", "ambiguous");
-    const tree = trees[0];
+    let page = await checkerPage(read);
+    const tree = page.tree;
     if (!tree) throw new QtNativeTransportError("Der globale Steuerpruefer ist nicht offen.", "precondition-failed");
-    const result = checkerResults(own);
-    if (!tree.on || !tree.w || !tree.h || result.aufgeklappt.length
-      || !checkerResultComplete(result, { nodes: own, stats: snapshot.stats })) return undefined;
-    // A clipped or unnamed card can escape the worker's height/name test.
-    const items = containerDescendants(own, CHECKER_TREE_SUFFIX, "TreeItem", "Tree");
-    const left = Math.min(...items.map(item => item.x));
-    if (items.some(item => !item.name.trim() || !item.w || !item.h || item.x > left + 6)) return undefined;
+    if (!tree.on || !tree.w || !tree.h || !page.complete) return;
+    const closed: string[] = [];
+    if (page.details.length) {
+      if (!page.heading || page.dirty === undefined || page.details.length > 40) return;
+      const context = await checkerContext(read, args);
+      const targets = [];
+      for (const { name } of [...page.details].sort((a, b) => b.y - a.y)) {
+        targets.push(await inspectCard(read, page, name, context, false));
+      }
+      for (const proof of targets) {
+        page = await changeCard(read, page, proof);
+        closed.push(proof.params.expectedName);
+      }
+      const end = await checkerContext(read, args);
+      requireChecker(!page.details.length && JSON.stringify(end) === JSON.stringify(context),
+        "interference", "Die Schließung aller Karten ohne weitere Eingabe ist nicht bestätigt.");
+    }
+    const { result } = page;
     const { fragenWarnungenAngekuendigt, tippsAngekuendigt, fragenWarnungen, tippsZusatzinfos, sonstige } = result;
     return {
       ok: true, backend: "qt", nativeDurationMs: read.nativeDurationMs, physicalInputUsed: false,
-      geschlossen: [], anzahlGeschlossen: 0, konsistent: true,
+      geschlossen: closed, anzahlGeschlossen: closed.length, konsistent: true,
       fragenWarnungenAngekuendigt, tippsAngekuendigt, fragenWarnungen, tippsZusatzinfos, sonstige,
       aufgeklappt: [], navigationSchritte: 0, fokusVerwendet: false, technischeFokusKarten: [],
-      nichtGeschlossen: [], ohneOffeneKarten: true, ungespeichert: dirtyState(own),
+      nichtGeschlossen: [], ohneOffeneKarten: true, ungespeichert: page.dirty ?? null,
       hinweis: "Prueferbaum ist wieder vollstaendig und ohne offene Detailkarten.",
     };
   } catch (error) {
-    const known = error instanceof QtNativeTransportError;
-    return {
-      ok: false, backend: "qt", nativeDurationMs: read?.nativeDurationMs ?? 0,
-      kind: signal?.aborted ? "aborted" : known ? error.kind : "native-contract",
-      error: known ? error.message : "Der native Prüferbaum konnte nicht sicher gelesen werden.",
-      outcomeUnknown: known && error.outcomeUnknown, mutationAttempted: false, retryable: false,
-    };
+    const failure = checkerFailure(error, read, signal);
+    if (!failure.outcomeUnknown && failure.kind === "checker-unsupported") return;
+    return failure;
   }
 }

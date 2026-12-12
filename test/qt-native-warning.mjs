@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { createApiExecutor } from "../dist/api-executor.js";
 import { QtNativeTransportError } from "../dist/qt-native-client.js";
 import { parseApiOperationResult } from "../dist/result-contract.js";
+import "./qt-native-warning-dialog.mjs";
 
 const root = tmpdir();
 const config = { profileId: "2025", caseDir: root, workspaceDir: root, documentsDir: root, resultDir: root, backupsDir: root };

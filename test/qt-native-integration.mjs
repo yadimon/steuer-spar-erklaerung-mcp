@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
+import { exerciseQtWarning } from "./qt-native-warning-live.mjs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -202,7 +203,9 @@ try {
   const listener = createServer(); listener.listen(0, "127.0.0.1"); await once(listener, "listening");
   const port = listener.address().port; await new Promise(resolveClose => listener.close(resolveClose));
   const configPath = join(temporary, "api.json");
-  writeFileSync(configPath, JSON.stringify({ host: "127.0.0.1", port, profileId: "2025", sseExecutable: executable,
+  const resultDir = join(temporary, "results");
+  mkdirSync(resultDir);
+  writeFileSync(configPath, JSON.stringify({ resultDir, host: "127.0.0.1", port, profileId: "2025", sseExecutable: executable,
     workspaceDir: join(temporary, "workspace"), ...config }));
   ready = await runApiRuntime(configPath, { worker: async operation => {
     workerCalls.push(operation);
@@ -274,6 +277,28 @@ try {
   await first.command("close-navigation-tool");
   await first.command("reset-accessibility-status");
   report.checks.push("The direct client activates platform accessibility before caching; replaced nested model rows remain complete before any UIA client attaches");
+  {
+    const guard = { expectedRootHwnd: first.info.hwnd, expectedPid: first.info.pid, probe: true };
+    const sample = (await sessions[0].client.request("collect_guard", guard, 5000)).result;
+    assert.equal(sample.ok, true);
+    assert.equal(sample.controllerBound, true);
+    assert.equal(sample.canaryOk, true);
+    assert(sample.privateBytes > 0);
+    assert.equal((await sessions[0].client.request("collect_guard", { ...guard, expectedRootHwnd: 1 }, 5000)).result.ok, false);
+    const options = { hwnd: first.info.hwnd, resultRef: "results:bound.png", includeImage: true };
+    const shot = await read("screenshot", options);
+    assert.equal(shot.backend, "qt");
+    assert.equal(shot.ok, true);
+    const png = readFileSync(join(resultDir, "bound.png"));
+    assert.equal(shot.shot.w, png.readUInt32BE(16));
+    assert.equal(shot.shot.h, png.readUInt32BE(20));
+    assert.equal(shot.imageBase64, png.toString("base64"));
+    const duplicate = await read("screenshot", options);
+    assert.equal(duplicate.kind, "bad-args");
+    assert.match(duplicate.error, /existiert bereits/);
+    assert.deepEqual(readFileSync(join(resultDir, "bound.png")), png);
+    report.checks.push("Bound capture, no replacement and collection memory guard verified");
+  }
   for (let count = 0; count < 12; ++count) {
     const result = await read("get_value", { aid: "syntheticField" });
     assert.equal(result.ok, true, JSON.stringify(result)); assert.equal(result.backend, "qt"); assert.equal(result.value, "Native field – пример");
@@ -502,6 +527,8 @@ try {
   await first.command("install-menus");
   await exerciseQtMenus(sessions[0].client, rawOptions.profile, uiaSnapshot);
   await first.command("remove-menus");
+  await exerciseQtWarning(sessions[0].client, rawOptions.profile, first, uiaSnapshot);
+  report.checks.push("Modal warning pixels, UIA identity and receipt verified");
   await exerciseQtAuxiliary(sessions[0].client, rawOptions.profile, first);
   assert.equal((await read("snapshot", { toolWindow: "unknown" })).kind, "bad-args");
   assert.equal((await read("snapshot", { toolWindow: "receiptManager" })).kind, "not-found");

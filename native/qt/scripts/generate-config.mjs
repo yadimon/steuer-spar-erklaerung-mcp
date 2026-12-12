@@ -6,7 +6,10 @@ import { fileURLToPath } from "node:url";
 
 export const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const sourceFiles = [
-  "bridge-auxiliary.h", "bridge-menu.h",
+  "bridge-auxiliary.h", "bridge-menu.h", "bridge-checker.h", "bridge-product.h", "bridge-screenshot.h",
+  "bridge-product-restore.h", "bridge-launch-probe.h", "bridge-visible-launch.h", "bridge-close.h", "bridge-scroll-probe.h", "bridge-scroll-uia.h",
+  "bridge-accessibility-probe.h", "bridge-accessibility-uia.h", "bridge-accessibility-descriptor.h",
+  "bridge-dialog.h", "bridge-dialog-ocr.h",
   "CMakeLists.txt", "bridge.cpp", "bridge-load.cpp", "bridge-protocol.h", "bridge-session-server.h",
   "bridge-window-context.h", "bridge-windows.h", "bridge-table-snapshot.h", "bridge-table-focus.h", "bridge-table-focus-policy.h", "bridge-discovery.h", "bridge-image.h",
   "bridge-table-position.h", "bridge-table-position-policy.h", "bridge-table-summary-policy.h", "bridge-table-model-read.h",

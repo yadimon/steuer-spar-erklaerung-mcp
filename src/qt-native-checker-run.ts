@@ -106,6 +106,12 @@ async function run(read: PageRead, title: string, inputTick: number) {
   throw new QtNativeTransportError("Prüferstart ohne Ergebnisbaum innerhalb des Zeitbudgets. Nicht wiederholen.", "timeout", true);
 }
 
+/** Keep the open plan on its original session, budget and initial input epoch. */
+export async function startCheckerForOpen(read: PageRead, title: string, inputTick: number) {
+  if (!businessCase(title, read.profile)) return undefined;
+  return run(read, title, inputTick);
+}
+
 /** Only an unsupported document route returns undefined. No failed Qt dispatch can re-enter the worker. */
 export async function tryQtNativeCheckerRun(
   args: Readonly<Record<string, unknown>>, dependencies: QtNativeExecutorDependencies, timeoutMs: number,

@@ -22,7 +22,7 @@ const name = { fieldId: "name_unternehmer", expectedBefore: "", value: "Muster",
 const given = { fieldId: "vorname_unternehmer", expectedBefore: "", value: "Test", expectedAfter: "Test" };
 const bulk = { ...linked, pageId, fields: [name, given] };
 const single = { ...linked, pageId, ...name, trackResults: false };
-function snapshot({ field = "", first = "", checked = false, page = pageId, dirty = false } = {}) {
+function snapshot({ field = "", first = "", checked = false, page = pageId, dirty = false, extraValues = {} } = {}) {
   const nodes = [];
   function add(type, aid, extra = {}) {
     const i = nodes.length;
@@ -33,7 +33,7 @@ function snapshot({ field = "", first = "", checked = false, page = pageId, dirt
   add("Group", ".ClientFrameSSE.ClientHeader");
   add("Text", catalog[page].headingAutomationIdRelative, { p: 0, d: 1, name: catalog[page].heading });
   add("Button", ".MainToolBar.tb_sichern", { on: dirty });
-  const values = { [name.fieldId]: field, [given.fieldId]: first };
+  const values = { [name.fieldId]: field, [given.fieldId]: first, ...extraValues };
   for (const [id, definition] of Object.entries(catalog[page].fields)) {
     add(definition.controlType, definition.automationIdRelative, { val: values[id] ?? "", ro: false, checked });
   }
@@ -159,6 +159,35 @@ try {
   assert.equal(done.performance.workerProcessCount, 0);
   assert.equal(done.finalReadbackVerified, true);
   assert.deepEqual(filled.writes.map(w => w.value), ["Muster", "Test"]);
+  const address = { art_des_unternehmens: "Beratung", strasse: "Musterstraße", adressergaenzung: "Hinterhaus" };
+  const fields = Object.entries(address).map(([fieldId, value]) => ({ fieldId, value, expectedAfter: value, expectedBefore: "" }));
+  const stages = fields.map((_, index) => snapshot({ dirty: true, extraValues: Object.fromEntries(Object.entries(address).slice(0, index + 1)) }));
+  const company = fixture([clean, stages[0], stages[0], stages[1], stages[1], stages[2], stages[2]]);
+  const addressResult = await company.run("fill_fields", { ...bulk, fields });
+  assert.equal(addressResult.resultingState, "completed-verified", JSON.stringify(addressResult));
+  assert.equal(addressResult.finalReadbackVerified, true);
+  assert.deepEqual(company.workers, []);
+  assert.deepEqual(company.writes.map(w => [w.action, w.aid, w.requirePlainLineEdit, w.expectedValue, w.value]),
+    fields.map(f => ["replace-edit-text", "window" + catalog[pageId].fields[f.fieldId].automationIdRelative, true, "", f.value]));
+  for (const step of fields) {
+    const changed = snapshot({ dirty: true, extraValues: { [step.fieldId]: step.value } });
+    const edit = fixture([clean, changed], { desk: {} });
+    const result = await edit.run("tracked_set_value", { ...single, ...step });
+    assert.equal(result.verified, true);
+    assert.equal(result.feld.nachherRaw, step.value);
+    assert.equal(edit.writes[0].expectedInputTick, 123);
+    assert.deepEqual(edit.workers, []);
+  }
+  const modified = fixture([stages[0], snapshot({ dirty: true, extraValues: { ...address, ort: "Musterort" } })]);
+  const conflict = await modified.run("tracked_set_value", { ...single, ...fields[1] });
+  assert.equal(conflict.kind, "interference");
+  assert.equal(conflict.outcomeUnknown, true);
+  assert.equal(modified.writes.length, 1);
+  assert.deepEqual(modified.workers, []);
+  const postcode = fixture([]);
+  await postcode.run("fill_fields", { ...bulk, fields: [fields[0], { ...fields[1], fieldId: "postleitzahl" }] });
+  assert.deepEqual(postcode.workers, ["bulk_action"]);
+  assert.deepEqual(postcode.writes, []);
   const rollback = fixture([clean, one, one, two, two, one, one, cleared, cleared]);
   const bad = await rollback.run("fill_fields", { ...bulk, fields: [name, { ...given, expectedAfter: "Unexpected" }] });
   assert.equal(bad.resultingState, "rolled-back-verified", JSON.stringify(bad));
