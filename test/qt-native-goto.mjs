@@ -120,13 +120,15 @@ try {
 function fixture(options = {}) {
   let current = options.start ?? "Start page", searchOpen = false, term = "", reads = 0, targetReads = 0, incompleteNativeReads = 0;
   let pendingReadObserved = false, pageGeneration = 0, queuedSearchReads = 0;
-  const actions = [], trace = [], route = [...(options.landings ?? ["Target page"])];
+  const actions = [], lookups = [], trace = [], route = [...(options.landings ?? ["Target page"])];
   const readyHeading = options.readyHeading ?? "Target page";
   const nodes = () => {
     const { nodes: value, add } = builder();
     const header = add("Group", "", "main.ClientFrameSSE.ClientHeader");
     if (!searchOpen || current === readyHeading) add("Text", current, "main.ClientFrameSSE.ClientHeader.QLabel", header);
-    const nav = add("Tree", "", "main.NavWidgetSSE", -1, { x: 10, y: 100, w: 240, h: 500 });
+    const nav = options.noNavigationTree ? -1
+      : add("Tree", "", "main.NavWidgetSSE", -1, { x: 10, y: 100, w: 240, h: 500, on: !options.disabledNavigationTree });
+    if (options.duplicateNavigationTree) add("Tree", "", "other.NavWidgetSSE");
     if (options.visibleTarget) add("TreeItem", options.navigationName ?? "Target page", "main.NavWidgetSSE", nav, { x: 20, y: 150 });
     if (current === readyHeading) {
       targetReads++;
@@ -153,8 +155,13 @@ function fixture(options = {}) {
     untitledWindows: [], visibleWindowCount: options.warning ? 1 : 0, productWindowCount: options.warning ? 1 : 0 });
   const client = {
     binding: { hwnd: 42, pid: 7 },
-    request: async operation => {
+    request: async (operation, args) => {
       if (operation === "window_inventory") return { durationMs: 1, result: inventory() };
+      if (operation === "navigation_lookup") {
+        lookups.push(structuredClone(args));
+        return { durationMs: 1, result: { ok: true, controllerBound: true, mutationAttempted: false,
+          ...structuredClone(options.navigationLookup) } };
+      }
       assert.equal(operation, "accessibility_snapshot"); reads++;
       if (options.snapshotHeadings) current = options.snapshotHeadings[Math.min(reads - 1, options.snapshotHeadings.length - 1)];
       trace.push({ event: "read", heading: current, actionCount: actions.length });
@@ -163,7 +170,8 @@ function fixture(options = {}) {
         return { durationMs: 2000, result: { ok: false, code: "GUI_QUEUE_TIMEOUT", error: "Read cancelled before dispatch",
           mutationAttempted: false, outcomeUnknown: false } };
       }
-      if (actions.at(-1)?.expectedName === "Suche schließen" && incompleteNativeReads < (options.incompleteNativeReads ?? 0)) {
+      if ((actions.at(-1)?.expectedName === "Suche schließen" || actions.at(-1)?.candidate)
+        && incompleteNativeReads < (options.incompleteNativeReads ?? 0)) {
         incompleteNativeReads++;
         return { durationMs: 1, result: { ok: false, code: "NATIVE_ACCESSIBILITY_INCOMPLETE", error: "Validation preview rebuilding" } };
       }
@@ -171,12 +179,26 @@ function fixture(options = {}) {
         pendingReadObserved = true; options.onPendingRead();
       }
       const result = snapshot(nodes());
+      if (options.navigationLookup) {
+        result.navigationModelProtocol = 1;
+        result.root = { aid: "main", name: options.windowTitle ?? "Synthetic case" };
+      }
       result.stats.truncated = Boolean(options.truncated || options.depthLimited);
       result.stats.depthLimited = Boolean(options.depthLimited);
       if (options.modal || options.warning && actions.length) { result.modalBlocked = true; result.windowEnabled = false; }
       return { durationMs: 1, result };
     },
     requestAcknowledged: async (operation, args) => {
+      if (operation === "navigation_go") {
+        actions.push(structuredClone(args));
+        if (options.rejectAction) return { durationMs: 1, receiptAcknowledged: false,
+          result: { ok: false, mutationAttempted: false, code: "navigation-model-stale", error: "Stale model path" } };
+        current = options.activationHeading ?? "Target page";
+        const result = { ok: true, controllerBound: true, mutationAttempted: true,
+          dispatch: "qt-navigation-model", physicalInputUsed: false };
+        if (options.lostAcknowledgment) throw new QtNativeAcknowledgmentError("Acknowledgment lost", "native-ack", result);
+        return { durationMs: 1, receiptAcknowledged: !options.missingReceipt, mutationAckMs: 1, result };
+      }
       assert.equal(operation, "accessibility_action"); assert.equal(args.expectedRootHwnd, 42);
       const target = nodes().find(node => node.rid === args.rid && node.aid === args.aid);
       assert(target); assert.equal(args.expectedName, target.name);
@@ -194,8 +216,107 @@ function fixture(options = {}) {
       return { durationMs: 1, receiptAcknowledged: true, mutationAckMs: 1, result: { ok: true, mutationAttempted: true } };
     },
   };
-  return { actions, trace, get reads() { return reads; }, run: args => executeQtNativeOperation("goto",
+  return { actions, lookups, trace, get reads() { return reads; }, run: args => executeQtNativeOperation("goto",
     { pageId: "synthetic.target", hwnd: 42, ...args }, { qtNativeClient: client }, options.timeoutMs ?? 8000, undefined, options.profile ?? knownProfile) };
+}
+// The scrollbar is bound to the exact navigation tree. Its model selection
+// remains verifiable even when the selected item scrolls out of accessibility.
+assert(isQtNativeOperation("tree_top"));
+assert(isQtNativeOperation("tree_scroll"));
+const treeBinding = { expectedRootHwnd: 42, expectedPid: 7, title: "Synthetic case",
+  aid: "main.NavWidgetSSE", rid: "42.42.4.1" };
+const range = { binding: "a".repeat(64), value: 17, maximum: 100, step: 3,
+  anchor: "b".repeat(64), visible: ["Old heading"] };
+const scrolled = { ...range, value: 41, anchor: "c".repeat(64),
+  visible: Array.from({ length: 35 }, (_, index) => "Row " + index) };
+async function treeFixture(operation, args, options = {}) {
+  const { nodes, add } = builder();
+  add("Tree", "", "main.NavWidgetSSE", -1, { on: !options.disabled });
+  add("TreeItem", "Old heading", "main.NavWidgetSSE", 0, { selected: true });
+  add("Tree", "", "main.UnrelatedCheckTree");
+  if (options.duplicate) add("Tree", "", "other.NavWidgetSSE");
+  const calls = [], writes = [], reads = [];
+  const controller = new AbortController();
+  const client = {
+    binding: { hwnd: 42, pid: 7, desktop: "SyntheticDesktop" },
+    request: async (name, payload) => {
+      calls.push(name);
+      if (name === "accessibility_snapshot") return { durationMs: 1,
+        result: { ...snapshot(nodes), root: { aid: "main", name: "Synthetic case" } } };
+      reads.push(payload);
+      if (options.cancel) controller.abort();
+      const state = reads.length === 1 ? options.before ?? range : options.readback ?? options.after ?? scrolled;
+      return { durationMs: 1, result: { ok: true, controllerBound: true, mutationAttempted: false, state } };
+    },
+    requestAcknowledged: async (name, payload) => {
+      calls.push(name);
+      writes.push(payload);
+      if (options.reject) return { durationMs: 1, receiptAcknowledged: false,
+        result: { ok: false, mutationAttempted: false, code: "stale", error: "Tree selection changed" } };
+      const reply = { ok: true, controllerBound: true, mutationAttempted: true, physicalInputUsed: false,
+        state: options.after ?? scrolled };
+      if (options.lost) throw new QtNativeAcknowledgmentError("Acknowledgment lost", "native-ack", reply);
+      return { durationMs: 1, receiptAcknowledged: !options.unconfirmed, result: reply };
+    },
+  };
+  const result = await executeQtNativeOperation(operation, { hwnd: 42, ...args }, { qtNativeClient: client },
+    5000, controller.signal, profile);
+  return { result, calls, writes, reads };
+}
+for (const [operation, args, direction, steps, target, limit] of [
+  ["tree_scroll", {}, "down", 8, 41, 30],
+  ["tree_scroll", { direction: "up", steps: 2 }, "up", 2, 11, 30],
+  ["tree_scroll", { direction: "down", steps: 80 }, "down", 80, 100, 30],
+  ["tree_scroll", { direction: "up", steps: 80 }, "up", 80, 0, 30],
+  ["tree_top", {}, "oben", 40, 0, 15],
+  ["tree_top", { steps: 1 }, "oben", 1, 0, 15],
+]) {
+  const { result, calls, writes, reads } = await treeFixture(operation, args, { after: { ...scrolled, value: target } });
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.equal(result.backend, "qt");
+  assert.equal(result.physicalInputUsed, false);
+  assert.equal(result.gerollt, direction);
+  assert.equal(result.schritte, steps);
+  assert.equal(result.bewegt, true);
+  assert.equal(result.ersterKnoten, "Row 0");
+  assert.equal(result.letzterKnoten, operation === "tree_top" ? undefined : "Row 34");
+  assert.deepEqual(result.sichtbareKnoten, scrolled.visible.slice(0, limit));
+  assert.deepEqual(calls, ["accessibility_snapshot", "tree_scroll_state", "tree_scroll", "tree_scroll_state"]);
+  assert.deepEqual(reads, [treeBinding, treeBinding]);
+  assert.deepEqual(writes, [{ ...treeBinding, before: range, target }]);
+}
+for (const [operation, before] of [["tree_top", { ...range, value: 0 }],
+  ["tree_scroll", { ...range, value: range.maximum }], ["tree_scroll", { ...range, maximum: 0, step: 0, value: 0 }]]) {
+  const { result, calls } = await treeFixture(operation, {}, { before, readback: before });
+  assert.equal(result.ok, true);
+  assert.equal(result.bewegt, false);
+  assert.deepEqual(calls, ["accessibility_snapshot", "tree_scroll_state", "tree_scroll_state"]);
+}
+for (const [args, options, kind] of [
+  [{ steps: 0 }, {}, "bad-args"], [{ steps: 81 }, {}, "bad-args"], [{ direction: "left" }, {}, "bad-args"],
+  [{ hwnd: 43 }, {}, "stale-window"], [{}, { duplicate: true }, "ambiguous"], [{}, { disabled: true }, "navigation-blocked"],
+  [{}, { cancel: true }, "aborted"], [{}, { before: { ...range, value: 101 } }, "native-contract"],
+  [{}, { before: { ...range, visible: [] } }, "native-contract"],
+]) {
+  const { result, writes } = await treeFixture("tree_scroll", args, options);
+  assert.equal(result.ok, false, kind);
+  assert.equal(result.kind, kind);
+  assert.deepEqual(writes, [], kind);
+}
+for (const [options, kind, unknown] of [
+  [{ reject: true }, "stale", false],
+  [{ lost: true }, "native-ack", true],
+  [{ unconfirmed: true }, "native-contract", true],
+  [{ after: { ...scrolled, anchor: range.anchor } }, "postcondition-failed", true],
+  [{ after: { ...scrolled, binding: "d".repeat(64) } }, "postcondition-failed", true],
+  [{ readback: range }, "interference", true],
+  [{ readback: { ...scrolled, visible: ["Different heading"] } }, "interference", true],
+]) {
+  const { result, writes } = await treeFixture("tree_scroll", {}, options);
+  assert.equal(result.ok, false, kind);
+  assert.equal(result.kind, kind);
+  assert.equal(result.outcomeUnknown, unknown);
+  assert.deepEqual(writes, [{ ...treeBinding, before: range, target: 41 }], "A scrollbar request must never be replayed");
 }
 assert(isQtNativeOperation("goto"));
 const already = fixture({ start: "Target page" });
@@ -233,6 +354,100 @@ for (const result of targetDriftResults) {
 const tree = fixture({ visibleTarget: true });
 assert.equal((await tree.run()).richtung, "Navigationsbaum"); assert.equal(tree.actions.length, 1);
 assert.equal(tree.actions[0].action, "activate-navigation-item");
+// The target has no visible tree item. Search and paging remain available, so
+// any second strategy after navigation_go would appear as an extra action.
+const candidate = { treeId: 31, modelId: 32, path: [{ row: 3, label: "Forms" }, { row: 0, label: "Target page" }] };
+const navigationLookup = { complete: true, visited: 12, hits: 1, candidate };
+const modelBinding = { expectedRootHwnd: 42, expectedPid: 7, title: "Synthetic case", heading: "Start page",
+  aid: "main.NavWidgetSSE", rid: "42.42.4.3", name: "Target page" };
+const model = fixture({ navigationLookup, incompleteReads: 1 });
+const reached = await model.run();
+assert.equal(reached.ok, true, JSON.stringify(reached));
+assert.equal(reached.richtung, "Navigationsmodell");
+assert.equal(reached.ueberschrift, "Target page");
+assert.equal(reached.schritte, 1);
+assert.equal(reached.physicalInputUsed, false);
+assert.deepEqual(reached.weg, ["Start page", "Qt-Navigationsmodell Forms / Target page"]);
+assert.deepEqual(model.lookups, [modelBinding]);
+assert.deepEqual(model.actions, [{ ...modelBinding, candidate }]);
+assert.equal(model.reads, 3, "The target heading alone must not replace the required field readback");
+for (const [invalidLookup, kind] of [
+  [{ candidate: { ...candidate, path: [{ row: 3, label: "Steuerdaten versenden" }, ...candidate.path] } }, "blocked"],
+  [{ candidate: { ...candidate, path: [{ row: 3, label: "Other page" }] } }, "native-contract"],
+  [{ complete: false }, "native-contract"],
+  [{ hits: 2 }, "native-contract"],
+  [{ visited: 1 }, "native-contract"],
+  // Real bridge refusals have no candidate, including a partial walk
+  // that has already encountered one exact match.
+  [{ complete: false, hits: 0, candidate: null }, "native-incomplete"],
+  [{ complete: false, hits: 1, candidate: null }, "native-incomplete"],
+  [{ complete: true, hits: 2, candidate: null }, "ambiguous"],
+  [{ complete: true, hits: 1, candidate: null }, "navigation-blocked"],
+  [{ visited: 0, hits: 1, candidate: null }, "native-contract"],
+]) {
+  const subject = fixture({ navigationLookup: { ...navigationLookup, ...invalidLookup } });
+  const result = await subject.run();
+  assert.equal(result.ok, false);
+  assert.equal(result.kind, kind);
+  assert.equal(result.phase, "navigation-model");
+  assert.equal(result.mutationAttempted, false);
+  assert.equal(result.outcomeUnknown, false);
+  assert.deepEqual(subject.lookups, [modelBinding]);
+  assert.deepEqual(subject.actions, [], "An unsafe path cannot dispatch an action or open the search");
+}
+for (const [code, outcomeUnknown] of [["navigation-model-stale", false], ["worker-isolation-lost", true]]) {
+  const subject = fixture({ navigationLookup: { ok: false, code, error: "Lookup failed", outcomeUnknown } });
+  const result = await subject.run();
+  assert.equal(result.ok, false);
+  assert.equal(result.kind, code);
+  assert.equal(result.mutationAttempted, false);
+  assert.equal(result.outcomeUnknown, outcomeUnknown);
+  assert.deepEqual(subject.lookups, [modelBinding]);
+  assert.deepEqual(subject.actions, [], "A failed lookup cannot dispatch a search or paging action");
+}
+for (const [options, kind] of [
+  [{ duplicateNavigationTree: true }, "ambiguous"],
+  [{ disabledNavigationTree: true }, "navigation-blocked"],
+  [{ windowTitle: "" }, "native-incomplete"],
+]) {
+  const subject = fixture({ navigationLookup, ...options });
+  const result = await subject.run();
+  assert.equal(result.ok, false);
+  assert.equal(result.kind, kind);
+  assert.equal(result.phase, "navigation-model");
+  assert.deepEqual(subject.lookups, []);
+  assert.deepEqual(subject.actions, [], "An unbound or unavailable tree cannot turn into a search");
+}
+for (const [options, kind, attempted] of [
+  [{ rejectAction: true }, "navigation-model-stale", false],
+  [{ lostAcknowledgment: true }, "native-ack", true],
+  [{ missingReceipt: true }, "native-contract", true],
+  [{ incompleteNativeReads: 1 }, "NATIVE_ACCESSIBILITY_INCOMPLETE", true],
+  [{ activationHeading: "Other page" }, "navigation-blocked", true],
+]) {
+  const subject = fixture({ navigationLookup, ...options });
+  const result = await subject.run();
+  assert.equal(result.ok, false, kind);
+  assert.equal(result.kind, kind);
+  assert.equal(result.phase, "navigation-model", kind);
+  assert.equal(result.mutationAttempted, attempted, kind);
+  assert.equal(result.outcomeUnknown, attempted, kind);
+  assert.deepEqual(subject.lookups, [modelBinding], kind);
+  assert.deepEqual(subject.actions, [{ ...modelBinding, candidate }], kind);
+}
+const absentModel = fixture({ navigationLookup: { complete: true, visited: 12, hits: 0, candidate: null } });
+assert.equal((await absentModel.run()).richtung, "Suche");
+assert.deepEqual(absentModel.lookups, [modelBinding]);
+assert.deepEqual(absentModel.actions.map(action => action.action), ["replace-edit-text", "press", "activate-table-cell", "press"]);
+const noTree = fixture({ navigationLookup, noNavigationTree: true });
+assert.equal((await noTree.run()).richtung, "Suche", "A form without a navigation tree retains its exact search route");
+assert.deepEqual(noTree.lookups, []);
+const visibleFirst = fixture({ navigationLookup, visibleTarget: true });
+assert.equal((await visibleFirst.run()).richtung, "Navigationsbaum");
+assert.deepEqual(visibleFirst.lookups, [], "A visible tree item takes priority over a collapsed model lookup");
+const pagingOnly = fixture({ navigationLookup });
+assert.equal((await pagingOnly.run({ useSearch: false })).richtung, "Weiter");
+assert.deepEqual(pagingOnly.lookups, [], "Explicit paging must not inspect the navigation model");
 const dynamicProfile = { ...knownProfile, pageObjectsCatalog: { ...knownProfile.pageObjectsCatalog,
   pages: { ...knownProfile.pageObjectsCatalog.pages, "synthetic.target": dynamicPage } } };
 const dynamicTree = fixture({ visibleTarget: true, navigationName: "Target page: Example", profile: dynamicProfile });
@@ -316,6 +531,7 @@ assert.equal(treeFailure.ok, false); assert.equal(treeFailure.outcomeUnknown, tr
 assert.equal(unchangedTree.actions.length, 1, "An unproved tree activation cannot start a search or be replayed");
 const search = fixture();
 assert.equal((await search.run()).richtung, "Suche");
+assert.deepEqual(search.lookups, [], "A package without the model protocol retains its exact search route");
 assert.deepEqual(search.actions.map(action => action.action), ["replace-edit-text", "press", "activate-table-cell", "press"]);
 const unchangedSearch = fixture({ noActivation: true });
 const searchFailure = await unchangedSearch.run();

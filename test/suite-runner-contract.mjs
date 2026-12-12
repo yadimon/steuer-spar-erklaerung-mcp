@@ -57,6 +57,7 @@ const expectedNames = [
   "table-native-step-contract", "table-cursor-step-contract",
   "worker-table-capability",
   "table-private-transport-contract", "table-native-mutation-contract", "table-profiled-row-contract",
+  "qt-native-fields", "qt-native-extra", "qt-native-ustva-direct", "qt-native-save",
   "table-mutation-target-contract", "table-typed-editor-contract",
   "table-add-checkbox-contract",
   "position-create",

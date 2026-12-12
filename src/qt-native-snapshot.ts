@@ -40,6 +40,10 @@ export function validateQtReceiptTableProof(proof: QtReceiptTableProof): void {
 }
 const snapshotSchema = z.object({
   ok: z.literal(true), controllerBound: z.literal(true), scope: z.literal("qt-accessibility-content"),
+  navigationModelProtocol: z.literal(1).optional(),
+  checkerStartProtocol: z.literal(1).optional(),
+  saveProtocol: z.literal(1).optional(),
+  rowGuard: z.literal(true).optional(),
   hwnd: integer.positive(), windowEnabled: z.boolean(), modalBlocked: z.boolean(), nodes: z.array(nodeSchema).max(5000),
   activeModalHwnd: integer.nonnegative().optional(),
   foreground: z.boolean().optional(),
@@ -62,15 +66,18 @@ export const MIN_READ_RETRY_BUDGET_MS = 2500;
 /** A fresh GUI-thread content tree with UIA-compatible runtime IDs. No UIA client or PowerShell process. */
 export async function readQtNativeSnapshot(
   client: QtNativeClient, args: Readonly<Record<string, unknown>>, timeoutMs: number, signal?: AbortSignal,
-  internal?: { tableProofAidSuffix: string },
+  internal?: { tableProofAidSuffix: string } | { rowGuard: true },
 ) {
   if (args.hwnd !== undefined && args.hwnd !== client.binding.hwnd) {
     throw new QtNativeTransportError("Requested window differs from the verified native session.", "stale-window");
   }
   const maxNodes = typeof args.maxNodes === "number" ? args.maxNodes : 4000;
+  const withProof = internal && "tableProofAidSuffix" in internal;
+  const rowGuard = internal && "rowGuard" in internal;
   const request = {
     maxNodes, ...(typeof args.toolTitle === "string" ? { toolTitle: args.toolTitle } : {}),
-    ...(internal ? { tableProof: { aidSuffix: internal.tableProofAidSuffix } } : {}),
+    ...(withProof ? { tableProof: { aidSuffix: internal.tableProofAidSuffix } } : {}),
+    ...(rowGuard ? { rowGuard: true } : {}),
     ...(typeof args.allowedModalTitle === "string" ? { allowedModalTitle: args.allowedModalTitle } : {}),
     ...(typeof args.allowedModalHwnd === "number" ? { allowedModalHwnd: args.allowedModalHwnd } : {}),
     ...(args.withValues === false ? { withValues: false } : {}),
@@ -106,9 +113,10 @@ export async function readQtNativeSnapshot(
     String(read.result.code ?? "native-read"), read.result.outcomeUnknown === true);
   const parsed = snapshotSchema.parse(read.result);
   const hasProof = Object.hasOwn(parsed, "tableProof");
-  if (internal && !hasProof) throw new QtNativeTransportError(
+  if (parsed.rowGuard && !rowGuard) throw new QtNativeTransportError("Unexpected partial row guard.", "native-contract");
+  if (withProof && !hasProof) throw new QtNativeTransportError(
     "The native package lacks the receipt table proof; rebuild or update the native package.", "native-contract");
-  if (!internal && hasProof) throw new QtNativeTransportError("An unrequested native table proof was returned.", "native-contract");
+  if (!withProof && hasProof) throw new QtNativeTransportError("An unrequested native table proof was returned.", "native-contract");
   if (parsed.tableProof) validateQtReceiptTableProof(parsed.tableProof);
   const invalid = (message: string) => { throw new QtNativeTransportError(message, "native-contract"); };
   if (args.toolTitle === undefined && parsed.hwnd !== client.binding.hwnd) invalid("Snapshot returned another window.");

@@ -320,7 +320,7 @@ Operation: `collect` (zustandsaendernd).
 
 **Dropdown-Optionen sicher lesen**
 
-Oeffnet genau eine ComboBox ueber ExpandCollapsePattern, liest die aktuell materialisierten, ihr zugeordneten Optionen und schliesst sie danach wieder ohne Auswahl.
+Liest den aktuellen Wert und die Optionen genau eines Dropdowns ohne Auswahl.
 
 Operation: `combo_options` (zustandsaendernd).
 
@@ -328,7 +328,7 @@ Operation: `combo_options` (zustandsaendernd).
 
 **Dropdown-Option verifiziert waehlen**
 
-Waehlt eine exakt beschriftete Option aus genau einer ComboBox.
+AENDERT STEUERDATEN.
 
 Operation: `combo_select` (destruktiv, drift-gesperrt).
 
@@ -718,9 +718,9 @@ Operation: `scroll_page` (zustandsaendernd).
 
 ### `sse_set_value`
 
-**[Fallback] Globales Suchfeld transaktional setzen**
+**[Fallback] Globales Suchfeld setzen und pruefen**
 
-[Fallback] Kompatibilitaetszugang nur fuer gezielte Suchfeldbedienung; fuer Seitennavigation sse_goto bevorzugen.
+[Fallback] Setzt oder leert nur das steuerneutrale globale SSE-Suchfeld.
 
 Operation: `set_value` (zustandsaendernd, drift-gesperrt).
 
@@ -760,7 +760,7 @@ Operation: `table_add` (destruktiv, drift-gesperrt).
 
 **Mehrere Tabellenzeilen in einem Auftrag anlegen**
 
-Legt 1 bis 50 Zeilen in einem Arbeitsprozess an.
+Legt 1 bis 50 Zeilen an.
 
 Operation: `table_add_rows` (destruktiv, drift-gesperrt).
 
@@ -808,7 +808,7 @@ Operation: `toggle` (destruktiv, drift-gesperrt).
 
 **[Fallback] Navigationsbaum kontrolliert rollen**
 
-[Fallback] Nur bei konkret fehlender spezialisierter Navigation; zuerst sse_goto verwenden.
+[Fallback] Zuerst sse_goto verwenden.
 
 Operation: `tree_scroll` (zustandsaendernd).
 
@@ -816,7 +816,7 @@ Operation: `tree_scroll` (zustandsaendernd).
 
 **[Fallback] Navigationsbaum nach oben rollen**
 
-[Fallback] Nur bei konkret benoetigter manueller Baumnavigation; zuerst sse_goto verwenden.
+[Fallback] Zuerst sse_goto verwenden.
 
 Operation: `tree_top` (zustandsaendernd).
 
@@ -830,9 +830,9 @@ Operation: `ui_state` (lesend).
 
 ### `sse_ustva_change_value`
 
-**UStVA-Wert transaktional aendern**
+**UStVA-Wert aendern und pruefen**
 
-Aendert ein katalogisiertes UStVA-Betrags- oder Korrekturfeld im gebundenen, zuvor hashverifiziert gesicherten Arbeitsfall mit exaktem Vorwert, Qt-Commit und Readback.
+AENDERT STEUERDATEN.
 
 Operation: `ustva_change_value` (destruktiv, drift-gesperrt).
 
@@ -840,7 +840,7 @@ Operation: `ustva_change_value` (destruktiv, drift-gesperrt).
 
 **Eindeutigen UStVA-Unterbereich oeffnen**
 
-Oeffnet einen UStVA-Unterbereich ueber dessen stabile AutomationId und verifiziert die exakte Zielseite.
+Navigiert von der UStVA-Uebersicht zu §13b, Vorsteuer, Kleinunternehmer-Angaben, steuerfreien oder nicht steuerbaren Umsaetzen.
 
 Operation: `ustva_open_section` (zustandsaendernd, drift-gesperrt).
 
@@ -856,7 +856,7 @@ Operation: `ustva_read` (lesend).
 
 **UStVA-Zeitraum sicher auswaehlen**
 
-Waehlt genau EIN UStVA-Dropdown ueber stabile semantische Schluessel: frequency, month oder quarter.
+AENDERT STEUERDATEN.
 
 Operation: `ustva_select_period` (destruktiv, drift-gesperrt).
 
@@ -864,7 +864,7 @@ Operation: `ustva_select_period` (destruktiv, drift-gesperrt).
 
 **UStVA-Kennzeichen sicher setzen**
 
-Setzt genau ein fachlich benanntes UStVA-Kennzeichen mit Vor-/Nachzustand, Fenster-, Fall- und Hashbindung.
+AENDERT STEUERDATEN.
 
 Operation: `ustva_set_flag` (destruktiv, drift-gesperrt).
 
@@ -1028,9 +1028,10 @@ Der MCP-Server gibt Clients diese Anweisung mit:
 >   ein Aufruf laeuft, darf der Mensch Maus und Tastatur nicht benutzen. Vor dem
 >   ersten solchen Aufruf einer Aufgabe darauf hinweisen. Werkzeuge ohne Marke
 >   stoeren seine Arbeit nicht.
-> - Fuer sse_table_update und sse_table_delete bei laufender Arbeit des Menschen focuslessOnly:true setzen.
+> - Fuer sse_table_add, sse_table_add_rows, sse_table_update und sse_table_delete
+>   bei laufender Arbeit des Menschen focuslessOnly:true setzen.
 >   Der Aufruf verwendet den fokusfreien Qt-Pfad oder endet vor dem Worker.
-> - sse_table_add_rows holt das Fenster nach vorn, sendet aber keine Eingabe und
+> - Der Worker fuer sse_table_add_rows holt das Fenster nach vorn, sendet aber keine Eingabe und
 >   ueberwacht keine: Eine Mausbewegung stoert nicht, Tasten des Menschen wuerden
 >   aber im Programm landen. Ob alles wie beauftragt steht, entscheidet der
 >   Tabellenzustand vor und nach dem Schreiben. Weicht er ab, frisch nachlesen und

@@ -9,8 +9,8 @@ Nachweis. Vorhandene Mechanismen werden erweitert; ihre Bindungs- und
 ## Aktueller Umsetzungsstand
 
 Die [Native-Matrix](../NATIVE-COVERAGE.md) führt jede der 103 Operationen.
-Die 22 dort als **Qt optional** markierten Operationen sind direkt an die
-optionale Qt-Brücke angeschlossen. Die folgende Bilanz ergänzt die Aufgaben; vorhandene
+Die dort als **Qt optional** markierten Operationen haben einen direkten
+Qt-Pfad für die jeweils aufgeführten Varianten. Die folgende Bilanz ergänzt die Aufgaben. Vorhandene
 Teilmechanismen erfüllen nicht automatisch deren gesamten Abnahmevertrag.
 `desktop_status` und `desktop_start` besitzen zusätzlich direkte Win32-Pfade im
 optionalen nativen Paket; `desktop_stop` nutzt dort Win32 und begrenztes COM-UIA.

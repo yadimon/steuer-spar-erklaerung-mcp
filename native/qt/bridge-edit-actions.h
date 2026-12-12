@@ -176,6 +176,8 @@ static Json replaceAccessibleEdit(QWidget *root, QAccessibleInterface *target, c
             || qobject_cast<QComboBox *>(live->parentWidget()) || !live->font().isCopyOf(font)
             || live->inputMask() != mask || live->maxLength() != maxLength)
             return noMutationError("stale", "The exact Qt line edit binding changed during preparation");
+        if (request.contains("expectedWindowTitle") && !qtFieldContextMatches(liveRoot, request))
+            return noMutationError("interference", "The exact field context changed during edit preparation");
         if (auto denied = requireEditMutationPermit(); !denied.is_null()) return denied;
         markNativeEdit(NativeEditPhase::SelectAllBefore);
         live->selectAll();
@@ -289,7 +291,15 @@ static Json toggleAccessibleCheckBox(QWidget *root, QAccessibleInterface *target
         return noMutationError("stale", "The exact Qt checkbox changed before dispatch");
     if (check->isChecked() == wanted) return {{"ok", true}, {"checked", wanted}};
     QPointer<QCheckBox> live(check);
-    mutationStarted = true;
+    if (request.contains("expectedWindowTitle")) {
+        const PreparedEditBinding binding{boundRoot, root, check, guiSession, currentNativeDispatchFence,
+            generation.load(), request.at("expectedName").get<std::string>()};
+        if (!preparedEditContextLive(binding) || !qtFieldContextMatches(root, request) || !preparedEditContextLive(binding)
+            || !live || !live->isEnabled() || !live->isVisible() || live->signalsBlocked() || live->isDown()
+            || live->isChecked() != request.at("expectedChecked").get<bool>())
+            return noMutationError("stale", "The bound checkbox changed before activation");
+        if (auto refusal = requireEditMutationPermit(); !refusal.is_null()) return refusal;
+    } else mutationStarted = true;
     check->click();
     if (!live) return error("stale", "The Qt checkbox disappeared during click");
     return {{"ok", true}, {"checked", live->isChecked()}};

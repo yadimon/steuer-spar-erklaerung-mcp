@@ -44,7 +44,8 @@ const GUARDED = new Set<string>([
 export function userInputPolicy(operation: SseApiOperation): SseUserInputPolicy {
   // Nur der ausdruecklich angeforderte Cursorlauf bedient das Fenster.
   if (operation === "table_read") return "hands-off-with-cursor-run";
-  if (operation === "table_update" || operation === "table_delete") return "hands-off-unless-focusless";
+  if (operation === "table_update" || operation === "table_delete" || operation === "table_add" || operation === "table_add_rows")
+    return "hands-off-unless-focusless";
   return GUARDED.has(operation) ? "hands-off" : "free";
 }
 

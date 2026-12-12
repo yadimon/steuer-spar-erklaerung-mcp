@@ -4,6 +4,7 @@ import { executeQtNativeUiState } from "../dist/qt-native-ui-state.js";
 import { QtNativeTransportError } from "../dist/qt-native-client.js";
 import { loadProductProfile } from "../dist/product-profiles.js";
 import { comparisonInvariantResidual, resultDetailsFromNodes } from "../dist/qt-native-projections.js";
+import { receiptGridFixture } from "./qt-native-receipt-grid-fixture.mjs";
 
 // Offline contract of the direct Qt ui_state projection: synthetic trees and a
 // fake bridge client, no window, no worker. Every assertion pins the worker's
@@ -88,7 +89,9 @@ const snapshotReply = spec => ({ durationMs: spec.durationMs, result: { ok: true
   hwnd: spec.hwnd, windowEnabled: true, modalBlocked: false, windowRect: spec.rect, nodes: spec.nodes,
   stats: spec.stats, exactMatches: {}, ...spec.overrides } });
 const mainSpec = (nodes, overrides = {}) => ({ durationMs: 2, hwnd: 42, rect: MAIN_RECT, nodes, stats: stats(nodes.length), overrides });
-const werteSpec = (overrides = {}) => ({ durationMs: 3, hwnd: 84, rect: WERTE_RECT, nodes: werteInfoTree(), stats: stats(13), overrides });
+const werteSpec = (overrides = {}) => ({ durationMs: 3, hwnd: 84, rect: WERTE_RECT, nodes: werteInfoTree(), stats: stats(13),
+  overrides: { tableProof: receiptGridFixture(werteInfoTree(), "obj_Wertetabelle"), ...overrides } });
+const gridArgs = { maxNodes: 5000, toolTitle: WERTE_INFO_TITLE, tableProof: { aidSuffix: "obj_Wertetabelle" } };
 
 function fakeClient(windows, main, tools = [], inventoryExtra = {}) {
   const log = [];
@@ -171,7 +174,7 @@ const blockedFingerprint = sha256('{"instance":{"pid":99,"hwnd":42},"heading":"S
   assert.deepEqual(log, [
     { operation: "window_inventory", args: {} },
     { operation: "accessibility_snapshot", args: { maxNodes: 5000 } },
-    { operation: "accessibility_snapshot", args: { maxNodes: 5000, toolTitle: WERTE_INFO_TITLE } },
+    { operation: "accessibility_snapshot", args: gridArgs },
   ]);
 }
 
@@ -344,11 +347,11 @@ const receiptEntry = { hwnd: 87, pid: 99, cls: "Qt692QWindowIcon", title: "Beleg
   assert.deepEqual(result.unsichereFenster.map(entry => [entry.hwnd, entry.art, entry.uiaError, entry.msaaReadOk]), [[84, "unbekannt", null, false]]);
   assert.equal(result.ergebnis.fensterOffen, true);
   assert.equal(result.ergebnis.verfuegbar, true);
-  assert.deepEqual(log.map(entry => entry.args), [{}, { maxNodes: 5000 }, { maxNodes: 5000, toolTitle: WERTE_INFO_TITLE }]);
+  assert.deepEqual(log.map(entry => entry.args), [{}, { maxNodes: 5000 }, gridArgs]);
 }
 // The inventory proves the Werte-Info; a truncated tool tree without its table reports it open but unreadable, never closed.
 {
-  const cut = { ...werteSpec(), nodes: [], stats: { ...stats(0), truncated: true } };
+  const cut = { ...werteSpec({ tableProof: null }), nodes: [], stats: { ...stats(0), truncated: true } };
   const { client } = fakeClient([MAIN_WINDOW, WERTE_WINDOW], mainSpec(mainTree(cleanNames)), [[WERTE_INFO_TITLE, cut]]);
   const result = await executeQtNativeUiState(client, {}, 5000, undefined, profile);
   assert.equal(result.ok, true);

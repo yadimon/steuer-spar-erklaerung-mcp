@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
+import { tmpdir } from "node:os";
+import { createApiExecutor } from "../dist/api-executor.js";
 import { executeTableCursorMutation } from "../dist/table-cursor-executor.js";
 import { loadProductProfile } from "../dist/product-profiles.js";
-import { QtNativeTransportError } from "../dist/qt-native-client.js";
+import { QtNativeAcknowledgmentError, QtNativeTransportError } from "../dist/qt-native-client.js";
+import { parseApiOperationResult } from "../dist/result-contract.js";
 
 const catalog = loadProductProfile("2025").pageObjectsCatalog;
 const heading = "Beiträge, Gebühren und Abgaben", tableName = "/.Bankgebuehren.Tab";
@@ -124,4 +127,184 @@ const restore = await run({ operation: "table_update", args: { ...editArgs, wert
 assert.equal(restore.result.rolledBack, true); assert.equal(restore.result.rollback.dirtyStateUnchanged, false);
 assert.equal(restore.writes.length, 2); assert.equal(restore.writes[1].value, "First");
 assert.equal(restore.writes[1].text, "Revised"); assert.equal(restore.writes[1].targetRid, fieldRid);
-console.log("table-profiled-row-contract: verified delayed deletion, preconditions, exact remaining cells and acknowledgment boundaries");
+
+// Exercise the public route, including the boundary between a missing capability
+// and a failed native attempt. All model images and receipts are independent of
+// the request payload, so a wrong row or amount cannot validate itself.
+const config = { profileId: "2025", caseDir: tmpdir(), workspaceDir: tmpdir(), documentsDir: tmpdir(),
+  resultDir: tmpdir(), backupsDir: tmpdir() };
+const appendArgs = { hwnd: 111, expectedPage: heading, sumLabel: "Summe", expectedBefore: "10,00" };
+const firstValues = ["", "28.02", "Third", "1.234,56"], secondValues = ["", "", "", "-4.56"];
+const single = { ...appendArgs, werte: firstValues };
+const batch = { ...appendArgs, zeilen: [{ werte: firstValues }, { werte: secondValues }], expectedAfter: "1.240,00" };
+const third = row("", "Third", "1.234,56");
+third[1] = cell("28.02");
+const plusOne = snapshot([...rows.slice(0, -1), third, rows.at(-1)], "1.244,56", "b");
+const plusTwo = snapshot([...plusOne.values.slice(0, -1), row("", "", "-4,56"), rows.at(-1)], "1.240,00", "c");
+const addReceipt = (row, cellRids) => ({ result: { ok: true, controllerBound: true, mutationAttempted: true,
+  row, cellRids, physicalInputUsed: false, targetForegroundBefore: false, targetForegroundAfter: false },
+  receiptAcknowledged: true });
+const receiptOne = addReceipt(2, { 1: rid, 2: fieldRid, 3: "42.111.4.-7" });
+const receiptTwo = addReceipt(3, { 3: "42.111.4.-8" });
+const refused = { result: { ok: false, code: "editor-open", mutationAttempted: false, outcomeUnknown: false },
+  receiptAcknowledged: false };
+async function append(operation, args, { ping = {}, models = [before, plusOne, plusTwo],
+  guards = [guard(false), guard(true), guard(true)], replies = [() => receiptOne, () => receiptTwo],
+  dependencies = qtNativeClient => ({ qtNativeClient }), workerCalls = [] } = {}) {
+  const writes = [], reads = [], worker = [];
+  const images = { ping: [{ ok: true, pid: 7, hwnd: 111, recoveryRequired: false, mutationAcknowledgmentRequired: false,
+    capabilities: { profiledRowAddProtocol: 1 }, ...ping }], table_snapshot: models, accessibility_snapshot: guards };
+  const qtNativeClient = { binding: { hwnd: 111, pid: 7 }, request: async op => {
+    reads.push(op);
+    return { result: images[op].shift(), durationMs: 1 };
+  }, requestAcknowledged: async (op, input) => {
+    writes.push({ op, ...input });
+    return replies.shift()();
+  } };
+  const execute = createApiExecutor(config, async (op, input) => {
+    worker.push({ op, input });
+    return { ok: true, backend: "worker" };
+  }, dependencies(qtNativeClient));
+  const result = parseApiOperationResult(operation, await execute(operation, args, 2000));
+  assert.deepEqual(worker, workerCalls, "Only an unsupported, non-strict request may reach the Worker");
+  assert.deepEqual(writes.map(write => [write.op, write.kind]), writes.map(() => ["profiled_row_mutation", "add"]));
+  return { result, reads, writes };
+}
+const singleAdded = await append("table_add", single);
+const batchAdded = await append("table_add_rows", { ...batch, focuslessOnly: true });
+for (const { result } of [singleAdded, batchAdded]) {
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.equal(result.backend, "qt");
+  assert.equal(result.verified, true);
+  assert.equal(result.resultingState, "completed-verified");
+  assert.equal(result.sumBefore, "10,00");
+  assert.equal(result.ungespeichertVorher, false);
+  assert.equal(result.ungespeichertNachher, true);
+  assert.equal(result.physicalInputUsed, false);
+  assert.equal(result.foregroundLeaseUsed, false);
+  assert.deepEqual(result.newCheckerMessages, []);
+}
+const addRequest = { op: "profiled_row_mutation", kind: "add", expectedRootHwnd: 111, expectedPid: 7, objectId: 8,
+  modelId: 9, tableAid: before.cursorFocusBinding.tableAid, modelFingerprint: "a".repeat(64), summary: "10,00",
+  windowTitle: "Synthetic window", dirty: false, row: 2, column: 3, date: "28.02", description: "Third", value: "1234,56" };
+assert.deepEqual(singleAdded.writes, [addRequest]);
+assert.equal(singleAdded.result.sumAfter, "1.244,56");
+assert.equal(singleAdded.result.tableBinding.row, 2);
+assert.deepEqual(singleAdded.result.geaenderteSpalten, [1, 2, 3]);
+assert.deepEqual(singleAdded.result.zellen.map(c => [c.rid, c.ist]), [[rid, "28.02"], [fieldRid, "Third"], ["42.111.4.-7", "1.234,56"]]);
+assert.deepEqual(batchAdded.writes, [addRequest, { ...addRequest, modelFingerprint: "b".repeat(64), summary: "1.244,56",
+  dirty: true, row: 3, date: "", description: "", value: "-4,56" }]);
+assert.equal(batchAdded.result.sumAfter, "1.240,00");
+assert.equal(batchAdded.result.completedCount, 2);
+assert.equal(batchAdded.result.requestedCount, 2);
+assert.deepEqual(batchAdded.result.zeilen.map(entry => [entry.index, entry.modelRow, entry.zellen.map(c => c.spalte)]),
+  [[0, 2, [1, 2, 3]], [1, 3, [3]]]);
+assert.deepEqual(batchAdded.result.mutationPostProof, { schemaVersion: 1, method: "qt-item-model", outcome: "appended-exact",
+  rowsBefore: 3, rowsAfter: 5, beforeFingerprint: "a".repeat(64), afterFingerprint: "c".repeat(64) });
+
+for (const [operation, args] of [["table_add", single], ["table_add_rows", batch]]) {
+  for (const [options, kind] of [
+    [{ dependencies: () => ({}) }, "focusless-unavailable"],
+    [{ ping: { capabilities: { profiledRowMutationProtocol: 1 } } }, "focusless-unavailable"],
+    [{ ping: { recoveryRequired: true } }, "precondition-failed"],
+    [{ ping: { mutationAcknowledgmentRequired: true } }, "precondition-failed"],
+  ]) {
+    const denied = await append(operation, { ...args, focuslessOnly: true }, options);
+    assert.equal(denied.result.kind, kind);
+    assert.equal(denied.result.mutationStarted, false);
+    assert.equal(denied.result.resultingState, "unchanged");
+    assert.deepEqual(denied.writes, []);
+  }
+  const mismatch = await append(operation, { ...args, expectedAfter: "1.240,01" });
+  assert.equal(mismatch.result.proofCheck, "append-expected-total");
+  assert.deepEqual(mismatch.reads, []);
+  assert.deepEqual(mismatch.writes, []);
+  const staleSum = await append(operation, args, { models: [{ ...before, summary: "10,01" }] });
+  assert.equal(staleSum.result.proofCheck, "append-initial-table");
+  assert.deepEqual(staleSum.writes, []);
+  const pendingAck = await append(operation, args, { ping: { mutationAcknowledgmentRequired: true } });
+  assert.equal(pendingAck.result.proofCheck, "append-session");
+  assert.deepEqual(pendingAck.reads, ["ping"]);
+  assert.deepEqual(pendingAck.writes, []);
+  const fallback = await append(operation, { ...args, focuslessOnly: false }, { ping: { capabilities: {} },
+    workerCalls: [{ op: operation, input: args }] });
+  assert.equal(fallback.result.backend, "worker");
+  assert.deepEqual(fallback.writes, []);
+}
+const invalidTail = await append("table_add_rows", { ...batch, focuslessOnly: true,
+  zeilen: [batch.zeilen[0], { werte: ["", "31.02", "Invalid", "-4,56"] }] });
+assert.equal(invalidTail.result.kind, "focusless-unavailable");
+assert.deepEqual(invalidTail.reads, []);
+assert.deepEqual(invalidTail.writes, []);
+const editorOpen = await append("table_add", single, { replies: [() => refused] });
+assert.equal(editorOpen.result.kind, "editor-open");
+assert.equal(editorOpen.result.mutationStarted, false);
+assert.equal(editorOpen.result.outcomeUnknown, false);
+assert.deepEqual(editorOpen.writes, [addRequest]);
+
+function assertUncertain(result) {
+  assert.equal(result.ok, false);
+  assert.equal(result.verified, false);
+  assert.equal(result.kind, "row-outcome-unknown");
+  assert.equal(result.outcomeUnknown, true);
+  assert.equal(result.resultingState, "unknown");
+  assert.equal(result.reconciliationRequired, true);
+  assert.equal(result.retryable, false);
+  assert.equal(result.rollback, undefined);
+}
+for (const [reply, started] of [
+  [() => ({ ...receiptOne, receiptAcknowledged: false }), true],
+  [() => addReceipt(3, receiptOne.result.cellRids), true],
+  [() => addReceipt(2, { 1: rid, 2: rid, 3: fieldRid }), true],
+  [() => addReceipt(2, { 1: rid, 3: fieldRid }), true],
+  [() => ({ ...receiptOne, result: { ...receiptOne.result, controllerBound: false } }), true],
+  [() => { throw new QtNativeAcknowledgmentError("Lost receipt", "native-ack", receiptOne.result); }, true],
+  [() => { throw new QtNativeTransportError("Lost reply", "native-connection", true); }, null],
+]) {
+  const failed = await append("table_add", single, { replies: [reply] });
+  assertUncertain(failed.result);
+  assert.equal(failed.result.mutationStarted, started);
+  assert.deepEqual(failed.writes, [addRequest]);
+}
+const altered = structuredClone(plusOne);
+altered.values[0][2] = cell("Foreign change");
+const wrongNet = structuredClone(plusOne);
+wrongNet.values[2][6].edit = "1.234,55";
+const wrongDate = structuredClone(plusOne);
+wrongDate.values[2][1].display = "27.02";
+const wrongDefault = structuredClone(plusOne);
+wrongDefault.values[2][4].checkState = 2;
+const wrongWindow = guard(true);
+wrongWindow.root.name = "Other synthetic window";
+for (const [options, check] of [
+  [{ models: [before, altered] }, "append-untouched-model"],
+  [{ models: [before, wrongNet] }, "append-gross-net"],
+  [{ models: [before, wrongDate] }, "append-text-readback"],
+  [{ models: [before, wrongDefault] }, "append-defaults"],
+  [{ models: [before, { ...plusOne, summary: "1.244,55" }] }, "append-total-readback"],
+  [{ guards: [guard(false), flagged] }, "append-checker"],
+  [{ guards: [guard(false), guard(false)] }, "append-window-dirty"],
+  [{ guards: [guard(false), wrongWindow] }, "append-window-dirty"],
+]) {
+  const failed = await append("table_add_rows", batch, options);
+  assertUncertain(failed.result);
+  assert.equal(failed.result.proofCheck, check);
+  assert.equal(failed.result.completedCount, 0);
+  assert.deepEqual(failed.result.zeilen, []);
+  assert.deepEqual(failed.writes, [addRequest], "A failed postcondition must stop the batch at its first row");
+}
+const triple = { ...batch, zeilen: [...batch.zeilen, { werte: ["", "", "", "1,00"] }], expectedAfter: "1.241,00" };
+for (const options of [
+  { replies: [() => receiptOne, () => refused] },
+  { replies: [() => receiptOne, () => ({ ...receiptTwo, receiptAcknowledged: false })] },
+  { models: [before, plusOne, { ...plusTwo, summary: "1.240,01" }] },
+]) {
+  const partial = await append("table_add_rows", triple, options);
+  assertUncertain(partial.result);
+  assert.equal(partial.result.mutationStarted, true);
+  assert.equal(partial.result.requestedCount, 3);
+  assert.equal(partial.result.completedCount, 1);
+  assert.deepEqual(partial.result.zeilen, batchAdded.result.zeilen.slice(0, 1));
+  assert.deepEqual(partial.writes, batchAdded.writes, "No third row, automatic rollback or retry after a partial batch");
+}
+console.log("table-profiled-row-contract: verified deletion, updates, single and batch additions, postconditions and acknowledgment boundaries");

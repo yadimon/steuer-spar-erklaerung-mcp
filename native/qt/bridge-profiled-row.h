@@ -1,5 +1,6 @@
 #pragma once
 #include <QtCore/QRegularExpression>
+#include <QtCore/QDate>
 
 // Bind the business table and its own page header and save button. None of
 // these checks depends on whichever application currently owns OS input.
@@ -81,18 +82,19 @@ static Json profiledRowMutation(QWidget *root, const Json &request) {
     };
     const bool remove = request.at("kind") == "delete";
     const bool description = request.at("kind") == "description";
-    if ((!remove && !description && request.at("kind") != "amount") || request.at("expectedRootHwnd") != config.window
+    const bool add = request.at("kind") == "add";
+    if ((!remove && !description && !add && request.at("kind") != "amount") || request.at("expectedRootHwnd") != config.window
         || request.at("expectedPid") != GetCurrentProcessId()
         || profiledRowHeading(root) != QStringLiteral("Beiträge, Gebühren und Abgaben"))
         return reject("The bound window or profiled row operation does not match");
-    const auto windowMatches = [&] {
+    const auto windowMatches = [&](bool checkDirty = true) {
         auto *iface = QAccessible::queryAccessibleInterface(root);
         const auto buttons = root->findChildren<QAbstractButton *>(QStringLiteral("tb_sichern"));
         return (!request.value("requireBackground", false) || GetForegroundWindow() != reinterpret_cast<HWND>(config.window))
             && iface && iface->isValid() && accessibleText(iface->text(QAccessible::Name)) == request.at("windowTitle")
             && buttons.size() == 1 && buttons.front()->isVisible()
             && QString::fromStdString(tableSummaryAccessibleId(buttons.front())).endsWith(QStringLiteral(".MainToolBar.tb_sichern"))
-            && buttons.front()->isEnabled() == request.at("dirty");
+            && (!checkDirty || buttons.front()->isEnabled() == request.at("dirty"));
     };
     if (!windowMatches()) return reject("The case window or its save state changed");
     const QPointer<QTableView> view = qobject_cast<QTableView *>(resolve(request, root));
@@ -117,6 +119,60 @@ static Json profiledRowMutation(QWidget *root, const Json &request) {
     const QPointer<QAbstractItemModel> model = view->model();
     const int row = request.at("row").get<int>(), column = request.at("column").get<int>();
     const int rows = before.at("rows").get<int>();
+    if (add) {
+        if (row < 0 || row != rows - 1 || rows >= 1000 || column != 3 || !before.at("hiddenRows").empty())
+            return reject("Expected one visible, trailing input row");
+        const auto &slot = before.at("values").at(row);
+        const Json empty = Json::array({"", "", "", "0,00", nullptr, "0", "0,00"});
+        const int flags[] = {35, 35, 35, 35, 49, 35, 1};
+        for (int i = 0; i < 7; ++i) {
+            const auto &cell = slot.at(i);
+            if (cell.at("flags") != flags[i] || cell.at("display") != empty.at(i) || cell.at("edit") != empty.at(i)
+                || (i == 4 ? cell.at("checkState") != 0 : !cell.at("checkState").is_null()))
+                return reject("The input row has unexpected defaults or permissions");
+        }
+        const auto date = QString::fromStdString(request.at("date"));
+        const auto name = QString::fromStdString(request.at("description"));
+        const auto amount = QString::fromStdString(request.at("value"));
+        static const QRegularExpression currency(QStringLiteral("\\A-?(?:0|[1-9][0-9]{0,9}),[0-9]{2}\\z"));
+        static const QRegularExpression text(QStringLiteral("\\A[^\\x00-\\x1f\\x7f]{0,160}\\z"));
+        if (!currency.match(amount).hasMatch() || amount == QStringLiteral("0,00") || amount == QStringLiteral("-0,00")
+            || !text.match(name).hasMatch() || (!date.isEmpty() && !QDate::fromString(date + QStringLiteral(".2025"),
+                QStringLiteral("dd.MM.yyyy")).isValid())) return reject("Invalid untaxed row");
+        const QPointer<QWidget> owner(root);
+        const auto bound = [&] { return owner && view && model && view->model() == model && owner->isEnabled()
+            && !QApplication::activeModalWidget() && !QApplication::activePopupWidget()
+            && profiledRowHeading(owner) == QStringLiteral("Beiträge, Gebühren und Abgaben"); };
+        const auto wasForeground = GetForegroundWindow() == reinterpret_cast<HWND>(config.window);
+        const QPersistentModelIndex first = model->index(row, 3);
+        if (!first.isValid() || !bound() || !windowMatches()) return reject("The page changed before appending");
+        preparation.check();
+        if (auto refusal = requireEditMutationPermit(); !refusal.is_null()) return refusal;
+        Json rids = Json::object();
+        for (int field : {3, 1, 2}) {
+            const auto &value = field == 3 ? amount : field == 1 ? date : name;
+            if (value.isEmpty()) continue;
+            if (!bound() || !first.isValid() || first.row() != row || model->rowCount() != (field == 3 ? rows : rows + 1))
+                return uncertain("The table changed while adding a row");
+            const QPersistentModelIndex index = model->index(row, field);
+            const auto prior = QString::fromStdString(empty.at(field));
+            if (!index.isValid() || index.data(Qt::EditRole).toString() != prior || index.data(Qt::DisplayRole).toString() != prior
+                || !index.flags().testFlag(Qt::ItemIsEditable) || !bound() || !windowMatches(field == 3)
+                || !model || !index.isValid() || index.model() != model.data() || index.row() != row || index.column() != field
+                || !first.isValid() || first.model() != model.data() || first.row() != row || first.column() != 3
+                || !model->setData(index, value, Qt::EditRole) || !bound() || !first.isValid() || first.row() != row)
+                return uncertain("The model did not accept the requested field");
+        }
+        if (model->rowCount() != rows + 1) return uncertain("The input row was not materialized exactly once");
+        TableModelReadScope resultScope(view);
+        for (int field : {1, 2, 3}) {
+            if ((field == 1 && date.isEmpty()) || (field == 2 && name.isEmpty())) continue;
+            rids[std::to_string(field)] = profiledRowCellRid(view, row, field);
+            resultScope.check();
+        }
+        return {{"ok", true}, {"row", row}, {"cellRids", rids}, {"targetForegroundBefore", wasForeground},
+            {"targetForegroundAfter", GetForegroundWindow() == reinterpret_cast<HWND>(config.window)}, {"physicalInputUsed", false}};
+    }
     if (row < 0 || row >= rows - 1 || column < 0 || column >= 7 || view->isRowHidden(row))
         return reject("The target is not an existing visible data row");
     const auto &cells = before.at("values").at(row);
@@ -124,8 +180,13 @@ static Json profiledRowMutation(QWidget *root, const Json &request) {
     const auto flags = source.at("flags").get<int>();
     if ((flags & 33) != 33 || (flags & 16) != 0 || !source.at("checkState").is_null()
         || source.at("display") != request.at("text") || !cells.at(0).at("display").is_string()
-        || cells.at(0).at("display") == "" || cells.at(0).at("display") != cells.at(0).at("edit"))
+        || cells.at(0).at("display") != cells.at(0).at("edit"))
         return reject("The target cell identity changed");
+    // The model keeps Nr. blank on new entries. Only a populated, non-slot
+    // row with an exact public cell identity can be targeted in this state.
+    if (cells.at(0).at("display") == "" && (!request.contains("targetRid") || request.at("text") == ""
+        || (cells.at(2).at("display") == "" && cells.at(3).at("display") == "0,00")))
+        return reject("The unnumbered row needs a populated cell and its exact runtime ID");
     const auto rid = profiledRowCellRid(view, row, column);
     if (request.contains("targetRid") && request.at("targetRid") != rid)
         return noMutationError("stale", "The target cell runtime ID changed");

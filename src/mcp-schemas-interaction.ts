@@ -28,8 +28,8 @@ const RESULT_ROW_LABEL = z.string().regex(/\S/u, "Ergebniszeilen brauchen eine n
  * bricht er ab, ohne etwas zu aendern.
  */
 const USTVA_EXPECTED_PAGE = () => z.string().min(1).optional().describe(
-  "Seitenueberschrift aus sse_ustva_read (Feld 'page'); spart die zusaetzliche Seitenlesung und " +
-  "wird vor der Aenderung geprueft.",
+  "Seitenueberschrift aus sse_ustva_read (Feld 'page'). Die API prueft sie vor der Aktion. " +
+  "Bei manuellen Uebersichtsfeldern liest sie zusaetzlich das Kennzeichen fuer manuelle Erfassung.",
 );
 
 export const SSE_MCP_INTERACTION_SCHEMAS = {
@@ -97,8 +97,8 @@ export const SSE_MCP_INTERACTION_SCHEMAS = {
       "z. B. aus sse_get_value oder sse_snapshot; muss zum aktuell gebundenen Suchfeld passen",
     ),
     expectedBefore: z.string().describe("Exakter unmittelbar erwarteter Suchtext; leerer String ist erlaubt"),
-    value: z.string().describe("Neuer Wert"),
-    expectedAfter: z.string().describe("Exakter erwarteter Suchtext nach ValuePattern-Readback"),
+    value: z.string().describe("Einzeiliger Suchtext, zum Leeren einen leeren String angeben"),
+    expectedAfter: z.string().describe("Exakt erwarteter Suchtext nach dem Schreiben. Beim Qt-Backend identisch mit value"),
     hwnd: WINDOW_HANDLE.optional(),
   }).strict(),
   "sse_change_field": z.object({
@@ -204,8 +204,8 @@ export const SSE_MCP_INTERACTION_SCHEMAS = {
     contains: z.boolean().optional().describe("Teilstringsuche fuer name statt exakter Uebereinstimmung"),
     hwnd: WINDOW_HANDLE.optional(),
     expectedCurrent: z.string().describe("Exakter aktuell erwarteter Wert, leerer String ist erlaubt"),
-    value: z.string().describe("Exakte Optionsbeschriftung"),
-    expectedAfter: z.string().describe("Exakter erwarteter Wert nach Auswahl und Qt-Readback"),
+    value: z.string().describe("Exakte, nicht leere Optionsbeschriftung aus sse_combo_options"),
+    expectedAfter: z.string().describe("Exakt erwarteter Anzeigetext nach der Auswahl. Beim Qt-Backend identisch mit value"),
     pid: PROCESS_ID.optional(),
     expectedCaseRef: CASE_REF().optional(),
     expectedCaseHash: SHA256().optional(),
@@ -229,7 +229,7 @@ export const SSE_MCP_INTERACTION_SCHEMAS = {
     expectedPage: USTVA_EXPECTED_PAGE(),
     expectedBefore: z.boolean().describe("Exakt erwarteter aktueller Kennzeichenstatus"),
     value: z.boolean().describe("Gewuenschter Kennzeichenstatus"),
-    expectedAfter: z.boolean().describe("Exakt erwarteter Status nach Readback"),
+    expectedAfter: z.boolean().describe("Exakt erwarteter Status nach dem Setzen. Beim Qt-Backend identisch mit value"),
     hwnd: WINDOW_HANDLE.optional(),
     pid: PROCESS_ID.optional(),
     expectedCaseRef: CASE_REF(),
@@ -245,8 +245,8 @@ export const SSE_MCP_INTERACTION_SCHEMAS = {
     ]).describe("Stabiles fachliches UStVA-Betragsfeld"),
     expectedPage: USTVA_EXPECTED_PAGE(),
     expectedBefore: z.string().describe("Exakt erwarteter formatierter Vorwert"),
-    value: z.string().describe("Neuer fachlicher Betragswert"),
-    expectedAfter: z.string().describe("Exakt erwarteter formatierter Wert nach Readback"),
+    value: z.string().describe("Neuer Betrag in deutscher Schreibweise mit hoechstens zwei Nachkommastellen"),
+    expectedAfter: z.string().describe("Exakter Anzeigetext nach der Eingabe. Beim Qt-Backend muss der Betrag centgenau mit value uebereinstimmen"),
     manualInputConfirmed: z.literal(true).optional()
       .describe("Fuer manuelle Haupt-, §13b- und Vorsteuerwerte nur nach bewusster manueller Eingabeentscheidung true"),
     acknowledgeSharedManualAmounts: z.literal(true).optional().describe(

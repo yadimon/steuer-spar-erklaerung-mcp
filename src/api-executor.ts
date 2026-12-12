@@ -24,7 +24,6 @@ import {
 import { bindGotoTarget, defaultProfilesRoot, loadProductProfile } from "./product-profiles.js";
 import { executeLocalPageObjects } from "./page-objects-executor.js";
 import type { ScenarioExecutor } from "./scenario.js";
-import { executeUstvaOperation, isUstvaOperation } from "./ustva-executor.js";
 import { createResourcePathRedactor } from "./resources.js";
 import { configuredArgs, resourceRoots, type ConfiguredArguments } from "./configured-args.js";
 import { ensureWorkspace } from "./workspace.js";
@@ -34,7 +33,8 @@ import { executeLocalVerify } from "./verify-executor.js";
 import { executeLocalWorkingCopy } from "./working-copy-executor.js";
 import { executeLocalBackup } from "./backup-executor.js";
 import { executeLocalArchive } from "./archive-executor.js";
-import { executeQtNativeOperation, isQtNativeOperation, type QtNativeExecutorDependencies } from "./qt-native-executor.js";
+import { createQtNativeRouting } from "./qt-native-routing.js";
+import type { QtNativeExecutorDependencies } from "./qt-native-executor.js";
 import { executeTableCursorRead, executeTableCursorMutation } from "./table-cursor-executor.js";
 import { executeTableAddSeek } from "./table-add-seek.js";
 
@@ -115,6 +115,7 @@ export function createApiExecutor(
   ensureWorkspace(roots.documents!);
   ensureWorkspace(roots.backups!);
   const redactPaths = createResourcePathRedactor(roots);
+  const qt = createQtNativeRouting(config, profile, dependencies, (result, refs) => withResourceIdentity(redactPaths, result, refs));
   const receiptLease = /^[A-F0-9]{64}$/u.test(config.interactiveReceiptLeaseToken ?? "");
 
   const executeWorkerFallback = async (
@@ -187,20 +188,12 @@ export function createApiExecutor(
       if (operation === "table_read" && args.readMode === "grid" && args.noKeys === false) {
         return operationError("readMode:grid ist ein reiner Leser und kann nicht mit noKeys:false kombiniert werden.", "bad-args");
       }
-      if (operation === "get_value" && args.selectorNamespace === "qt-object"
-        && !dependencies.qtNativeClient && !dependencies.qtNativeClientFor) {
-        return operationError("selectorNamespace:qt-object erfordert ein konfiguriertes Qt-Backend.", "bad-args");
-      }
       if (operation === "desktop_status" && dependencies.nativeDesktopStatus) {
         return redactPaths(await win32(() => dependencies.nativeDesktopStatus!(timeoutMs ?? DEFAULT_OPERATION_TIMEOUT_MS, signal)));
       }
-      if (isQtNativeOperation(operation)
-        && !(operation === "get_value" && args.selectorNamespace === "uia")
-        && !(operation === "table_read" && (args.noKeys === false || args.readMode === "grid"))
-        && (dependencies.qtNativeClient || dependencies.qtNativeClientFor)) {
-        const executeNative = () => executeQtNativeOperation(operation, args, dependencies, timeoutMs, signal, profile, internalUstvaPage);
-        return redactPaths(await (telemetry?.enabled ? telemetry.runQtNative(executeNative) : executeNative()));
-      }
+      const direct = await qt.direct(operation, args, timeoutMs, signal, internalUstvaPage,
+        (nested, input, remaining, abort) => executeOperation(nested, input, remaining, abort, false, false, nested === "page"));
+      if (direct) return direct;
       if (operation === "capabilities") {
         return {
           ok: true,
@@ -333,12 +326,6 @@ export function createApiExecutor(
           ),
         ));
       }
-      if (isUstvaOperation(operation)) {
-        return await executeUstvaOperation(operation, args, timeoutMs, signal,
-          (nested, nestedArgs, remaining, nestedSignal) => executeOperation(
-            nested, nestedArgs, remaining, nestedSignal, false, false, nested === "page",
-          ));
-      }
       if (operation === "case_create") {
         return redactPaths(await executeCaseCreate(args, timeoutMs, signal, {
           execute: executeOperation,
@@ -368,6 +355,11 @@ export function createApiExecutor(
         });
       }
       const configured = configuredArgs(operation, args, config);
+      if (operation === "save" || operation === "checker_run" || operation === "table_add" || operation === "table_add_rows") {
+        const route = await qt.profiled(operation, configured, timeoutMs, signal);
+        if ("result" in route) return route.result;
+        timeoutMs = route.timeoutMs;
+      }
       if (operation === "table_read" && args.noKeys === false) {
         return withResourceIdentity(redactPaths,
           await executeTableCursorRead(configured.args, worker, dependencies, timeoutMs, signal), configured.resourceRefs);

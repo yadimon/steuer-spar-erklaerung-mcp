@@ -1,52 +1,65 @@
 # Native-Abdeckung je API-Operation
 
-Diese Matrix zählt den implementierten Qt-DLL-Pfad getrennt vom funktionalen
-Live-Stand. Maßgeblich sind [Operationskatalog](../src/api-contract.ts),
-[Executor](../src/api-executor.ts) und [Testledger](../test/operation-coverage.json).
-Der Live-Stand ist historisch aggregiert. Er belegt weder einen Wechsel des
-Backends noch einen vollständigen erneuten Lauf auf der aktuellen Paketversion.
-Die [Stable-Abnahme](entwicklung/stable-freigabe.md) beschreibt die zusätzlich
-benötigten Nachweise pro Version, Produktbuild und Zugang.
+Von den 103 API-Operationen haben **43 mindestens einen implementierten Qt-Pfad**.
+Die Zahl umfasst auch Teilabdeckung, zusammengesetzte Abläufe und gesperrte
+Testpfade. Sie sagt nichts darüber aus, welcher Anteil der Aufrufe ohne Worker
+auskommt. Maßgeblich sind [Operationskatalog](../src/api-contract.ts),
+[API-Executor](../src/api-executor.ts), [Backend-Auswahl](../src/qt-native-routing.ts)
+und [Qt-Executor](../src/qt-native-executor.ts).
 
 | Kennzahl | Anzahl |
 | --- | ---: |
 | API-Operationen | 103 |
-| Direkt an den optionalen Qt-DLL-Pfad angeschlossen | 24 |
-| Ohne direkten Qt-DLL-Pfad | 79 |
-| Zusätzliche direkte Win32-Operationen im optionalen nativen Paket | 2 |
-| Zusätzliche Win32-/COM-UIA-Operationen im optionalen nativen Paket | 1 |
+| Mit optionalem Qt-DLL-Pfad, einschließlich Teilabdeckung | 43 |
+| Davon im Qt-Executor registriert | 33 |
+| Davon Speichern mit aktuellem Pfadnachweis | 1 |
+| Davon profilierter Prüferstart | 1 |
+| Davon UStVA-Kompositionen | 4 |
+| Davon profilierte Zeilenschreiboperationen | 4 |
+| Ohne Qt-DLL-Pfad | 60 |
+| Davon direkte Win32-Operationen | 2 |
+| Davon Win32-/COM-UIA-Operationen | 1 |
+| Davon ohne eigenen nativen Pfad | 57 |
 | Funktional live belegt, unabhängig vom Backend | 97 |
 | Live nur auf dem Fehlerpfad belegt | 6 |
 | Live ungetestet | 0 |
 
-**Qt optional** bedeutet: Der normale Runtime-Pfad ist implementiert, wird aber
-nur mit `qtNativeRuntime` und einem separat gebauten kompatiblen Paket aktiv.
-Ohne diese Konfiguration gilt der bestehende Ausführungspfad. **Nicht umgestellt**
-bedeutet ausschließlich, dass kein direkter Qt-DLL-Handler angeschlossen ist;
-die Operation kann über Node, den Worker oder eine Komposition bereits funktionieren.
-**Win32 optional** bezeichnet `desktop_status` und `desktop_start`: direkte
-Systemoperationen ohne PowerShell, UIA oder DLL-Injektion. Der Status prüft Marker,
-Prozessversion und Desktopfenster. Der Start prüft Profil/Fall, bindet den Prozess
-atomar an ein Job Object und übergibt ihn nach exklusivem Marker-Readback.
-Startdialoge und unbekannte Ausgänge bleiben explizit. Die Startintegration ist
-synthetisch samt öffentlichem HTTP-Pfad und zusätzlich mit einer Herstellerfallkopie,
-frischem Qt-Seiten-Readback und normalem Beenden geprüft. Weitere Startmodi und
-Dialogzustände benötigen eigene Nachweise. Diese Win32-Pfade zählen separat.
-**Win32/UIA optional** bezeichnet `desktop_stop`: ein externer C++-Helfer
-liest den Speichern-Zustand und begrenzte Dialogbäume über COM-UIA, schließt ohne
-physische Eingabe und beobachtet das gehaltene Prozessobjekt bis zum Ende.
-Er speichert nie. Explizites Verwerfen, eindeutige Schaltflächen, Übermittlungssperren
-und der exklusive Eigentumsmarker bleiben erforderlich. Die neue Stop-Integration
-hat eigene synthetische Tests und drei öffentliche HTTP-Zyklen auf einer unveränderten
-Herstellerfallkopie. Tatsächliche SSE-Speicherdialoge benötigen getrennte Live-Nachweise.
-Sie ist keine zusätzliche Qt-DLL-Operation.
-Insbesondere Dateioperationen benötigen keine DLL in SSE. Die Zahlen sind keine
-gewichtete Fortschritts- oder Produktabdeckung und keine Laufzeitzusage.
+Der funktionale Live-Stand stammt aus dem [Testledger](../test/operation-coverage.json).
+Er fasst historische Läufe auf allen Backends zusammen. Eine funktional belegte
+Operation kann ihren Nachweis über den Worker erbracht haben. Die
+[Stable-Abnahme](entwicklung/stable-freigabe.md) beschreibt die zusätzlich
+benötigten Nachweise pro Version, Produktbuild und Zugang.
 
-Die vorhandene C#-Hilfsbibliothek `sse-native.dll` gehört zum Worker. Sie ist
-nicht die neue C++-Qt-Brücke `sse-qt-read.dll` im SSE-Prozess. Ihre bisherigen
-UIA-/Win32-Funktionen zählen hier nicht als Qt-Umstellung. Auch native Discovery,
-Broker und Transportquittungen sind Infrastruktur, keine zusätzlichen API-Kommandos.
+**Qt optional** setzt `qtNativeRuntime` und ein separat gebautes kompatibles
+Paket voraus. Jede API-Operation zählt höchstens einmal. Die Zuordnung setzt
+einen eigenen Handler oder einen ausdrücklich für die Operation vorgesehenen
+Qt-Ablauf voraus. Einzelne native Teilschritte eines Worker-Plans zählen nicht
+zusätzlich. Profilgrenzen, Aufrufvarianten und die Freigabe für interaktive
+Belegaktionen gelten weiter. **Nicht umgestellt** kennzeichnet Operationen
+ohne eigenen nativen Pfad. Dazu gehören auch lokale Node-Dateioperationen,
+die keine DLL in SSE benötigen.
+
+**Win32 optional** umfasst `desktop_status` und `desktop_start`. Sie prüfen
+Markierung, Prozess und Desktopfenster beziehungsweise binden nach Profil- und
+Fallprüfung den Prozess an ein Job Object. Der Start übergibt den Prozess nach
+exklusiver Prüfung der Eigentumsmarkierung. Startdialoge und unklare Ausgänge
+bleiben explizit. Für die Startintegration gibt es synthetische Tests und
+einen öffentlichen HTTP-Lauf mit einer Herstellerfallkopie, frischer
+Qt-Seitenlesung und normalem Beenden. Weitere Startmodi und Dialogzustände
+benötigen eigene Nachweise.
+
+**Win32/UIA optional** umfasst `desktop_stop`. Der externe C++-Helfer liest
+Speicherstatus und begrenzte Dialogbäume über COM-UIA, schließt ohne physische
+Eingabe und beobachtet das gehaltene Prozessobjekt bis zum Ende. Er speichert
+nie. Explizites Verwerfen, eindeutige Schaltflächen, Übermittlungssperren und
+die exklusive Eigentumsmarkierung bleiben erforderlich. Die Stop-Integration
+hat synthetische Tests und drei öffentliche HTTP-Zyklen auf einer unveränderten
+Herstellerfallkopie. Tatsächliche SSE-Speicherdialoge benötigen getrennte
+Live-Nachweise.
+
+Die C#-Hilfsbibliothek `sse-native.dll` gehört zum Worker. Als Qt-Pfad zählt
+die C++-Brücke `sse-qt-read.dll` im SSE-Prozess. Native Fenstererkennung, Broker
+und Transportquittungen sind gemeinsame Infrastruktur.
 
 ## Vollständiger Katalog
 
@@ -60,19 +73,19 @@ Broker und Transportquittungen sind Infrastruktur, keine zusätzlichen API-Komma
 | `case_hash` | Dateien und API | Nicht umgestellt | funktional belegt |
 | `center_cases` | Programm und Fenster | Nicht umgestellt | funktional belegt |
 | `center_refresh` | Programm und Fenster | Nicht umgestellt | funktional belegt |
-| `check` | Prüfen und Steuerwissen | Nicht umgestellt | funktional belegt |
-| `checker_close` | Prüfen und Steuerwissen | Nicht umgestellt | funktional belegt |
+| `check` | Prüfen und Steuerwissen | **Qt optional** (aktuelle Seite) | funktional belegt |
+| `checker_close` | Prüfen und Steuerwissen | **Qt optional** (Ergebnisleiste) | funktional belegt |
 | `checker_detail` | Prüfen und Steuerwissen | Nicht umgestellt | funktional belegt |
 | `checker_open` | Prüfen und Steuerwissen | Nicht umgestellt | funktional belegt |
 | `checker_reset` | Prüfen und Steuerwissen | Nicht umgestellt | funktional belegt |
 | `checker_results` | Prüfen und Steuerwissen | **Qt optional** | funktional belegt |
-| `checker_run` | Prüfen und Steuerwissen | Nicht umgestellt | funktional belegt |
+| `checker_run` | Prüfen und Steuerwissen | **Qt optional** (Teilabdeckung, nur `Gew` und `GewErfass`) | funktional belegt |
 | `click` | Felder und Bedienung | Nicht umgestellt | funktional belegt |
 | `click_point` | Felder und Bedienung | Nicht umgestellt | funktional belegt |
 | `close` | Programm und Fenster | Nicht umgestellt | funktional belegt |
 | `collect` | Seite und Navigation | Nicht umgestellt | funktional belegt |
-| `combo_options` | Felder und Bedienung | Nicht umgestellt | funktional belegt |
-| `combo_select` | Felder und Bedienung | Nicht umgestellt | funktional belegt |
+| `combo_options` | Felder und Bedienung | **Qt optional** (gebundenes Qt-Modell) | funktional belegt |
+| `combo_select` | Felder und Bedienung | **Qt optional** (eindeutige Modelloption) | funktional belegt |
 | `desktop_start` | Programm und Fenster | **Win32 optional** | funktional belegt |
 | `desktop_status` | Programm und Fenster | **Win32 optional** | funktional belegt |
 | `desktop_stop` | Programm und Fenster | **Win32/UIA optional** | funktional belegt |
@@ -83,7 +96,7 @@ Broker und Transportquittungen sind Infrastruktur, keine zusätzlichen API-Komma
 | `file_dialog_select` | Felder und Bedienung | Nicht umgestellt | funktional belegt |
 | `fill_fields` | Felder und Bedienung | Nicht umgestellt | funktional belegt |
 | `find` | Seite und Navigation | **Qt optional** | funktional belegt |
-| `get_value` | Felder und Bedienung | **Qt optional** | funktional belegt |
+| `get_value` | Felder und Bedienung | **Qt optional** (außer explizitem UIA-Zugriff) | funktional belegt |
 | `goto` | Seite und Navigation | **Qt optional** | funktional belegt |
 | `health` | Programm und Fenster | Nicht umgestellt | funktional belegt |
 | `help` | Seite und Navigation | **Qt optional** | funktional belegt |
@@ -92,7 +105,7 @@ Broker und Transportquittungen sind Infrastruktur, keine zusätzlichen API-Komma
 | `launch` | Programm und Fenster | Nicht umgestellt | funktional belegt |
 | `list_cases` | Dateien und API | Nicht umgestellt | funktional belegt |
 | `make_working_copy` | Dateien und API | Nicht umgestellt | funktional belegt |
-| `menu` | Felder und Bedienung | Nicht umgestellt | funktional belegt |
+| `menu` | Felder und Bedienung | **Qt optional** (Teilabdeckung, nur Menüleiste) | funktional belegt |
 | `menu_click` | Felder und Bedienung | Nicht umgestellt | funktional belegt |
 | `menu_close` | Felder und Bedienung | Nicht umgestellt | funktional belegt |
 | `page` | Seite und Navigation | **Qt optional** | funktional belegt |
@@ -100,46 +113,46 @@ Broker und Transportquittungen sind Infrastruktur, keine zusätzlichen API-Komma
 | `position_create` | Felder und Bedienung | Nicht umgestellt | funktional belegt |
 | `positions` | Seite und Navigation | **Qt optional** | funktional belegt |
 | `product_info` | Programm und Fenster | Nicht umgestellt | funktional belegt |
-| `read_full` | Seite und Navigation | Nicht umgestellt | funktional belegt |
+| `read_full` | Seite und Navigation | **Qt optional** (Teilabdeckung bei Einführung) | funktional belegt |
 | `read_page` | Seite und Navigation | **Qt optional** | funktional belegt |
 | `read_table` | Seite und Navigation | **Qt optional** | funktional belegt |
-| `receipt_manager_action` | Belege | **Qt optional** | funktional belegt |
+| `receipt_manager_action` | Belege | **Qt optional** (interne Testfreigabe) | funktional belegt |
 | `receipt_manager_bulk_upsert` | Belege | Nicht umgestellt | funktional belegt |
-| `receipt_manager_classification_options` | Belege | **Qt optional** | funktional belegt |
-| `receipt_manager_classify` | Belege | Qt optional | funktional belegt |
+| `receipt_manager_classification_options` | Belege | **Qt optional** (interne Testfreigabe) | funktional belegt |
+| `receipt_manager_classify` | Belege | **Qt optional** (interne Testfreigabe) | funktional belegt |
 | `receipt_manager_delete` | Belege | Nicht umgestellt | funktional belegt |
 | `receipt_manager_import` | Belege | Nicht umgestellt | funktional belegt |
-| `receipt_manager_link` | Belege | **Qt optional** | funktional belegt |
+| `receipt_manager_link` | Belege | **Qt optional** (interne Testfreigabe) | funktional belegt |
 | `receipt_manager_list` | Belege | **Qt optional** | funktional belegt |
-| `receipt_manager_read` | Belege | **Qt optional** | funktional belegt |
-| `receipt_manager_update` | Belege | **Qt optional** | funktional belegt |
-| `result_details` | Seite und Navigation | Nicht umgestellt | funktional belegt |
-| `save` | Speichern | Nicht umgestellt | funktional belegt |
+| `receipt_manager_read` | Belege | **Qt optional** (interne Testfreigabe) | funktional belegt |
+| `receipt_manager_update` | Belege | **Qt optional** (interne Testfreigabe) | funktional belegt |
+| `result_details` | Seite und Navigation | **Qt optional** (Werte-Info) | funktional belegt |
+| `save` | Speichern | **Qt optional** | funktional belegt |
 | `save_as` | Speichern | Nicht umgestellt | funktional belegt |
 | `scenario_run` | Dateien und API | Nicht umgestellt | funktional belegt |
 | `screenshot` | Seite und Navigation | Nicht umgestellt | funktional belegt |
 | `scroll` | Seite und Navigation | Nicht umgestellt | funktional belegt |
-| `scroll_page` | Seite und Navigation | Nicht umgestellt | funktional belegt |
-| `set_value` | Felder und Bedienung | Nicht umgestellt | funktional belegt |
+| `scroll_page` | Seite und Navigation | **Qt optional** (Formularbereich) | funktional belegt |
+| `set_value` | Felder und Bedienung | **Qt optional** (nur globale Suche) | funktional belegt |
 | `snapshot` | Seite und Navigation | **Qt optional** | funktional belegt |
 | `snapshot_compare` | Seite und Navigation | Nicht umgestellt | funktional belegt |
 | `subpages` | Seite und Navigation | **Qt optional** | funktional belegt |
-| `table_add` | Tabellen | Nicht umgestellt | funktional belegt |
-| `table_add_rows` | Tabellen | Nicht umgestellt | funktional belegt |
+| `table_add` | Tabellen | **Qt optional** (profilierte Einzelanlage) | funktional belegt |
+| `table_add_rows` | Tabellen | **Qt optional** (profilierte Mehrfachanlage) | funktional belegt |
 | `table_delete` | Tabellen | **Qt optional** (profilierte Tabelle) | funktional belegt |
-| `table_read` | Tabellen | **Qt optional** | funktional belegt |
+| `table_read` | Tabellen | **Qt optional** (Teilabdeckung nach Lesemodus) | funktional belegt |
 | `table_update` | Tabellen | **Qt optional** (profilierte Felder) | funktional belegt |
 | `tax_knowledge_search` | Prüfen und Steuerwissen | Nicht umgestellt | funktional belegt |
 | `toggle` | Felder und Bedienung | Nicht umgestellt | funktional belegt |
 | `tracked_set_value` | Felder und Bedienung | Nicht umgestellt | funktional belegt |
-| `tree_scroll` | Seite und Navigation | Nicht umgestellt | funktional belegt |
-| `tree_top` | Seite und Navigation | Nicht umgestellt | funktional belegt |
+| `tree_scroll` | Seite und Navigation | **Qt optional** | funktional belegt |
+| `tree_top` | Seite und Navigation | **Qt optional** | funktional belegt |
 | `ui_state` | Seite und Navigation | **Qt optional** | funktional belegt |
-| `ustva_change_value` | UStVA | Nicht umgestellt | funktional belegt |
-| `ustva_open_section` | UStVA | Nicht umgestellt | funktional belegt |
+| `ustva_change_value` | UStVA | **Qt optional** (UStVA-Komposition) | funktional belegt |
+| `ustva_open_section` | UStVA | **Qt optional** (UStVA-Komposition) | funktional belegt |
 | `ustva_read` | UStVA | **Qt optional** | funktional belegt |
-| `ustva_select_period` | UStVA | Nicht umgestellt | funktional belegt |
-| `ustva_set_flag` | UStVA | Nicht umgestellt | funktional belegt |
+| `ustva_select_period` | UStVA | **Qt optional** (UStVA-Komposition) | funktional belegt |
+| `ustva_set_flag` | UStVA | **Qt optional** (UStVA-Komposition) | funktional belegt |
 | `vast_apply` | VaSt | Nicht umgestellt | nur Fehlerpfad |
 | `vast_dialog_read` | VaSt | Nicht umgestellt | nur Fehlerpfad |
 | `vast_mapping_options` | VaSt | Nicht umgestellt | nur Fehlerpfad |
@@ -156,58 +169,93 @@ Broker und Transportquittungen sind Infrastruktur, keine zusätzlichen API-Komma
 | `workspace_file_write_text` | Dateien und API | Nicht umgestellt | funktional belegt |
 | `workspace_status` | Dateien und API | Nicht umgestellt | funktional belegt |
 
-## Noch erforderliche Integration
+## Reichweite und offene Nachweise
 
-- Seiten- und Orientierungsoperationen benötigen eine vollständige Ergebnisprojektion,
-  eindeutige Referenzen und eigene Live-Paritätsprüfungen. `snapshot` hat einen
-  Qt-Accessibility-Handler mit UIA-kompatiblen Referenzen; `find`, `read_page`,
-  `subpages`, `page`, `help`, `read_table`, `checker_results` und `ui_state`
-  verwenden ihn bereits und sind gegen die Worker-Projektionen synthetisch
-  geprüft; ihre unabhängige Live-Parität auf mehreren Produktseiten steht aus.
-  `read_full`, `scroll_page` und die Dialogbeschreibung bleiben offen, weil sie
-  Rollen oder fremde Fenster benötigen. `read_table` ist nicht `table_read`.
-- Schreiboperationen benötigen Fall-/Seiten-/Vorwertbindung, normalen SSE-Commit,
-  frischen Readback und die jeweils geforderten Summen-/Ergebnisprüfungen.
-  `set_value` bleibt auf das globale Suchfeld begrenzt.
-- Navigation muss die tatsächlich erreichte Seite bestätigen; eine Auswahl oder
-  ein ausgelöstes Signal reicht nicht. `goto` prüft über denselben vollständigen
-  Qt-Baum die Überschrift, alle katalogisierten Pflichtfelder sowie profilierte
-  Tabellen und sämtliche Kontrollsummen. Speichern muss Datei und Abschluss prüfen.
-- Tabellenanlage/-löschung und Belege benötigen zusätzlich Struktur-, Identitäts-,
-  Duplikat- und Wiederherstellungsregeln. Ein einzelner Zellschreibpfad deckt sie nicht ab.
-- Ende, Dateien und zusammengesetzte Abläufe werden gesondert optimiert;
-  eine schnelle Teiloperation belegt nicht den vollständigen Ablauf.
+### Lesen, Navigation und Bedienung
 
-Die ausgelieferte Qt-Brücke enthält gebundene Navigation und begrenzte
-Belegmutationen; allgemeine Feld-/Tabellenmutationen und Speichern bleiben auf
-den bestehenden Transaktionswegen. `known_page_state`, die read-only-Listenansicht
-`positions`, `ustva_read`, `receipt_manager_list`, `page`, `ui_state`, `help`,
-`read_table` und `checker_results` sind dabei katalog- bzw. snapshotgebundene Pfade.
-Die snapshotgebundenen Pfade lesen den persistenten Qt-Accessibility-Snapshot,
-bilden katalogisierte Felder, Epoch-Bindung, das bestehende fachliche
-UStVA-Modell beziehungsweise die Seiten-, Hilfe-, Tabellen-, Prüfer- und
-Zustandsprojektionen des Workers ab und führen keine Mutation aus; die Belegliste
-bleibt an das exakte nichtmodale Tool-Fenster gebunden, und `ui_state` liest die
-Werte-Info nur über ihren exakten Titel. Fremde Dialoge beschreibt keiner dieser
-Pfade: `page` scheitert bereits bei einem nicht katalogisierten Fenster des
-gebundenen Prozesses, `help`, `read_table` und `checker_results` bei einem
-modalen Dialog fail-closed, und `ui_state` führt ihn als nicht lesbares Fenster. `receipt_manager_action` und
-`receipt_manager_read` verwenden dagegen ausschließlich jeweils eine exakt
-katalog- und Runtime-ID-gebundene, quittierte und reversible Qt-Aktion im GUI-Thread.
-Der Detailfingerprint ist eine kanonische Bindung der sieben profilierten Werte,
-damit native Reads und workerbasierte Folgeoperationen denselben Guard verwenden.
-`receipt_manager_update` verwendet die gleiche Bindung für seine quittierten
-Widget-Commits. Es prüft alle Detailwerte erneut sowie die vollständige Liste,
-die übrigen Belege, Fenster und Dirty-State. Unklare Ergebnisse werden nicht
-wiederholt; eine Wiederherstellung ist nur für frisch belegte eigene Werte erlaubt.
-Ein Prototyp oder ein statisch gefundenes Herstellersymbol
-ändert den Status dieser Matrix erst nach Integration und passendem Nachweis.
+- `tree_top` und `tree_scroll` bewegen die vertikale Bildlaufleiste des
+  Navigationsbaums ohne physische Eingabe. Auswahl, Modell und Endposition
+  werden geprüft. `goto` kann eingeklappte Ziele über eindeutige Modellpfade öffnen.
+- `save` bindet eine vorhandene Datei an den aktuellen vollständigen Pfad,
+  den Hash und den Schalter „Sichern“. Gekürzte Titel ohne aktuellen
+  Qt-Dateipfad, geöffnete Suche, Korrekturaufträge und Fälle mit vorhandenem
+  oder unklarem Übermittlungsvermerk bleiben beim Worker.
+
+- `menu` liest ohne Menünamen und ohne `alle=true` die Hauptmenüs von links
+  nach rechts. Das Öffnen eines Menüs und das Auslesen aller Untermenüs
+  bleiben beim Worker. `get_value` mit `selectorNamespace: "uia"` verwendet
+  ebenfalls den Worker.
+- `scroll_page` prüft den gebundenen Formularbereich und die tatsächlich
+  erreichte Position. `read_full` führt die Zeilen der einzelnen Ansichten
+  zusammen und prüft nach dem Rollen die Rückkehr zum Seitenanfang.
+  Auf der Einführung sind nur die über Qt zugänglichen Zeilen lesbar.
+  Das eingebettete Dokument kann unvollständig bleiben.
+- `result_details` kann die Werte-Info bei Bedarf öffnen. Es prüft dann den
+  Speicherstatus erneut. `ui_state` liest nur eine bereits geöffnete
+  Werte-Info. Beide prüfen die sichtbaren Zellen gegen das Tabellenmodell,
+  bevor sie Vollständigkeit melden.
+- `check` liest die aktuelle Seite einschließlich vorhandener Prüfhinweise.
+  `checker_results` liest den globalen Prüfer. `checker_close` schließt
+  ausschließlich seine Ergebnisleiste und prüft Seite und Speicherstatus.
+  Der [profilierte Prüferstart](../src/qt-native-checker-run.ts) gilt für
+  `Gew` und `GewErfass` mit zulässigem Falljahr und im Fenstertitel erkennbarem
+  Falltyp. Eine aktive Leiste wird nur gelesen. Vor dem Start prüft die Brücke,
+  dass der Befehl `business_checker_toolbar` ausgeschaltet ist. Andere
+  Fallarten bleiben beim Worker. Nach dem Auslösen gibt es keinen zweiten Versuch.
+- `goto` prüft die erreichte Seite mit Überschrift, Pflichtfeldern, profilierten
+  Tabellen und Kontrollsummen. Dialoge und fremde Fenster bleiben gesonderte
+  Aufgaben. Ein blockierender Dialog kann die Seitenlesung verhindern.
+  Für die Parität mit dem Worker sind weiterhin unabhängige Vergleiche auf
+  verschiedenen Produktseiten erforderlich.
+
+### Feldänderungen, UStVA und Tabellen
+
+- `combo_options` liest die Einträge des gebundenen Modells. `combo_select`
+  prüft Seite, Vorwert und eindeutige aktive Option. Nach der Auswahl müssen
+  Modellposition und angezeigter Text stimmen. `set_value` ist auf die globale
+  Suche mit aktueller Runtime-ID begrenzt.
+- Die [UStVA-Kompositionen](../src/ustva-executor.ts) nutzen für den Zeitraum
+  `combo_select` und für Kennzeichen, Beträge und Abschnittswechsel
+  [private Qt-Schritte](../src/qt-native-ustva-direct.ts). Die allgemeinen
+  öffentlichen Operationen `toggle`, `tracked_set_value` und `click` bleiben
+  beim Worker. Änderungen sind an Katalog, Fall, Seite und Vorwert gebunden.
+  Für manuelle Felder gelten zusätzlich die jeweiligen Eingabebedingungen.
+- `read_table` projiziert die sichtbare Tabelle aus dem Seitenbaum.
+  `table_read` liest im direkten Pfad das Qt-Modell. Der Modus
+  `readMode: "grid"` verwendet den Worker. `noKeys: false` führt über den
+  eigenen Cursor-Ablauf mit Worker-Beteiligung.
+- Die vier profilierten Zeilenschreiboperationen gelten für die Tabelle
+  „Beiträge, Gebühren und Abgaben“ mit der Kontrollsumme „Summe“.
+  [Einzel- und Mehrfachanlage](../src/table-profiled-add.ts) erlauben
+  unbesteuerte Einträge mit Betrag sowie optional Datum und Bezeichnung.
+  Jede Zeile wird einzeln bestätigt und zurückgelesen.
+  [Änderung und Löschung](../src/table-profiled-row.ts) benötigen eine
+  eindeutig gebundene Zeile. Änderungen betreffen jeweils die Bezeichnung
+  oder einen Betrag ohne Steueranteil. Mit `focuslessOnly: true` endet ein
+  nicht unterstützter Auftrag vor dem Worker. Bereits ausgelöste Änderungen
+  werden bei unklarem Ausgang nicht wiederholt.
+
+### Belege und weitere Abläufe
+
+Im normalen Betrieb ist für den BelegManager ausschließlich
+`receipt_manager_list` freigegeben. Die sechs weiteren implementierten
+Qt-Pfade benötigen eine [interne interaktive Testfreigabe](../src/receipt-interaction-policy.ts).
+Die Liste bleibt an das exakte nichtmodale Werkzeugfenster gebunden.
+Die Detailansicht bindet sieben profilierte Werte in einem gemeinsamen
+Fingerabdruck. `receipt_manager_update` prüft alle Detailwerte erneut sowie
+die vollständige Liste, die übrigen Belege, Fenster und den Speicherstatus.
+Eine Wiederherstellung ist nur für frisch belegte eigene Werte erlaubt.
+
+Speichern, Beenden und zusammengesetzte Abläufe benötigen eigene
+Abschlussprüfungen. Ein schneller Teilschritt belegt keinen vollständigen
+Ablauf. Ein Prototyp oder ein statisch gefundenes Herstellersymbol ändert
+den Status dieser Matrix erst nach Integration und passendem Nachweis.
 
 ## Nachweise und Pflege
 
 Paketbindung, Konfiguration und Prüfgrenzen stehen in [NATIVE-QT.md](NATIVE-QT.md).
-[VERIFIKATION.md](VERIFIKATION.md) trennt Offline-, Live- und Leistungsnachweise;
-der [Backlog](entwicklung/automations-backlog.md) nennt die offenen Abnahmekriterien.
+[VERIFIKATION.md](VERIFIKATION.md) trennt Offline-, Live- und Leistungsnachweise.
+Der [Backlog](entwicklung/automations-backlog.md) nennt die offenen Abnahmekriterien.
 Laufzeiten werden über `npm run perf:api-mega` und passende Einzelszenarien gemessen,
 mit Erstbindung, warmen Aufrufen und verifiziertem Abschluss getrennt.
 

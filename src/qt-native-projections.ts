@@ -269,18 +269,19 @@ export function resultDetailsFromNodes(
   nodes: readonly QtSnapshotNode[],
   stats: { truncated: boolean; cyc: number; err?: number; depthLimited?: boolean; valErr?: number; scrollErr?: number },
   windowKnownOpen = false,
+  modelRows?: readonly string[][],
 ): ResultDetails {
   const allData = containerDescendants(nodes, RESULT_TABLE_SUFFIX, "DataItem", "Table");
-  const unpositioned = allData.filter(node => node.w <= 0 || node.h <= 0);
+  const unpositioned = modelRows ? [] : allData.filter(node => node.w <= 0 || node.h <= 0);
   const data = allData.filter(node => node.w > 0 && node.h > 0).sort(byPosition);
   const headers = containerDescendants(nodes, RESULT_TABLE_SUFFIX, "Header", "Table")
     .filter(node => node.w > 0 && node.h > 0).sort((a, b) => a.x - b.x).map(node => node.name);
   const table = findContainerNode(nodes, RESULT_TABLE_SUFFIX, "Table");
   // Qt's UIA provider exposes no scroll pattern for item views, so the worker observes a null
   // scroll state here as well and can only report an incomplete vertical range when one exists.
-  const scrollIncomplete = table !== null && table.scroll !== null;
+  const scrollIncomplete = !modelRows && table !== null && table.scroll !== null;
   const windowOpen = table !== null || windowKnownOpen;
-  if (!data.length) {
+  if (!data.length && !modelRows?.length) {
     return {
       verfuegbar: false, fensterOffen: windowOpen, anzahl: 0, vollstaendig: false, zeilen: [], unvollstaendigeZeilen: [],
       nichtPositionierteZellenAnzahl: unpositioned.length, uiaKopfzeilen: headers, kopfVollstaendig: headers.length === 4,
@@ -294,11 +295,16 @@ export function resultDetailsFromNodes(
   for (const node of data) groups.set(node.y, [...(groups.get(node.y) ?? []), node]);
   const rows: ResultDetailRow[] = [], malformed: { y: number; cells: string[] }[] = [], invariantErrors: ResultDetailRow[] = [];
   let invariantChecked = 0;
-  for (const y of [...groups.keys()].sort((a, b) => a - b)) {
-    const cells = [...groups.get(y)!].sort((a, b) => a.x - b.x);
-    if (cells.length !== 4) { malformed.push({ y, cells: cells.map(cell => cell.name) }); continue; }
+  // A full grid proof already supplies the four visible columns in display order.
+  const values = modelRows ?? [...groups.keys()].sort((a, b) => a - b).flatMap(y => {
+    const cells = [...groups.get(y)!].sort((a, b) => a.x - b.x).map(cell => cell.name);
+    if (cells.length !== 4) { malformed.push({ y, cells }); return []; }
+    return [cells];
+  });
+  for (const cells of values) {
+    if (cells.length !== 4) throw new QtNativeTransportError("Invalid values-info grid row.", "native-contract");
     const row: ResultDetailRow = {
-      beobachteterWert: cells[0]!.name, aktuell: cells[1]!.name, festgehalten: cells[2]!.name, differenz: cells[3]!.name,
+      beobachteterWert: cells[0]!, aktuell: cells[1]!, festgehalten: cells[2]!, differenz: cells[3]!,
     };
     rows.push(row);
     const actual = comparableDecimalText(row.aktuell), held = comparableDecimalText(row.festgehalten);

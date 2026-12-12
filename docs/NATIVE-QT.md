@@ -4,19 +4,24 @@ Die API kann `get_value`, `table_read`, `snapshot`, `find`, `read_page`,
 `subpages`, `known_page_state`, `positions`, `ustva_read`,
 `receipt_manager_list`, `receipt_manager_read`, `receipt_manager_action`, `receipt_manager_update`, `receipt_manager_link`,
 `receipt_manager_classification_options`, `receipt_manager_classify`,
-`page`, `ui_state`, `help`, `read_table`, `checker_results` und `goto`
+`page`, `ui_state`, `help`, `read_table`, `checker_results`, `checker_close`,
+`check`, `read_full`, `scroll_page`, `result_details`, `combo_options`,
+`combo_select`, `set_value`, die Menüleiste von `menu` und `goto`
 über eine dauerhaft gebundene Qt-Verbindung ausführen. Der normale Runtime-Start aktiviert diesen Pfad nur,
 wenn die Konfigurationsdatei `qtNativeRuntime` enthält. Dafür wird ein separates,
 kompatibles natives Paket benötigt; die npm-Pakete enthalten diesen Qt-Helfer
 noch nicht. Dasselbe Paket führt `desktop_status` und `desktop_start` direkt über Win32 aus;
 `desktop_stop` verwendet einen externen C++-Helfer mit Win32 und COM-UIA.
-Auf „Beiträge, Gebühren und Abgaben“ laufen auch `table_update` für eine
+Auf „Beiträge, Gebühren und Abgaben“ laufen auch `table_add`, `table_add_rows`, `table_update` für eine
 einzelne Bezeichnung oder einen Betrag ohne Umsatzsteuer und `table_delete`
 über Qt. Die Operationen prüfen die komplette Tabelle und die Seitensumme
 und benötigen keinen Vordergrundwechsel. Mit `focuslessOnly: true` endet ein
 Auftrag außerhalb dieses Pfads vor jedem Worker-Aufruf. Bei anderen Tabellen kann der
 Worker die von Qt geprüfte Runtime-ID der Zielzelle übernehmen.
-Die übrigen Operationen behalten ihre bestehenden Ausführungspfade.
+Auch die vier [UStVA-Aktionen](UMSATZSTEUER-VORANMELDUNG.md) nutzen die
+gebundene Qt-Verbindung. Für `checker_run` gilt der profilierte Werkzeugleistenweg
+der Gewinnermittlung und Gewinn-Erfassung. Die übrigen Operationen behalten
+ihre bestehenden Ausführungspfade.
 
 Die Liste beschreibt vorhandene Handler, keine pauschale Nutzungsfreigabe.
 Im normalen API-/MCP-Betrieb bleibt von den BelegManager-Operationen nur
@@ -138,6 +143,32 @@ einem fehlgeschlagenen nativen Modellread. Cursorlesen kann Fokus oder Auswahl
 bewegen und bleibt ein gezielter Ausweichweg. Für gewöhnliches Lesen ist der
 direkte Modellpfad bei aktiviertem Qt-Paket vorzuziehen.
 
+### Zeilen auf „Beiträge, Gebühren und Abgaben“
+
+Für `table_add` und `table_add_rows` bindet Qt die sieben Spalten von
+`/.Bankgebuehren.Tab` und die erste „Summe“. Ein Beispiel für `werte` ist
+`["", "12.03", "Kontoführung", "7,50"]`. Datum (TT.MM) und Bezeichnung
+sind optional. Die Nummer und die Umsatzsteuerspalten bleiben leer.
+Nur ein von null verschiedener Betrag legt eine Zeile an. Bei gesetztem
+`expectedAfter` prüft die API vor der ersten Änderung die erwartete Summe
+aller Einträge. `focuslessOnly: true` begrenzt den Auftrag auf den Qt-Pfad.
+
+Die Brücke bindet die letzte freie Zeile und ihre Standardwerte. Sie setzt
+zuerst den Betrag über `Qt::EditRole`, danach gegebenenfalls Datum und
+Bezeichnung. Vor jeder Folgezeile prüft die API den vollständigen bisherigen
+Bestand, die neue Zeile, die freie Folgezeile, Netto- und Seitensumme,
+Fenstertitel, Speicherstatus und neue Prüfermeldungen. Der interne
+Seitensnapshot spart die bereits über das Modell geprüften Tabellenzellen
+aus. Der öffentliche `snapshot` behält sie. Bei leerer Nummer verlangen
+Korrektur und Löschen eine frische `targetRid` der Zelle samt passendem Text.
+
+Ein Qt-Abbruch nach dem ersten Schreibversuch kann Änderungen hinterlassen.
+`completedCount` zählt ausschließlich vollständig geprüfte Zeilen. Auch die
+nächste Zeile kann bereits Werte enthalten. Bei `reconciliationRequired`
+oder `outcomeUnknown` zuerst das vollständige Modell mit `table_read` und
+die Seitensumme abgleichen. Es gibt keinen automatischen zweiten Versuch
+und kein ungeprüftes Zurückschreiben.
+
 Geschütztes Cursorlesen mit `noKeys: false` verwendet für nummerierte Tabellen
 den einzelnen Modell-Schrittweg. Bereits ein `Nr.`- beziehungsweise `Nr`-Header
 in einer der beiden Beobachtungen verlangt dessen vollständige gemeinsame
@@ -232,8 +263,8 @@ Bleibt die Sperre dauerhaft bestehen, müssen Brokeridentität und Prozessende
 außerhalb der blockierten Worker-Aufrufe geklärt werden. Danach kann die API
 neu gestartet werden; ein SSE-Fensterstatus allein bestätigt kein Brokerende.
 
-Die [Native-Abdeckungsmatrix](NATIVE-COVERAGE.md) zählt 24 von 103 API-Operationen
-mit direktem optionalem Qt-Pfad einschließlich der beiden profilierten Zeilenoperationen. Sie trennt
+Die [Native-Abdeckungsmatrix](NATIVE-COVERAGE.md) zählt die API-Operationen
+mit direktem optionalem Qt-Pfad einschließlich der profilierten Teilwege. Sie trennt
 diesen Stand von funktionaler Live-Abdeckung und noch erforderlicher Integration.
 `sse-native.dll` bezeichnet dagegen die bestehende C#-Worker-Hilfsbibliothek;
 die hier beschriebene C++-Brücke verwendet `sse-qt-read.dll` in SSE.
@@ -349,6 +380,11 @@ SSE-Speicherdialoge und Hilfsfenster benötigen einen eigenen Live-Nachweis.
 
 ## Lese- und Navigationsverträge
 
+`tree_scroll` und `tree_top` steuern die vertikale Bildlaufleiste des
+Navigationsbaums. Der direkte Zugriff auf die Qt-Ansicht funktioniert auch
+auf dem versteckten Desktop. Aktueller Modellpfad und Auswahl müssen
+unverändert bleiben. Am bereits erreichten Rand entfällt der Schreibzugriff.
+
 `snapshot` liest den Qt-Accessibility-Baum im GUI-Thread. Es liefert die bestehenden
 Knotenfelder und UIA-kompatible `rid`-Referenzen, auch an nativen Kindfenstergrenzen.
 `get_value` kann diese Referenzen durch einen frischen nativen Baum auflösen;
@@ -421,9 +457,9 @@ ein weiterhin unvollständiges Inventar bleibt ein Fehler.
 `ustva_read` projiziert einen einzelnen gebundenen GUI-Thread-Snapshot
 in dasselbe fachliche UStVA-Modell wie der bisherige Worker-Pfad. Ein modaler
 Dialog oder ein abgeschnittener Baum bricht die Lesung fail-closed ab; die
-Übermittlung bleibt gesperrt. Die übrigen Seiten- und UStVA-Operationen, etwa
-`read_full` und die UStVA-Schreibwege, benutzen weiterhin ihre bestehenden
-Pfade. `receipt_manager_list` liest das katalogisierte nichtmodale BelegManager-
+Übermittlung bleibt gesperrt. `ustva_select_period`, `ustva_open_section`,
+`ustva_set_flag` und `ustva_change_value` verwenden dieselbe Seitenprojektion
+für die Kontrolle nach der Aktion. `receipt_manager_list` liest das katalogisierte nichtmodale BelegManager-
 Fenster und den Dirty-State des gebundenen Hauptfensters direkt aus zwei
 begrenzten Qt-Snapshots. Runtime-IDs und Fingerprints bleiben mit den bestehenden
 quittierten Belegmutationen kompatibel; eine nicht vollständig exponierte Liste
@@ -436,6 +472,12 @@ Runtime-ID, das Fenster und die Viewportposition den hierarchischen Modellindex;
 ein abgeflachter Accessibility-Zeilenindex wird nicht als Wurzelindex verwendet.
 Der gebundene Index wird über das vorhandene Qt-Signal `gotoModelIndex` geöffnet;
 eine bloße Auswahl oder ein physischer Mausklick ist dafür nicht erforderlich.
+Bei eingeklappten Zweigen kann die Brücke das begrenzte Navigationsmodell
+nach einem exakten Namen durchsuchen. Ein eindeutiger, auswählbarer Treffer
+bindet Baum, Modell, sämtliche Vorfahren, Startseite und Fenster. Direkt
+vor der Aktivierung werden Pfad und Übermittlungssperre erneut geprüft.
+Mehrdeutige, unvollständige oder gesperrte Treffer stoppen die Navigation.
+Erst eine vollständige Suche ohne Treffer gibt den bisherigen Suchweg frei.
 Die globale Suche bindet Feldvorwert, Suchschaltfläche und die Titelspalte des
 Ergebnisses. Der bestehende Formularpfad berücksichtigt Rückwärtsverlauf,
 Wiederholungen, Überschreiten, Stillstand und Prüferdialoge. Bei nummerierten
@@ -489,7 +531,46 @@ Ein unveränderter Auftrag schließt mit Abbrechen. Unbestätigte Änderungen we
 weder wiederholt noch durch eine Gegenänderung verdeckt; unsichere Zustände melden
 `cleanupRequired`. Batch- und Legacy-Einzelmodus behalten ihre API-Verträge.
 
+## Speichern
+
+Für `save` muss der aktuelle vollständige Pfad aus dem Titel oder der
+Qt-Dokumenteigenschaft hervorgehen. Ein Startargument allein reicht auch
+bei passendem Dateinamen und Hash nicht. Bei gekürztem Titel ohne aktuellen
+Qt-Pfad, offener Suche, Korrekturen und Fällen mit vorhandenem oder
+unbekanntem Übermittlungsstatus gilt weiterhin der Worker-Vertrag.
+Die API prüft den Vorher-Hash und den stabilen Dateistand. Der GUI-Thread
+bindet den Schalter „Sichern“ an Hauptfenster, Fall und Seite und vergleicht
+den Hash unmittelbar vor dem Auslösen erneut. Dafür muss die Datei auf
+einem lokalen Festlaufwerk liegen und darf höchstens 64 MiB groß sein.
+Während dieser Prüfung ist sie gegen Änderungen gesperrt. SSE benötigt
+die Freigabe zum Austausch der Datei beim Speichern. Bei bereits
+deaktiviertem Schalter wird der Zustand erneut gelesen.
+
+Nach der einmaligen Aktivierung wartet die API auf die beständige
+Deaktivierung des Schalters, bevor sie die Datei erneut öffnet. Sie prüft
+Hashwechsel, nicht rückläufige Schreibzeit, Fallart, Jahr, Übermittlungsstatus,
+Dateipfad und Fensterzustand. Ein unbestätigter Ausgang erfordert den
+Abgleich von Datei und SSE-Fenster. Die API wiederholt das Speichern nicht.
+
 ## Seiten, Nebenfenster und Prüfer
+
+`read_full` und `scroll_page` binden die Scrollfläche des aktuellen Formulars.
+Beim Zusammenführen der Lesestufen bleiben feste Kopf- und Fußzeilen vom
+beweglichen Inhalt getrennt. Nach vollständigem Lesen steht die Seite oben.
+Die Einführung liefert nur die zugänglichen Zeilen des eingebetteten Dokuments.
+`result_details` und `ui_state` prüfen für die Werte-Info die vollständige
+Vergleichstabelle einschließlich nicht sichtbarer Modellzeilen.
+
+`menu` liest ohne `name` und ohne `alle: true` die Menüleiste. Das Öffnen
+eines Menüs bleibt beim Worker. `combo_options` und `combo_select` lesen
+eine geschlossene, flache Auswahlliste einschließlich der unsichtbaren
+Einträge. Für die Auswahl müssen Feld, Modell, bisheriger Wert und
+eindeutiger Zieltext stimmen. `set_value` bleibt auf das globale Suchfeld
+mit frischer Runtime-ID beschränkt. `check` liest die Hinweise der Seite.
+`checker_run` startet den globalen Prüfer über den ausgeschalteten,
+profilierten Schalter. Bei aktiver Leiste liest die API nur das Ergebnis.
+`checker_close` bindet die Schließen-Schaltfläche an die Titelleiste
+des Prüfers und prüft anschließend Seite und Speicherstatus.
 
 `page`, `help`, `read_table` und `checker_results` projizieren jeweils einen
 frischen, gebundenen GUI-Thread-Snapshot in genau die Ergebnisform des bisherigen

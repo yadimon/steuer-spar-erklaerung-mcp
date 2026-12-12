@@ -202,8 +202,15 @@ export async function executeQtNativeReadPage(
   const bounds = contentBounds(result.nodes, result.windowRect);
   const minX = typeof args.minX === "number" ? args.minX : bounds.minX;
   const maxX = typeof args.maxX === "number" ? args.maxX : bounds.maxX;
+  const lines = qtNativePageLines(result.nodes, minX, maxX);
+  return { ok: true, backend: "qt", heading: heading(result.nodes, profile), bounds, lines, stats: result.stats,
+    nativeDurationMs: result.nativeDurationMs };
+}
+
+/** Group cells into lines inside each viewport, before deduplicating across scroll positions. */
+export function qtNativePageLines(nodes: readonly QtSnapshotNode[], minX: number, maxX: number) {
   const keep = new Set(["Text", "DataItem", "Edit", "CheckBox", "Header", "RadioButton", "Button", "Hyperlink", "ComboBox"]);
-  const rows = result.nodes.filter(node => (node.name || node.val?.trim()) && node.x >= minX && node.x <= maxX && keep.has(node.type)).sort(byPosition);
+  const rows = nodes.filter(node => (node.name || node.val?.trim()) && node.x >= minX && node.x <= maxX && keep.has(node.type)).sort(byPosition);
   const lines: { y: number; cells: string[] }[] = [];
   let anchor: QtSnapshotNode | undefined;
   for (const node of rows) {
@@ -214,8 +221,7 @@ export async function executeQtNativeReadPage(
     }
     lines.at(-1)!.cells.push(node.val?.trim() ? (node.name ? `${node.name} = ${node.val}` : node.val) : node.name);
   }
-  return { ok: true, backend: "qt", heading: heading(result.nodes, profile), bounds, lines, stats: result.stats,
-    nativeDurationMs: result.nativeDurationMs };
+  return lines;
 }
 
 /** Same transmission-name boundary as Test-Versand; this projection never offers a blocked action. */

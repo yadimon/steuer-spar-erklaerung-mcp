@@ -279,6 +279,13 @@ try {
   const snapshot = await read("snapshot", { maxNodes: 5000 });
   assert.equal(snapshot.ok, true, JSON.stringify(snapshot)); assert.equal(snapshot.backend, "qt");
   assert.equal(snapshot.stats.truncated, false); assert.equal(snapshot.stats.n, snapshot.count);
+  const rowGuard = await readQtNativeSnapshot(sessions[0].client, { withValues: false }, 5000, undefined, { rowGuard: true });
+  assert.equal(rowGuard.rowGuard, true);
+  assert.equal(rowGuard.checkerStartProtocol, 1);
+  assert.equal(rowGuard.stats.truncated, false);
+  const guardHeading = rowGuard.nodes.find(node => node.name === "Synthetic heading");
+  assert(rowGuard.nodes[guardHeading.p].aid.endsWith(".ClientFrameSSE.ClientHeader"));
+  assert(!rowGuard.nodes.some(node => node.aid.endsWith("syntheticField")));
   const sparseRead = await sessions[0].client.request("accessibility_snapshot",
     { maxNodes: 16, aidSuffixes: ["syntheticField"] }, 5000);
   assert.equal(sparseRead.result.ok, true, JSON.stringify(sparseRead.result));
@@ -372,8 +379,23 @@ try {
   const projectedChecker = await read("checker_results", { hwnd: first.info.hwnd });
   assert.equal(projectedChecker.ok, true, JSON.stringify(projectedChecker)); assert.equal(projectedChecker.backend, "qt");
   assert.equal(projectedChecker.aktiv, false);
+  const pageCheck = await read("check", { hwnd: first.info.hwnd });
+  assert.equal(pageCheck.ok, true, JSON.stringify(pageCheck));
+  assert.equal(pageCheck.backend, "qt");
+  assert.equal(pageCheck.seite, projectedPage.ueberschrift);
+  assert.equal(pageCheck.steuerpruefer.aktiv, projectedChecker.aktiv);
+  const closedValues = await read("result_details", { hwnd: first.info.hwnd, openIfNeeded: false });
+  assert.equal(closedValues.kind, "precondition-failed");
+  assert.equal(closedValues.backend, "qt");
+  // The fixture has a scrollable table, but no SSE form scroll area. Its table must not be moved.
+  const noForm = await sessions[0].client.request("page_scroll_state",
+    { expectedRootHwnd: first.info.hwnd, expectedPid: first.info.pid }, 5000);
+  assert.equal(noForm.result.code, "scroll-state-unknown");
+  assert.equal(noForm.result.mutationAttempted, false);
+  assert.equal((await read("scroll_page", { hwnd: first.info.hwnd, mode: "amount" })).kind, "scroll-state-unknown");
+  assert.equal((await read("read_full", { hwnd: first.info.hwnd })).kind, "scroll-state-unknown");
   assert.deepEqual(workerCalls, []);
-  report.checks.push("All five new public Qt projections read the owned fixture, including actual checked, unchecked and mixed table cells");
+  report.checks.push("Qt page and checker projections agree, distinguish absent tools and never scroll a table as a form");
   const redactPassword = nodes => nodes.map(node => node.aid.endsWith("syntheticSecret") ? { ...node, val: null, ro: null } : node);
   assert.deepEqual(redactPassword(snapshot.nodes), redactPassword(independent.nodes), "Public native tree must match independent Windows UIA");
   const geometryModel = async () => {
@@ -732,6 +754,26 @@ try {
   assert.equal(dateEdit.result.ok, true, JSON.stringify(dateEdit.result)); assert.equal(dateEdit.receiptAcknowledged, true);
   assert.equal((await read("get_value", { aid: "syntheticDateModel" })).value, "2025-01-15");
   assert.equal(await first.command("date-commit-count"), "1", "The spin-box commit signal must reach its model exactly once");
+  const dropdown = await read("combo_options", { aid: ".syntheticTaxCombo", hwnd: first.info.hwnd });
+  assert.equal(dropdown.ok, true, JSON.stringify(dropdown));
+  assert.equal(dropdown.backend, "qt");
+  assert.equal(dropdown.collapsedAfterRead, true);
+  assert.equal(dropdown.current, "");
+  assert.deepEqual(dropdown.options.map(option => [option.index, option.name, option.enabled]),
+    [[0, "", true], [1, "7 %", true], [2, "19 %", true]]);
+  const choose = { expectedPage: "Synthetic heading", hwnd: first.info.hwnd, ...dropdown.combo,
+    expectedCurrent: "", value: "7 %", expectedAfter: "7 %" };
+  assert.equal((await read("combo_select", { ...choose, expectedCurrent: "19 %" })).kind, "precondition-failed");
+  assert.equal((await read("combo_options", { ...dropdown.combo, rid: "42.111.4.-99" })).kind, "not-found");
+  const chosenOption = await read("combo_select", choose);
+  assert.equal(chosenOption.ok, true, JSON.stringify(chosenOption));
+  assert.equal(chosenOption.verified, true);
+  assert.equal(chosenOption.physicalInputUsed, false);
+  assert.equal((await read("get_value", { aid: "syntheticRateModel" })).value, "7 %");
+  assert.equal((await read("combo_options", { rid: dropdown.combo.rid })).current, "7 %");
+  assert.equal((await read("combo_select", { ...choose, expectedCurrent: "7 %" })).method, "qt-combo-unchanged");
+  assert.deepEqual(workerCalls, []);
+  report.checks.push("Public Qt dropdown options and exact selection agree with the independent activation model, including a no-op and stale selectors");
   for (const rate of ["19", "7", "0"]) {
     const rateTarget = await editTarget(".syntheticRateEdit");
     const chosen = await editAction(rateTarget, "select-combo-value", { expectedValue: rateTarget.val, value: rate });

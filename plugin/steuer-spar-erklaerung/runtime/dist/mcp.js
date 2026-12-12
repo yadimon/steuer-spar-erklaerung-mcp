@@ -21190,7 +21190,7 @@ var init_mcp_schemas_interaction = __esm({
     init_operation_schema_primitives();
     RESULT_ROW_LABEL = external_exports.string().regex(/\S/u, "Ergebniszeilen brauchen eine nichtleere Beschriftung.");
     USTVA_EXPECTED_PAGE = () => external_exports.string().min(1).optional().describe(
-      "Seitenueberschrift aus sse_ustva_read (Feld 'page'); spart die zusaetzliche Seitenlesung und wird vor der Aenderung geprueft."
+      "Seitenueberschrift aus sse_ustva_read (Feld 'page'). Die API prueft sie vor der Aktion. Bei manuellen Uebersichtsfeldern liest sie zusaetzlich das Kennzeichen fuer manuelle Erfassung."
     );
     SSE_MCP_INTERACTION_SCHEMAS = {
       "sse_click": external_exports.object({
@@ -21252,8 +21252,8 @@ var init_mcp_schemas_interaction = __esm({
           "Frische RuntimeId des strukturell ueber seinen Container gebundenen globalen Suchfelds, z. B. aus sse_get_value oder sse_snapshot; muss zum aktuell gebundenen Suchfeld passen"
         ),
         expectedBefore: external_exports.string().describe("Exakter unmittelbar erwarteter Suchtext; leerer String ist erlaubt"),
-        value: external_exports.string().describe("Neuer Wert"),
-        expectedAfter: external_exports.string().describe("Exakter erwarteter Suchtext nach ValuePattern-Readback"),
+        value: external_exports.string().describe("Einzeiliger Suchtext, zum Leeren einen leeren String angeben"),
+        expectedAfter: external_exports.string().describe("Exakt erwarteter Suchtext nach dem Schreiben. Beim Qt-Backend identisch mit value"),
         hwnd: WINDOW_HANDLE.optional()
       }).strict(),
       "sse_change_field": external_exports.object({
@@ -21356,8 +21356,8 @@ var init_mcp_schemas_interaction = __esm({
         contains: external_exports.boolean().optional().describe("Teilstringsuche fuer name statt exakter Uebereinstimmung"),
         hwnd: WINDOW_HANDLE.optional(),
         expectedCurrent: external_exports.string().describe("Exakter aktuell erwarteter Wert, leerer String ist erlaubt"),
-        value: external_exports.string().describe("Exakte Optionsbeschriftung"),
-        expectedAfter: external_exports.string().describe("Exakter erwarteter Wert nach Auswahl und Qt-Readback"),
+        value: external_exports.string().describe("Exakte, nicht leere Optionsbeschriftung aus sse_combo_options"),
+        expectedAfter: external_exports.string().describe("Exakt erwarteter Anzeigetext nach der Auswahl. Beim Qt-Backend identisch mit value"),
         pid: PROCESS_ID.optional(),
         expectedCaseRef: CASE_REF().optional(),
         expectedCaseHash: SHA256().optional()
@@ -21380,7 +21380,7 @@ var init_mcp_schemas_interaction = __esm({
         expectedPage: USTVA_EXPECTED_PAGE(),
         expectedBefore: external_exports.boolean().describe("Exakt erwarteter aktueller Kennzeichenstatus"),
         value: external_exports.boolean().describe("Gewuenschter Kennzeichenstatus"),
-        expectedAfter: external_exports.boolean().describe("Exakt erwarteter Status nach Readback"),
+        expectedAfter: external_exports.boolean().describe("Exakt erwarteter Status nach dem Setzen. Beim Qt-Backend identisch mit value"),
         hwnd: WINDOW_HANDLE.optional(),
         pid: PROCESS_ID.optional(),
         expectedCaseRef: CASE_REF(),
@@ -21407,8 +21407,8 @@ var init_mcp_schemas_interaction = __esm({
         ]).describe("Stabiles fachliches UStVA-Betragsfeld"),
         expectedPage: USTVA_EXPECTED_PAGE(),
         expectedBefore: external_exports.string().describe("Exakt erwarteter formatierter Vorwert"),
-        value: external_exports.string().describe("Neuer fachlicher Betragswert"),
-        expectedAfter: external_exports.string().describe("Exakt erwarteter formatierter Wert nach Readback"),
+        value: external_exports.string().describe("Neuer Betrag in deutscher Schreibweise mit hoechstens zwei Nachkommastellen"),
+        expectedAfter: external_exports.string().describe("Exakter Anzeigetext nach der Eingabe. Beim Qt-Backend muss der Betrag centgenau mit value uebereinstimmen"),
         manualInputConfirmed: external_exports.literal(true).optional().describe("Fuer manuelle Haupt-, §13b- und Vorsteuerwerte nur nach bewusster manueller Eingabeentscheidung true"),
         acknowledgeSharedManualAmounts: external_exports.literal(true).optional().describe(
           "Manuelle Betraege koennen beim Periodenwechsel wieder erscheinen. Nur true setzen, wenn der konkrete fallbezogene Vorwert bewusst geaendert werden soll."
@@ -21765,12 +21765,12 @@ var init_mcp_schemas_ui = __esm({
     );
     SSE_MCP_UI_SCHEMAS = {
       "sse_tree_top": external_exports.object({
-        steps: external_exports.number().int().min(1).max(80).optional().describe("Mausradschritte nach oben, Vorgabe 40"),
+        steps: external_exports.number().int().min(1).max(80).optional().describe("Mausradschritte des UIA-Workers, Vorgabe 40. Das Qt-Backend springt direkt an den Anfang"),
         hwnd: WINDOW_HANDLE.optional()
       }).strict(),
       "sse_tree_scroll": external_exports.object({
         direction: external_exports.enum(["up", "down"]).optional().describe("Vorgabe 'down'"),
-        steps: external_exports.number().int().min(1).max(80).optional().describe("Mausradschritte, Vorgabe 8"),
+        steps: external_exports.number().int().min(1).max(80).optional().describe("Rollschritte, Vorgabe 8. Das Qt-Backend nutzt die eingestellte Zeilenzahl pro Mausradschritt"),
         hwnd: WINDOW_HANDLE.optional()
       }).strict(),
       "sse_goto": external_exports.object({
@@ -21802,6 +21802,7 @@ var init_mcp_schemas_ui = __esm({
         hwnd: WINDOW_HANDLE.optional()
       }).strict(),
       "sse_table_add": external_exports.object({
+        focuslessOnly: FOCUSLESS_ROW_ONLY,
         expectedPage: external_exports.string().describe("Exakte aktuelle Seitenueberschrift"),
         werte: external_exports.array(external_exports.string()).min(1).max(SSE_OPERATION_LIMITS.tableValues).describe(
           "Werte in Spaltenreihenfolge ab der ERSTEN Spalte, maximal 100 Spalten. Die Reihenfolge steht in 'kopf' von sse_table_read; fuehrende Spalten wie eine automatische 'Nr.' bleiben leer ('') und duerfen nicht weggelassen werden - sonst rutscht jeder Wert eine Spalte nach links. Eine im Produktprofil typisierte ComboBox wird auch als UIA-DataItem nur ueber eine exakt popupgebundene SelectionItem-Option gesetzt, niemals per ValuePattern-Text"
@@ -21816,6 +21817,7 @@ var init_mcp_schemas_ui = __esm({
         hwnd: WINDOW_HANDLE.optional()
       }).strict(),
       "sse_table_add_rows": external_exports.object({
+        focuslessOnly: FOCUSLESS_ROW_ONLY,
         expectedPage: external_exports.string().describe("Exakte aktuelle Seitenueberschrift"),
         zeilen: external_exports.array(external_exports.object({
           werte: external_exports.array(external_exports.string()).min(1).max(SSE_OPERATION_LIMITS.tableValues).refine(
@@ -21831,7 +21833,7 @@ var init_mcp_schemas_ui = __esm({
         sumOccurrence: UI_OCCURRENCE.optional().describe("1-basierte Position bei mehrfacher Summenbeschriftung; Vorgabe 1"),
         expectedBefore: external_exports.string().describe("Exakter Summenwert vor dem Anlegen"),
         expectedAfter: external_exports.string().optional().describe(
-          "Optional: exakter Summenwert nach ALLEN Zeilen. Die Seitensumme addiert netto, nicht brutto. Weicht sie ab, werden alle eigenen Zeilen zurueckgenommen"
+          "Optional: exakter Summenwert nach ALLEN Zeilen. Die Seitensumme addiert netto, nicht brutto. Qt prueft die Vorgabe vor der ersten Aenderung. Bei Abbruch Tabelle neu lesen, Teilstand moeglich."
         ),
         hwnd: WINDOW_HANDLE.optional()
       }).strict(),
@@ -43302,7 +43304,8 @@ var init_operation_traits = __esm({
 // src/user-input-policy.ts
 function userInputPolicy(operation) {
   if (operation === "table_read") return "hands-off-with-cursor-run";
-  if (operation === "table_update" || operation === "table_delete") return "hands-off-unless-focusless";
+  if (operation === "table_update" || operation === "table_delete" || operation === "table_add" || operation === "table_add_rows")
+    return "hands-off-unless-focusless";
   return GUARDED.has(operation) ? "hands-off" : "free";
 }
 function userInputDescriptionTag(operations) {
@@ -44663,8 +44666,8 @@ function registerInteractionTools(registry2) {
   registerApiTool(
     "sse_set_value",
     {
-      title: "[Fallback] Globales Suchfeld transaktional setzen",
-      description: "[Fallback] Kompatibilitaetszugang nur fuer gezielte Suchfeldbedienung; fuer Seitennavigation sse_goto bevorzugen. Kompatibler Low-Level-Name fuer genau das bekannte, steuerneutrale globale SSE-Suchfeld. Steuerdaten-, Formular- und Tabellenfelder sind hier fail-closed gesperrt und muessen ueber sse_change_known_field, sse_change_field, sse_table_add, sse_table_update oder sse_combo_select laufen. Das Suchfeld wird strukturell ueber seinen beschrifteten Container gebunden; die uebergebene rid muss frisch sein und zum aktuell gebundenen Suchfeld passen. Vorwert, erwarteter Nachwert, Fensterlage, Dialoge und fremde Benutzereingabe werden in einem Worker geprueft; bei Interferenz erfolgt kein blinder Rollback."
+      title: "[Fallback] Globales Suchfeld setzen und pruefen",
+      description: "[Fallback] Setzt oder leert nur das steuerneutrale globale SSE-Suchfeld. Fuer Seitennavigation sse_goto bevorzugen. Formular- und Tabellenfelder sind gesperrt. Die frische rid muss zum einzigen Suchfeld im Suchcontainer passen. Die API prueft Vorwert, Nachwert, Seite, Fensterlage und fremde Eingaben. Das Qt-Backend verlangt eine eindeutige AutomationId und identische Werte fuer value und expectedAfter. Bei unklarem Ausgang neu lesen."
     }
   );
   registerApiTool(
@@ -44711,7 +44714,7 @@ function registerInteractionTools(registry2) {
     "sse_combo_options",
     {
       title: "Dropdown-Optionen sicher lesen",
-      description: "Oeffnet genau eine ComboBox ueber ExpandCollapsePattern, liest die aktuell materialisierten, ihr zugeordneten Optionen und schliesst sie danach wieder ohne Auswahl. Lange Qt-Listen sind virtualisiert; sse_combo_select kann dennoch einen exakten internen Eintrag ueber das Listen-ValuePattern waehlen. Read-only."
+      description: "Liest den aktuellen Wert und die Optionen genau eines Dropdowns ohne Auswahl. Das Qt-Backend liest das vollstaendig geladene, flache Listenmodell bei geschlossenem Dropdown. Jede Zeile hat index, name und enabled. Die rid und aid des Dropdowns stehen unter combo. Der UIA-Worker oeffnet die Liste kurz und liefert nur die dort lesbaren Eintraege. Fuer sse_combo_select die exakte Beschriftung verwenden."
     },
     (r) => ({ ...r, options: asArray(r.options) })
   );
@@ -44719,7 +44722,7 @@ function registerInteractionTools(registry2) {
     "sse_combo_select",
     {
       title: "Dropdown-Option verifiziert waehlen",
-      description: "Waehlt eine exakt beschriftete Option aus genau einer ComboBox. AENDERT STEUERDATEN. Der erwartete Seiten- und Vorwert sind Pflicht; nach der Auswahl werden exakter Nachwert, Fensterlage, Dialoge und fremde Benutzereingabe geprueft und das Dropdown geschlossen. Auch nicht sichtbare Optionen langer virtualisierter Qt-Listen werden auf dem sichtbaren Desktop seitenweise materialisiert und erst als echter, exakt benannter ListItem-Knoten PID-verifiziert gewaehlt. Bei einer eindeutig eigenen verletzten Nachbedingung wird die alte Option wiederhergestellt; nach Interferenz erfolgt kein blinder Rollback."
+      description: "AENDERT STEUERDATEN. Waehlt eine eindeutige, aktive Option nach exakter Beschriftung. Die API prueft Seite, Vorwert, Nachwert, Fensterlage, Dialoge und fremde Eingaben. Das Qt-Backend waehlt ohne Popup direkt im Listenmodell und liest Modellposition und Anzeigetext zurueck. value und expectedAfter muessen dort identisch sein. Bei unklarem Ausgang kein blinder Rollback oder erneuter Versuch. Zuerst mit sse_combo_options neu lesen."
     }
   );
   registerApiTool(
@@ -44733,21 +44736,21 @@ function registerInteractionTools(registry2) {
     "sse_ustva_select_period",
     {
       title: "UStVA-Zeitraum sicher auswaehlen",
-      description: "Waehlt genau EIN UStVA-Dropdown ueber stabile semantische Schluessel: frequency, month oder quarter. AENDERT STEUERDATEN nur im gebundenen, zuvor hashverifiziert gesicherten Arbeitsfall und liest den exakten Nachwert zurueck. Frequenz und Monat/Quartal werden bewusst in getrennten Aufrufen gesetzt, damit jeder Zwischenschritt sichtbar und pruefbar bleibt. Speichert und sendet nicht."
+      description: "AENDERT STEUERDATEN. Waehlt im zuvor gesicherten, hashgebundenen Fall genau eine Zeitraumangabe (frequency, month oder quarter). Das Qt-Backend prueft die Auswahl direkt im Dropdown-Modell. Nach einem Frequenzwechsel mit sse_ustva_read den neuen Vorwert fuer Monat oder Quartal lesen. Speichert und sendet nicht."
     }
   );
   registerApiTool(
     "sse_ustva_set_flag",
     {
       title: "UStVA-Kennzeichen sicher setzen",
-      description: "Setzt genau ein fachlich benanntes UStVA-Kennzeichen mit Vor-/Nachzustand, Fenster-, Fall- und Hashbindung. Dazu gehoeren Berichtigung, Belege, Verrechnung, SEPA-Widerruf, ergaenzende Angaben und manuelle Erfassung. AENDERT STEUERDATEN im gebundenen, zuvor gesicherten Arbeitsfall, speichert und sendet aber nicht."
+      description: "AENDERT STEUERDATEN. Setzt im zuvor gesicherten, hashgebundenen Fall genau ein Kennzeichen auf der UStVA-Uebersicht. Das Qt-Backend prueft den Vorwert, schaltet das Kontrollkaestchen nur bei Bedarf um und prueft danach Status, Zeitraum und Speicherzustand. Speichert und sendet nicht."
     }
   );
   registerApiTool(
     "sse_ustva_change_value",
     {
-      title: "UStVA-Wert transaktional aendern",
-      description: "Aendert ein katalogisiertes UStVA-Betrags- oder Korrekturfeld im gebundenen, zuvor hashverifiziert gesicherten Arbeitsfall mit exaktem Vorwert, Qt-Commit und Readback. Normal berechnete Summen bleiben geschuetzt; manuell erfassbare Betraege verlangen manualInputConfirmed=true, acknowledgeSharedManualAmounts=true und die bewusst aktivierte manuelle Erfassung. Speichert und sendet nicht."
+      title: "UStVA-Wert aendern und pruefen",
+      description: "AENDERT STEUERDATEN. Aendert im zuvor gesicherten, hashgebundenen Fall ein katalogisiertes Betragsfeld. Das Qt-Backend prueft Vor- und Nachwert im Anzeigeformat, Zeitraum und Speicherzustand. Manuelle Betraege erfordern manualInputConfirmed=true und acknowledgeSharedManualAmounts=true. Auf der Uebersicht muss dafuer die manuelle Erfassung nachweislich aktiv sein. Speichert und sendet nicht."
     },
     { timeoutMs: 9e4 }
   );
@@ -44755,7 +44758,7 @@ function registerInteractionTools(registry2) {
     "sse_ustva_open_section",
     {
       title: "Eindeutigen UStVA-Unterbereich oeffnen",
-      description: "Oeffnet einen UStVA-Unterbereich ueber dessen stabile AutomationId und verifiziert die exakte Zielseite. Verhindert die bekannte Mehrdeutigkeit mehrerer gleich benannter 'Erfassen'-Buttons. Unterstuetzt §13b, Vorsteuer, Kleinunternehmer-Angaben, steuerfreie und nicht steuerbare Umsaetze; navigiert nur."
+      description: "Navigiert von der UStVA-Uebersicht zu §13b, Vorsteuer, Kleinunternehmer-Angaben, steuerfreien oder nicht steuerbaren Umsaetzen. Das Qt-Backend betaetigt die ueber ihre AutomationId gebundene Schaltflaeche ohne Mausklick und prueft die Ueberschrift der Zielseite."
     }
   );
   registerApiTool(
@@ -44808,7 +44811,7 @@ function registerLifecycleTools(registry2) {
     "sse_save",
     {
       title: "Steuerfall sicher speichern",
-      description: "Speichert nur den bereits geoeffneten, referenzierten Steuerfall. caseRef und expectedHashBefore sind Pflicht und muessen mit Fenstertitel und Datei uebereinstimmen. Sind mehrere Steuerfaelle offen, muss das exakte Hauptfenster per hwnd gebunden werden. Danach werden Hashwechsel, deaktivierte Sichern-Schaltflaeche und Dialogfreiheit geprueft. Eine Bitte, Werte zu aendern, erlaubt noch kein Speichern: sse_save nur verwenden, wenn der Mensch in diesem Auftrag ausdruecklich das Speichern verlangt. Nicht fuer Wiederherstellungsfaelle ohne Dateibindung verwenden. Traegt der Fallkopf eine Uebermittlung, wird trotzdem gespeichert - eine Gewinn-Erfassung laeuft ueber das ganze Jahr und ist die Vorbefuellung der naechsten Voranmeldung -, aber das Ergebnis traegt dann transmittedCaseWarning. Diese Warnung ernst nehmen: Ein bereits uebermittelter ZEITRAUM darf nicht still geaendert werden. Ein klarer Auftrag zur Arbeit im Original ist nach verifizierter Sicherung erlaubt; eine Kopie ist keine Voraussetzung. Ein Auftrag 'aendern und speichern' erlaubt beide Schritte ohne zweite Bestaetigung. Der optionale correction-Vertrag kann nach ausdruecklicher menschlicher Freigabe eine separat als Korrektur/Berichtigung benannte Arbeitskopie speichern: Zeitraum, Grund, unveraendertes uebermitteltes Original und dessen SHA256 sowie eine bytegleiche Vorzustands-Sicherung unter backups: sind Pflicht. Ein generisches force gibt es nicht; im correction-Vertrag bleibt das gebundene Quelloriginal unveraendert. sse_save loest niemals ELSTER aus. Bei einer UStVA-Berichtigung muss das fachliche Kennzeichen corrected separat im richtigen Zeitraum gesetzt und zurueckgelesen werden."
+      description: "Speichert nur den bereits geoeffneten, referenzierten Steuerfall. caseRef und expectedHashBefore sind Pflicht und muessen mit Fenstertitel und Datei uebereinstimmen. Sind mehrere Steuerfaelle offen, muss das exakte Hauptfenster per hwnd gebunden werden. Der direkte Qt-Pfad verlangt einen belegten aktuellen Dateipfad und einen Fall ohne Uebermittlungsvermerk oder Korrekturauftrag. Danach werden Hashwechsel, deaktivierte Sichern-Schaltflaeche und Dialogfreiheit geprueft. Eine Bitte, Werte zu aendern, erlaubt noch kein Speichern: sse_save nur verwenden, wenn der Mensch in diesem Auftrag ausdruecklich das Speichern verlangt. Nicht fuer Wiederherstellungsfaelle ohne Dateibindung verwenden. Traegt der Fallkopf eine Uebermittlung, wird trotzdem gespeichert - eine Gewinn-Erfassung laeuft ueber das ganze Jahr und ist die Vorbefuellung der naechsten Voranmeldung -, aber das Ergebnis traegt dann transmittedCaseWarning. Diese Warnung ernst nehmen: Ein bereits uebermittelter ZEITRAUM darf nicht still geaendert werden. Ein klarer Auftrag zur Arbeit im Original ist nach verifizierter Sicherung erlaubt; eine Kopie ist keine Voraussetzung. Ein Auftrag 'aendern und speichern' erlaubt beide Schritte ohne zweite Bestaetigung. Der optionale correction-Vertrag kann nach ausdruecklicher menschlicher Freigabe eine separat als Korrektur/Berichtigung benannte Arbeitskopie speichern: Zeitraum, Grund, unveraendertes uebermitteltes Original und dessen SHA256 sowie eine bytegleiche Vorzustands-Sicherung unter backups: sind Pflicht. Ein generisches force gibt es nicht; im correction-Vertrag bleibt das gebundene Quelloriginal unveraendert. sse_save loest niemals ELSTER aus. Bei einer UStVA-Berichtigung muss das fachliche Kennzeichen corrected separat im richtigen Zeitraum gesetzt und zurueckgelesen werden."
     },
     { timeoutMs: 9e4 }
   );
@@ -45220,21 +45223,21 @@ function registerUiTools(registry2) {
     "sse_tree_top",
     {
       title: "[Fallback] Navigationsbaum nach oben rollen",
-      description: "[Fallback] Nur bei konkret benoetigter manueller Baumnavigation; zuerst sse_goto verwenden. Rollt den virtualisierten Qt-Navigationsbaum per sicher positioniertem Mausrad an den Anfang. Noetig, weil der Baum kein UIA-ScrollPattern anbietet und weiter oben liegende Knoten sonst nicht adressierbar sind. Aktiviert keinen Knoten und aendert keine Steuerdaten. Holt das Fenster kurz nach vorn."
+      description: "[Fallback] Zuerst sse_goto verwenden. Rollt zum Anfang und liest bis zu 15 sichtbare Knoten. Qt prueft die Auswahl auch auf dem versteckten Desktop. UIA nutzt das Mausrad im Vordergrund."
     }
   );
   registerApiTool(
     "sse_tree_scroll",
     {
       title: "[Fallback] Navigationsbaum kontrolliert rollen",
-      description: "[Fallback] Nur bei konkret fehlender spezialisierter Navigation; zuerst sse_goto verwenden. Rollt den virtualisierten Qt-Navigationsbaum nach oben oder unten, ohne einen Knoten zu aktivieren. Noetig fuer weiter unten liegende Bereiche, die nach sse_tree_top noch nicht im UIA-Baum existieren. Der Mausradpunkt wird gegen SSE-PID und exaktes Hauptfenster-Root verifiziert; danach mit sse_click_point den exakt gelesenen TreeItem anklicken. Holt das Fenster kurz nach vorn."
+      description: "[Fallback] Zuerst sse_goto verwenden. Rollt ohne Aktivierung und liest bis zu 30 sichtbare Knoten. Qt prueft Position und Auswahl auch auf dem versteckten Desktop. UIA nutzt das Mausrad im Vordergrund."
     }
   );
   registerStrictTool(
     "sse_goto",
     {
       title: "Seite ansteuern",
-      description: "Navigiert bevorzugt ueber eine stabile pageId, alternativ ueber die exakte Ueberschrift. Die pageId erkennt auch dynamische nummerierte Seiten wie '1. Fahrzeug: ...'. Steht das Ziel exakt und eindeutig im sichtbaren Navigationsbaum, klickt es auf dem sichtbaren Desktop direkt diesen Eintrag. Sonst versucht es die globale Suche und blaettert danach fokusfrei in genau einer Richtung: 'Weiter' folgt dem Blaetterpfad, 'Zurueck' dagegen dem Seitenverlauf und gilt automatisch nur als gepruefter Rueckweg; die erste Landung neben dem Pfad beendet den Lauf und nennt die aktuelle Seite. Qt-Suchtreffer lassen sich auf einem versteckten Windows-Desktop zwar lesen, aber je nach Programmseite nicht aktivieren; dann faellt das Werkzeug auf den Blaetterpfad zurueck. Bei einem blockierenden Pruefhinweis stoppt es nach dem ersten Klick, statt Warnfenster zu stapeln; Seiten ohne Blaetterschalter wie die Startseite und Kreise beenden den Lauf sofort. Gemeldet wird der vollstaendige Weg statt eines Scheinerfolgs. Fuer einen rein linearen Lauf kann useSearch=false gesetzt werden. Ein Navigationsbaum-Klick braucht den sichtbaren Desktop.",
+      description: "Navigiert bevorzugt ueber eine stabile pageId, alternativ ueber die exakte Ueberschrift. Die pageId erkennt auch dynamische nummerierte Seiten wie '1. Fahrzeug: ...'. Qt oeffnet auch eingeklappte Ziele ueber einen exakten, eindeutigen Modellpfad. Mehrdeutige, unvollstaendige oder gesperrte Treffer stoppen den Lauf. Ohne passenden Baumeintrag folgen die globale Suche und bei Bedarf der Blaetterweg. 'Weiter' folgt dem Formular, 'Zurueck' dem geprueften Seitenverlauf. Abweichungen, Pruefhinweise, fehlende Schalter und Kreise stoppen den Lauf. Die Antwort enthaelt den Weg und die aktuelle Seite. Unbestaetigte Qt-Aktionen werden nicht wiederholt. useSearch=false waehlt nur den Blaetterweg. Der Baumklick des Workers braucht den sichtbaren Desktop.",
       inputSchema: SSE_MCP_TOOL_SCHEMAS.sse_goto.shape,
       outputSchema: apiResultOutputSchema("goto")
     },
@@ -45295,7 +45298,7 @@ function registerUiTools(registry2) {
     "sse_table_add",
     {
       title: "Tabellenzeile anlegen",
-      description: "Legt eine neue Tabellenzeile als gepruefte Transaktion an. Exakte Seite und Seitensumme vor der Aktion sind Pflicht; expectedAfter ist optional. Die freie Zielzeile muss zur gebundenen Summenregion gehoeren. Profilierte ComboBoxen binden Seite, Summenregion und Spalte. Auch als UIA-DataItem wird nur per InvokePattern und exakt popupgebundenem SelectionItem gewaehlt. comboExpectedBefore ist Pflicht; interner, visueller und Pruefer-Readback laufen vor den Textzellen. Sichtbarer ValuePattern-Text allein ist nie ein Commit-Beweis. Textzellen werden rueckgelesen; Nachsumme und seitenweite neue Pruefermeldungen bilden gemeinsam den Kontrollvertrag. Bei einer normalen Nachbedingungsabweichung werden alle eigenen Zellwerte rueckwaerts wiederhergestellt und die Ausgangssumme bestaetigt. Bei fremder Eingabe oder veraenderter Fensterlage gibt es keinen blinden Rollback, sondern einen strukturierten Interference-Stopp. Bei virtueller Leerzeile und gesetztem expectedAfter nutzt die API fuer Text/Betrag das Grid-Modell. Typisierte Zeilen nutzen den bewachten Cursorlauf. 'werte' ist eine Liste in SPALTENREIHENFOLGE (meist: Nr., Datum, Bezeichnung, ..., Betrag); leere Eintraege werden uebersprungen. AENDERT STEUERDATEN: vorher sse_backup_cases. Betraege deutsch mit Komma ('2.340,00')."
+      description: "Legt eine neue Tabellenzeile als gepruefte Transaktion an. Exakte Seite und Seitensumme vor der Aktion sind Pflicht; Auf 'Beiträge, Gebühren und Abgaben' schreibt Qt einen Betrag ohne Umsatzsteuer, optional mit Datum (TT.MM) und Bezeichnung. focuslessOnly:true schliesst den Worker aus. expectedAfter ist optional. Die freie Zielzeile muss zur gebundenen Summenregion gehoeren. Profilierte ComboBoxen binden Seite, Summenregion und Spalte. Auch als UIA-DataItem wird nur per InvokePattern und exakt popupgebundenem SelectionItem gewaehlt. comboExpectedBefore ist Pflicht; interner, visueller und Pruefer-Readback laufen vor den Textzellen. Sichtbarer ValuePattern-Text allein ist nie ein Commit-Beweis. Textzellen werden rueckgelesen; Nachsumme und seitenweite neue Pruefermeldungen bilden gemeinsam den Kontrollvertrag. Bei einer normalen Nachbedingungsabweichung stellt der Worker die eigenen Zellwerte rueckwaerts wieder her und bestaetigt die Ausgangssumme. Bei unbestaetigtem Qt-Ergebnis koennen Aenderungen stehen bleiben. Tabelle vor weiteren Aktionen neu lesen. Bei fremder Eingabe oder veraenderter Fensterlage gibt es keinen blinden Rollback, sondern einen strukturierten Interference-Stopp. Bei virtueller Leerzeile und gesetztem expectedAfter nutzt die API fuer Text/Betrag das Grid-Modell. Typisierte Zeilen nutzen den bewachten Cursorlauf. 'werte' ist eine Liste in SPALTENREIHENFOLGE (meist: Nr., Datum, Bezeichnung, ..., Betrag); leere Eintraege werden uebersprungen. AENDERT STEUERDATEN: vorher sse_backup_cases. Betraege deutsch mit Komma ('2.340,00')."
     },
     { timeoutMs: 3e5 }
   );
@@ -45303,7 +45306,7 @@ function registerUiTools(registry2) {
     "sse_table_add_rows",
     {
       title: "Mehrere Tabellenzeilen in einem Auftrag anlegen",
-      description: "Legt 1 bis 50 Zeilen in einem Arbeitsprozess an. Bindung ueber Seite, Kontrollsumme und Modellkoordinaten statt sichtbarer Geometrie: auch Zeilen jenseits des angezeigten Ausschnitts entstehen ohne Scrollen, Zeiger, Tasten oder Cursorlauf. Nach Erfolg sind alle Zeilen im vollstaendigen Modell nachgewiesen, fruehere Zeilen unveraendert. Eine normale Abweichung (Zellwert, Zeilenzahl, Nachsumme, Pruefermeldung) setzt die eigenen Werte zurueck; die geleerten Zeilen bleiben stehen. Fremde Eingabe stoppt ohne blinden Rollback; resultingState=unknown verlangt sse_table_read mit readMode:'grid'. Nur Text und Betrag am sichtbaren Desktop. Kfz braucht die passende Kontrollsumme und expectedAfter. SSE berechnet Netto und prueft es gegen die Vorgabe. AENDERT STEUERDATEN: vorher sse_backup_cases."
+      description: "Legt 1 bis 50 Zeilen an. Auf 'Beiträge, Gebühren und Abgaben' schreibt Qt Betraege ohne Umsatzsteuer sowie optional Datum (TT.MM) und Bezeichnung. focuslessOnly:true schliesst den Worker aus. Bindung ueber Seite, Kontrollsumme und Modellkoordinaten statt sichtbarer Geometrie: auch Zeilen jenseits des angezeigten Ausschnitts entstehen ohne Scrollen, Zeiger, Tasten oder Cursorlauf. Nach Erfolg sind alle Zeilen im vollstaendigen Modell nachgewiesen, fruehere Zeilen unveraendert. Bei einem Qt-Abbruch koennen Zeilen stehen bleiben. completedCount zaehlt nur vollstaendig bestaetigte Zeilen. Der Worker setzt bei einer normalen Abweichung (Zellwert, Zeilenzahl, Nachsumme, Pruefermeldung) eigene Werte zurueck. Leere Zeilen bleiben stehen. Fremde Eingabe stoppt ohne blinden Rollback; resultingState=unknown verlangt sse_table_read mit readMode:'grid'. Nur Text und Betrag beim Worker am sichtbaren Desktop. Kfz braucht die passende Kontrollsumme und expectedAfter. SSE berechnet Netto und prueft es gegen die Vorgabe. AENDERT STEUERDATEN: vorher sse_backup_cases."
     },
     { timeoutMs: 3e5 }
   );
@@ -45630,9 +45633,10 @@ var MCP_CONDUCT_INSTRUCTIONS = [
   "  ein Aufruf laeuft, darf der Mensch Maus und Tastatur nicht benutzen. Vor dem",
   "  ersten solchen Aufruf einer Aufgabe darauf hinweisen. Werkzeuge ohne Marke",
   "  stoeren seine Arbeit nicht.",
-  "- Fuer sse_table_update und sse_table_delete bei laufender Arbeit des Menschen focuslessOnly:true setzen.",
+  "- Fuer sse_table_add, sse_table_add_rows, sse_table_update und sse_table_delete",
+  "  bei laufender Arbeit des Menschen focuslessOnly:true setzen.",
   "  Der Aufruf verwendet den fokusfreien Qt-Pfad oder endet vor dem Worker.",
-  "- sse_table_add_rows holt das Fenster nach vorn, sendet aber keine Eingabe und",
+  "- Der Worker fuer sse_table_add_rows holt das Fenster nach vorn, sendet aber keine Eingabe und",
   "  ueberwacht keine: Eine Mausbewegung stoert nicht, Tasten des Menschen wuerden",
   "  aber im Programm landen. Ob alles wie beauftragt steht, entscheidet der",
   "  Tabellenzustand vor und nach dem Schreiben. Weicht er ab, frisch nachlesen und",

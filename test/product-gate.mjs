@@ -695,11 +695,12 @@ try {
     !positionsBlock.includes("SetValue($bez)") && !positionsBlock.includes("SetValue($satz)") &&
     operationCatalogSource.includes('aktion: z.literal("list")'),
   "sse_positions kann weiterhin ungebunden Positionen/Felder aendern.");
-  for (const op of ["table_add", "table_update", "table_delete"]) {
-    const timeoutPattern = new RegExp(
-      `registerApiTool\\(\\s*["']sse_${op}["'][\\s\\S]{0,1800}?\\{ timeoutMs: 300_000 \\},\\s*\\);`,
-    );
-    assert(timeoutPattern.test(serverSource),
+  // Check each registration in isolation so a neighbouring tool cannot supply the timeout.
+  const registrations = serverSource.match(/^[ \t]*registerApiTool\([\s\S]*?^[ \t]*\);/gmu) ?? [];
+  for (const op of ["table_add", "table_add_rows", "table_update", "table_delete"]) {
+    const namePattern = new RegExp(`registerApiTool\\(\\s*["']sse_${op}["']`);
+    const matching = registrations.filter(block => namePattern.test(block));
+    assert(matching.length === 1 && /\{ timeoutMs: 300_000 \},\s*\);$/u.test(matching[0]),
       `${op} hat keinen expliziten 300-Sekunden-Clienttimeout.`);
   }
   for (const op of ["table_add", "table_delete"]) {

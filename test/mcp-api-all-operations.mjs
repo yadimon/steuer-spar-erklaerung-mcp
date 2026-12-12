@@ -96,11 +96,9 @@ try {
   // Die Marke fuer die Eingabepause steht an jedem betroffenen Werkzeug und an keinem anderen.
   const describedAs = (name) => tools.find((tool) => tool.name === name).description;
   assert.match(describedAs("sse_goto"), / \[Eingabepause\]$/u);
-  assert.match(describedAs("sse_table_add"), / \[Eingabepause\]$/u);
   assert.match(describedAs("sse_fill_fields"), / \[Eingabepause\]$/u);
-  assert.match(describedAs("sse_table_add_rows"), / \[Eingabepause\]$/u);
   assert.match(describedAs("sse_table_read"), / \[Eingabepause nur bei noKeys:false\]$/u);
-  for (const name of ["sse_table_update", "sse_table_delete"]) {
+  for (const name of ["sse_table_add", "sse_table_add_rows", "sse_table_update", "sse_table_delete"]) {
     assert.match(describedAs(name), / \[Eingabepause ohne focuslessOnly:true\]$/u);
     assert.equal(tools.find(tool => tool.name === name).inputSchema.properties.focuslessOnly.type, "boolean");
   }

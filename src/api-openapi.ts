@@ -107,7 +107,7 @@ const operationPaths = Object.freeze(Object.fromEntries(
         },
         post: {
           operationId: operation,
-          summary: `Lokale SteuerSparErklaerung-Operation ${operation}`,
+          summary: `SSE lokal · ${operation}`,
           tags: [traits.readOnlyHint ? "read-only" : "stateful"],
           "x-sse-read-only": traits.readOnlyHint,
           "x-sse-destructive": traits.destructiveHint,

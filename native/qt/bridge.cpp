@@ -74,7 +74,8 @@ static bool ownerAlive(const std::shared_ptr<NativeSession> &session) {
 }
 static bool isMutation(const std::string &op) {
     return op == "table_set_cell" || op == "field_set_value" || op == "select_navigation" || op == "save_disposable"
-        || op == "accessibility_action" || op == "table_focus_only" || op == "table_position_number" || op == "profiled_row_mutation";
+        || op == "accessibility_action" || op == "table_focus_only" || op == "table_position_number" || op == "profiled_row_mutation"
+        || op == "page_scroll" || op == "tree_scroll" || op == "combo_select" || op == "navigation_go";
 }
 static thread_local const NativeSession *guiSession = nullptr;
 static thread_local bool mutationStarted = false;
@@ -216,11 +217,16 @@ static Json describe(QObject *object, std::uint64_t parent, bool withNativeGeome
 }
 static Json execute(const Json &request);
 static Json tableCursorFocusBinding(QTableView *view, const Json &model);
+#include "bridge-field-context.h"
 #include "bridge-accessibility.h"
 #include "bridge-table-snapshot.h"
 #include "bridge-table-focus.h"
 #include "bridge-table-position.h"
 #include "bridge-profiled-row.h"
+#include "bridge-field-options.h"
+#include "bridge-page-scroll.h"
+#include "bridge-navigation-model.h"
+#include "bridge-tree-scroll.h"
 
 static Json nativeWidgetScreenRect(QWidget *widget) {
     if (!widget || !boundRoot || !belongsTo(widget, boundRoot) || !widget->isVisible()) return nullptr;
@@ -259,12 +265,22 @@ static Json execute(const Json &request) {
             {"qtVersion", qVersion()}, {"guiThread", true}, {"rootClass", root->metaObject()->className()},
             {"bridgeProtocol", 1}, {"creationTime", std::to_string(config.creationTime)},
             {"capabilities", {{"tableFocusOnlyProtocol", 1}, {"tablePositionNumberProtocol", 1},
-                {"profiledRowMutationProtocol", 1}, {"tableTargetIdentityProtocol", 1}}},
+                {"profiledRowMutationProtocol", 1}, {"profiledRowAddProtocol", 1}, {"tableTargetIdentityProtocol", 1}}},
             {"sessionGeneration", generation.load()}, {"ownerPid", config.ownerProcessId},
             {"ownerCreationTime", std::to_string(config.ownerCreationTime)}, {"recoveryRequired", recoveryRequired.load()},
             {"mutationAcknowledgmentRequired", guiSession && guiSession->pendingReceipt != 0}};
     } else if (op == "window_context") {
-        result = windowContext();
+        result = windowContext(request);
+    } else if (op == "navigation_lookup" || op == "navigation_go") {
+        result = navigationModel(root, request, op == "navigation_go");
+    } else if (op == "page_scroll" || op == "page_scroll_state") {
+        result = pageScroll(root, request, op == "page_scroll");
+    } else if (op == "tree_scroll" || op == "tree_scroll_state") {
+        result = treeScroll(root, request, op == "tree_scroll");
+    } else if (op == "combo_options") {
+        result = qtComboOptions(root, request);
+    } else if (op == "combo_select") {
+        result = qtComboSelect(root, request);
     } else if (op == "window_inventory") {
         result = processWindowInventory();
     } else if (op == "accessibility_snapshot") {
@@ -423,7 +439,11 @@ static Json dispatch(const Json &request, const std::shared_ptr<NativeSession> &
     if (!ownerAlive(session)) return {{"ok", false}, {"code", "SESSION_OWNER_GONE"}, {"mutationAttempted", false}};
     const bool textEdit = request.value("op", std::string()) == "accessibility_action" && request.contains("action")
         && request.at("action").is_string() && request.at("action").get<std::string>() == "replace-edit-text";
-    auto pending = std::make_shared<Pending>(textEdit || request.value("op", std::string()) == "profiled_row_mutation");
+    const auto operation = request.value("op", std::string());
+    const bool boundAction = operation == "accessibility_action" && request.contains("expectedWindowTitle")
+        && (request.value("action", std::string()) == "toggle-check-box" || request.value("action", std::string()) == "press");
+    auto pending = std::make_shared<Pending>(textEdit || boundAction || operation == "profiled_row_mutation"
+        || operation == "page_scroll" || operation == "tree_scroll" || operation == "combo_select" || operation == "navigation_go");
     if (textEdit)
         pending->editTrace = std::make_unique<NativeEditTrace>();
     const auto begin = Clock::now();
@@ -452,7 +472,6 @@ static Json dispatch(const Json &request, const std::shared_ptr<NativeSession> &
     }, Qt::QueuedConnection);
     if (!queued) { --activeGuiRequests; return noMutationError("GUI_DISPATCH_FAILED", "Could not queue the Qt operation"); }
     std::unique_lock<std::mutex> lock(pending->mutex);
-    const auto operation = request.value("op", std::string());
     // Keep a transport margin inside the 2500 ms pipe-frame bound. Lookup
     // budgets leave room for typed application commit slots on the GUI thread.
     const auto deadlineMs = 2000;

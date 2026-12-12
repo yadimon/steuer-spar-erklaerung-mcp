@@ -72,7 +72,8 @@ export function registerLifecycleTools(registry: McpRegistry): void {
       description:
         "Speichert nur den bereits geoeffneten, referenzierten Steuerfall. caseRef und expectedHashBefore " +
         "sind Pflicht und muessen mit Fenstertitel und Datei uebereinstimmen. Sind mehrere Steuerfaelle offen, " +
-        "muss das exakte Hauptfenster per hwnd gebunden werden. Danach werden Hashwechsel, " +
+        "muss das exakte Hauptfenster per hwnd gebunden werden. Der direkte Qt-Pfad verlangt einen belegten aktuellen " +
+        "Dateipfad und einen Fall ohne Uebermittlungsvermerk oder Korrekturauftrag. Danach werden Hashwechsel, " +
         "deaktivierte Sichern-Schaltflaeche und Dialogfreiheit geprueft. Eine Bitte, Werte zu aendern, erlaubt " +
         "noch kein Speichern: sse_save nur verwenden, wenn der Mensch in diesem Auftrag ausdruecklich das " +
         "Speichern verlangt. Nicht fuer Wiederherstellungsfaelle " +

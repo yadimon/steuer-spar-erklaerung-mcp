@@ -36,14 +36,30 @@ function singleEdit(values: unknown): RowEdit | undefined {
   return { column: 3, value: `${cents < 0n ? "-" : ""}${magnitude / 100n},${String(magnitude % 100n).padStart(2, "0")}` };
 }
 
-async function readPageGuard(client: QtNativeClient, headingSuffix: string, remaining: () => number, signal?: AbortSignal) {
-  const snapshot = await readQtNativeSnapshot(client, { hwnd: client.binding.hwnd, maxNodes: 5000, withValues: false }, remaining(), signal);
+export async function readPageGuard(client: QtNativeClient, headingSuffix: string, remaining: () => number, signal?: AbortSignal) {
+  const snapshot = await readQtNativeSnapshot(client, { hwnd: client.binding.hwnd, maxNodes: 5000, withValues: false },
+    remaining(), signal, { rowGuard: true });
   const headings = containerDescendants(snapshot.nodes, headingSuffix, "Text").filter(node => node.w > 0 && node.h > 0 && node.name);
   const dirty = dirtyState(snapshot.nodes);
   if (snapshot.stats.truncated || !snapshot.windowEnabled || snapshot.modalBlocked || headings.length !== 1
     || headings[0]!.name !== page || dirty === null || !snapshot.root?.name) return rejectProof("profiled-row-page-state");
   return { dirty, title: snapshot.root.name, foreground: snapshot.foreground,
     checker: qtNativePageCheckerMessages(snapshot.nodes, qtNativeContentBounds(snapshot.nodes, snapshot.windowRect)) };
+}
+
+export function isProfiledTable(args: Record<string, unknown>, catalog?: PageObjectsCatalog) {
+  return args.expectedPage === page && args.sumLabel === "Summe" && (args.sumOccurrence ?? 1) === 1
+    && args.comboExpectedBefore === undefined && !!catalog
+    && Object.values(catalog.focuslessCommits ?? {}).some(entry => policy.safeParse(entry).success);
+}
+
+export function requireProfiledTable(before: CompleteModel) {
+  const binding = before.cursorFocusBinding;
+  if (!binding || binding.tableName !== "/.Bankgebuehren.Tab" || !binding.tableAid.endsWith("/.Bankgebuehren.Tab")
+    || before.table.class !== "DialogUITable" || before.table.modelClass !== "DialogUITableModel" || before.table.rows !== before.rows
+    || !same(before.headers, headers) || before.hiddenColumns.length || before.hiddenRows.length || !before.windowEnabled || before.modalBlocked)
+    return rejectProof("profiled-row-table");
+  return binding;
 }
 
 function checkModel(before: CompleteModel, after: CompleteModel, row: number, edit?: RowEdit) {
@@ -74,8 +90,7 @@ function checkModel(before: CompleteModel, after: CompleteModel, row: number, ed
 /** Handle supported single-field corrections and deletes. Never replay a dispatched write. */
 export async function tryProfiledRowMutation(operation: RowOperation, args: Record<string, unknown>, catalog: PageObjectsCatalog | undefined,
   dependencies: QtNativeExecutorDependencies, remaining: () => number, signal?: AbortSignal): Promise<WorkerResult | undefined> {
-  if (args.expectedPage !== page || args.sumLabel !== "Summe" || (args.sumOccurrence ?? 1) !== 1 || args.comboExpectedBefore !== undefined
-    || !catalog || !Object.values(catalog.focuslessCommits ?? {}).some(entry => policy.safeParse(entry).success)) return;
+  if (!catalog || !isProfiledTable(args, catalog)) return;
   const edit = operation === "table_update" ? singleEdit(args.werte) : undefined;
   if (operation === "table_update" && !edit) return;
   let submitted = false, refusal: { kind: string; error: string } | undefined;
@@ -87,11 +102,7 @@ export async function tryProfiledRowMutation(operation: RowOperation, args: Reco
     if (z.object({ profiledRowMutationProtocol: z.literal(1) }).safeParse(ping.capabilities).success === false) return;
     const nativeArgs = { hwnd: client.binding.hwnd, sumLabel: args.sumLabel, sumOccurrence: 1 };
     const before = await readQtNativeCompleteTable(client, nativeArgs, remaining(), signal);
-    const binding = before.cursorFocusBinding;
-    if (!binding || binding.tableName !== "/.Bankgebuehren.Tab" || !binding.tableAid.endsWith("/.Bankgebuehren.Tab")
-      || before.table.class !== "DialogUITable" || before.table.modelClass !== "DialogUITableModel" || before.table.rows !== before.rows
-      || !same(before.headers, headers) || before.hiddenColumns.length || before.hiddenRows.length || !before.windowEnabled || before.modalBlocked)
-      return rejectProof("profiled-row-table");
+    const binding = requireProfiledTable(before);
     const start = amountCents(before.summary), end = amountCents(args.expectedAfter);
     if (start === null || start !== amountCents(args.expectedBefore) || end === null) return rejectProof("profiled-row-summary-before");
     const candidates = findQtNativeTableTargets(before, String(args.text));

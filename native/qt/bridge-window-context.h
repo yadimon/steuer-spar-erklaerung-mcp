@@ -18,7 +18,27 @@ static std::wstring imageIdentity(std::wstring path) {
     const auto folder = path.rfind(L'\\', file - 1);
     return path.substr(folder == std::wstring::npos ? 0 : folder + 1);
 }
-static Json windowContext() {
+// A shortened title alone is not proof of the case. Compare the configured
+// absolute path inside the process without returning its launch arguments.
+static bool exactLaunchCase(const std::string &path) {
+    if (path.empty() || path.size() > 32768 || path.find('\0') != std::string::npos) return false;
+    const auto expected = QString::fromUtf8(path.data(), static_cast<qsizetype>(path.size())).replace('/', '\\');
+    const auto arguments = QCoreApplication::arguments();
+    if (arguments.size() < 2) return false;
+    auto launched = arguments.last();
+    return launched.replace('/', '\\').compare(expected, Qt::CaseInsensitive) == 0;
+}
+// A document path supplied by Qt is current, unlike the launch arguments
+// after Save As. A disagreement must always invalidate the binding.
+static Json windowCaseMatch(QWidget *window, const Json &request) {
+    if (!window || !request.contains("expectedCasePath")) return nullptr;
+    auto active = window->windowFilePath();
+    if (active.isEmpty()) return nullptr;
+    const auto path = request.at("expectedCasePath").get<std::string>();
+    auto expected = QString::fromUtf8(path.data(), static_cast<qsizetype>(path.size()));
+    return active.replace('/', '\\').compare(expected.replace('/', '\\'), Qt::CaseInsensitive) == 0;
+}
+static Json windowContext(const Json &request) {
     const auto image = currentProcessImage();
     std::wstring qtClass = L"Qt";
     for (const char *version = qVersion(); *version; ++version) if (*version != '.') qtClass += wchar_t(*version);
@@ -27,7 +47,19 @@ static Json windowContext() {
     const bool bound = std::any_of(windows.begin(), windows.end(), [](const Json &window) {
         return window.at("pid") == GetCurrentProcessId() && window.at("hwnd") == config.window;
     });
-    return {{"ok", true}, {"boundMain", bound}, {"unique", bound && windows.size() == 1}, {"windows", windows}};
+    Json context = {{"ok", true}, {"boundMain", bound}, {"unique", bound && windows.size() == 1}, {"windows", windows}};
+    if (bound && request.value("fieldContext", false)) {
+        wchar_t title[4096]{};
+        const auto length = GetWindowTextW(reinterpret_cast<HWND>(config.window), title, 4096);
+        LASTINPUTINFO input{sizeof(LASTINPUTINFO), 0};
+        if (length <= 0 || length >= 4095 || !GetLastInputInfo(&input))
+            throw std::runtime_error("The field window and input epoch cannot be verified");
+        context["title"] = QString::fromWCharArray(title, length).toUtf8().toStdString();
+        context["inputTick"] = input.dwTime;
+        context["exactLaunchCase"] = exactLaunchCase(request.value("expectedCasePath", std::string()));
+        context["windowCaseMatch"] = windowCaseMatch(boundRoot, request);
+    }
+    return context;
 }
 
 struct ProcessWindowInventory {
