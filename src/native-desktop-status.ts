@@ -8,6 +8,7 @@ import { DesktopMarkerError, desktopMarkerPath, readDesktopMarker, type DesktopM
 import type { ProductProfile } from "./product-profiles.js";
 import type { QtNativePackage } from "./qt-native-package.js";
 import { QtNativeTransportError } from "./qt-native-client.js";
+import { isNativeTipsWindow } from "./native-tips-window.js";
 import { isSystemOverlay } from "./qt-native-projections.js";
 import { operationError } from "./executor-errors.js";
 
@@ -86,13 +87,13 @@ export function projectSimpleDialogList(inventory: readonly z.infer<typeof windo
   // Never infer that a popup is harmless from its size or an empty title.
   const windows = [];
   let mains = 0;
-  for (const { hwnd, pid, cls, title, x, y, w, h, minimiert } of inventory) {
+  for (const { hwnd, pid, cls, title, x, y, w, h, minimiert, hung } of inventory) {
     let kind: "main" | "shadow" | "tips";
     if ((w >= 900 || minimiert) && /SteuerSparErklärung/iu.test(title) && /^Qt\d+QWindowIcon$/u.test(cls)) {
       kind = "main";
       mains++;
     } else if (isSystemOverlay({ class: cls, w, h }) && !title) kind = "shadow";
-    else if (title === "Steuer-Spar-Tipps" && /^Qt\d+QWindowIcon$/u.test(cls)) kind = "tips";
+    else if (isNativeTipsWindow({ title, cls, w, h, minimiert, hung })) kind = "tips";
     else return undefined;
     windows.push({ hwnd, pid, cls, title, x, y, w, h, minimiert, kind, buttons: [], texts: [], fingerprint: null,
       recoveryPrompt: false, requiresCaseBinding: false, updatePrompt: false,

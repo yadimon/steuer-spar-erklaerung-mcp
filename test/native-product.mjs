@@ -133,6 +133,16 @@ for (const operation of ["windows", "dialog_list"]) {
 const listed = await read("windows", inventory, { process: "SSE" });
 assert.deepEqual(listed.windows, healthy.windows);
 assert.equal(await read("windows", inventory, { process: "SteuertippsCenter" }), undefined);
+const plainTips = { ...window, hwnd: 49, cls: "Qt692QWindow", title: "Steuer-Spar-Tipps", w: 420, h: 320 };
+assert.equal((await read("health", { ...running, windows: [window, plainTips] })).canaryOk, true);
+const companion = await read("dialog_list", { ...inventory, windows: [window, plainTips] });
+assert.equal(companion.windows[1].kind, "tips");
+assert.deepEqual(companion.dialogs, []);
+for (const changes of [{ title: "Dialog" }, { w: 851 }, { hung: true }]) {
+  const windows = [window, { ...plainTips, ...changes }];
+  assert.equal(await read("dialog_list", { ...inventory, windows }), undefined);
+  assert.equal(await read("health", { ...running, windows }), undefined);
+}
 const simple = await read("dialog_list", inventory);
 assert.equal(simple.count, 2);
 assert.deepEqual(simple.dialogs, []);

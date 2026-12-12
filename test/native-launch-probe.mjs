@@ -21,6 +21,11 @@ const state = { ok: true, launchProbeProtocol: 1, loaderBuildIdentity: "build", 
 const options = { plan: probePlan, package: { manifest: { buildIdentity: "build" } }, profile, executable, timeoutMs: 21000 };
 assert.equal(await executeNativeLaunch({ ...options, args: { file: "\\\\server\\cases\\Sample.Gew2025" } }), undefined);
 const project = updates => projectNativeLaunchProbe({ ...state, ...updates }, null, options);
+const plainTips = { ...main, hwnd: 913, cls: "Qt692QWindow", title: "Steuer-Spar-Tipps", w: 420, h: 320 };
+assert.equal(project({ windows: [main, plainTips] }).outcome, "observed");
+for (const changes of [{ title: "Dialog" }, { hung: true }, { w: 1200 }, { h: 0 }, { minimiert: true }, { cls: "Qt692QWindowPopupSaveBits" }]) {
+  assert.throws(() => project({ windows: [main, { ...plainTips, ...changes }] }), { kind: "native-contract" });
+}
 const ready = project({});
 assert.equal(ready.outcome, "observed");
 assert.deepEqual(ready.windows, [main, overlay].map(window => ({

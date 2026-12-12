@@ -8,6 +8,7 @@ import { DesktopMarkerError, desktopMarkerPath, resolveDesktopMarkerForOperation
 import type { ProductProfile } from "./product-profiles.js";
 import { QtNativeTransportError } from "./qt-native-client.js";
 import type { QtNativePackage } from "./qt-native-package.js";
+import { isNativeTipsWindow } from "./native-tips-window.js";
 import { isSystemOverlay } from "./qt-native-projections.js";
 
 const pid = z.number().int().positive().max(0x7fffffff);
@@ -68,8 +69,8 @@ export function projectNativeLaunchProbe(value: unknown, marker: DesktopMarker |
     const mains = state.windows.filter(w => {
       if (w.pid !== plan.pid) throw failure("native-binding");
       if (!w.title && isSystemOverlay({ ...w, class: w.cls })) return false;
+      if (isNativeTipsWindow(w)) return false;
       if (!/^Qt\d+QWindowIcon$/u.test(w.cls)) throw failure();
-      if (w.title === "Steuer-Spar-Tipps") return false;
       if (w.hung || (w.w < 900 && !w.minimiert)
         || !(w.title.includes("SteuerSparErklärung") || (!plan.hasCase && w.title === "Steuerprogramm"))) throw failure();
       return true;
@@ -149,6 +150,6 @@ export async function executeNativeLaunchProbe(options: NativeLaunchProbeOptions
       waited: false, mutationStarted: false, resultingState: "unchanged", cleanupRequired: false };
     if (kind === "unsupported-product-state") return { ok: true, outcome: "retry-fresh", windows: [], dialogs: [],
       lastProbeError: "Die Fensterinventur ist unvollständig.", probeFailures: 1, windowProbeSucceeded: false };
-    return { ok: false, backend: "win32", kind, error: safe ? error.message : failure().message };
+    return { ok: false, backend: "win32", kind, error: (safe ? error.message : failure().message) + " (" + kind + ")" };
   }
 }

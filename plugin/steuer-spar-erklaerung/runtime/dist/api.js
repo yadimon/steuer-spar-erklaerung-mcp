@@ -29393,6 +29393,16 @@ var init_desktop_marker = __esm({
   }
 });
 
+// src/native-tips-window.ts
+function isNativeTipsWindow(w) {
+  return w.title === "Steuer-Spar-Tipps" && (/^Qt\d+QWindowIcon$/u.test(w.cls) || w.cls === "Qt692QWindow" && !w.hung && !w.minimiert && w.w > 0 && w.h > 0 && w.w <= 850 && w.h <= 650);
+}
+var init_native_tips_window = __esm({
+  "src/native-tips-window.ts"() {
+    "use strict";
+  }
+});
+
 // src/qt-native-action-policy.ts
 function destructiveAction(text4) {
   const label = comparableForm(text4);
@@ -29803,13 +29813,13 @@ function projectDesktopInventory(status, operation, args) {
 function projectSimpleDialogList(inventory2, metadata) {
   const windows = [];
   let mains = 0;
-  for (const { hwnd: hwnd4, pid: pid7, cls, title, x, y, w, h, minimiert } of inventory2) {
+  for (const { hwnd: hwnd4, pid: pid7, cls, title, x, y, w, h, minimiert, hung } of inventory2) {
     let kind;
     if ((w >= 900 || minimiert) && /SteuerSparErklärung/iu.test(title) && /^Qt\d+QWindowIcon$/u.test(cls)) {
       kind = "main";
       mains++;
     } else if (isSystemOverlay({ class: cls, w, h }) && !title) kind = "shadow";
-    else if (title === "Steuer-Spar-Tipps" && /^Qt\d+QWindowIcon$/u.test(cls)) kind = "tips";
+    else if (isNativeTipsWindow({ title, cls, w, h, minimiert, hung })) kind = "tips";
     else return void 0;
     windows.push({
       hwnd: hwnd4,
@@ -29973,6 +29983,7 @@ var init_native_desktop_status = __esm({
     init_zod();
     init_desktop_marker();
     init_qt_native_client();
+    init_native_tips_window();
     init_qt_native_projections();
     init_executor_errors();
     pidSchema = external_exports.number().int().min(0).max(4294967295);
@@ -47018,8 +47029,8 @@ function projectNativeLaunchProbe(value, marker, options) {
     const mains = state.windows.filter((w) => {
       if (w.pid !== plan2.pid) throw failure6("native-binding");
       if (!w.title && isSystemOverlay({ ...w, class: w.cls })) return false;
+      if (isNativeTipsWindow(w)) return false;
       if (!/^Qt\d+QWindowIcon$/u.test(w.cls)) throw failure6();
-      if (w.title === "Steuer-Spar-Tipps") return false;
       if (w.hung || w.w < 900 && !w.minimiert || !(w.title.includes("SteuerSparErklärung") || !plan2.hasCase && w.title === "Steuerprogramm")) throw failure6();
       return true;
     });
@@ -47146,7 +47157,7 @@ async function executeNativeLaunchProbe(options) {
       probeFailures: 1,
       windowProbeSucceeded: false
     };
-    return { ok: false, backend: "win32", kind, error: safe ? error62.message : failure6().message };
+    return { ok: false, backend: "win32", kind, error: (safe ? error62.message : failure6().message) + " (" + kind + ")" };
   }
 }
 var pid3, stamp, path, probePlan, productReceipt, probeWindow, observation, failure6;
@@ -47157,6 +47168,7 @@ var init_native_launch_probe = __esm({
     init_native_loader_mode();
     init_desktop_marker();
     init_qt_native_client();
+    init_native_tips_window();
     init_qt_native_projections();
     pid3 = external_exports.number().int().positive().max(2147483647);
     stamp = external_exports.number().int().positive().safe();
@@ -47583,7 +47595,7 @@ function health(state, profile, supported) {
     note: state.processes.length ? "Keine unterstuetzte Instanz von '" + profile.product + "'. Andere Produktprofile werden nicht gesteuert." : profile.product + " laeuft nicht."
   };
   const main2 = windows[0];
-  if (supported.size !== 1 || !main2 || !(main2.w >= 900 || main2.minimiert) || !/SteuerSparErklärung/iu.test(main2.title) || !/^Qt\d+QWindowIcon$/u.test(main2.cls) || windows.slice(1).some((w) => !(isSystemOverlay({ ...w, class: w.cls }) && !w.title) && !(w.title === "Steuer-Spar-Tipps" && /^Qt\d+QWindowIcon$/u.test(w.cls)))) return void 0;
+  if (supported.size !== 1 || !main2 || !(main2.w >= 900 || main2.minimiert) || !/SteuerSparErklärung/iu.test(main2.title) || !/^Qt\d+QWindowIcon$/u.test(main2.cls) || windows.slice(1).some((w) => !(isSystemOverlay({ ...w, class: w.cls }) && !w.title) && !isNativeTipsWindow(w))) return void 0;
   if (!canary || canary.hwnd !== main2.hwnd || canary.ok && canary.ms > 1500 || title && !windows.some((window) => window.title === title)) throw failure7();
   const process2 = state.processes.find((p) => p.pid === main2.pid);
   if (!process2.image.exists) throw failure7();
@@ -47779,6 +47791,7 @@ var init_native_product = __esm({
     init_native_product_instances();
     init_native_product_restore();
     init_qt_native_client();
+    init_native_tips_window();
     init_qt_native_projections();
     titled = (w) => ({ ...w, titleFingerprint: createHash24("sha256").update(w.title).digest("hex").toUpperCase() });
   }

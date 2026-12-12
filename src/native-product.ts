@@ -10,6 +10,7 @@ import { projectNativeInstances } from "./native-product-instances.js";
 import { parseNativeRestore, restoreArguments } from "./native-product-restore.js";
 import type { ProductProfile } from "./product-profiles.js";
 import { QtNativeTransportError } from "./qt-native-client.js";
+import { isNativeTipsWindow } from "./native-tips-window.js";
 import { isSystemOverlay } from "./qt-native-projections.js";
 
 export type { NativeProductOperation, NativeProductOptions, ProductInventory } from "./native-product-contract.js";
@@ -53,7 +54,7 @@ function health(state: ProductInventory, profile: ProductProfile, supported: Set
   if (supported.size !== 1 || !main || !(main.w >= 900 || main.minimiert)
     || !/SteuerSparErklärung/iu.test(main.title) || !/^Qt\d+QWindowIcon$/u.test(main.cls)
     || windows.slice(1).some(w => !(isSystemOverlay({ ...w, class: w.cls }) && !w.title)
-      && !(w.title === "Steuer-Spar-Tipps" && /^Qt\d+QWindowIcon$/u.test(w.cls)))) return undefined;
+      && !isNativeTipsWindow(w))) return undefined;
   // MainWindowTitle can be empty (for example, when a Windows input indicator
   // is the first unowned window), but a non-empty title must belong to this set.
   if (!canary || canary.hwnd !== main.hwnd || (canary.ok && canary.ms > 1500)

@@ -130,7 +130,8 @@ static Json nativeVisibleClose(const Json &request) {
         if (windows.size() != 1) {
             const auto &tips = windows.front() == *main ? windows.back() : windows.front();
             if (windows.size() != 2 || force || discard || hung || tips.at("hung") == true || tips.at("minimiert") == true
-                || tips.at("cls") != "Qt692QWindowIcon" || tips.at("title") != "Steuer-Spar-Tipps" || tips.at("owner") != request.at("hwnd")
+                || (tips.at("cls") != "Qt692QWindowIcon" && tips.at("cls") != "Qt692QWindow")
+                || tips.at("title") != "Steuer-Spar-Tipps" || tips.at("owner") != request.at("hwnd")
                 || tips.at("w") <= 0 || tips.at("h") <= 0 || tips.at("w") > 850 || tips.at("h") > 650)
                 throw DiscoveryError("close-unsupported", "Additional windows require the full worker inventory");
             result["tipsVerified"] = true;

@@ -96,7 +96,9 @@ static Json nativeLaunchProbe(const Json &request) {
         const char *transition = nullptr;
         for (const auto &window : windows) {
             const auto cls = window.at("cls").get<std::string>(), title = window.at("title").get<std::string>();
-            if (launchProbeOverlay(window) || (launchProbeFrame(cls) && title == "Steuer-Spar-Tipps")) continue;
+            const bool plainTips = cls == "Qt692QWindow" && !window.at("hung").get<bool>() && !window.at("minimiert").get<bool>()
+                && window.at("w") > 0 && window.at("h") > 0 && window.at("w") <= 850 && window.at("h") <= 650;
+            if (launchProbeOverlay(window) || ((launchProbeFrame(cls) || plainTips) && title == "Steuer-Spar-Tipps")) continue;
             const auto width = window.at("w").get<int>();
             const auto titled = title.find("SteuerSparErklärung") != std::string::npos;
             const auto large = width >= 900 || window.at("minimiert").get<bool>();
