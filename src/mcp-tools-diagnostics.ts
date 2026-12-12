@@ -371,8 +371,8 @@ export function registerDiagnosticTools(registry: McpRegistry): void {
     {
       title: "Automatische Pruefhinweise lesen",
       description:
-        "Liest das offene Qt-Fenster 'Die Pruefung hat ergeben ...' vollstaendig. Meldungstitel und " +
-        "Aktionen kommen strukturiert aus UIA; nur der von Qt nicht exponierte Fliesstext wird lokal " +
+        "Liest das offene Qt-Fenster 'Die Pruefung hat ergeben ...'. Meldungstitel und " +
+        "Aktionen kommen strukturiert aus Qt oder UIA. Bei aktivierter OCR wird der Fliesstext lokal " +
         "per Windows-OCR gelesen. Liefert den Dialog-Fingerprint fuer eine spaetere bewusste Antwort " +
         "mit sse_dialog_answer. Bei mehreren Warnfenstern kann deren exakter HWND angegeben werden. " +
         "Aendert weder Steuerdaten noch den Gelesen-/Ignoriert-Status.",

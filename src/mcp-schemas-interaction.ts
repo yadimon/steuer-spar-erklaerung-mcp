@@ -53,7 +53,7 @@ export const SSE_MCP_INTERACTION_SCHEMAS = {
       "Optionale exakte Seitenueberschrift unmittelbar vor dem Ausloesen; bei Abweichung wird nichts aktiviert",
     ),
     expectedPageAfter: z.string().optional().describe(
-      "Optionale exakte Zielueberschrift fuer jede navigierende Schaltflaeche; wird im selben Worker rueckgelesen",
+      "Optionale exakte Zielueberschrift fuer die Navigationsschaltflaeche. Wird im selben Auftrag rueckgelesen",
     ),
     waitMs: UI_WAIT_MS.optional().describe("Maximale Wartezeit auf die Nachbedingung; sonst 1200 ms, maximal 10 Sekunden"),
     hwnd: WINDOW_HANDLE.optional(),
@@ -120,7 +120,7 @@ export const SSE_MCP_INTERACTION_SCHEMAS = {
       before: z.string().describe("Exakter Summenwert vor dem Schreiben"),
       after: z.string().describe("Exakter Summenwert nach dem Schreiben"),
     }).strict()).max(SSE_OPERATION_LIMITS.readbackChecks).optional().describe("Optionale Seiten-Summenvertraege; jede Abweichung loest Rollback aus"),
-    trackResults: z.boolean().optional().describe("Werte-Info vor/nach lesen; Vorgabe true"),
+    trackResults: z.boolean().optional().describe("Werte-Info vor/nach lesen. Vorgabe auf sichtbarem Desktop true, auf privatem Desktop false"),
     resultLabels: z.array(RESULT_ROW_LABEL).max(SSE_OPERATION_LIMITS.resultLabels).optional().describe(
       "Optional nur diese exakten Ergebniszeilen vergleichen; fehlend oder [] vergleicht alle. Nicht vorhandene Beschriftungen liefern keinen Eintrag",
     ),
@@ -143,7 +143,7 @@ export const SSE_MCP_INTERACTION_SCHEMAS = {
       after: z.string().describe("Exakter Summenwert nach dem Schreiben"),
     }).strict()).max(SSE_OPERATION_LIMITS.readbackChecks).optional()
       .describe("Optionale Summenvertraege; jede Abweichung loest Rollback aus"),
-    trackResults: z.boolean().optional().describe("Werte-Info vor/nach lesen; Vorgabe true"),
+    trackResults: z.boolean().optional().describe("Werte-Info vor/nach lesen. Vorgabe auf sichtbarem Desktop true, auf privatem Desktop false"),
     resultLabels: z.array(RESULT_ROW_LABEL).max(SSE_OPERATION_LIMITS.resultLabels).optional()
       .describe("Optional nur diese exakten Werte-Info-Zeilen vergleichen; fehlend oder [] vergleicht alle. Nicht vorhandene Beschriftungen liefern keinen Eintrag"),
     hwnd: WINDOW_HANDLE.optional(),

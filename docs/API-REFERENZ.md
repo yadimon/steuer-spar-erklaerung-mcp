@@ -398,9 +398,9 @@ Operation: `file_dialog_select` (destruktiv, drift-gesperrt).
 
 ### `sse_fill_fields`
 
-**Mehrere bekannte Felder in einem Worker befuellen**
+**Mehrere bekannte Felder gemeinsam befuellen**
 
-Befuellt ein bis 20 katalogisierte pageId/fieldId-Felder derselben bereits geoeffneten Seite in genau einem frischen PowerShell-Worker.
+Befuellt ein bis 20 katalogisierte pageId/fieldId-Felder derselben bereits geoeffneten Seite gemeinsam ueber Qt oder in einem Worker.
 
 Operation: `fill_fields` (destruktiv, drift-gesperrt).
 
@@ -800,7 +800,7 @@ Operation: `tax_knowledge_search` (zustandsaendernd).
 
 **Checkbox transaktional setzen**
 
-Setzt genau eine echte UIA-CheckBox auf einen erwarteten booleschen Zustand.
+Setzt genau eine Checkbox auf einen erwarteten booleschen Zustand.
 
 Operation: `toggle` (destruktiv, drift-gesperrt).
 
@@ -928,7 +928,7 @@ Operation: `verify` (lesend).
 
 **Automatische Pruefhinweise lesen**
 
-Liest das offene Qt-Fenster 'Die Pruefung hat ergeben ...' vollstaendig.
+Liest das offene Qt-Fenster 'Die Pruefung hat ergeben ...'.
 
 Operation: `warning_popup_read` (lesend).
 

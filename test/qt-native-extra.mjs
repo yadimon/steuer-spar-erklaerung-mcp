@@ -1,4 +1,10 @@
 import assert from "node:assert/strict";
+import "./qt-native-auxiliary.mjs";
+import "./qt-native-checker-reset.mjs";
+import "./qt-native-warning.mjs";
+import "./qt-native-menus.mjs";
+import "./qt-native-public-fields.mjs";
+import "./qt-native-navigation-buttons.mjs";
 import { createHash } from "node:crypto";
 import { loadProductProfile } from "../dist/product-profiles.js";
 import { executeQtNativeUiState } from "../dist/qt-native-ui-state.js";

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { comparableForm } from "./qt-native-action-policy.js";
 import type { ProductProfile } from "./product-profiles.js";
 import { QtNativeTransportError, type QtNativeClient } from "./qt-native-client.js";
 import type { QtSnapshotNode } from "./qt-native-snapshot.js";
@@ -55,8 +56,6 @@ const VERSAND = [
   "Senden", "Senden & Drucken", "Versenden", "Übermitteln", "Steuerdaten versenden",
   "Abschicken", "Elektronische Steuererklärung (ELSTER)",
 ];
-const comparableForm = (text: string) => text.replaceAll("…", "").replaceAll("...", "").replaceAll("&", "").toLowerCase()
-  .replaceAll("ä", "a").replaceAll("ö", "o").replaceAll("ü", "u").replaceAll("ß", "ss").replace(/[^\p{L}\p{N}]/gu, "");
 const VERSAND_FORMS = new Set(VERSAND.map(comparableForm));
 
 /** Same transmission boundary as the worker's Test-Versand; a projection never offers such an action as usable. */

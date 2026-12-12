@@ -210,8 +210,8 @@ export function registerUiTools(registry: McpRegistry): void {
         "Ohne name: listet die Menuezeile (Datei, Bearbeiten, Ansicht, Extras, Musterbriefe, Service, ?). " +
         "Mit name: oeffnet das Menue und liefert seine Eintraege samt Aktivierungszustand und " +
         "Sperrkennzeichen. Mit alle=true: liest alle Hauptmenues samt Eintraegen in einem Aufruf (baum); " +
-        "jedes Menue wird per ExpandCollapsePattern auf- und wieder zugeklappt, ohne Maus und Tasten. " +
-        "Zum Oeffnen wird das gebundene SSE-Fenster aktiviert. Ein mit name angefordertes Menue bleibt " +
+        "jedes erlaubte Menue wird ueber Qt oder UIA auf- und wieder zugeklappt, ohne Maus und Tasten. " +
+        "Der Worker aktiviert zum Oeffnen das gebundene SSE-Fenster. Ein mit name angefordertes Menue bleibt " +
         "offen und im Vordergrund, damit der folgende Aufruf denselben Popup lesen oder bedienen kann. " +
         "Ueber die Menuezeile erreicht man Optionen, Datenuebernahme, Steuerrechner " +
         "und Druckfunktionen - sonst waeren sie unerreichbar. " +

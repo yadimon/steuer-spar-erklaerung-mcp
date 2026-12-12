@@ -23,6 +23,9 @@ import { testPassiveModelWorkload, testPassiveGuiTimeouts } from "./qt-native-pa
 import { firstEditTraceCoverage } from "./qt-native-edit-trace-coverage.mjs";
 import { inspectNativeEditPhases } from "./qt-native-edit-phases.mjs";
 import { readNativeFixtureReady } from "./native-fixture-ready.mjs";
+import { exerciseQtMenus } from "./qt-native-menus.mjs";
+import { exerciseQtAuxiliary } from "./qt-native-auxiliary-live.mjs";
+import { exerciseCompletion } from "./qt-native-completion-live.mjs";
 
 assert.equal(process.argv.length, 7, "Run this test through qt-native-desktop.ps1 or CTest.");
 const [packageConfig, executable, qtBin] = process.argv.slice(2, 5).map(path => resolve(path));
@@ -496,6 +499,10 @@ try {
   assert.equal(oracle.results[0].heading, "Synthetic heading");
   assert(oracle.results[2].anzahl > 0, "Native fixture must expose a subpage action within the content bounds");
   report.checks.push("Native find/read_page/subpages match the actual Worker projection bodies over independently observed UIA nodes and Win32 bounds");
+  await first.command("install-menus");
+  await exerciseQtMenus(sessions[0].client, rawOptions.profile, uiaSnapshot);
+  await first.command("remove-menus");
+  await exerciseQtAuxiliary(sessions[0].client, rawOptions.profile, first);
   assert.equal((await read("snapshot", { toolWindow: "unknown" })).kind, "bad-args");
   assert.equal((await read("snapshot", { toolWindow: "receiptManager" })).kind, "not-found");
   await first.command("open-tool");
@@ -852,6 +859,7 @@ try {
   }
   assert.equal((await read("get_value", { aid: "syntheticField" })).value, "Changed by fixture");
   report.checks.push("Generic field, table, navigation and save mutations remain unavailable through the distributed bridge");
+  await exerciseCompletion(sessions[0].client, first);
   const second = await fixture();
   await assert.rejects(discoverQtNativeTarget(discoveryOptions), error => error.kind === "ambiguous");
   assert.equal((await discoverQtNativeTarget({ ...discoveryOptions, hwnd: first.info.hwnd })).pid, first.info.pid);

@@ -208,7 +208,7 @@ Direktzugriff auf Steuerdaten.
 | Einzelwert oder Element untersuchen | `get_value`, `find` und `snapshot` liefern den gebundenen Zustand; der Selektornamensraum bestimmt den Lesepfad. |
 | Eine Seite oder Tabelle lesen | Seitenleser und `table_read` liefern strukturierte Daten mit dem jeweiligen Vollständigkeitsvertrag. |
 | Ein Feld kontrolliert ändern | `tracked_set_value`, über MCP `sse_change_field` oder kataloggebunden `sse_change_known_field`: Ziel und Seite binden, Vorwert lesen und prüfen, schreiben, Commit ausführen und zurücklesen. Je nach Auftrag kommen Summen- oder Ergebnisprüfungen hinzu. |
-| Mehrere Felder derselben Seite ändern | `fill_fields` plant eine begrenzte Folge katalogisierter Feldänderungen und führt sie gemeinsam in einem Worker aus. |
+| Mehrere Felder derselben Seite ändern | `fill_fields` führt eine begrenzte Folge katalogisierter Änderungen gemeinsam in einer gebundenen Qt-Sitzung oder einem Worker aus. |
 | Tabellenzeilen ändern | `table_add`, `table_update` und `table_delete` verwenden ihre eigenen Ziel-, Vorbedingungs- und Readback-Verträge. |
 | Mehrere Tabellenzeilen anlegen | `table_add_rows` legt eine begrenzte Folge neuer Zeilen gemeinsam in einem Worker an und bindet sie über Modellkoordinaten. |
 
@@ -322,9 +322,13 @@ unbekannt fehlgeschlagenen Commit erlaubt keine automatische Rücknahme.
 
 `fill_fields` akzeptiert ein bis zwanzig eindeutige Felder einer bereits
 geöffneten katalogisierten Seite. Der vollständige Plan wird vor der ersten
-Änderung geprüft. Beim ersten Fehler endet die Vorwärtsausführung; bereits
-abgeschlossene eigene Schritte werden bestmöglich in umgekehrter Reihenfolge
-zurückgesetzt. Soweit der Worker regulär abschließen kann, beschreibt ein
+Änderung geprüft. Für unterstützte Textfelder mit Fallreferenz und Datei-Hash
+kann das Qt-Backend den gesamten Plan ohne Worker ausführen. Ergebnisvergleiche,
+Summenprüfungen und gemischte Pläne bleiben beim Worker. Ein Wechsel des
+Backends nach einem Schreibversuch ist ausgeschlossen. Beim ersten Fehler
+endet die Vorwärtsausführung. Bei intakter Bindung werden abgeschlossene
+eigene Schritte bestmöglich in umgekehrter Reihenfolge zurückgesetzt.
+Soweit der Plan regulär abschließen kann, beschreibt ein
 abschließendes `known_page_state` den erreichten Seitenzustand. Bei Timeout,
 Abbruch oder Transportverlust kann dieser Abschlussread fehlen:
 `finalReadback: null`, `finalReadbackVerified: false` und
@@ -1407,9 +1411,13 @@ Vordergrundbindung. Der Menüpunkt wird einmal ausgelöst. Fehlt danach der
 Dialognachweis oder geht eine folgende Dialoglesung verloren, bleibt der
 Prozess für den Zustandsabgleich erhalten. Die private Bindung ist kein
 öffentliches Argument von `menu_click`.
-`menu` und `menu_click` verwenden dieselbe Suche in den eigenen Menü-Popups.
-Zum Öffnen eines benannten Menüs oder für `alle=true` aktiviert `menu` das
-exakt gebundene Hauptfenster vor `Expand`. Eine reine Menüzeilenlesung ohne
+`menu` und `menu_click` binden die Einträge an das aktuelle Menü-Popup.
+Der Worker aktiviert vor `Expand` das exakt gebundene Hauptfenster. Qt
+öffnet das gebundene Menü über `QMenu::popup` auf dem privaten Desktop
+oder bei bereits aktivem Fenster. Die Einträge stammen aus dem geöffneten
+Menü, einschließlich dynamisch erzeugter Aktionen. `menu_close` prüft
+die Schließung über Qt und die Fensterliste. `menu_click` behält seinen
+eigenen Punktnachweis im Worker. Eine reine Menüzeilenlesung ohne
 Namen bleibt passiv. Ein angefordertes einzelnes Popup bleibt nach der
 Antwort offen und im Vordergrund; das Wiederherstellen eines anderen
 Fensters würde es vor dem nächsten Aufruf schließen. `alle=true` klappt die

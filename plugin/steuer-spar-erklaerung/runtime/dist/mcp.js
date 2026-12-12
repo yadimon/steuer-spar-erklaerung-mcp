@@ -21209,7 +21209,7 @@ var init_mcp_schemas_interaction = __esm({
           "Optionale exakte Seitenueberschrift unmittelbar vor dem Ausloesen; bei Abweichung wird nichts aktiviert"
         ),
         expectedPageAfter: external_exports.string().optional().describe(
-          "Optionale exakte Zielueberschrift fuer jede navigierende Schaltflaeche; wird im selben Worker rueckgelesen"
+          "Optionale exakte Zielueberschrift fuer die Navigationsschaltflaeche. Wird im selben Auftrag rueckgelesen"
         ),
         waitMs: UI_WAIT_MS.optional().describe("Maximale Wartezeit auf die Nachbedingung; sonst 1200 ms, maximal 10 Sekunden"),
         hwnd: WINDOW_HANDLE.optional()
@@ -21274,7 +21274,7 @@ var init_mcp_schemas_interaction = __esm({
           before: external_exports.string().describe("Exakter Summenwert vor dem Schreiben"),
           after: external_exports.string().describe("Exakter Summenwert nach dem Schreiben")
         }).strict()).max(SSE_OPERATION_LIMITS.readbackChecks).optional().describe("Optionale Seiten-Summenvertraege; jede Abweichung loest Rollback aus"),
-        trackResults: external_exports.boolean().optional().describe("Werte-Info vor/nach lesen; Vorgabe true"),
+        trackResults: external_exports.boolean().optional().describe("Werte-Info vor/nach lesen. Vorgabe auf sichtbarem Desktop true, auf privatem Desktop false"),
         resultLabels: external_exports.array(RESULT_ROW_LABEL).max(SSE_OPERATION_LIMITS.resultLabels).optional().describe(
           "Optional nur diese exakten Ergebniszeilen vergleichen; fehlend oder [] vergleicht alle. Nicht vorhandene Beschriftungen liefern keinen Eintrag"
         ),
@@ -21296,7 +21296,7 @@ var init_mcp_schemas_interaction = __esm({
           before: external_exports.string().describe("Exakter Summenwert vor dem Schreiben"),
           after: external_exports.string().describe("Exakter Summenwert nach dem Schreiben")
         }).strict()).max(SSE_OPERATION_LIMITS.readbackChecks).optional().describe("Optionale Summenvertraege; jede Abweichung loest Rollback aus"),
-        trackResults: external_exports.boolean().optional().describe("Werte-Info vor/nach lesen; Vorgabe true"),
+        trackResults: external_exports.boolean().optional().describe("Werte-Info vor/nach lesen. Vorgabe auf sichtbarem Desktop true, auf privatem Desktop false"),
         resultLabels: external_exports.array(RESULT_ROW_LABEL).max(SSE_OPERATION_LIMITS.resultLabels).optional().describe("Optional nur diese exakten Werte-Info-Zeilen vergleichen; fehlend oder [] vergleicht alle. Nicht vorhandene Beschriftungen liefern keinen Eintrag"),
         hwnd: WINDOW_HANDLE.optional(),
         pid: PROCESS_ID.optional(),
@@ -43787,7 +43787,7 @@ function registerAnalysisTools(registry2) {
     "sse_checker_reset",
     {
       title: "Steuerpruefer-Detailkarten sicher schliessen",
-      description: "Schliesst alle aufgeklappten Detailkarten im globalen Steuerpruefer von unten nach oben mit gezielten Klicks. Es werden keine Steuerangaben geaendert. Ob der anschliessende UIA-Snapshot die angekuendigten Eintraege vollstaendig sieht, steht in 'konsistent'. Eine ausgelassene leere Gruppe braucht einen vollstaendigen, fehlerfreien Baum."
+      description: "Schliesst alle aufgeklappten Detailkarten im globalen Steuerpruefer von unten nach oben mit gezielten Klicks. Qt kann den bereits eingeklappten Zustand direkt pruefen. Steuerangaben bleiben unveraendert. Ob der Snapshot die angekuendigten Eintraege vollstaendig sieht, steht in 'konsistent'. Eine ausgelassene leere Gruppe braucht einen vollstaendigen, fehlerfreien Baum."
     },
     (r) => ({
       geschlossen: asArray(r.geschlossen),
@@ -44508,7 +44508,7 @@ function registerDiagnosticTools(registry2) {
     "sse_warning_popup_read",
     {
       title: "Automatische Pruefhinweise lesen",
-      description: "Liest das offene Qt-Fenster 'Die Pruefung hat ergeben ...' vollstaendig. Meldungstitel und Aktionen kommen strukturiert aus UIA; nur der von Qt nicht exponierte Fliesstext wird lokal per Windows-OCR gelesen. Liefert den Dialog-Fingerprint fuer eine spaetere bewusste Antwort mit sse_dialog_answer. Bei mehreren Warnfenstern kann deren exakter HWND angegeben werden. Aendert weder Steuerdaten noch den Gelesen-/Ignoriert-Status.",
+      description: "Liest das offene Qt-Fenster 'Die Pruefung hat ergeben ...'. Meldungstitel und Aktionen kommen strukturiert aus Qt oder UIA. Bei aktivierter OCR wird der Fliesstext lokal per Windows-OCR gelesen. Liefert den Dialog-Fingerprint fuer eine spaetere bewusste Antwort mit sse_dialog_answer. Bei mehreren Warnfenstern kann deren exakter HWND angegeben werden. Aendert weder Steuerdaten noch den Gelesen-/Ignoriert-Status.",
       inputSchema: SSE_MCP_TOOL_SCHEMAS.sse_warning_popup_read.shape,
       outputSchema: apiResultOutputSchema("warning_popup_read")
     },
@@ -44620,7 +44620,7 @@ function registerInteractionTools(registry2) {
     "sse_click",
     {
       title: "[Fallback] Element ausloesen",
-      description: "[Fallback] Spezialwerkzeuge bevorzugen; nur fuer sonst nicht abgedeckte Controls frisch gebunden verwenden. pattern='select' bleibt die regulaere unterstuetzte RadioButton-Transaktion. Loest ein Bedienelement ueber UI Automation aus - NICHT ueber Bildschirmkoordinaten. Das Fenster muss dafuer NICHT im Vordergrund sein. pattern='expand' und pattern='collapse' aendern ausschliesslich den Expandierungszustand eines Baumeintrags; sie sind keine Seitennavigation. Mit expectedPageAfter liest das Werkzeug bei jeder navigierenden Schaltflaeche die Seitenueberschrift vor und nach der Aktion selbst zurueck und meldet einen wirkungslosen Klick statt Scheinerfolg. Meldet eine Qt-Aktion ein wirkungsloses InvokePattern, ist nur bei unveraenderter Ausgangsseite, Dialogfreiheit, erneut vorhandenem InvokePattern und eindeutiger frischer Elementbindung ein PID-/Root-verifizierter Mausklick-Fallback erlaubt. Direkte Toggle-Pattern sind hier gesperrt: Checkboxen ausschliesslich mit sse_toggle; Dropdowns mit sse_combo_select. pattern='select' ist nur fuer genau einen per AutomationId gebundenen RadioButton auf dem sichtbaren Desktop zulaessig, aktiviert ihn PID-/Root-verifiziert physisch und verifiziert den exklusiven Vor-/Nachzustand der ganzen Gruppe. Lokale Loesch-/Import-/Uebernahme-/Zuruecksetzbefehle verlangen einen bewussten Readback und acknowledgeDestructive=true; Teilstrings muessen genau einen Kandidaten ergeben. GESPERRT sind alle Wege, die Daten ans Finanzamt schicken koennten (ELSTER, 'Anmeldungen versenden', 'Jahreserklaerungen abschliessen', 'Senden' ...). Diese Sperre ist Absicht und wird nicht umgangen."
+      description: "[Fallback] Spezialwerkzeuge bevorzugen; nur fuer sonst nicht abgedeckte Controls frisch gebunden verwenden. pattern='select' bleibt die regulaere unterstuetzte RadioButton-Transaktion. Loest ein Bedienelement ueber UI Automation aus - NICHT ueber Bildschirmkoordinaten. Das Fenster muss dafuer NICHT im Vordergrund sein. pattern='expand' und pattern='collapse' aendern ausschliesslich den Expandierungszustand eines Baumeintrags; sie sind keine Seitennavigation. Mit expectedPageAfter liest das Werkzeug bei jeder navigierenden Schaltflaeche die Seitenueberschrift vor und nach der Aktion selbst zurueck und meldet einen wirkungslosen Klick statt Scheinerfolg. Bekannte Navigationsschalter mit exakter aid und beiden Seiten koennen direkt ueber Qt laufen, ohne Wiederholung. Meldet der UIA-Worker ein wirkungsloses InvokePattern, ist nur bei unveraenderter Ausgangsseite, Dialogfreiheit, erneut vorhandenem InvokePattern und eindeutiger frischer Elementbindung ein PID-/Root-verifizierter Mausklick-Fallback erlaubt. Direkte Toggle-Pattern sind hier gesperrt: Checkboxen ausschliesslich mit sse_toggle; Dropdowns mit sse_combo_select. pattern='select' ist nur fuer genau einen per AutomationId gebundenen RadioButton auf dem sichtbaren Desktop zulaessig, aktiviert ihn PID-/Root-verifiziert physisch und verifiziert den exklusiven Vor-/Nachzustand der ganzen Gruppe. Lokale Loesch-/Import-/Uebernahme-/Zuruecksetzbefehle verlangen einen bewussten Readback und acknowledgeDestructive=true; Teilstrings muessen genau einen Kandidaten ergeben. GESPERRT sind alle Wege, die Daten ans Finanzamt schicken koennten (ELSTER, 'Anmeldungen versenden', 'Jahreserklaerungen abschliessen', 'Senden' ...). Diese Sperre ist Absicht und wird nicht umgangen."
     },
     (r) => ({
       clicked: r.clicked,
@@ -44640,7 +44640,7 @@ function registerInteractionTools(registry2) {
     "sse_toggle",
     {
       title: "Checkbox transaktional setzen",
-      description: "Setzt genau eine echte UIA-CheckBox auf einen erwarteten booleschen Zustand. AENDERT moeglicherweise STEUERDATEN. Exakte Seite, Vorwert und Nachwert sind Pflicht; RuntimeId/AutomationId, Dialoge, Fensterlage und fremde Benutzereingabe werden im selben Worker gebunden. Bei einer eindeutig eigenen verletzten Nachbedingung wird der alte Zustand wiederhergestellt; nach Interferenz erfolgt kein blinder Rollback. RadioButton-Gruppen sind absichtlich nicht abgedeckt."
+      description: "Setzt genau eine Checkbox auf einen erwarteten booleschen Zustand. AENDERT moeglicherweise STEUERDATEN. Exakte Seite, Vorwert und Nachwert sind Pflicht; RuntimeId/AutomationId, Dialoge, Fensterlage und fremde Benutzereingabe werden geprueft. Katalogisierte Checkboxen koennen direkt ueber Qt laufen. Bei einer eindeutig eigenen verletzten Nachbedingung wird der alte Zustand wiederhergestellt; nach Interferenz erfolgt kein blinder Rollback. RadioButton-Gruppen sind absichtlich nicht abgedeckt."
     }
   );
   registerShapedApiTool(
@@ -44682,15 +44682,15 @@ function registerInteractionTools(registry2) {
     "sse_change_known_field",
     {
       title: "Bekanntes Page-Object-Feld atomar aendern",
-      description: "Schneller, stabiler Schreibweg fuer ein im Page-Object-Katalog definiertes Feld. Der Aufrufer nennt nur stabile pageId/fieldId statt sichtbare Texte oder RuntimeIds. MCP loest die AutomationId auf, bringt das exakte SSE-Hauptfenster nach vorn, prueft Seite und Vorwert, schreibt per verifizierter Benutzereingabe und liest Feld, optionale Abhaengigkeiten sowie Steuerergebnis-Diffs zurueck. Bei normal verletzter Nachbedingung erfolgt Rollback. Fremde Eingabe oder eine veraenderte Fensterlage stoppt dagegen ohne blinden Rollback und verlangt einen neuen Zustandsabruf; gespeichert wird nicht."
+      description: "Schneller, stabiler Schreibweg fuer ein im Page-Object-Katalog definiertes Feld. Der Aufrufer nennt nur stabile pageId/fieldId statt sichtbare Texte oder RuntimeIds. MCP loest die AutomationId auf und prueft Seite und Vorwert. Fuer bestimmte Textfelder kann Qt bei gebundener Falldatei ohne Ergebnisvergleich direkt schreiben. Die Ruecklesung umfasst Feld, optionale Abhaengigkeiten sowie Steuerergebnis-Diffs zurueck. Bei normal verletzter Nachbedingung erfolgt Rollback. Fremde Eingabe oder eine veraenderte Fensterlage stoppt dagegen ohne blinden Rollback und verlangt einen neuen Zustandsabruf; gespeichert wird nicht."
     },
     { timeoutMs: 9e4 }
   );
   registerShapedApiTool(
     "sse_fill_fields",
     {
-      title: "Mehrere bekannte Felder in einem Worker befuellen",
-      description: "Befuellt ein bis 20 katalogisierte pageId/fieldId-Felder derselben bereits geoeffneten Seite in genau einem frischen PowerShell-Worker. Der komplette Plan wird vor dem ersten UI-Zugriff validiert; freie AutomationIds, Selektoren, Schaltertexte und Koordinaten sind nicht zulaessig. Jeder Schritt prueft seinen Vorwert und unmittelbaren Nachwert. Beim ersten Fehler endet die Vorwaertsausfuehrung. Bereits abgeschlossene Felder werden bei erhaltenem Kontext best-effort rueckwaerts wiederhergestellt; erkannte Interferenz oder eine unbewiesene Ruecknahme stoppt weitere Eingaben. Die ganze katalogisierte Seite wird abschliessend gelesen. resultingState=unknown verbietet einen blinden Retry."
+      title: "Mehrere bekannte Felder gemeinsam befuellen",
+      description: "Befuellt ein bis 20 katalogisierte pageId/fieldId-Felder derselben bereits geoeffneten Seite gemeinsam ueber Qt oder in einem Worker. Der komplette Plan wird vor dem ersten UI-Zugriff validiert. Freie AutomationIds, Selektoren, Schaltertexte und Koordinaten sind nicht zulaessig. Jeder Schritt prueft seinen Vorwert und unmittelbaren Nachwert. Beim ersten Fehler endet die Vorwaertsausfuehrung. Bereits abgeschlossene Felder werden bei erhaltenem Kontext best-effort rueckwaerts wiederhergestellt; erkannte Interferenz oder eine unbewiesene Ruecknahme stoppt weitere Eingaben. Die ganze katalogisierte Seite wird abschliessend gelesen. resultingState=unknown verbietet einen blinden Retry."
     },
     (r) => ({
       schemaVersion: r.schemaVersion,
@@ -45330,7 +45330,7 @@ function registerUiTools(registry2) {
     "sse_menu",
     {
       title: "[Fallback] Menue oeffnen und lesen",
-      description: "[Fallback] Nur wenn keine passende Spezialoperation existiert, etwa fuer einen sonst nicht abgedeckten Menuebefehl. Ohne name: listet die Menuezeile (Datei, Bearbeiten, Ansicht, Extras, Musterbriefe, Service, ?). Mit name: oeffnet das Menue und liefert seine Eintraege samt Aktivierungszustand und Sperrkennzeichen. Mit alle=true: liest alle Hauptmenues samt Eintraegen in einem Aufruf (baum); jedes Menue wird per ExpandCollapsePattern auf- und wieder zugeklappt, ohne Maus und Tasten. Zum Oeffnen wird das gebundene SSE-Fenster aktiviert. Ein mit name angefordertes Menue bleibt offen und im Vordergrund, damit der folgende Aufruf denselben Popup lesen oder bedienen kann. Ueber die Menuezeile erreicht man Optionen, Datenuebernahme, Steuerrechner und Druckfunktionen - sonst waeren sie unerreichbar. Menues mit Uebermittlungsbezug sind gesperrt. Sicher schliessen mit sse_menu_close."
+      description: "[Fallback] Nur wenn keine passende Spezialoperation existiert, etwa fuer einen sonst nicht abgedeckten Menuebefehl. Ohne name: listet die Menuezeile (Datei, Bearbeiten, Ansicht, Extras, Musterbriefe, Service, ?). Mit name: oeffnet das Menue und liefert seine Eintraege samt Aktivierungszustand und Sperrkennzeichen. Mit alle=true: liest alle Hauptmenues samt Eintraegen in einem Aufruf (baum); jedes erlaubte Menue wird ueber Qt oder UIA auf- und wieder zugeklappt, ohne Maus und Tasten. Der Worker aktiviert zum Oeffnen das gebundene SSE-Fenster. Ein mit name angefordertes Menue bleibt offen und im Vordergrund, damit der folgende Aufruf denselben Popup lesen oder bedienen kann. Ueber die Menuezeile erreicht man Optionen, Datenuebernahme, Steuerrechner und Druckfunktionen - sonst waeren sie unerreichbar. Menues mit Uebermittlungsbezug sind gesperrt. Sicher schliessen mit sse_menu_close."
     },
     (r) => ({
       menue: r.menue,

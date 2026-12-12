@@ -6,11 +6,26 @@ import { operationError } from "./executor-errors.js";
 import { parseApiOperationArgs } from "./operation-catalog.js";
 import type { ProductProfile } from "./product-profiles.js";
 import { tryQtNativeCheckerRun } from "./qt-native-checker-run.js";
+import { tryQtNativeCheckerReset } from "./qt-native-checker-reset.js";
+import { tryQtNativeWarning } from "./qt-native-warning.js";
+import { tryQtNativeMenu } from "./qt-native-menus.js";
+import { tryQtNativePageButton } from "./qt-native-navigation-buttons.js";
+import { tryQtNativeAuxiliary } from "./qt-native-auxiliary.js";
+import { tryQtNativeField, tryQtNativeFillFields } from "./qt-native-public-fields.js";
 import { executeQtNativeOperation, isQtNativeOperation, type QtNativeExecutorDependencies } from "./qt-native-executor.js";
 import { tryQtNativeSave } from "./qt-native-save.js";
 import { executeQtNativeUstvaStep } from "./qt-native-ustva-direct.js";
 import { tryProfiledAdd } from "./table-profiled-add.js";
 import { executeUstvaOperation, isUstvaOperation, type NestedApiExecutor } from "./ustva-executor.js";
+
+const profiles = [
+  "checker_run", "save", "table_add", "table_add_rows", "menu", "menu_close", "checker_reset", "warning_popup_read",
+  "toggle", "tracked_set_value", "window_close", "dismiss", "click",
+] as const satisfies readonly SseApiOperation[];
+type ProfiledOperation = typeof profiles[number];
+function isProfiled(operation: SseApiOperation): operation is ProfiledOperation {
+  return profiles.some(value => value === operation);
+}
 
 /** Only validated public arguments reach these routes. A result, including a refusal, is always terminal. */
 export function createQtNativeRouting(
@@ -49,7 +64,7 @@ export function createQtNativeRouting(
 
   // Partial profiles can decline an unsupported variant before dispatch. Any
   // time spent identifying it must come out of the original request budget.
-  async function profiled(operation: "checker_run" | "save" | "table_add" | "table_add_rows",
+  async function profiled(operation: ProfiledOperation,
     configured: ConfiguredArguments, timeoutMs: number | undefined, signal?: AbortSignal):
     Promise<{ result: WorkerResult } | { timeoutMs: number | undefined }> {
     const { args, resourceRefs } = configured;
@@ -64,6 +79,12 @@ export function createQtNativeRouting(
     if (append) delete args.focuslessOnly;
     if (enabled) {
       const run = () => operation === "checker_run" ? tryQtNativeCheckerRun(args, dependencies, budget, signal, profile)
+        : operation === "checker_reset" ? tryQtNativeCheckerReset(args, dependencies, budget, signal, profile)
+        : operation === "click" ? tryQtNativePageButton(args, dependencies, budget, signal, profile)
+        : operation === "warning_popup_read" ? tryQtNativeWarning(args, dependencies, budget, signal, profile)
+        : operation === "menu" || operation === "menu_close" ? tryQtNativeMenu(operation, args, dependencies, budget, signal, profile)
+        : operation === "window_close" || operation === "dismiss" ? tryQtNativeAuxiliary(operation, args, dependencies, budget, signal, profile)
+        : operation === "toggle" || operation === "tracked_set_value" ? tryQtNativeField(operation, args, dependencies, budget, signal, profile)
         : operation === "save" ? tryQtNativeSave(args, dependencies, budget, signal, profile)
         : tryProfiledAdd(operation, args, profile.pageObjectsCatalog, dependencies, remaining, signal);
       const result = await measure(run);
@@ -77,5 +98,7 @@ export function createQtNativeRouting(
       physicalInputUsed: false, foregroundLeaseUsed: false } };
     return { timeoutMs };
   }
-  return { direct, profiled };
+  const fillFields = enabled ? (actions: readonly { id: string; args: Record<string, unknown> }[], budget: number, signal?: AbortSignal) =>
+    measure(() => tryQtNativeFillFields(actions, dependencies, budget, signal, profile)) : undefined;
+  return { direct, profiled, isProfiled, fillFields };
 }

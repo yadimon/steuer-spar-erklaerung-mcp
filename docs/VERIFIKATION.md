@@ -608,14 +608,22 @@ Mutationen. Ein fehlgeschlagener Lauf bleibt ein fehlgeschlagener Live-Nachweis.
 ## Native-Integration getrennt zählen
 
 Die [Native-Matrix](NATIVE-COVERAGE.md) führt für jede der 103 Operationen
-den Qt-DLL-Status neben dem bestehenden Live-Stand. Gegenwärtig sind 22
-Operationen direkt integriert: `get_value`, `table_read`, `snapshot`, `find`,
-`read_page`, `subpages`, `known_page_state`, `positions`, `ustva_read`,
-`receipt_manager_list`, `receipt_manager_read`, `receipt_manager_action`,
-`page`, `ui_state`, `help`, `read_table`, `checker_results`, `goto`,
-`receipt_manager_update`, `receipt_manager_link`,
-`receipt_manager_classification_options` und `receipt_manager_classify`.
-Sie werden nur mit expliziter Konfiguration aktiviert.
+den Qt-DLL-Status neben dem bestehenden Live-Stand. 52 Operationen haben
+mindestens einen implementierten Qt-Pfad. Davon sind 33 im Qt-Executor
+registriert, weitere 19 nutzen Qt für bestimmte Profile oder Abläufe.
+Die Zählung umfasst Teilabdeckung und intern gesperrte Testpfade. Auch mit
+mehreren Menüvarianten zählt `menu` nur einmal. Die Qt-Pfade benötigen
+eine explizite Konfiguration.
+
+Die [synthetischen Tests](../test/qt-native-extra.mjs) prüfen unter anderem
+`warning_popup_read` mit und ohne Warnung, `checker_reset` ohne offene Karten,
+die Profilgrenzen von `toggle`, `tracked_set_value` und `fill_fields` sowie
+die Zustandsprüfungen für `menu`, `menu_close`, `window_close` und `dismiss`.
+Sie unterscheiden die Übergabe an den Worker vor einer Aktion vom Abbruch
+bei unbestätigter Änderung. Die [Qt-Integrationsprüfung](../test/qt-native-integration.mjs)
+enthält eigene Szenarien für Menüs und Nebenfenster. Für jede Variante
+bleibt der Nachweis am realen Produkt gesondert zu führen.
+
 Die Navigation per `pageId` erkennt dynamische Titel auch im sichtbaren
 Navigationsbaum über dieselbe Katalogregel wie auf der Zielseite. Der Eintrag
 muss eindeutig, aktiv und vollständig im Baumausschnitt liegen; ein expliziter
@@ -629,10 +637,9 @@ Die native Qt-Prüfung vergleicht Suchtreffer, Seitenzeilen und Unterseiten mit
 den tatsächlichen Worker-Projektionsfunktionen über unabhängig gelesene UIA-Knoten
 und Win32-Fenstergrenzen. Die Offline-Suite prüft zusätzlich Wildcards,
 Zeilenanker, mehrdeutige Überschriftencontainer und Übermittlungsfilter sowie
-die Seiten-, Hilfe-, Tabellen-, Prüfer- und Zustandsprojektionen der fünf
-zuletzt angeschlossenen Lesepfade gegen synthetische Qt-Bäume; unter Windows
-führt der Differenzorakel-Test dieselben Worker-Zweige über denselben
-Knotenbestand aus.
+die Seiten-, Hilfe-, Tabellen-, Prüfer- und Zustandsprojektionen gegen
+synthetische Qt-Bäume. Unter Windows führt der Differenzorakel-Test dieselben
+Worker-Zweige über denselben Knotenbestand aus.
 Die rechte Inhaltsgrenze bindet in UIA und Qt bevorzugt den eindeutigen
 `LibraryFrameSSE`-Container. Damit wird auch eine breite Einführungsansicht
 ohne die Überschrift „Eingabehilfe“ gelesen. Positive Geometrie begrenzt den
@@ -695,7 +702,8 @@ ersetzt bei manuellen Übersichtswerten nicht die Prüfung des live gelesenen
 Kennzeichens. Öffentliche `page`-Lesungen bleiben unverändert. Diese Gegenfälle
 ersetzen keine reale UStVA-Abnahme.
 
-Die Zahl 96 funktional live belegter Operationen ist keine Qt-Abdeckung.
+Die 97 funktionalen Live-Nachweise im [Testledger](../test/operation-coverage.json)
+zählen unabhängig vom verwendeten Backend.
 Zweck und schrittweise Abnahme der Umstellung stehen in der
 [Roadmap](ROADMAP.md); technische Bindung und Ausführung beschreibt
 [NATIVE-QT.md](NATIVE-QT.md). Keine Nachweisstufe wird allein durch einen

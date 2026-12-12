@@ -204,8 +204,8 @@ export function registerAnalysisTools(registry: McpRegistry): void {
       title: "Steuerpruefer-Detailkarten sicher schliessen",
       description:
         "Schliesst alle aufgeklappten Detailkarten im globalen Steuerpruefer von unten nach oben " +
-        "mit gezielten Klicks. Es werden keine Steuerangaben geaendert. Ob der anschliessende " +
-        "UIA-Snapshot die angekuendigten Eintraege vollstaendig sieht, steht in 'konsistent'. " +
+        "mit gezielten Klicks. Qt kann den bereits eingeklappten Zustand direkt pruefen. Steuerangaben bleiben " +
+        "unveraendert. Ob der Snapshot die angekuendigten Eintraege vollstaendig sieht, steht in 'konsistent'. " +
         "Eine ausgelassene leere Gruppe braucht einen vollstaendigen, fehlerfreien Baum.",
     },
     (r) => ({

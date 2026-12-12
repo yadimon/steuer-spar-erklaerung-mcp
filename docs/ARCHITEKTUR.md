@@ -611,8 +611,12 @@ vollständig. Eine bereits erreichte Seite benötigt keinen weiteren Übergang.
 das aktive Page-Object-Profil. Zugelassen sind ein bis 20 eindeutige
 `pageId`/`fieldId`-Felder derselben bereits geöffneten Seite. Das API kompiliert
 sie ausschließlich in bestehende `tracked_set_value`-Operationen und genau
-einen abschließenden `known_page_state`-Readback. Erst danach startet ein
-frischer Worker. Der interne Name `bulk_action` ist weder ein frei befüllbares
+einen abschließenden `known_page_state`-Readback. Die Auswahl des Backends
+gilt für den vollständigen Plan. Die Qt-Variante verlangt profilierte Textfelder,
+Fallreferenz und Datei-Hash, prüft vor jedem Zugriff den aktuellen Zustand
+und verwendet dieselbe Sitzung auch für eine mögliche Rücknahme. Die letzte
+Lesung prüft die Werte aller Felder des Plans. Für die übrigen Varianten
+startet ein Worker. Der interne Name `bulk_action` ist weder ein frei befüllbares
 PowerShell- noch ein Selektor-API; der Worker akzeptiert nur diese Planform,
 einen geschlossenen Operationskatalog und exakte Argumentfelder.
 

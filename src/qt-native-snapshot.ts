@@ -43,6 +43,7 @@ const snapshotSchema = z.object({
   navigationModelProtocol: z.literal(1).optional(),
   checkerStartProtocol: z.literal(1).optional(),
   saveProtocol: z.literal(1).optional(),
+  publicFieldProtocol: z.literal(1).optional(),
   rowGuard: z.literal(true).optional(),
   hwnd: integer.positive(), windowEnabled: z.boolean(), modalBlocked: z.boolean(), nodes: z.array(nodeSchema).max(5000),
   activeModalHwnd: integer.nonnegative().optional(),

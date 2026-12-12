@@ -3,6 +3,7 @@
 #include <windows.h>
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QMainWindow>
+#include "fixture-menus.h"
 #include <QtWidgets/QTableView>
 #include <QtWidgets/QTreeView>
 #include <QtWidgets/QLineEdit>
@@ -12,6 +13,7 @@
 #include <QtWidgets/QLabel>
 #include <QtWidgets/QPushButton>
 #include <QtWidgets/QCheckBox>
+#include <QtWidgets/QCompleter>
 #include <QtWidgets/QComboBox>
 #include <QtWidgets/QDateEdit>
 #include <QtWidgets/QTextEdit>
@@ -464,6 +466,9 @@ int main(int argc, char **argv) {
     };
     std::ofstream(argv[1]) << nlohmann::json({{"pid", GetCurrentProcessId()}, {"hwnd", hwnd},
         {"creationTime", std::to_string(birth)}, {"desktop", ownDesktop}, {"inputDesktop", inputName}, {"visible", true}}).dump();
+    QPointer<QLineEdit> completionEdit;
+    QPointer<QWidget> unrelatedPopup;
+    int completionCommits = 0, completionActivations = 0, completionShows = 0;
     std::thread([&] {
         std::string command;
         while (std::getline(std::cin, command)) {
@@ -479,6 +484,38 @@ int main(int argc, char **argv) {
                     if (!journal.armFirstEditWindow()) { std::cout << "trace-first-edit-arm-refused" << std::endl; return; }
                 }
                 else if (command == "change-field") field->setText("Changed by fixture");
+                else if (command == "completion-open" && !completionEdit) {
+                    completionEdit = new QLineEdit(panel);
+                    completionEdit->setObjectName("syntheticCompletion");
+                    layout->insertWidget(0, completionEdit); completionEdit->show();
+                    auto *line = completionEdit.data();
+                    auto *items = new QCompleter(QStringList{QStringLiteral("Fixture completion")}, line);
+                    line->setCompleter(items); items->setWidget(line);
+                    completionCommits = completionActivations = completionShows = 0;
+                    QObject::connect(items, qOverload<const QString &>(&QCompleter::activated), line,
+                        [&](const QString &) { ++completionActivations; });
+                    QObject::connect(line, &QLineEdit::editingFinished, line, [&] { ++completionCommits; });
+                    QObject::connect(line, &QLineEdit::textEdited, line, [&, items, line](const QString &text) {
+                        if (text == "Unrelated") {
+                            unrelatedPopup = new QWidget(line, Qt::Popup);
+                            unrelatedPopup->show();
+                            return;
+                        }
+                        items->setCompletionPrefix(text); items->complete();
+                        if (items->popup() == QApplication::activePopupWidget() && items->popup()->isVisible()) ++completionShows;
+                    });
+                }
+                else if (command == "completion-state" && completionEdit) {
+                    std::cout << nlohmann::json({{"commits", completionCommits}, {"activations", completionActivations},
+                        {"shows", completionShows}, {"popup", QApplication::activePopupWidget() != nullptr},
+                        {"unrelated", unrelatedPopup && unrelatedPopup->isVisible()},
+                        {"value", completionEdit->text().toStdString()}}).dump() << std::endl;
+                    return;
+                }
+                else if (command == "completion-close" && completionEdit) {
+                    delete unrelatedPopup.data();
+                    delete completionEdit.data();
+                }
                 else if (command == "validate-field") { field->setMaxLength(2); field->setText("10"); field->setValidator(new QIntValidator(10, 99, field)); }
                 else if (command == "mask-field") { field->setInputMask("99;_"); field->setText("10"); }
                 else if (command == "slow-field-commit") *commitDelayMs = 1600;
@@ -553,6 +590,13 @@ int main(int argc, char **argv) {
                 else if (command == "delete-field") { delete field; field = nullptr; }
                 else if (command == "disable") window.setEnabled(false);
                 else if (command == "enable") window.setEnabled(true);
+                else if (command == "install-menus") installFixtureMenus(window);
+                else if (command == "remove-menus") removeFixtureMenus(window);
+                else if (command == "open-tips") {
+                    auto *tips = makeTool();
+                    tips->setAttribute(Qt::WA_DeleteOnClose);
+                    tips->setWindowTitle("Steuer-Spar-Tipps");
+                }
                 else if (command == "open-tool") tool = makeTool();
                 else if (command == "open-modal-tool") tool = makeTool(true);
                 else if (command == "duplicate-tool") duplicateTool = makeTool();

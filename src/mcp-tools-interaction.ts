@@ -22,7 +22,8 @@ export function registerInteractionTools(registry: McpRegistry): void {
         "sie sind keine Seitennavigation. " +
         "Mit expectedPageAfter liest das Werkzeug bei jeder navigierenden Schaltflaeche die Seitenueberschrift " +
         "vor und nach der Aktion selbst zurueck und meldet einen wirkungslosen Klick statt Scheinerfolg. " +
-        "Meldet eine Qt-Aktion ein wirkungsloses InvokePattern, ist nur bei unveraenderter Ausgangsseite, " +
+        "Bekannte Navigationsschalter mit exakter aid und beiden Seiten koennen direkt ueber Qt laufen, ohne Wiederholung. " +
+        "Meldet der UIA-Worker ein wirkungsloses InvokePattern, ist nur bei unveraenderter Ausgangsseite, " +
         "Dialogfreiheit, erneut vorhandenem InvokePattern und eindeutiger frischer Elementbindung ein " +
         "PID-/Root-verifizierter Mausklick-Fallback erlaubt. " +
         "Direkte Toggle-Pattern sind hier gesperrt: Checkboxen ausschliesslich mit sse_toggle; " +
@@ -54,9 +55,9 @@ export function registerInteractionTools(registry: McpRegistry): void {
     {
       title: "Checkbox transaktional setzen",
       description:
-        "Setzt genau eine echte UIA-CheckBox auf einen erwarteten booleschen Zustand. AENDERT moeglicherweise " +
+        "Setzt genau eine Checkbox auf einen erwarteten booleschen Zustand. AENDERT moeglicherweise " +
         "STEUERDATEN. Exakte Seite, Vorwert und Nachwert sind Pflicht; RuntimeId/AutomationId, Dialoge, Fensterlage " +
-        "und fremde Benutzereingabe werden im selben Worker gebunden. Bei einer eindeutig eigenen verletzten " +
+        "und fremde Benutzereingabe werden geprueft. Katalogisierte Checkboxen koennen direkt ueber Qt laufen. Bei einer eindeutig eigenen verletzten " +
         "Nachbedingung wird der alte Zustand wiederhergestellt; nach Interferenz erfolgt kein blinder Rollback. " +
         "RadioButton-Gruppen sind absichtlich nicht abgedeckt.",
     },
@@ -128,8 +129,8 @@ export function registerInteractionTools(registry: McpRegistry): void {
       description:
         "Schneller, stabiler Schreibweg fuer ein im Page-Object-Katalog definiertes Feld. Der Aufrufer " +
         "nennt nur stabile pageId/fieldId statt sichtbare Texte oder RuntimeIds. MCP loest die " +
-        "AutomationId auf, bringt das exakte SSE-Hauptfenster nach vorn, prueft Seite und Vorwert, " +
-        "schreibt per verifizierter Benutzereingabe und liest Feld, optionale Abhaengigkeiten sowie " +
+        "AutomationId auf und prueft Seite und Vorwert. Fuer bestimmte Textfelder kann Qt bei gebundener " +
+        "Falldatei ohne Ergebnisvergleich direkt schreiben. Die Ruecklesung umfasst Feld, optionale Abhaengigkeiten sowie " +
         "Steuerergebnis-Diffs zurueck. Bei normal verletzter Nachbedingung erfolgt Rollback. Fremde Eingabe oder " +
         "eine veraenderte Fensterlage stoppt dagegen ohne blinden Rollback und verlangt einen neuen Zustandsabruf; " +
         "gespeichert wird nicht.",
@@ -140,10 +141,10 @@ export function registerInteractionTools(registry: McpRegistry): void {
   registerShapedApiTool(
     "sse_fill_fields",
     {
-      title: "Mehrere bekannte Felder in einem Worker befuellen",
+      title: "Mehrere bekannte Felder gemeinsam befuellen",
       description:
-        "Befuellt ein bis 20 katalogisierte pageId/fieldId-Felder derselben bereits geoeffneten Seite in genau " +
-        "einem frischen PowerShell-Worker. Der komplette Plan wird vor dem ersten UI-Zugriff validiert; freie " +
+        "Befuellt ein bis 20 katalogisierte pageId/fieldId-Felder derselben bereits geoeffneten Seite gemeinsam " +
+        "ueber Qt oder in einem Worker. Der komplette Plan wird vor dem ersten UI-Zugriff validiert. Freie " +
         "AutomationIds, Selektoren, Schaltertexte und Koordinaten sind nicht zulaessig. Jeder Schritt prueft " +
         "seinen Vorwert und unmittelbaren Nachwert. Beim ersten Fehler endet die Vorwaertsausfuehrung. " +
         "Bereits abgeschlossene Felder werden bei erhaltenem Kontext best-effort rueckwaerts wiederhergestellt; " +

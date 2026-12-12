@@ -375,6 +375,7 @@ static Json accessibilitySnapshot(QWidget *main, const Json &request) {
         {"activeModalHwnd", QApplication::activeModalWidget()
             ? static_cast<std::uint64_t>(QApplication::activeModalWidget()->winId()) : 0},
         {"scope", "qt-accessibility-content"}, {"navigationModelProtocol", 1}, {"checkerStartProtocol", 1}, {"saveProtocol", 1},
+        {"publicFieldProtocol", 1},
         {"stats", {{"n", count}, {"err", 0}, {"cyc", 0}, {"cycleRid", ""}, {"cycleName", ""},
             {"truncated", truncated || depthLimited}, {"depthLimited", depthLimited}, {"valErr", 0}, {"scrollErr", 0},
             {"source", "qt"}, {"fallbackReason", ""}, {"snapshotMs", timer.nsecsElapsed() / 1e6}}}};

@@ -59,7 +59,7 @@ static bool qtFieldInputMatches(const Json &tick) {
 }
 
 // Recheck the exact case window on the GUI thread after resolving the field.
-static bool qtFieldContextMatches(QWidget *root, const Json &request) {
+static bool qtFieldContextMatches(QWidget *root, const Json &request, QWidget *expectedPopup = nullptr) {
     const auto hwnd = reinterpret_cast<HWND>(config.window);
     DWORD pid = 0;
     wchar_t title[4096]{};
@@ -70,7 +70,7 @@ static bool qtFieldContextMatches(QWidget *root, const Json &request) {
         || !GetWindowTextW(hwnd, title, 4096) || GetWindowTextLengthW(hwnd) >= 4095
         || request.at("expectedWindowTitle") != utf8(QString::fromWCharArray(title))
         || !live || !live->isEnabled() || windowCaseMatch(live, request) == false
-        || QApplication::activeModalWidget() || QApplication::activePopupWidget())
+        || QApplication::activeModalWidget() || QApplication::activePopupWidget() != expectedPopup)
         return false;
     const auto heading = profiledRowHeading(live);
     return !heading.isEmpty() && request.at("expectedPage") == utf8(heading)

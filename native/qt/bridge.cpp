@@ -75,7 +75,8 @@ static bool ownerAlive(const std::shared_ptr<NativeSession> &session) {
 static bool isMutation(const std::string &op) {
     return op == "table_set_cell" || op == "field_set_value" || op == "select_navigation" || op == "save_disposable"
         || op == "accessibility_action" || op == "table_focus_only" || op == "table_position_number" || op == "profiled_row_mutation"
-        || op == "page_scroll" || op == "tree_scroll" || op == "combo_select" || op == "navigation_go";
+        || op == "page_scroll" || op == "tree_scroll" || op == "combo_select" || op == "navigation_go"
+        || op == "menu_open" || op == "menu_close" || op == "auxiliary_close";
 }
 static thread_local const NativeSession *guiSession = nullptr;
 static thread_local bool mutationStarted = false;
@@ -227,6 +228,8 @@ static Json tableCursorFocusBinding(QTableView *view, const Json &model);
 #include "bridge-page-scroll.h"
 #include "bridge-navigation-model.h"
 #include "bridge-tree-scroll.h"
+#include "bridge-menu.h"
+#include "bridge-auxiliary.h"
 
 static Json nativeWidgetScreenRect(QWidget *widget) {
     if (!widget || !boundRoot || !belongsTo(widget, boundRoot) || !widget->isVisible()) return nullptr;
@@ -271,6 +274,10 @@ static Json execute(const Json &request) {
             {"mutationAcknowledgmentRequired", guiSession && guiSession->pendingReceipt != 0}};
     } else if (op == "window_context") {
         result = windowContext(request);
+    } else if (op == "menu_state" || op == "menu_open" || op == "menu_close") {
+        result = qtMenu(root, request, op);
+    } else if (op == "auxiliary_state" || op == "auxiliary_close") {
+        result = qtAuxiliary(root, request, op == "auxiliary_close");
     } else if (op == "navigation_lookup" || op == "navigation_go") {
         result = navigationModel(root, request, op == "navigation_go");
     } else if (op == "page_scroll" || op == "page_scroll_state") {
@@ -443,7 +450,8 @@ static Json dispatch(const Json &request, const std::shared_ptr<NativeSession> &
     const bool boundAction = operation == "accessibility_action" && request.contains("expectedWindowTitle")
         && (request.value("action", std::string()) == "toggle-check-box" || request.value("action", std::string()) == "press");
     auto pending = std::make_shared<Pending>(textEdit || boundAction || operation == "profiled_row_mutation"
-        || operation == "page_scroll" || operation == "tree_scroll" || operation == "combo_select" || operation == "navigation_go");
+        || operation == "page_scroll" || operation == "tree_scroll" || operation == "combo_select" || operation == "navigation_go"
+        || operation == "menu_open" || operation == "menu_close" || operation == "auxiliary_close");
     if (textEdit)
         pending->editTrace = std::make_unique<NativeEditTrace>();
     const auto begin = Clock::now();

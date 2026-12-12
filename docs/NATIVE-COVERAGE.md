@@ -1,6 +1,6 @@
 # Native-Abdeckung je API-Operation
 
-Von den 103 API-Operationen haben **43 mindestens einen implementierten Qt-Pfad**.
+Von den 103 API-Operationen haben **52 mindestens einen implementierten Qt-Pfad**.
 Die Zahl umfasst auch Teilabdeckung, zusammengesetzte Abläufe und gesperrte
 Testpfade. Sie sagt nichts darüber aus, welcher Anteil der Aufrufe ohne Worker
 auskommt. Maßgeblich sind [Operationskatalog](../src/api-contract.ts),
@@ -10,16 +10,20 @@ und [Qt-Executor](../src/qt-native-executor.ts).
 | Kennzahl | Anzahl |
 | --- | ---: |
 | API-Operationen | 103 |
-| Mit optionalem Qt-DLL-Pfad, einschließlich Teilabdeckung | 43 |
+| Mit optionalem Qt-DLL-Pfad, einschließlich Teilabdeckung | 52 |
 | Davon im Qt-Executor registriert | 33 |
 | Davon Speichern mit aktuellem Pfadnachweis | 1 |
 | Davon profilierter Prüferstart | 1 |
+| Davon Warnfensterlesung und Prüfer-Reset ohne offene Karten | 2 |
+| Davon profilierte Feldänderungen einschließlich `fill_fields` | 3 |
+| Davon profilierte Navigationsschaltflächen über `click` | 1 |
+| Davon `menu_close`, `window_close` und `dismiss` | 3 |
 | Davon UStVA-Kompositionen | 4 |
 | Davon profilierte Zeilenschreiboperationen | 4 |
-| Ohne Qt-DLL-Pfad | 60 |
+| Ohne Qt-DLL-Pfad | 51 |
 | Davon direkte Win32-Operationen | 4 |
 | Davon Win32-/COM-UIA-Operationen | 1 |
-| Davon ohne eigenen nativen Pfad | 55 |
+| Davon ohne eigenen nativen Pfad | 46 |
 | Funktional live belegt, unabhängig vom Backend | 97 |
 | Live nur auf dem Fehlerpfad belegt | 6 |
 | Live ungetestet | 0 |
@@ -38,6 +42,11 @@ zusätzlich. Profilgrenzen, Aufrufvarianten und die Freigabe für interaktive
 Belegaktionen gelten weiter. **Nicht umgestellt** kennzeichnet Operationen
 ohne eigenen nativen Pfad. Dazu gehören auch lokale Node-Dateioperationen,
 die keine DLL in SSE benötigen.
+
+Für die profilierten Qt-Pfade gilt die Übergabe an den Worker nur bei
+ausdrücklich nicht unterstützten Varianten vor der ersten Aktion. Eine
+Ablehnung bleibt verbindlich. Nach einer unbestätigten Aktion muss zuerst
+der aktuelle Zustand geklärt werden. Die API wiederholt die Aktion nicht.
 
 **Win32 optional** umfasst vier Operationen. `desktop_status` und `desktop_start` prüfen
 Markierung, Prozess und Desktopfenster beziehungsweise binden nach Profil- und
@@ -87,10 +96,10 @@ und Transportquittungen sind gemeinsame Infrastruktur.
 | `checker_close` | Prüfen und Steuerwissen | **Qt optional** (Ergebnisleiste) | funktional belegt |
 | `checker_detail` | Prüfen und Steuerwissen | Nicht umgestellt | funktional belegt |
 | `checker_open` | Prüfen und Steuerwissen | Nicht umgestellt | funktional belegt |
-| `checker_reset` | Prüfen und Steuerwissen | Nicht umgestellt | funktional belegt |
+| `checker_reset` | Prüfen und Steuerwissen | **Qt optional** (nur Nachweis ohne offene Detailkarten) | funktional belegt |
 | `checker_results` | Prüfen und Steuerwissen | **Qt optional** | funktional belegt |
 | `checker_run` | Prüfen und Steuerwissen | **Qt optional** (Teilabdeckung, nur `Gew` und `GewErfass`) | funktional belegt |
-| `click` | Felder und Bedienung | Nicht umgestellt | funktional belegt |
+| `click` | Felder und Bedienung | **Qt optional** (gebundene Navigationsschaltflächen) | funktional belegt |
 | `click_point` | Felder und Bedienung | Nicht umgestellt | funktional belegt |
 | `close` | Programm und Fenster | Nicht umgestellt | funktional belegt |
 | `collect` | Seite und Navigation | Nicht umgestellt | funktional belegt |
@@ -101,10 +110,10 @@ und Transportquittungen sind gemeinsame Infrastruktur.
 | `desktop_stop` | Programm und Fenster | **Win32/UIA optional** | funktional belegt |
 | `dialog_answer` | Felder und Bedienung | Nicht umgestellt | funktional belegt |
 | `dialog_list` | Felder und Bedienung | **Win32 optional** (eindeutig dialogfreier SSE-Desktop) | funktional belegt |
-| `dismiss` | Felder und Bedienung | Nicht umgestellt | funktional belegt |
+| `dismiss` | Felder und Bedienung | **Qt optional** (kein oder ein profiliertes Nebenfenster) | funktional belegt |
 | `export_csv` | Dateien und API | Nicht umgestellt | funktional belegt |
 | `file_dialog_select` | Felder und Bedienung | Nicht umgestellt | funktional belegt |
-| `fill_fields` | Felder und Bedienung | Nicht umgestellt | funktional belegt |
+| `fill_fields` | Felder und Bedienung | **Qt optional** (vollständig profilierter Plan auf einer Seite) | funktional belegt |
 | `find` | Seite und Navigation | **Qt optional** | funktional belegt |
 | `get_value` | Felder und Bedienung | **Qt optional** (außer explizitem UIA-Zugriff) | funktional belegt |
 | `goto` | Seite und Navigation | **Qt optional** | funktional belegt |
@@ -115,9 +124,9 @@ und Transportquittungen sind gemeinsame Infrastruktur.
 | `launch` | Programm und Fenster | Nicht umgestellt | funktional belegt |
 | `list_cases` | Dateien und API | Nicht umgestellt | funktional belegt |
 | `make_working_copy` | Dateien und API | Nicht umgestellt | funktional belegt |
-| `menu` | Felder und Bedienung | **Qt optional** (Teilabdeckung, nur Menüleiste) | funktional belegt |
+| `menu` | Felder und Bedienung | **Qt optional** (Menüleiste, einzelnes Menü und `alle` mit Freigabeprüfung) | funktional belegt |
 | `menu_click` | Felder und Bedienung | Nicht umgestellt | funktional belegt |
-| `menu_close` | Felder und Bedienung | Nicht umgestellt | funktional belegt |
+| `menu_close` | Felder und Bedienung | **Qt optional** (gebundenes Menü oder bestätigte Abwesenheit) | funktional belegt |
 | `page` | Seite und Navigation | **Qt optional** | funktional belegt |
 | `page_objects` | Dateien und API | Nicht umgestellt | funktional belegt |
 | `position_create` | Felder und Bedienung | Nicht umgestellt | funktional belegt |
@@ -153,8 +162,8 @@ und Transportquittungen sind gemeinsame Infrastruktur.
 | `table_read` | Tabellen | **Qt optional** (Teilabdeckung nach Lesemodus) | funktional belegt |
 | `table_update` | Tabellen | **Qt optional** (profilierte Felder) | funktional belegt |
 | `tax_knowledge_search` | Prüfen und Steuerwissen | Nicht umgestellt | funktional belegt |
-| `toggle` | Felder und Bedienung | Nicht umgestellt | funktional belegt |
-| `tracked_set_value` | Felder und Bedienung | Nicht umgestellt | funktional belegt |
+| `toggle` | Felder und Bedienung | **Qt optional** (profilierte binäre Kontrollkästchen) | funktional belegt |
+| `tracked_set_value` | Felder und Bedienung | **Qt optional** (profilierte Textfelder ohne Summen- oder Ergebnisvergleich) | funktional belegt |
 | `tree_scroll` | Seite und Navigation | **Qt optional** | funktional belegt |
 | `tree_top` | Seite und Navigation | **Qt optional** | funktional belegt |
 | `ui_state` | Seite und Navigation | **Qt optional** | funktional belegt |
@@ -170,8 +179,8 @@ und Transportquittungen sind gemeinsame Infrastruktur.
 | `vast_row_details` | VaSt | Nicht umgestellt | nur Fehlerpfad |
 | `vast_row_set_expanded` | VaSt | Nicht umgestellt | nur Fehlerpfad |
 | `verify` | Dateien und API | Nicht umgestellt | funktional belegt |
-| `warning_popup_read` | Seite und Navigation | Nicht umgestellt | funktional belegt |
-| `window_close` | Programm und Fenster | Nicht umgestellt | funktional belegt |
+| `warning_popup_read` | Seite und Navigation | **Qt optional** (Abwesenheit oder aktive Warnung mit `ocr: false`) | funktional belegt |
+| `window_close` | Programm und Fenster | **Qt optional** (exakt gebundenes profiliertes Nebenfenster) | funktional belegt |
 | `window_restore` | Programm und Fenster | Nicht umgestellt | funktional belegt |
 | `windows` | Programm und Fenster | **Win32 optional** (isolierter SSE-Desktop) | funktional belegt |
 | `workspace_file_list` | Dateien und API | Nicht umgestellt | funktional belegt |
@@ -190,11 +199,18 @@ und Transportquittungen sind gemeinsame Infrastruktur.
   den Hash und den Schalter „Sichern“. Gekürzte Titel ohne aktuellen
   Qt-Dateipfad, geöffnete Suche, Korrekturaufträge und Fälle mit vorhandenem
   oder unklarem Übermittlungsvermerk bleiben beim Worker.
-
-- `menu` liest ohne Menünamen und ohne `alle=true` die Hauptmenüs von links
-  nach rechts. Das Öffnen eines Menüs und das Auslesen aller Untermenüs
-  bleiben beim Worker. `get_value` mit `selectorNamespace: "uia"` verwendet
-  ebenfalls den Worker.
+- `menu` liest ohne Namen und ohne `alle: true` die Menüleiste. Ein eindeutig
+  benanntes, freigegebenes Menü bleibt nach dem Lesen offen. `alle: true`
+  liest die zulässigen Hauptmenüs der Reihe nach und schließt jedes wieder.
+  `menu_close` prüft, dass kein Menü mehr offen ist. `menu_click` und
+  `get_value` mit `selectorNamespace: "uia"` verwenden den Worker.
+- `window_close` und `dismiss` können ein eindeutig gebundenes, nichtmodales
+  Tipps- oder Vergleichsfenster schließen. `dismiss` kann auch bestätigen,
+  dass kein Nebenfenster offen ist. Andere Fensterkonstellationen benötigen
+  den Worker.
+- `warning_popup_read` kann die Abwesenheit einer Warnung bestätigen. Bei
+  aktiver Warnung liest Qt nur mit `ocr: false` Warnungstitel und Aktionen.
+  Die standardmäßige Texterkennung bleibt beim Worker.
 - `scroll_page` prüft den gebundenen Formularbereich und die tatsächlich
   erreichte Position. `read_full` führt die Zeilen der einzelnen Ansichten
   zusammen und prüft nach dem Rollen die Rückkehr zum Seitenanfang.
@@ -205,7 +221,9 @@ und Transportquittungen sind gemeinsame Infrastruktur.
   Werte-Info. Beide prüfen die sichtbaren Zellen gegen das Tabellenmodell,
   bevor sie Vollständigkeit melden.
 - `check` liest die aktuelle Seite einschließlich vorhandener Prüfhinweise.
-  `checker_results` liest den globalen Prüfer. `checker_close` schließt
+  `checker_results` liest den globalen Prüfer. `checker_reset` kann bei
+  vollständiger Liste bestätigen, dass keine Detailkarte offen ist.
+  Das Einklappen offener Karten bleibt beim Worker. `checker_close` schließt
   ausschließlich seine Ergebnisleiste und prüft Seite und Speicherstatus.
   Der [profilierte Prüferstart](../src/qt-native-checker-run.ts) gilt für
   `Gew` und `GewErfass` mit zulässigem Falljahr und im Fenstertitel erkennbarem
@@ -224,11 +242,16 @@ und Transportquittungen sind gemeinsame Infrastruktur.
   prüft Seite, Vorwert und eindeutige aktive Option. Nach der Auswahl müssen
   Modellposition und angezeigter Text stimmen. `set_value` ist auf die globale
   Suche mit aktueller Runtime-ID begrenzt.
+- Im Produktprofil 2025 ändert `toggle` katalogisierte binäre Kontrollkästchen.
+  `tracked_set_value` unterstützt ausgewählte Textfelder ohne Summen- oder
+  Ergebnisvergleich. `fill_fields` setzt einen vollständig unterstützten Plan
+  auf derselben Seite voraus. Die API teilt ihn nicht zwischen Qt und Worker auf.
 - Die [UStVA-Kompositionen](../src/ustva-executor.ts) nutzen für den Zeitraum
   `combo_select` und für Kennzeichen, Beträge und Abschnittswechsel
-  [private Qt-Schritte](../src/qt-native-ustva-direct.ts). Die allgemeinen
-  öffentlichen Operationen `toggle`, `tracked_set_value` und `click` bleiben
-  beim Worker. Änderungen sind an Katalog, Fall, Seite und Vorwert gebunden.
+  [private Qt-Schritte](../src/qt-native-ustva-direct.ts). Das öffentliche
+  `click` unterstützt die Abschnittswechsel und zwei Unternehmensschaltflächen
+  bei exakter AutomationId und Bindung beider Seiten. Änderungen sind an Katalog, Fall,
+  Seite und Vorwert gebunden.
   Für manuelle Felder gelten zusätzlich die jeweiligen Eingabebedingungen.
 - `read_table` projiziert die sichtbare Tabelle aus dem Seitenbaum.
   `table_read` liest im direkten Pfad das Qt-Modell. Der Modus

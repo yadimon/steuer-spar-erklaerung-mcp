@@ -117,7 +117,8 @@ export function createApiExecutor(
   ensureWorkspace(roots.documents!);
   ensureWorkspace(roots.backups!);
   const redactPaths = createResourcePathRedactor(roots);
-  const qt = createQtNativeRouting(config, profile, dependencies, (result, refs) => withResourceIdentity(redactPaths, result, refs));
+  const finish = (result: WorkerResult, refs?: Record<string, string>) => withResourceIdentity(redactPaths, result, refs);
+  const qt = createQtNativeRouting(config, profile, dependencies, finish);
   const receiptLease = /^[A-F0-9]{64}$/u.test(config.interactiveReceiptLeaseToken ?? "");
 
   const executeWorkerFallback = async (
@@ -343,16 +344,14 @@ export function createApiExecutor(
         return await executeFillFieldsPlan(args, timeoutMs, signal, {
           pageObjectsCatalog: profile.pageObjectsCatalog,
           configure: (nestedOperation, nestedArgs) => configuredArgs(nestedOperation, nestedArgs, config),
-          worker,
-          finish: (result, resourceRefs) => withResourceIdentity(redactPaths, result, resourceRefs),
+          worker, finish, native: qt.fillFields,
           executionError,
         });
       }
       if (operation === "receipt_manager_bulk_upsert") {
         const configured = configuredArgs(operation, args, config);
         return await executeReceiptManagerBulkPlan(args, configured, timeoutMs, signal, {
-          worker,
-          finish: (result, resourceRefs) => withResourceIdentity(redactPaths, result, resourceRefs),
+          worker, finish,
           executionError,
         });
       }
@@ -364,7 +363,7 @@ export function createApiExecutor(
         if ("result" in route) return redactPaths(route.result);
         timeoutMs = route.timeoutMs;
       }
-      if (operation === "save" || operation === "checker_run" || operation === "table_add" || operation === "table_add_rows") {
+      if (qt.isProfiled(operation)) {
         const route = await qt.profiled(operation, configured, timeoutMs, signal);
         if ("result" in route) return route.result;
         timeoutMs = route.timeoutMs;

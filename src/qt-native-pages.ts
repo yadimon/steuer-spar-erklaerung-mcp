@@ -117,6 +117,7 @@ export async function executeQtNativeKnownPageState(
   timeoutMs: number,
   signal?: AbortSignal,
   profile?: ProductProfile,
+  onSnapshot?: (data: Awaited<ReturnType<typeof readQtNativeSnapshot>>) => void,
 ): Promise<WorkerResult> {
   if (!profile || typeof args.pageId !== "string" || !args.pageId) {
     return fail("bad-args", "known_page_state requires pageId and a product profile.");
@@ -130,6 +131,7 @@ export async function executeQtNativeKnownPageState(
     return fail("window-obstructed", "The native window is disabled or blocked by a modal dialog.");
   }
   if (result.stats.truncated) return fail("native-incomplete", "The current native tree exceeds the page-state read bound.");
+  onSnapshot?.(result);
   const page = resolved.page as Record<string, unknown>;
   const currentHeading = qtNativeKnownHeading(result.nodes, profile, page);
   const rawFields = page.fields && typeof page.fields === "object" && !Array.isArray(page.fields)

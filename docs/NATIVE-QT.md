@@ -1,16 +1,18 @@
 # Optionaler Qt-Pfad
 
-Die API kann `get_value`, `table_read`, `snapshot`, `find`, `read_page`,
-`subpages`, `known_page_state`, `positions`, `ustva_read`,
-`receipt_manager_list`, `receipt_manager_read`, `receipt_manager_action`, `receipt_manager_update`, `receipt_manager_link`,
-`receipt_manager_classification_options`, `receipt_manager_classify`,
-`page`, `ui_state`, `help`, `read_table`, `checker_results`, `checker_close`,
-`check`, `read_full`, `scroll_page`, `result_details`, `combo_options`,
-`combo_select`, `set_value`, die Menüleiste von `menu` und `goto`
-über eine dauerhaft gebundene Qt-Verbindung ausführen. Der normale Runtime-Start aktiviert diesen Pfad nur,
-wenn die Konfigurationsdatei `qtNativeRuntime` enthält. Dafür wird ein separates,
-kompatibles natives Paket benötigt; die npm-Pakete enthalten diesen Qt-Helfer
-noch nicht. Dasselbe Paket führt `desktop_status` und `desktop_start` direkt über Win32 aus.
+Die [Native-Matrix](NATIVE-COVERAGE.md) zählt 52 API-Operationen mit mindestens
+einem Qt-Pfad. Der [Qt-Executor](../src/qt-native-executor.ts) registriert 33
+davon, darunter Seiten- und Tabellenlesungen, `goto`, `tree_top`, `tree_scroll`,
+die Menüleiste von `menu` und die BelegManager-Handler. Weitere Varianten von
+`menu` nutzen dieselbe gebundene Verbindung und zählen zur selben Operation.
+Die übrigen 19 Operationen nutzen Qt innerhalb bestimmter Profile oder Abläufe.
+Hierzu gehören `save`, `click`, `warning_popup_read`, `checker_reset`, `menu_close`,
+`window_close`, `dismiss`, `toggle`, `tracked_set_value` und `fill_fields`.
+
+Der normale Runtime-Start aktiviert diesen Pfad nur, wenn die Konfigurationsdatei
+`qtNativeRuntime` enthält. Dafür wird ein separates, kompatibles natives Paket
+benötigt. Die npm-Pakete enthalten diesen Qt-Helfer noch nicht.
+Dasselbe Paket führt `desktop_status` und `desktop_start` direkt über Win32 aus.
 Die [Native-Matrix](NATIVE-COVERAGE.md) beschreibt, wann der isolierte
 Desktop auch `windows` und `dialog_list` über Win32 bereitstellt.
 `desktop_stop` verwendet einen externen C++-Helfer mit Win32 und COM-UIA.
@@ -22,10 +24,14 @@ Auftrag außerhalb dieses Pfads vor jedem Worker-Aufruf. Bei anderen Tabellen ka
 Worker die von Qt geprüfte Runtime-ID der Zielzelle übernehmen.
 Auch die vier [UStVA-Aktionen](UMSATZSTEUER-VORANMELDUNG.md) nutzen die
 gebundene Qt-Verbindung. Für `checker_run` gilt der profilierte Werkzeugleistenweg
-der Gewinnermittlung und Gewinn-Erfassung. Die übrigen Operationen behalten
-ihre bestehenden Ausführungspfade.
+der Gewinnermittlung und Gewinn-Erfassung.
 
-Die Liste beschreibt vorhandene Handler, keine pauschale Nutzungsfreigabe.
+Das [Routing](../src/qt-native-routing.ts) kann eine nicht unterstützte
+Variante vor der ersten Aktion mit dem verbleibenden Zeitbudget an den Worker
+übergeben. Eine Ablehnung oder ein Fehler des gewählten Qt-Pfads beendet den
+Auftrag. Bei fehlender Quittung oder unklarem Ausgang wird die Aktion weder
+in Qt noch durch den Worker wiederholt.
+
 Im normalen API-/MCP-Betrieb bleibt von den BelegManager-Operationen nur
 `receipt_manager_list` freigegeben. Die neun anderen BelegManager-Operationen
 stoppen mit `foreground-required-operation-disabled` vor jedem UI-Zugriff.
@@ -560,7 +566,90 @@ Hashwechsel, nicht rückläufige Schreibzeit, Fallart, Jahr, Übermittlungsstatu
 Dateipfad und Fensterzustand. Ein unbestätigter Ausgang erfordert den
 Abgleich von Datei und SSE-Fenster. Die API wiederholt das Speichern nicht.
 
-## Seiten, Nebenfenster und Prüfer
+## Profilierte Feldänderungen
+
+Im [Produktprofil 2025](../src/qt-native-public-profile.ts) benötigt `toggle`
+ein eindeutig gebundenes binäres Kontrollkästchen mit dem Katalogeintrag
+`sse_toggle`. `tracked_set_value` ist auf einzeilige Textfelder mit geprüftem
+Fallpfad und Hash begrenzt. Dazu gehören `name_unternehmer`, `vorname_unternehmer`
+und `firmenname` unter `gew_erfass.allgemeine_angaben_unternehmen` sowie
+`belegnummer` auf der Wirtschaftsgutseite von `Gew` und `GewErfass`.
+Für beide Operationen muss der Katalog das Rücklesen des Feldes ohne
+Ergebnisvergleich oder Seitensummen vorsehen.
+
+Auf dem sichtbaren Desktop muss `trackResults: false` bei den Textfeldern
+ausdrücklich gesetzt sein. Auf dem isolierten Desktop gilt dies auch als
+Standard. Angeforderte Ergebnis- oder Summenvergleiche und andere Feldprofile
+bleiben beim Worker. Unzulässiger Text in einem erkannten Profil wird abgelehnt.
+Die API prüft vor jeder Änderung den Vorwert und anschließend den Zielwert
+und Speicherstatus. Ein bereits erreichter Zielwert wird ohne Eingriff geprüft.
+
+`fill_fields` prüft vorab, ob sämtliche Schritte unterschiedliche unterstützte
+Textfelder auf derselben Seite betreffen. Prozess, Fenster, Fallpfad, Hash und
+`trackResults` müssen im ganzen Plan übereinstimmen. Ein nicht unterstützter
+Plan bleibt als Ganzes beim Worker. Die [Qt-Sitzung](../src/qt-native-public-bulk.ts)
+prüft Vorwerte und liest das Ergebnis jedes Schritts sowie abschließend die
+Seite zurück. Eine Rücknahme setzt eine unveränderte Bindung und den erneuten
+Nachweis der eigenen Werte voraus. Bei ungeklärtem Ausgang oder verlorener
+Bindung endet der Plan ohne weitere Schreibversuche.
+
+## Navigationsschaltflächen
+
+`click` kann die fünf Schaltflächen aus [USTVA_SECTIONS](../src/ustva.ts)
+auf der Seite „Umsatzsteuer-Voranmeldungen“ direkt aufrufen. In der
+Gewinn-Erfassung führen zwei weitere Bindungen von „Allgemeine Angaben zum
+Unternehmen“ zum Themenfilter Umsatzsteuer und zu den Finanzamtsangaben.
+Voraussetzungen sind die genaue AutomationId aus dem
+[Navigationsprofil](../src/qt-native-navigation-buttons.ts), die passende
+Fallart und beide Seitenüberschriften. Der Aufruf prüft die tatsächliche
+Zielseite und den unveränderten Speicherzustand. Nach einem ausgelösten
+Qt-Befehl gibt es keinen Mausklick zur Wiederholung. Andere Aufrufe wie
+Radioauswahl, Baumerweiterung oder die freie Textsuche bleiben beim Worker.
+
+## Menüs und Nebenfenster
+
+`menu` liest ohne `name` und ohne `alle: true` die Menüleiste. Mit `name`
+öffnet die API ein eindeutig passendes, freigegebenes Hauptmenü oder liest
+das bereits offene Menü desselben Namens. Es bleibt anschließend geöffnet.
+`alle: true` erfordert geschlossene Menüs und liest die Hauptmenüs von links
+nach rechts. Übermittlungsmenüs werden als gesperrt aufgeführt. Die API
+schließt jedes selbst geöffnete Menü vor dem nächsten. `menu_close` schließt
+nur das gebundene aktive Menü, falls ein angegebener Name dazu passt.
+Erfolg verlangt, dass anschließend kein Popup mehr sichtbar ist.
+`menu_click` bleibt beim Worker.
+
+Die [Menübrücke](../native/qt/bridge-menu.h) prüft Qt-Menü, Popup-Fenster
+und gegebenenfalls Schatten zusammen. Sie sendet keine Tasten und holt SSE
+nicht in den Vordergrund. Auf dem interaktiven Desktop muss das Hauptfenster
+für die Menüaktion bereits im Vordergrund sein. Andernfalls übernimmt der
+Worker vor der Aktion. Dasselbe gilt, wenn die erste Zustandsabfrage das
+Menüprotokoll ausdrücklich als nicht unterstützt meldet.
+
+`window_close` und `dismiss` dürfen über Qt genau ein nichtmodales Fenster
+„Steuer-Spar-Tipps“ oder das Vergleichsfenster der Werte-Info schließen.
+`window_close` bindet PID und Fensterhandle sowie Titel oder Titelfingerabdruck.
+`dismiss` kann auch bestätigen, dass kein Nebenfenster offen ist.
+Mehrere Nebenfenster und andere Dialogtypen bleiben beim Worker.
+Nach dem Schließen muss das ursprüngliche Fensterhandle verschwunden sein.
+Alle anderen Fenster müssen unverändert nachweisbar bleiben.
+
+Für diese Fensterprüfung und `warning_popup_read` muss das Inventar alle
+sichtbaren Fenster des gebundenen Prozesses erfassen. Bei Aufrufen ohne
+Fensterhandle muss es auch die Gesamtzahl sichtbarer Produktfenster erklären.
+Die Prüfung zählt kleine UAC-Eingabeindikatoren mit, behandelt sie aber als
+Systemfenster. Dazu muss die Fensterklasse mit `UAC` und einem Leerzeichen
+oder Unterstrich beginnen. Das Fenster darf höchstens 80 × 80 Pixel messen.
+Andere unbenannte Fenster verhindern diesen Qt-Pfad.
+
+`warning_popup_read` kann auch mit den Standardargumenten die Abwesenheit
+einer Warnung über Fensterinventar, Hauptfenster und Qt-Modalzustand bestätigen.
+Für eine offene Warnung „Die Prüfung hat ergeben …“ bleibt die standardmäßige
+Texterkennung beim Worker. Nur mit `ocr: false` liest Qt die zugänglichen
+Warnhinweise und Aktionen des eindeutig gebundenen Fensters. Der Leseweg
+`qt-title-actions` liefert weder Bild noch `bodyFingerprint` und erteilt
+keine Freigabe für eine Dialogantwort.
+
+## Seiten und Prüfer
 
 `read_full` und `scroll_page` binden die Scrollfläche des aktuellen Formulars.
 Beim Zusammenführen der Lesestufen bleiben feste Kopf- und Fußzeilen vom
@@ -569,14 +658,18 @@ Die Einführung liefert nur die zugänglichen Zeilen des eingebetteten Dokuments
 `result_details` und `ui_state` prüfen für die Werte-Info die vollständige
 Vergleichstabelle einschließlich nicht sichtbarer Modellzeilen.
 
-`menu` liest ohne `name` und ohne `alle: true` die Menüleiste. Das Öffnen
-eines Menüs bleibt beim Worker. `combo_options` und `combo_select` lesen
+`combo_options` und `combo_select` lesen
 eine geschlossene, flache Auswahlliste einschließlich der unsichtbaren
 Einträge. Für die Auswahl müssen Feld, Modell, bisheriger Wert und
 eindeutiger Zieltext stimmen. `set_value` bleibt auf das globale Suchfeld
 mit frischer Runtime-ID beschränkt. `check` liest die Hinweise der Seite.
 `checker_run` startet den globalen Prüfer über den ausgeschalteten,
 profilierten Schalter. Bei aktiver Leiste liest die API nur das Ergebnis.
+`checker_reset` bestätigt über Qt ausschließlich, dass die geöffnete Leiste
+eine vollständige, konsistente Liste ohne offene Detailkarten zeigt.
+Das Ergebnis enthält dann `anzahlGeschlossen: 0`. Bei offenen Karten oder unklarer
+Listendarstellung übernimmt der Worker. Eine geschlossene Leiste führt zu
+`precondition-failed`.
 `checker_close` bindet die Schließen-Schaltfläche an die Titelleiste
 des Prüfers und prüft anschließend Seite und Speicherstatus.
 
