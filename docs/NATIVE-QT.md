@@ -351,6 +351,12 @@ diese gezielt schließen und erst auf dem leeren Desktop die Stale-Marker-
 Bereinigung eines folgenden `desktop_start` verwenden. Ein erneuter Stop
 einer bereits beendeten Owner-PID ist kein zusätzlicher Schließversuch.
 
+Bricht die Fenstererfassung nach dem Schließen des Hauptfensters ab, wartet
+der Helfer höchstens bis zum bisherigen Fristende auf das gehaltene
+Prozessobjekt. Er wiederholt keine Eingabe und erzwingt kein Prozessende.
+Nur bei bestätigtem Prozessende und nach erneuter Prüfung auf weitere
+Instanzen darf er die Markierung entfernen. Andernfalls bleibt sie erhalten.
+
 Die an native Start- und Stop-Helfer übergebenen Budgets sind auf höchstens
 120 Sekunden begrenzt. Größere gültige API-Fristen erweitern diese Helfergrenze
 nicht; kürzere Aufruferfristen bleiben kürzer. Der vorherige Session-Abbau

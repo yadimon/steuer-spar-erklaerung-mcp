@@ -153,30 +153,43 @@ static Json nativeDesktopStop(const Json &request) {
             postClose(main); result["closeSubmitted"] = true;
             const auto limit = std::min(StopClock::now() + std::chrono::milliseconds(waitMs), deadline - std::chrono::seconds(6));
             std::set<std::uint64_t> answered;
-            while (!stopExited(process.value, 25) && StopClock::now() < limit) {
-                if (!discard) continue;
-                for (const auto &window : launchWindows(desktop.value, pid)) {
-                    if (window.at("hwnd") == main.at("hwnd") || stopIgnored(window) || stopSafeAuxiliary(window)) continue;
-                    const auto handle = window.at("hwnd").get<std::uint64_t>();
-                    if (answered.count(handle)) continue; // A delivered invocation is never repeated for this HWND.
-                    if (answered.size() >= 3) throw DiscoveryError("confirmation-required", "Close dialog round limit reached");
-                    uia.deadline = std::min(limit, StopClock::now() + std::chrono::seconds(4));
-                    const auto first = uia.tree(stopHwnd(window));
-                    if (stopBlockedTree(first, window)) throw DiscoveryError("blocked", "Close dialog has transmission-related content");
-                    const auto selected = stopDiscardButton(first);
-                    if (!selected) throw DiscoveryError("confirmation-required", "Close dialog exposes no unique permitted discard button");
-                    const auto fresh = uia.tree(stopHwnd(window));
-                    if (first.state != fresh.state || stopDiscardButton(fresh) != selected)
-                        throw DiscoveryError("state-unknown", "Close dialog content changed before invocation");
-                    const auto pattern = uia.invokePattern(fresh.elements[*selected]);
-                    stopWindowIdentity(desktop.value, pid, window); checkMutation();
-                    reserve(6000);
-                    answered.insert(handle); result["mutationAttempted"] = true;
-                    const auto invoked = pattern->Invoke();
-                    if (FAILED(invoked)) throw DiscoveryError("state-unknown", "Discard invocation outcome is unknown; do not invoke again");
-                    result["speichernAntwort"] = narrow(fresh.elements[*selected].name); result["antwortMethode"] = "uia-invoke";
-                    break;
+            try {
+                while (!stopExited(process.value, 25) && StopClock::now() < limit) {
+                    if (!discard) continue;
+#ifdef SSE_NATIVE_STOP_TEST
+                    if (synthetic && request.value("failClosingInventory", false)) {
+                        std::cerr << "closing-inventory-failed" << std::endl;
+                        throw WindowInventoryError();
+                    }
+#endif
+                    for (const auto &window : launchWindows(desktop.value, pid)) {
+                        if (window.at("hwnd") == main.at("hwnd") || stopIgnored(window) || stopSafeAuxiliary(window)) continue;
+                        const auto handle = window.at("hwnd").get<std::uint64_t>();
+                        if (answered.count(handle)) continue; // A delivered invocation is never repeated for this HWND.
+                        if (answered.size() >= 3) throw DiscoveryError("confirmation-required", "Close dialog round limit reached");
+                        uia.deadline = std::min(limit, StopClock::now() + std::chrono::seconds(4));
+                        const auto first = uia.tree(stopHwnd(window));
+                        if (stopBlockedTree(first, window)) throw DiscoveryError("blocked", "Close dialog has transmission-related content");
+                        const auto selected = stopDiscardButton(first);
+                        if (!selected) throw DiscoveryError("confirmation-required", "Close dialog exposes no unique permitted discard button");
+                        const auto fresh = uia.tree(stopHwnd(window));
+                        if (first.state != fresh.state || stopDiscardButton(fresh) != selected)
+                            throw DiscoveryError("state-unknown", "Close dialog content changed before invocation");
+                        const auto pattern = uia.invokePattern(fresh.elements[*selected]);
+                        stopWindowIdentity(desktop.value, pid, window); checkMutation();
+                        reserve(6000);
+                        answered.insert(handle); result["mutationAttempted"] = true;
+                        const auto invoked = pattern->Invoke();
+                        if (FAILED(invoked)) throw DiscoveryError("state-unknown", "Discard invocation outcome is unknown; do not invoke again");
+                        result["speichernAntwort"] = narrow(fresh.elements[*selected].name); result["antwortMethode"] = "uia-invoke";
+                        break;
+                    }
                 }
+            } catch (const WindowInventoryError &) {
+                // A window can disappear mid-enumeration while SSE is exiting. Only the
+                // original process handle can confirm exit. Never retry a close or force it here.
+                const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(limit - StopClock::now()).count();
+                if (!stopExited(process.value, left > 0 ? static_cast<DWORD>(left) : 0)) throw;
             }
             result["gracefulWaitMs"] = std::chrono::duration<double, std::milli>(StopClock::now() - gracefulStart).count();
         }
