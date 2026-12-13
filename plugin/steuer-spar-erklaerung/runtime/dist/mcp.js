@@ -21181,12 +21181,59 @@ var init_mcp_schemas_diagnostics = __esm({
   }
 });
 
+// src/operation-schema-goto.ts
+var NAVIGATION_PATH, SSE_API_GOTO_SCHEMA;
+var init_operation_schema_goto = __esm({
+  "src/operation-schema-goto.ts"() {
+    "use strict";
+    init_zod();
+    init_operation_schema_primitives();
+    NAVIGATION_PATH = external_exports.array(external_exports.string().min(1).max(1024)).min(1).max(24).describe(
+      "Exakte Folge der Knotennamen aus sse_find mit scope=navigation. Nur mit Qt, ohne Such- oder Blätterweg."
+    );
+    SSE_API_GOTO_SCHEMA = external_exports.object({
+      name: external_exports.string().optional().describe("Moderner Alias fuer die exakte Zielseitenueberschrift"),
+      ziel: external_exports.string().optional().describe("Exakte Zielseitenueberschrift; historischer API-Name"),
+      pageId: external_exports.string().min(1).max(200).optional().describe(
+        "Stabile Page-Object-ID; bindet dynamische Ueberschriften und Pflichtfelder semantisch"
+      ),
+      navigationPath: NAVIGATION_PATH.optional(),
+      maxSteps: GOTO_MAX_STEPS.optional(),
+      direction: external_exports.enum(["Weiter", "Zurück"]).optional().describe(
+        "Feste Richtung: 'Weiter' folgt dem Blaetterpfad, 'Zurück' dem Seitenverlauf"
+      ),
+      useSearch: external_exports.boolean().optional().describe("Moderne Option fuer die globale Qt-Suche; Vorgabe true"),
+      viaSuche: external_exports.boolean().optional().describe("Historischer Alias fuer useSearch"),
+      hwnd: WINDOW_HANDLE.optional()
+    }).strict().superRefine((value, context) => {
+      if (value.navigationPath && (value.direction || value.maxSteps !== void 0 || value.viaSuche === false || value.useSearch === false)) {
+        context.addIssue({ code: external_exports.ZodIssueCode.custom, message: "navigationPath ist nicht mit Blätteroptionen kombinierbar." });
+      }
+      const hasHeading = value.name !== void 0 || value.ziel !== void 0;
+      if (hasHeading === (value.pageId !== void 0)) {
+        context.addIssue({ code: external_exports.ZodIssueCode.custom, message: "Genau pageId oder name/ziel ist erforderlich." });
+      }
+      if (value.name !== void 0 && value.ziel !== void 0 && value.name !== value.ziel) {
+        context.addIssue({ code: external_exports.ZodIssueCode.custom, message: "'name' und 'ziel' widersprechen sich." });
+      }
+      if (value.useSearch !== void 0 && value.viaSuche !== void 0 && value.useSearch !== value.viaSuche) {
+        context.addIssue({ code: external_exports.ZodIssueCode.custom, message: "'useSearch' und 'viaSuche' widersprechen sich." });
+      }
+    }).transform(({ name, ziel, useSearch, ...value }) => ({
+      ...value,
+      ...ziel !== void 0 || name !== void 0 ? { ziel: ziel ?? name } : {},
+      ...value.viaSuche === void 0 && useSearch !== void 0 ? { viaSuche: useSearch } : {}
+    }));
+  }
+});
+
 // src/mcp-schemas-interaction.ts
 var RESULT_ROW_LABEL, USTVA_EXPECTED_PAGE, SSE_MCP_INTERACTION_SCHEMAS;
 var init_mcp_schemas_interaction = __esm({
   "src/mcp-schemas-interaction.ts"() {
     "use strict";
     init_zod();
+    init_operation_schema_goto();
     init_operation_schema_primitives();
     RESULT_ROW_LABEL = external_exports.string().regex(/\S/u, "Ergebniszeilen brauchen eine nichtleere Beschriftung.");
     USTVA_EXPECTED_PAGE = () => external_exports.string().min(1).optional().describe(
@@ -21424,6 +21471,7 @@ var init_mcp_schemas_interaction = __esm({
         hwnd: WINDOW_HANDLE.optional()
       }).strict(),
       "sse_scroll": external_exports.object({
+        navigationPath: NAVIGATION_PATH.optional(),
         mode: external_exports.enum(["intoview", "percent", "list"]).optional().describe("Scrollmodus; Vorgabe intoview"),
         name: external_exports.string().optional().describe("Element, das sichtbar werden soll (bei mode='intoview')"),
         contains: external_exports.boolean().optional().describe("Teilstringsuche fuer name statt exakter Uebereinstimmung"),
@@ -21750,6 +21798,7 @@ var init_mcp_schemas_ui = __esm({
   "src/mcp-schemas-ui.ts"() {
     "use strict";
     init_zod();
+    init_operation_schema_goto();
     init_operation_schema_primitives();
     FOCUSLESS_ROW_ONLY = external_exports.boolean().optional().describe(
       "Nur Qt ohne Vordergrundwechsel und physische Eingabe. Kein Worker-Aufruf."
@@ -21774,6 +21823,7 @@ var init_mcp_schemas_ui = __esm({
         hwnd: WINDOW_HANDLE.optional()
       }).strict(),
       "sse_goto": external_exports.object({
+        navigationPath: NAVIGATION_PATH.optional(),
         name: external_exports.string().optional().describe("Ueberschrift der Zielseite, z. B. 'Einnahmen: Freiberufler'"),
         pageId: external_exports.string().min(1).max(200).optional().describe(
           "Bevorzugte stabile pageId aus sse_page_objects; erkennt auch dynamische nummerierte Ueberschriften"
@@ -21933,6 +21983,10 @@ var init_mcp_schemas_ui = __esm({
         includeMsaa: external_exports.boolean().optional().describe("Begrenzte MSAA-Punktprobe mitliefern")
       }).strict(),
       "sse_find": external_exports.object({
+        scope: external_exports.enum(["navigation", "current", "commands"]).optional().describe(
+          "Nur Qt. navigation liest alle geladenen Zweige, current nur den aktuellen Pfad mit Sichtbarkeit, commands bekannte Werkzeuge und Kontextaktionen."
+        ),
+        offset: external_exports.number().int().min(0).max(4096).optional().describe("Nur für Qt-Kataloge. Mit nextOffset dieselbe Suche fortsetzen."),
         name: external_exports.string().optional().describe("Beschriftung des Elements"),
         aid: external_exports.string().optional().describe(
           "AutomationId, z. B. '.MainToolBar.QWidget.SearchSSE.QLineEdit'. Stabiler als der Name; Endstueck genuegt. Unbeschriftete Felder sind nur so adressierbar."
@@ -22016,45 +22070,6 @@ var init_mcp_operation_schemas = __esm({
       ...SSE_MCP_LIFECYCLE_SCHEMAS,
       ...SSE_MCP_API_CONTROL_SCHEMAS
     };
-  }
-});
-
-// src/operation-schema-goto.ts
-var SSE_API_GOTO_SCHEMA;
-var init_operation_schema_goto = __esm({
-  "src/operation-schema-goto.ts"() {
-    "use strict";
-    init_zod();
-    init_operation_schema_primitives();
-    SSE_API_GOTO_SCHEMA = external_exports.object({
-      name: external_exports.string().optional().describe("Moderner Alias fuer die exakte Zielseitenueberschrift"),
-      ziel: external_exports.string().optional().describe("Exakte Zielseitenueberschrift; historischer API-Name"),
-      pageId: external_exports.string().min(1).max(200).optional().describe(
-        "Stabile Page-Object-ID; bindet dynamische Ueberschriften und Pflichtfelder semantisch"
-      ),
-      maxSteps: GOTO_MAX_STEPS.optional(),
-      direction: external_exports.enum(["Weiter", "Zurück"]).optional().describe(
-        "Feste Richtung: 'Weiter' folgt dem Blaetterpfad, 'Zurück' dem Seitenverlauf"
-      ),
-      useSearch: external_exports.boolean().optional().describe("Moderne Option fuer die globale Qt-Suche; Vorgabe true"),
-      viaSuche: external_exports.boolean().optional().describe("Historischer Alias fuer useSearch"),
-      hwnd: WINDOW_HANDLE.optional()
-    }).strict().superRefine((value, context) => {
-      const hasHeading = value.name !== void 0 || value.ziel !== void 0;
-      if (hasHeading === (value.pageId !== void 0)) {
-        context.addIssue({ code: external_exports.ZodIssueCode.custom, message: "Genau pageId oder name/ziel ist erforderlich." });
-      }
-      if (value.name !== void 0 && value.ziel !== void 0 && value.name !== value.ziel) {
-        context.addIssue({ code: external_exports.ZodIssueCode.custom, message: "'name' und 'ziel' widersprechen sich." });
-      }
-      if (value.useSearch !== void 0 && value.viaSuche !== void 0 && value.useSearch !== value.viaSuche) {
-        context.addIssue({ code: external_exports.ZodIssueCode.custom, message: "'useSearch' und 'viaSuche' widersprechen sich." });
-      }
-    }).transform(({ name, ziel, useSearch, ...value }) => ({
-      ...value,
-      ...ziel !== void 0 || name !== void 0 ? { ziel: ziel ?? name } : {},
-      ...value.viaSuche === void 0 && useSearch !== void 0 ? { viaSuche: useSearch } : {}
-    }));
   }
 });
 
@@ -44765,7 +44780,7 @@ function registerInteractionTools(registry2) {
     "sse_scroll",
     {
       title: "[Fallback] Scrollen",
-      description: "[Fallback] Nur bei konkret benoetigter manueller Sichtbarkeit; vollstaendige passive Tabellenlesung und Spezialnavigation bevorzugen. Rollt den Inhalt. mode='intoview' holt ein benanntes Element in den sichtbaren Bereich (bevorzugt, braucht keinen Fokus). mode='percent' setzt die Position eines scrollbaren Containers. mode='list' zeigt nur, was ueberhaupt scrollbar ist."
+      description: "[Fallback] Scrollt zu einem Element oder zeigt mit Qt einen Navigationspfad ohne Seitenwechsel an. Für Navigationsknoten navigationPath aus sse_find(scope=navigation) verwenden. Dabei können übergeordnete Zweige aufklappen. Rollt den Inhalt. mode='intoview' holt ein benanntes Element in den sichtbaren Bereich (bevorzugt, braucht keinen Fokus). mode='percent' setzt die Position eines scrollbaren Containers. mode='list' zeigt nur, was ueberhaupt scrollbar ist."
     }
   );
 }
@@ -45237,7 +45252,7 @@ function registerUiTools(registry2) {
     "sse_goto",
     {
       title: "Seite ansteuern",
-      description: "Navigiert bevorzugt ueber eine stabile pageId, alternativ ueber die exakte Ueberschrift. Die pageId erkennt auch dynamische nummerierte Seiten wie '1. Fahrzeug: ...'. Qt oeffnet auch eingeklappte Ziele ueber einen exakten, eindeutigen Modellpfad. Mehrdeutige, unvollstaendige oder gesperrte Treffer stoppen den Lauf. Ohne passenden Baumeintrag folgen die globale Suche und bei Bedarf der Blaetterweg. 'Weiter' folgt dem Formular, 'Zurueck' dem geprueften Seitenverlauf. Abweichungen, Pruefhinweise, fehlende Schalter und Kreise stoppen den Lauf. Die Antwort enthaelt den Weg und die aktuelle Seite. Unbestaetigte Qt-Aktionen werden nicht wiederholt. useSearch=false waehlt nur den Blaetterweg. Der Baumklick des Workers braucht den sichtbaren Desktop.",
+      description: "Navigiert über pageId oder Überschrift und unterscheidet mit Qt gleichnamige Ziele über navigationPath. Mit navigationPath aus sse_find(scope=navigation) gilt nur der vollständige Pfad, auch bei eingeklappten Zweigen. Fehlende, gesperrte und mehrdeutige Pfade stoppen den Lauf. Die pageId erkennt auch nummerierte Seiten. Ohne Pfad kann bei fehlendem Baumeintrag die globale Suche und danach das Blättern folgen. useSearch=false wählt nur den Blätterweg. Weiter folgt dem Formular, Zurück dem geprüften Verlauf. Bei Abweichungen, Prüfhinweisen oder Schleifen stoppt die Navigation. Die Antwort enthält Weg und aktuelle Seite. Unbestätigte Qt-Aktionen werden nicht wiederholt. Der Baumklick des Workers braucht den sichtbaren Desktop.",
       inputSchema: SSE_MCP_TOOL_SCHEMAS.sse_goto.shape,
       outputSchema: apiResultOutputSchema("goto")
     },
@@ -45498,9 +45513,14 @@ function registerUiTools(registry2) {
     "sse_find",
     {
       title: "Element suchen",
-      description: "Sucht Bedienelemente nach Beschriftung. Liefert Typ, Lage und Zustand. WICHTIG: Ein leeres Ergebnis ist bei diesem Programm kein Beweis fuer Abwesenheit - bei ueberlastetem UIA liefert es faelschlich nichts. Im Zweifel sse_health."
+      description: "Sucht Bedienelemente oder liest mit Qt auch eingeklappte Navigationspfade und bekannte Befehle. Ohne scope liefert die Suche Typ, Lage und Zustand. Für TreeItem liest scope=navigation den Baum, scope=current nur den aktuellen Pfad samt Sichtbarkeit. scope=commands liest die Werkzeugleiste (Button) und Navigationsaktionen (MenuItem). Mit name oder type filtern. Bis zu 100 Treffer, weiter mit nextOffset als offset. Der Zustand erlaubt keine Ausführung. Bei überlastetem UIA können Treffer fehlen. Im Zweifel sse_health."
     },
-    (r) => ({ count: r.count, hits: asArray(r.hits), incomplete: r.incomplete })
+    (r) => ({
+      count: r.count,
+      hits: asArray(r.hits),
+      incomplete: r.incomplete,
+      ...r.total !== void 0 ? { total: r.total, nextOffset: r.nextOffset } : {}
+    })
   );
   registerApiTool(
     "sse_get_value",

@@ -260,7 +260,9 @@ export function registerInteractionTools(registry: McpRegistry): void {
     {
       title: "[Fallback] Scrollen",
       description:
-        "[Fallback] Nur bei konkret benoetigter manueller Sichtbarkeit; vollstaendige passive Tabellenlesung und Spezialnavigation bevorzugen. " +
+        "[Fallback] Scrollt zu einem Element oder zeigt mit Qt einen Navigationspfad ohne Seitenwechsel an. " +
+        "Für Navigationsknoten navigationPath aus sse_find(scope=navigation) verwenden. " +
+        "Dabei können übergeordnete Zweige aufklappen. " +
         "Rollt den Inhalt. mode='intoview' holt ein benanntes Element in den sichtbaren Bereich " +
         "(bevorzugt, braucht keinen Fokus). mode='percent' setzt die Position eines scrollbaren " +
         "Containers. mode='list' zeigt nur, was ueberhaupt scrollbar ist.",

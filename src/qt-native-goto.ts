@@ -1,5 +1,5 @@
 import { setTimeout as delay } from "node:timers/promises";
-import { z } from "zod";
+import { navigationResult } from "./qt-native-navigation.js";
 import type { WorkerResult } from "./api-contract.js";
 import { SSE_API_GOTO_SCHEMA } from "./operation-schema-goto.js";
 import { resolvePageObjectDefinition, type ProductProfile } from "./product-profiles.js";
@@ -14,13 +14,6 @@ type NavigationSnapshot = GotoSnapshot & { targetState: ReturnType<typeof gotoTa
 class GotoError extends Error {
   constructor(message: string, readonly kind = "navigation-blocked", readonly unknown = false) { super(message); }
 }
-
-const navigationMatch = z.object({
-  ok: z.literal(true), controllerBound: z.literal(true), mutationAttempted: z.literal(false),
-  complete: z.boolean(), hits: z.number().int().nonnegative(), visited: z.number().int().min(0).max(4096),
-  candidate: z.object({ treeId: z.number().int().positive().safe(), modelId: z.number().int().positive().safe(),
-    path: z.array(z.object({ row: z.number().int().nonnegative(), label: z.string().min(1) })).min(1).max(24) }).nullable(),
-});
 
 /** One bound Qt navigation transaction, including the existing bounded form/history path. */
 export async function executeQtNativeGoto(
@@ -126,9 +119,11 @@ export async function executeQtNativeGoto(
     return snapshot;
   };
   try {
+    const routePath = args.navigationPath;
+    if (routePath?.some(transmissionName)) throw new GotoError("A transmission branch may not be activated.", "blocked");
     let snapshot = await read();
-    if (snapshot.targetState.ready) return complete(snapshot);
-    if (snapshot.targetState.headingMatches) {
+    if (!routePath && snapshot.targetState.ready) return complete(snapshot);
+    if (!routePath && snapshot.targetState.headingMatches) {
       snapshot = await pollPage(lastHeading, 1800, false);
       if (snapshot.targetState.ready) return complete(snapshot);
       throw new GotoError("The target heading changed before its exact fields, tables or sums were ready; no further navigation dispatched.");
@@ -153,7 +148,7 @@ export async function executeQtNativeGoto(
       // its existing exact-name path instead of selecting e.g. any "1. ...".
       const treePage = page && !page.navigationTreeItemName
         && !/^[1-9][0-9]*\.\s*$/u.test(String(page.headingPrefix ?? "")) ? page : undefined;
-      const item = visibleNavigationItem(snapshot.nodes, navName, treePage);
+      const item = routePath ? undefined : visibleNavigationItem(snapshot.nodes, navName, treePage);
       if (item) {
         phase = "navigation-tree";
         await dispatch(snapshot, item, "activate-navigation-item"); steps++;
@@ -171,21 +166,27 @@ export async function executeQtNativeGoto(
       // model path can replace the full-text search. Never repeat a dispatch.
       if (tree && navName.length <= 256 && !/^[1-9][0-9]*\.\s*$/u.test(navName)) {
         if (!start || !snapshot.root?.name) throw new GotoError("The current page or case title is missing.", "native-incomplete");
+        if (routePath && routePath.at(-1) !== navName) throw new GotoError("The navigation path does not match the requested page.", "bad-args");
         const request = { expectedRootHwnd: snapshot.hwnd, expectedPid: client.binding.pid, title: snapshot.root.name,
-          heading: start, aid: tree.aid, rid: tree.rid, name: navName };
-        const lookup = await client.request("navigation_lookup", request, budget(), signal);
-        nativeDurationMs += lookup.durationMs;
-        if (!lookup.result.ok || lookup.result.outcomeUnknown === true)
-          throw new GotoError(String(lookup.result.error ?? "The navigation lookup was not confirmed."),
-            String(lookup.result.code ?? "native-read"), lookup.result.outcomeUnknown === true);
-        const { candidate, complete: exhaustive, hits, visited } = navigationMatch.parse(lookup.result);
-        if (hits > visited || candidate && (candidate.path.length > visited || candidate.path.some(node => node.row >= visited)))
-          throw new GotoError("The navigation model returned inconsistent row counts.", "native-contract");
+          heading: start, aid: tree.aid, rid: tree.rid, name: navName, ...(routePath && { navigationPath: routePath }) };
+        const lookupPath = async (heading: string) => {
+          const lookup = await client.request("navigation_lookup", { ...request, heading }, budget(), signal);
+          nativeDurationMs += lookup.durationMs;
+          return navigationResult(lookup.result, navName, routePath);
+        };
+        const { candidate, selected } = await lookupPath(start);
         if (candidate) {
-          if (!exhaustive || hits !== 1 || candidate.path.at(-1)?.label !== navName)
-            throw new GotoError("The exact navigation path could not be verified.", "native-contract");
-          if (candidate.path.some(node => transmissionName(node.label)))
-            throw new GotoError("A transmission branch may not be activated.", "blocked");
+          if (routePath && selected) {
+            if (snapshot.targetState.ready) return complete(snapshot);
+            if (snapshot.targetState.headingMatches) {
+              snapshot = await pollPage(start, 1800);
+              if (snapshot.targetState.ready) {
+                const confirmed = await lookupPath(snapshot.targetState.heading ?? "");
+                if (confirmed.selected && JSON.stringify(confirmed.candidate) === JSON.stringify(candidate)) return complete(snapshot);
+              }
+            }
+            throw new GotoError("The selected navigation path does not confirm the requested page.", "precondition-failed");
+          }
           let reply: Awaited<ReturnType<typeof client.requestAcknowledged>>;
           try {
             reply = await client.requestAcknowledged("navigation_go", { ...request, candidate }, budget(), signal);
@@ -198,21 +199,22 @@ export async function executeQtNativeGoto(
           mutationStarted = reply.result.mutationAttempted === true;
           if (reply.result.ok !== true) throw new GotoError(String(reply.result.error), String(reply.result.code ?? "native-action"),
             reply.result.outcomeUnknown === true);
-          if (!reply.receiptAcknowledged || !mutationStarted || reply.result.controllerBound !== true
+          if (!reply.receiptAcknowledged || !mutationStarted || reply.result.controllerBound !== true || reply.result.outcomeUnknown === true
               || reply.result.dispatch !== "qt-navigation-model" || reply.result.physicalInputUsed !== false)
             throw new GotoError("Missing confirmation of the exact navigation action.", "native-contract", true);
           steps++;
           snapshot = await pollPage(start, 4000);
           path.push("Qt-Navigationsmodell " + candidate.path.map(node => node.label).join(" / "));
+          if (snapshot.targetState.ready && routePath) {
+            const confirmed = await lookupPath(snapshot.targetState.heading ?? "");
+            if (!confirmed.selected || JSON.stringify(confirmed.candidate) !== JSON.stringify(candidate))
+              throw new GotoError("The selected path after navigation changed.", "postcondition-failed");
+          }
           if (snapshot.targetState.ready) return complete(snapshot, "Navigationsmodell");
           throw new GotoError("The model activation did not reach the bound page. No further navigation dispatched.");
         }
-        // The bridge also returns null for incomplete walks, duplicates and a
-        // hidden or disabled match. Only a proven absence permits another route.
-        if (!exhaustive) throw new GotoError("The navigation model could not be read completely.", "native-incomplete");
-        if (hits > 1) throw new GotoError("The requested label occurs more than once in the navigation model.", "ambiguous");
-        if (hits !== 0) throw new GotoError("The navigation target is hidden, disabled or not selectable.");
       }
+      if (routePath) throw new GotoError("The bound navigation model is unavailable.", "native-incomplete");
       const suffix = (activeProfile.pageObjectsCatalog.windows.main as Record<string, unknown>).searchContainerAutomationIdSuffix;
       if (typeof suffix !== "string" || !suffix) throw new GotoError("The profile has no search container binding.", "invalid-catalog");
       const searchNodes = containerDescendants(snapshot.nodes, suffix, "Edit");

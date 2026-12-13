@@ -408,7 +408,7 @@ Operation: `fill_fields` (destruktiv, drift-gesperrt).
 
 **Element suchen**
 
-Sucht Bedienelemente nach Beschriftung.
+Sucht Bedienelemente oder liest mit Qt auch eingeklappte Navigationspfade und bekannte Befehle.
 
 Operation: `find` (lesend).
 
@@ -424,7 +424,7 @@ Operation: `get_value` (lesend).
 
 **Seite ansteuern**
 
-Navigiert bevorzugt ueber eine stabile pageId, alternativ ueber die exakte Ueberschrift.
+Navigiert über pageId oder Überschrift und unterscheidet mit Qt gleichnamige Ziele über navigationPath.
 
 Operation: `goto` (zustandsaendernd, drift-gesperrt).
 
@@ -704,7 +704,7 @@ Operation: `screenshot` (zustandsaendernd).
 
 **[Fallback] Scrollen**
 
-[Fallback] Nur bei konkret benoetigter manueller Sichtbarkeit; vollstaendige passive Tabellenlesung und Spezialnavigation bevorzugen.
+[Fallback] Scrollt zu einem Element oder zeigt mit Qt einen Navigationspfad ohne Seitenwechsel an.
 
 Operation: `scroll` (zustandsaendernd).
 

@@ -503,7 +503,7 @@ stattfindet. Ein über die Snapshot-ID gelesener Wert benötigt einen vollständ
 Der Umfang ist Qt-Inhalt, kein allgemeiner Ersatz für native Windows-Dialoge oder
 nicht von Qt bereitgestellte Fensterdekoration.
 
-`find`, `read_page` und `subpages` verwenden denselben frischen Qt-Baum ohne
+`find` ohne `scope`, `read_page` und `subpages` verwenden denselben frischen Qt-Baum ohne
 PowerShell-Prozess. `find` liest keine Feldwerte; Namens-/Typvergleich und
 AutomationId-Endungen behalten die Suchsemantik des Workers einschließlich
 Wildcard-Zeichen und Backtick-Escapes. Exakte Vergleiche laufen über die
@@ -534,6 +534,46 @@ Fenster und den Dirty-State des gebundenen Hauptfensters direkt aus zwei
 begrenzten Qt-Snapshots. Runtime-IDs und Fingerprints bleiben mit den bestehenden
 quittierten Belegmutationen kompatibel; eine nicht vollständig exponierte Liste
 wird als unvollständig markiert und nicht als sichere Mutationsgrundlage ausgegeben.
+
+### Navigation und Werkzeuge direkt im Qt-Modell
+
+`find` mit `scope: "navigation"` und `type: "TreeItem"` liest auch geladene
+Knoten unter eingeklappten Eltern. Jeder Treffer enthält den vollständigen
+`path`, die Zustände `selected`, `expanded` und `on` sowie `gesperrt` für
+Übermittlungszweige. Die Abfrage klappt nichts auf und lädt keine Kinder nach.
+Ein unvollständiges oder verändertes Modell beendet die Abfrage mit einem Fehler.
+
+Mit `scope: "current"` und `type: "TreeItem"` liest `find` nur den aktuellen
+Index und seine Vorfahren. Das Feld `visible` beschreibt die Sichtbarkeit
+der Zeile im Baum. Ohne aktuellen Index gibt es keinen Treffer. Die Auswahl
+im Baum allein bestätigt keinen Wechsel der Formularseite.
+
+`scope: "commands"` erfasst bekannte Schaltflächen der Werkzeugleiste
+(`Button`) und bereits angelegte Einträge des Navigationsmenüs (`MenuItem`).
+Die Abfrage öffnet kein Menü und liefert keine Aktionskennungen. Der Zustand
+einer Kontextaktion kann sich beim Öffnen des Menüs ändern.
+
+Alle drei Abfragen erlauben auch `name` und `contains`. Eine AutomationId ist hier
+unzulässig. `count` zählt die Treffer der Antwort, `total` alle Treffer.
+Pro Antwort werden bis zu 100 Einträge geliefert. Bei `incomplete: true`
+dieselbe Abfrage mit `nextOffset` als `offset` wiederholen. Jede Abfrage liest
+das aktuelle Modell neu. Nach einer Änderung wieder bei null beginnen.
+
+Bei gleichnamigen Seiten übernimmt `goto` den vollständigen `path` als
+`navigationPath` zusätzlich zu `pageId` oder `name`. Nur dieser Pfad darf
+geöffnet werden. Danach müssen Zielseite und aktuell ausgewählter Modellpfad
+übereinstimmen. Fehlt der Pfad oder ist er gesperrt oder mehrdeutig, endet
+der Auftrag ohne Klick, globale Suche oder Blättern. Blätteroptionen sind
+mit einem expliziten Pfad nicht kombinierbar.
+
+Um den Eintrag nur einzublenden, übernimmt `scroll` mit `mode: "intoview"`
+denselben `navigationPath`. Qt zeigt die Zeile an und kann dabei Vorfahren
+aufklappen. Überschrift, Modell, Auswahl und Sichtbarkeit werden geprüft.
+Eine bereits sichtbare Zeile erfordert keine Aktion. Beide Pfadvarianten und
+die Kataloge benötigen eine passende Qt-Brücke. Eine fehlende Bestätigung
+führt zu keinem zweiten Versuch.
+
+### Navigation ohne expliziten Pfad
 
 `goto` führt Navigation vollständig über die gebundene Qt-Verbindung aus.
 Es unterstützt die bestehenden Ziel-/Suchaliase, `pageId`, Schrittgrenzen und
@@ -669,7 +709,10 @@ Radioauswahl, Baumerweiterung oder die freie Textsuche bleiben beim Worker.
 
 ## Menüs und Nebenfenster
 
-`menu` liest ohne `name` und ohne `alle: true` die Menüleiste. Mit `name`
+`menu` liest ohne `name` und ohne `alle: true` die Menüleiste. Mit dem
+Menüprotokoll der Brücke liest die API dafür nur den Zustand der Leiste
+am gebundenen Fenster. Ältere Brücken liefern die Leiste über den gesamten
+Accessibility-Baum. Mit `name`
 öffnet die API ein eindeutig passendes, freigegebenes Hauptmenü oder liest
 das bereits offene Menü desselben Namens. Es bleibt anschließend geöffnet.
 `alle: true` erfordert geschlossene Menüs und liest die Hauptmenüs von links

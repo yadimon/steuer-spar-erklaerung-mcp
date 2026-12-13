@@ -1,4 +1,5 @@
 import { setTimeout as delay } from "node:timers/promises";
+import { MenuSession } from "./qt-native-menu-session.js";
 import { pageReader, type PageRead } from "./qt-native-extra-common.js";
 import { QtNativeTransportError } from "./qt-native-client.js";
 import { qtNativeContentBounds, qtNativeHeading } from "./qt-native-pages.js";
@@ -14,10 +15,21 @@ export { executeQtNativeReadFull, executeQtNativeScrollPage } from "./qt-native-
 /** Only immediate menu-bar children. Opening a menu or enumerating popups has a separate route. */
 export const executeQtNativeMenu = pageReader(async (read, args) => {
   if (args.name || args.alle) throw new QtNativeTransportError("Die direkte Menüabfrage liest nur die Menüleiste.", "bad-args");
-  await read.windows();
-  const { nodes } = await read.snapshot();
-  const menues = splitWindowScope(nodes).own.filter(node => node.type === "MenuItem" && node.name
-    && nodes[node.p]?.type === "MenuBar").sort((a, b) => a.x - b.x).map(node => node.name);
+  const { main } = await read.windows();
+  let menues: string[];
+  // The menu-trigger handshake guarantees menu_state. Older bridges only
+  // expose the bar as part of the full accessibility tree.
+  if (read.client.extensionsAvailable?.menuTrigger) {
+    const context = await verifyQtCaseBinding(read.client, args, read.budget(), read.signal, read.profile);
+    read.nativeDurationMs += context.nativeDurationMs;
+    if (context.title !== main.title) throw new QtNativeTransportError("Die Menüleiste gehört zu einem anderen Fenster.", "stale-window");
+    const state = await new MenuSession(read, context.title, context.inputTick).observe();
+    menues = [...state.menus].sort((a, b) => a.x - b.x).map(item => item.name);
+  } else {
+    const { nodes } = await read.snapshot();
+    menues = splitWindowScope(nodes).own.filter(node => node.type === "MenuItem" && node.name
+      && nodes[node.p]?.type === "MenuBar").sort((a, b) => a.x - b.x).map(node => node.name);
+  }
   return { ok: true, menues, hinweis: "Mit name='Datei' oeffnen und die Eintraege lesen." };
 });
 

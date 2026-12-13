@@ -41,14 +41,13 @@ export function registerUiTools(registry: McpRegistry): void {
     {
       title: "Seite ansteuern",
       description:
-        "Navigiert bevorzugt ueber eine stabile pageId, alternativ ueber die exakte Ueberschrift. " +
-        "Die pageId erkennt auch dynamische nummerierte Seiten wie '1. Fahrzeug: ...'. Qt oeffnet auch eingeklappte " +
-        "Ziele ueber einen exakten, eindeutigen Modellpfad. Mehrdeutige, unvollstaendige oder gesperrte Treffer " +
-        "stoppen den Lauf. Ohne passenden Baumeintrag folgen die globale Suche und bei Bedarf der Blaetterweg. " +
-        "'Weiter' folgt dem Formular, 'Zurueck' dem geprueften Seitenverlauf. Abweichungen, Pruefhinweise, " +
-        "fehlende Schalter und Kreise stoppen den Lauf. Die Antwort enthaelt den Weg und die aktuelle Seite. " +
-        "Unbestaetigte Qt-Aktionen werden nicht wiederholt. useSearch=false waehlt nur den Blaetterweg. " +
-        "Der Baumklick des Workers braucht den sichtbaren Desktop.",
+        "Navigiert über pageId oder Überschrift und unterscheidet mit Qt gleichnamige Ziele über navigationPath. " +
+        "Mit navigationPath aus sse_find(scope=navigation) gilt nur der vollständige Pfad, auch bei eingeklappten Zweigen. " +
+        "Fehlende, gesperrte und mehrdeutige Pfade stoppen den Lauf. Die pageId erkennt auch nummerierte Seiten. " +
+        "Ohne Pfad kann bei fehlendem Baumeintrag die globale Suche und danach das Blättern folgen. " +
+        "useSearch=false wählt nur den Blätterweg. Weiter folgt dem Formular, Zurück dem geprüften Verlauf. " +
+        "Bei Abweichungen, Prüfhinweisen oder Schleifen stoppt die Navigation. Die Antwort enthält Weg und aktuelle Seite. " +
+        "Unbestätigte Qt-Aktionen werden nicht wiederholt. Der Baumklick des Workers braucht den sichtbaren Desktop.",
       inputSchema: SSE_MCP_TOOL_SCHEMAS.sse_goto.shape,
       outputSchema: apiResultOutputSchema("goto"),
     },
@@ -452,11 +451,14 @@ export function registerUiTools(registry: McpRegistry): void {
     {
       title: "Element suchen",
       description:
-        "Sucht Bedienelemente nach Beschriftung. Liefert Typ, Lage und Zustand. " +
-        "WICHTIG: Ein leeres Ergebnis ist bei diesem Programm kein Beweis fuer Abwesenheit - bei " +
-        "ueberlastetem UIA liefert es faelschlich nichts. Im Zweifel sse_health.",
+        "Sucht Bedienelemente oder liest mit Qt auch eingeklappte Navigationspfade und bekannte Befehle. Ohne scope liefert die Suche Typ, Lage und Zustand. " +
+        "Für TreeItem liest scope=navigation den Baum, scope=current nur den aktuellen Pfad samt Sichtbarkeit. " +
+        "scope=commands liest die Werkzeugleiste (Button) und Navigationsaktionen (MenuItem). " +
+        "Mit name oder type filtern. Bis zu 100 Treffer, weiter mit nextOffset als offset. Der Zustand erlaubt keine Ausführung. " +
+        "Bei überlastetem UIA können Treffer fehlen. Im Zweifel sse_health.",
     },
-    (r) => ({ count: r.count, hits: asArray(r.hits), incomplete: r.incomplete }),
+    (r) => ({ count: r.count, hits: asArray(r.hits), incomplete: r.incomplete,
+      ...(r.total !== undefined ? { total: r.total, nextOffset: r.nextOffset } : {}) }),
   );
 
   registerApiTool(

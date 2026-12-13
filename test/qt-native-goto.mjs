@@ -160,7 +160,7 @@ function fixture(options = {}) {
       if (operation === "navigation_lookup") {
         lookups.push(structuredClone(args));
         return { durationMs: 1, result: { ok: true, controllerBound: true, mutationAttempted: false,
-          ...structuredClone(options.navigationLookup) } };
+          ...structuredClone(options.navigationLookups?.[lookups.length - 1] ?? options.navigationLookup) } };
       }
       assert.equal(operation, "accessibility_snapshot"); reads++;
       if (options.snapshotHeadings) current = options.snapshotHeadings[Math.min(reads - 1, options.snapshotHeadings.length - 1)];
@@ -195,7 +195,7 @@ function fixture(options = {}) {
           result: { ok: false, mutationAttempted: false, code: "navigation-model-stale", error: "Stale model path" } };
         current = options.activationHeading ?? "Target page";
         const result = { ok: true, controllerBound: true, mutationAttempted: true,
-          dispatch: "qt-navigation-model", physicalInputUsed: false };
+          dispatch: "qt-navigation-model", physicalInputUsed: false, outcomeUnknown: options.uncertainDispatch === true };
         if (options.lostAcknowledgment) throw new QtNativeAcknowledgmentError("Acknowledgment lost", "native-ack", result);
         return { durationMs: 1, receiptAcknowledged: !options.missingReceipt, mutationAckMs: 1, result };
       }
@@ -360,6 +360,53 @@ const candidate = { treeId: 31, modelId: 32, path: [{ row: 3, label: "Forms" }, 
 const navigationLookup = { complete: true, visited: 12, hits: 1, candidate };
 const modelBinding = { expectedRootHwnd: 42, expectedPid: 7, title: "Synthetic case", heading: "Start page",
   aid: "main.NavWidgetSSE", rid: "42.42.4.3", name: "Target page" };
+const navigationPath = ["Forms", "Target page"];
+const exactLookup = { ...navigationLookup, pathProtocol: 1, selected: false };
+const selected = { ...exactLookup, selected: true };
+const exactOptions = { navigationLookup: exactLookup, visibleTarget: true, start: "Target page" };
+const duplicateHeading = fixture({ ...exactOptions, navigationLookups: [exactLookup, selected] });
+const switched = await duplicateHeading.run({ navigationPath });
+assert.equal(switched.ok, true, JSON.stringify(switched));
+assert.equal(switched.schritte, 1);
+const sameTitle = { ...modelBinding, heading: "Target page", navigationPath };
+assert.deepEqual(duplicateHeading.actions, [{ ...sameTitle, candidate }]);
+assert.deepEqual(duplicateHeading.lookups, [sameTitle, sameTitle]);
+const alreadySelected = fixture({ ...exactOptions, navigationLookup: selected });
+assert.equal((await alreadySelected.run({ navigationPath })).schritte, 0);
+assert.deepEqual(alreadySelected.actions, []);
+const loadingSelection = fixture({ ...exactOptions, navigationLookup: selected, incompleteReads: 1 });
+assert.equal((await loadingSelection.run({ navigationPath })).schritte, 0);
+assert.deepEqual(loadingSelection.lookups, [sameTitle, sameTitle]);
+assert.deepEqual(loadingSelection.actions, []);
+const changedWhileLoading = fixture({ ...exactOptions, navigationLookups: [selected, exactLookup], incompleteReads: 1 });
+assert.equal((await changedWhileLoading.run({ navigationPath })).kind, "precondition-failed");
+assert.deepEqual(changedWhileLoading.actions, []);
+const otherBranch = { ...candidate, path: [{ row: 3, label: "Other" }, candidate.path[1]] };
+for (const [options, args, kind] of [
+  [{ navigationLookup }, {}, "native-contract"],
+  [{ noNavigationTree: true }, {}, "native-incomplete"],
+  [{ navigationLookup: { ...exactLookup, candidate: otherBranch } }, {}, "navigation-model-stale"],
+  [{ navigationLookup: { ...exactLookup, hits: 0, candidate: null } }, {}, "not-found"],
+  [{ navigationLookup: { ...exactLookup, hits: 2, candidate: null } }, {}, "ambiguous"],
+  [{ navigationLookup: selected, start: "Start page" }, {}, "precondition-failed"],
+  [{}, { navigationPath: ["Steuerdaten versenden", "Target page"] }, "blocked"],
+  [{}, { navigationPath: ["Forms", "Other page"] }, "bad-args"],
+  [{}, { viaSuche: false }, "bad-args"],
+  [{}, { direction: "Weiter" }, "bad-args"],
+]) {
+  const subject = fixture({ ...exactOptions, ...options });
+  const result = await subject.run({ navigationPath, ...args });
+  assert.equal(result.kind, kind, JSON.stringify(result));
+  assert.deepEqual(subject.actions, [], "Never select a visible namesake or start a search");
+}
+for (const options of [{}, { navigationLookups: [exactLookup, { ...selected, candidate: { ...candidate, modelId: 99 } }] },
+  { missingReceipt: true }, { uncertainDispatch: true }, { lostAcknowledgment: true }]) {
+  const subject = fixture({ ...exactOptions, ...options });
+  const result = await subject.run({ navigationPath });
+  assert.equal(result.ok, false);
+  assert.equal(result.outcomeUnknown, true);
+  assert.equal(subject.actions.length, 1);
+}
 const model = fixture({ navigationLookup, incompleteReads: 1 });
 const reached = await model.run();
 assert.equal(reached.ok, true, JSON.stringify(reached));

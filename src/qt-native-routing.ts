@@ -46,6 +46,12 @@ export function createQtNativeRouting(
 
   async function direct(operation: SseApiOperation, args: Record<string, unknown>, timeoutMs: number | undefined,
     signal: AbortSignal | undefined, internalUstvaPage: boolean, execute: NestedApiExecutor) {
+    if ((operation === "goto" || operation === "scroll") && args.navigationPath && !enabled)
+      return operationError("navigationPath erfordert ein konfiguriertes Qt-Backend.", "bad-args");
+    if (operation === "find" && args.offset !== undefined && !args.scope)
+      return operationError("offset erfordert einen Qt-Katalog.", "bad-args");
+    if (operation === "find" && args.scope && !enabled)
+      return operationError("Diese Suche erfordert ein konfiguriertes Qt-Backend.", "bad-args");
     if (operation === "get_value" && args.selectorNamespace === "qt-object" && !enabled)
       return operationError("selectorNamespace:qt-object erfordert ein konfiguriertes Qt-Backend.", "bad-args");
     if (enabled && isQtNativeOperation(operation)

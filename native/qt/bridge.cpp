@@ -77,7 +77,7 @@ static bool ownerAlive(const std::shared_ptr<NativeSession> &session) {
 // accessibility operation selects its fence by the validated action below.
 static bool alwaysFenced(const std::string &op) {
     return op == "profiled_row_mutation" || op == "menu_trigger" || op == "warning_dismiss"
-        || op == "page_scroll" || op == "tree_scroll" || op == "combo_select" || op == "navigation_go"
+        || op == "page_scroll" || op == "tree_scroll" || op == "combo_select" || op == "navigation_go" || op == "navigation_reveal"
         || op == "menu_open" || op == "menu_close" || op == "auxiliary_close"
         || op == "checker_expand" || op == "checker_collapse";
 }
@@ -233,9 +233,10 @@ static Json tableCursorFocusBinding(QTableView *view, const Json &model);
 #include "bridge-profiled-row.h"
 #include "bridge-field-options.h"
 #include "bridge-page-scroll.h"
-#include "bridge-navigation-model.h"
 #include "bridge-tree-scroll.h"
+#include "bridge-navigation-model.h"
 #include "bridge-menu.h"
+#include "bridge-command-catalog.h"
 #include "bridge-checker.h"
 #include "bridge-screenshot.h"
 #include "bridge-dialog.h"
@@ -310,8 +311,10 @@ static Json execute(const Json &request) {
         result = qtMenu(root, request, op);
     } else if (op == "auxiliary_state" || op == "auxiliary_close") {
         result = qtAuxiliary(root, request, op == "auxiliary_close");
-    } else if (op == "navigation_lookup" || op == "navigation_go") {
-        result = navigationModel(root, request, op == "navigation_go");
+    } else if (op == "command_catalog") {
+        result = qtCommandCatalog(root, request);
+    } else if (op == "navigation_catalog" || op == "navigation_lookup" || op == "navigation_go" || op == "navigation_reveal") {
+        result = navigationModel(root, request, op == "navigation_go" || op == "navigation_reveal");
     } else if (op == "page_scroll" || op == "page_scroll_state") {
         result = pageScroll(root, request, op == "page_scroll");
     } else if (op == "tree_scroll" || op == "tree_scroll_state") {

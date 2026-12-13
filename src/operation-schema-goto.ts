@@ -1,12 +1,17 @@
 import { z } from "zod";
 import { GOTO_MAX_STEPS, WINDOW_HANDLE } from "./operation-schema-primitives.js";
 
+export const NAVIGATION_PATH = z.array(z.string().min(1).max(1024)).min(1).max(24).describe(
+  "Exakte Folge der Knotennamen aus sse_find mit scope=navigation. Nur mit Qt, ohne Such- oder Blätterweg.",
+);
+
 export const SSE_API_GOTO_SCHEMA = z.object({
   name: z.string().optional().describe("Moderner Alias fuer die exakte Zielseitenueberschrift"),
   ziel: z.string().optional().describe("Exakte Zielseitenueberschrift; historischer API-Name"),
   pageId: z.string().min(1).max(200).optional().describe(
     "Stabile Page-Object-ID; bindet dynamische Ueberschriften und Pflichtfelder semantisch",
   ),
+  navigationPath: NAVIGATION_PATH.optional(),
   maxSteps: GOTO_MAX_STEPS.optional(),
   direction: z.enum(["Weiter", "Zurück"]).optional().describe(
     "Feste Richtung: 'Weiter' folgt dem Blaetterpfad, 'Zurück' dem Seitenverlauf",
@@ -15,6 +20,9 @@ export const SSE_API_GOTO_SCHEMA = z.object({
   viaSuche: z.boolean().optional().describe("Historischer Alias fuer useSearch"),
   hwnd: WINDOW_HANDLE.optional(),
 }).strict().superRefine((value, context) => {
+  if (value.navigationPath && (value.direction || value.maxSteps !== undefined || value.viaSuche === false || value.useSearch === false)) {
+    context.addIssue({ code: z.ZodIssueCode.custom, message: "navigationPath ist nicht mit Blätteroptionen kombinierbar." });
+  }
   const hasHeading = value.name !== undefined || value.ziel !== undefined;
   if (hasHeading === (value.pageId !== undefined)) {
     context.addIssue({ code: z.ZodIssueCode.custom, message: "Genau pageId oder name/ziel ist erforderlich." });
