@@ -15,7 +15,11 @@ export const SSE_MCP_ANALYSIS_SCHEMAS = {
   }).strict(),
   "sse_help": z.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
   "sse_subpages": z.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
-  "sse_check_page": z.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
+  "sse_check_page": z.object({
+    hwnd: WINDOW_HANDLE.optional(),
+    expectedPage: z.string().min(1).max(16384).optional().describe("Nur mit validation=true. Exakte Seitenüberschrift prüfen."),
+    validation: z.boolean().optional().describe("Mit Qt die lokale Prüfvorschau und die SSE-Prüfzustände des aktuellen Dialogs lesen."),
+  }).strict(),
   "sse_result_details": z.object({
     openIfNeeded: z.boolean().optional().describe("Werte-Info bei Bedarf oeffnen; Vorgabe true"),
     hwnd: WINDOW_HANDLE.optional().describe("SSE-Hauptfenster, zu dessen Prozess die Werte-Info gehoert"),

@@ -454,8 +454,8 @@ function esc(str) {
 function slugify(input2) {
   return input2.toLowerCase().trim().replace(/[^\w\s-]/g, "").replace(/[\s_-]+/g, "-").replace(/^-+|-+$/g, "");
 }
-function isObject(data) {
-  return typeof data === "object" && data !== null && !Array.isArray(data);
+function isObject(data2) {
+  return typeof data2 === "object" && data2 !== null && !Array.isArray(data2);
 }
 function isPlainObject(o) {
   if (isObject(o) === false)
@@ -484,10 +484,10 @@ function shallowClone(o) {
     return new Set(o);
   return o;
 }
-function numKeys(data) {
+function numKeys(data2) {
   let keyCount = 0;
-  for (const key in data) {
-    if (Object.prototype.hasOwnProperty.call(data, key)) {
+  for (const key in data2) {
+    if (Object.prototype.hasOwnProperty.call(data2, key)) {
       keyCount++;
     }
   }
@@ -768,20 +768,20 @@ function getLengthableOrigin(input2) {
     return "string";
   return "unknown";
 }
-function parsedType(data) {
-  const t = typeof data;
+function parsedType(data2) {
+  const t = typeof data2;
   switch (t) {
     case "number": {
-      return Number.isNaN(data) ? "nan" : "number";
+      return Number.isNaN(data2) ? "nan" : "number";
     }
     case "object": {
-      if (data === null) {
+      if (data2 === null) {
         return "null";
       }
-      if (Array.isArray(data)) {
+      if (Array.isArray(data2)) {
         return "array";
       }
-      const obj = data;
+      const obj = data2;
       if (obj && Object.getPrototypeOf(obj) !== Object.prototype && "constructor" in obj && obj.constructor) {
         return obj.constructor.name;
       }
@@ -843,9 +843,9 @@ function hexToUint8Array(hex3) {
 function uint8ArrayToHex(bytes) {
   return Array.from(bytes).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
-function members(proto, table) {
-  for (const key in table) {
-    const desc = Object.getOwnPropertyDescriptor(table, key);
+function members(proto, table2) {
+  for (const key in table2) {
+    const desc = Object.getOwnPropertyDescriptor(table2, key);
     if (desc.get)
       Object.defineProperty(proto, key, { ...desc, enumerable: false });
     else
@@ -860,10 +860,10 @@ function hide(inst, key, value) {
   return own(inst, key, value, false);
 }
 // @__NO_SIDE_EFFECTS__
-function derived(computes, table) {
+function derived(computes, table2) {
   for (const key in computes) {
     const compute = computes[key];
-    Object.defineProperty(table, key, {
+    Object.defineProperty(table2, key, {
       configurable: true,
       enumerable: true,
       get() {
@@ -874,7 +874,7 @@ function derived(computes, table) {
       }
     });
   }
-  return table;
+  return table2;
 }
 function defineBound(proto, key, fn) {
   Object.defineProperty(proto, key, {
@@ -982,15 +982,15 @@ var init_util = __esm({
         return false;
       }
     });
-    getParsedType = (data) => {
-      const t = typeof data;
+    getParsedType = (data2) => {
+      const t = typeof data2;
       switch (t) {
         case "undefined":
           return "undefined";
         case "string":
           return "string";
         case "number":
-          return Number.isNaN(data) ? "nan" : "number";
+          return Number.isNaN(data2) ? "nan" : "number";
         case "boolean":
           return "boolean";
         case "function":
@@ -1000,25 +1000,25 @@ var init_util = __esm({
         case "symbol":
           return "symbol";
         case "object":
-          if (Array.isArray(data)) {
+          if (Array.isArray(data2)) {
             return "array";
           }
-          if (data === null) {
+          if (data2 === null) {
             return "null";
           }
-          if (data.then && typeof data.then === "function" && data.catch && typeof data.catch === "function") {
+          if (data2.then && typeof data2.then === "function" && data2.catch && typeof data2.catch === "function") {
             return "promise";
           }
-          if (typeof Map !== "undefined" && data instanceof Map) {
+          if (typeof Map !== "undefined" && data2 instanceof Map) {
             return "map";
           }
-          if (typeof Set !== "undefined" && data instanceof Set) {
+          if (typeof Set !== "undefined" && data2 instanceof Set) {
             return "set";
           }
-          if (typeof Date !== "undefined" && data instanceof Date) {
+          if (typeof Date !== "undefined" && data2 instanceof Date) {
             return "date";
           }
-          if (typeof File !== "undefined" && data instanceof File) {
+          if (typeof File !== "undefined" && data2 instanceof File) {
             return "file";
           }
           return "object";
@@ -2359,24 +2359,24 @@ function isValidCIDRv6(value) {
     return false;
   return isValidIPv6(address);
 }
-function isValidBase64(data) {
-  if (data === "")
+function isValidBase64(data2) {
+  if (data2 === "")
     return true;
-  if (/\s/.test(data))
+  if (/\s/.test(data2))
     return false;
-  if (data.length % 4 !== 0)
+  if (data2.length % 4 !== 0)
     return false;
   try {
-    atob(data);
+    atob(data2);
     return true;
   } catch {
     return false;
   }
 }
-function isValidBase64URL(data) {
-  if (!base64urlCharset.test(data))
+function isValidBase64URL(data2) {
+  if (!base64urlCharset.test(data2))
     return false;
-  const base643 = data.replace(/[-_]/g, (c) => c === "-" ? "+" : "/");
+  const base643 = data2.replace(/[-_]/g, (c) => c === "-" ? "+" : "/");
   const padded = base643.padEnd(Math.ceil(base643.length / 4) * 4, "=");
   return isValidBase64(padded);
 }
@@ -3625,14 +3625,14 @@ var init_schemas = __esm({
         const shape = zod.def.shape;
         const propValues = {};
         for (const key in shape) {
-          const field = shape[key]._zod;
-          if (field.values) {
+          const field2 = shape[key]._zod;
+          if (field2.values) {
             if (!Object.prototype.hasOwnProperty.call(propValues, key)) {
               assignProp(propValues, key, /* @__PURE__ */ new Set());
             }
-            for (const v of field.values)
+            for (const v of field2.values)
               propValues[key].add(v);
-            if (field.optin !== void 0)
+            if (field2.optin !== void 0)
               propValues[key].add(void 0);
           }
         }
@@ -9187,8 +9187,8 @@ var capitalizeFirstCharacter, error33;
 var init_lt = __esm({
   "node_modules/zod/v4/locales/lt.js"() {
     init_util();
-    capitalizeFirstCharacter = (text) => {
-      return text.charAt(0).toUpperCase() + text.slice(1);
+    capitalizeFirstCharacter = (text2) => {
+      return text2.charAt(0).toUpperCase() + text2.slice(1);
     };
     error33 = () => {
       const Sizable = {
@@ -13134,22 +13134,22 @@ function installCompiledUserMethods(target, source, parser) {
   const sourceAny = source;
   if (typeof sourceAny.safeParse === "function") {
     const originalSafeParse = sourceAny.safeParse;
-    targetAny.safeParse = (data, params) => {
-      const out = parser(data);
+    targetAny.safeParse = (data2, params) => {
+      const out = parser(data2);
       if (out !== INVALID) {
         return { success: true, data: out };
       }
-      return originalSafeParse(data, params);
+      return originalSafeParse(data2, params);
     };
   }
   if (typeof sourceAny.parse === "function") {
     const originalParse = sourceAny.parse;
-    targetAny.parse = (data, params) => {
-      const out = parser(data);
+    targetAny.parse = (data2, params) => {
+      const out = parser(data2);
       if (out !== INVALID) {
         return out;
       }
-      return originalParse(data, params);
+      return originalParse(data2, params);
     };
   }
 }
@@ -15701,12 +15701,12 @@ function _stringbool(Classes, _params) {
     in: stringSchema,
     out: booleanSchema,
     transform: ((input2, payload) => {
-      let data = input2;
+      let data2 = input2;
       if (params.case !== "sensitive")
-        data = data.toLowerCase();
-      if (truthySet.has(data)) {
+        data2 = data2.toLowerCase();
+      if (truthySet.has(data2)) {
         return true;
-      } else if (falsySet.has(data)) {
+      } else if (falsySet.has(data2)) {
         return false;
       } else {
         payload.issues.push({
@@ -16773,8 +16773,8 @@ var init_json_schema_processors = __esm({
       }
       const requiredKeys = [];
       for (const key of Object.keys(shape)) {
-        const field = def.shape[key];
-        if (ctx.io === "input" ? inputOptin(field) === void 0 : field._zod.optout === void 0) {
+        const field2 = def.shape[key];
+        if (ctx.io === "input" ? inputOptin(field2) === void 0 : field2._zod.optout === void 0) {
           requiredKeys.push(key);
         }
       }
@@ -18250,7 +18250,7 @@ function _instanceof(cls, params = {}) {
   const inst = new ZodInstanceOf({
     type: "custom",
     check: "custom",
-    fn: (data) => data instanceof cls,
+    fn: (data2) => data2 instanceof cls,
     abort: true,
     ...util_exports.normalizeParams(params)
   });
@@ -18406,17 +18406,17 @@ var init_schemas2 = __esm({
       set "~standard"(value) {
         util_exports.own(this, "~standard", value);
       },
-      parse: function _parse2(data, params) {
-        return parse2(this, data, params, { callee: _parse2 });
+      parse: function _parse2(data2, params) {
+        return parse2(this, data2, params, { callee: _parse2 });
       },
-      parseAsync: async function _parseAsync2(data, params) {
-        return await parseAsync2(this, data, params, { callee: _parseAsync2 });
+      parseAsync: async function _parseAsync2(data2, params) {
+        return await parseAsync2(this, data2, params, { callee: _parseAsync2 });
       },
-      safeParse(data, params) {
-        return safeParse2(this, data, params);
+      safeParse(data2, params) {
+        return safeParse2(this, data2, params);
       },
-      async safeParseAsync(data, params) {
-        return safeParseAsync2(this, data, params);
+      async safeParseAsync(data2, params) {
+        return safeParseAsync2(this, data2, params);
       },
       // `spa` is an alias: same function object as `safeParseAsync`, as before.
       get spa() {
@@ -18425,35 +18425,35 @@ var init_schemas2 = __esm({
       set spa(value) {
         util_exports.own(this, "spa", value);
       },
-      validate(data, params) {
-        return validate(this, data, params);
+      validate(data2, params) {
+        return validate(this, data2, params);
       },
-      validateAsync(data, params) {
-        return validateAsync(this, data, params);
+      validateAsync(data2, params) {
+        return validateAsync(this, data2, params);
       },
-      encode: function _encode2(data, params) {
-        return encode2(this, data, params, { callee: _encode2 });
+      encode: function _encode2(data2, params) {
+        return encode2(this, data2, params, { callee: _encode2 });
       },
-      decode: function _decode2(data, params) {
-        return decode2(this, data, params, { callee: _decode2 });
+      decode: function _decode2(data2, params) {
+        return decode2(this, data2, params, { callee: _decode2 });
       },
-      encodeAsync: async function _encodeAsync2(data, params) {
-        return await encodeAsync2(this, data, params, { callee: _encodeAsync2 });
+      encodeAsync: async function _encodeAsync2(data2, params) {
+        return await encodeAsync2(this, data2, params, { callee: _encodeAsync2 });
       },
-      decodeAsync: async function _decodeAsync2(data, params) {
-        return await decodeAsync2(this, data, params, { callee: _decodeAsync2 });
+      decodeAsync: async function _decodeAsync2(data2, params) {
+        return await decodeAsync2(this, data2, params, { callee: _decodeAsync2 });
       },
-      safeEncode(data, params) {
-        return safeEncode2(this, data, params);
+      safeEncode(data2, params) {
+        return safeEncode2(this, data2, params);
       },
-      safeDecode(data, params) {
-        return safeDecode2(this, data, params);
+      safeDecode(data2, params) {
+        return safeDecode2(this, data2, params);
       },
-      async safeEncodeAsync(data, params) {
-        return safeEncodeAsync2(this, data, params);
+      async safeEncodeAsync(data2, params) {
+        return safeEncodeAsync2(this, data2, params);
       },
-      async safeDecodeAsync(data, params) {
-        return safeDecodeAsync2(this, data, params);
+      async safeDecodeAsync(data2, params) {
+        return safeDecodeAsync2(this, data2, params);
       },
       toJSONSchema(params) {
         return createToJSONSchemaMethod(this, {})(params);
@@ -20944,7 +20944,11 @@ var init_mcp_schemas_analysis = __esm({
       }).strict(),
       "sse_help": external_exports.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
       "sse_subpages": external_exports.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
-      "sse_check_page": external_exports.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
+      "sse_check_page": external_exports.object({
+        hwnd: WINDOW_HANDLE.optional(),
+        expectedPage: external_exports.string().min(1).max(16384).optional().describe("Nur mit validation=true. Exakte Seitenüberschrift prüfen."),
+        validation: external_exports.boolean().optional().describe("Mit Qt die lokale Prüfvorschau und die SSE-Prüfzustände des aktuellen Dialogs lesen.")
+      }).strict(),
       "sse_result_details": external_exports.object({
         openIfNeeded: external_exports.boolean().optional().describe("Werte-Info bei Bedarf oeffnen; Vorgabe true"),
         hwnd: WINDOW_HANDLE.optional().describe("SSE-Hauptfenster, zu dessen Prozess die Werte-Info gehoert")
@@ -21368,7 +21372,7 @@ var init_mcp_schemas_interaction = __esm({
             "Optionale Summenvertraege fuer diesen einzelnen Feldschritt"
           )
         }).strict()).min(1).max(20).refine(
-          (fields) => new Set(fields.map((field) => field.fieldId)).size === fields.length,
+          (fields) => new Set(fields.map((field2) => field2.fieldId)).size === fields.length,
           "Jede fieldId darf im Plan nur einmal vorkommen."
         ).describe("Ein bis 20 katalogisierte Felder derselben bereits geoeffneten Seite"),
         expectedEpoch: SHA256().optional().describe(
@@ -21950,6 +21954,9 @@ var init_mcp_schemas_ui = __esm({
       }).strict(),
       "sse_read_page": external_exports.object({
         hwnd: WINDOW_HANDLE.optional(),
+        expectedPage: external_exports.string().min(1).max(16384).optional().describe("Nur mit form=true. Exakte Seitenüberschrift prüfen."),
+        form: external_exports.boolean().optional().describe("Qt-Formularstruktur und Prüfzustände der aktuellen Seite anstelle von Bildschirmzeilen lesen. Ohne minX und maxX."),
+        includeValues: external_exports.boolean().optional().describe("Nur mit form=true. Feldwerte, Leerzustand, Auswahl und Häkchen einbeziehen. Vorgabe ist false."),
         minX: UI_COORDINATE.optional().describe("Linke Grenze ueberschreiben (sonst automatisch: rechts vom Navigationsbaum)"),
         maxX: UI_COORDINATE.optional().describe("Rechte Grenze ueberschreiben (sonst automatisch: links von der Hilfespalte)")
       }).strict(),
@@ -21986,6 +21993,7 @@ var init_mcp_schemas_ui = __esm({
         scope: external_exports.enum(["navigation", "current", "commands"]).optional().describe(
           "Nur Qt. navigation liest alle geladenen Zweige, current nur den aktuellen Pfad mit Sichtbarkeit, commands bekannte Werkzeuge und Kontextaktionen."
         ),
+        includeStatus: external_exports.boolean().optional().describe("Nur navigation und current. Liest Datenstand, Markierung, Besuch und Notiz- und Erläuterungskennzeichen je Abschnitt."),
         offset: external_exports.number().int().min(0).max(4096).optional().describe("Nur für Qt-Kataloge. Mit nextOffset dieselbe Suche fortsetzen."),
         name: external_exports.string().optional().describe("Beschriftung des Elements"),
         aid: external_exports.string().optional().describe(
@@ -22454,7 +22462,21 @@ var init_operation_catalog = __esm({
         });
       }
     });
+    schemasByOperation.check = SSE_MCP_TOOL_SCHEMAS.sse_check_page.superRefine((value, context) => {
+      if (value.expectedPage !== void 0 && !value.validation) {
+        context.addIssue({ code: external_exports.ZodIssueCode.custom, path: ["expectedPage"], message: "expectedPage erfordert validation=true." });
+      }
+    });
     schemasByOperation.read_page = SSE_MCP_TOOL_SCHEMAS.sse_read_page.superRefine((value, context) => {
+      if (value.expectedPage !== void 0 && !value.form) {
+        context.addIssue({ code: external_exports.ZodIssueCode.custom, path: ["expectedPage"], message: "expectedPage erfordert form=true." });
+      }
+      if (value.form && (value.minX !== void 0 || value.maxX !== void 0)) {
+        context.addIssue({ code: external_exports.ZodIssueCode.custom, path: ["form"], message: "Die Formularabfrage hat keine Bildschirmgrenzen." });
+      }
+      if (value.includeValues !== void 0 && !value.form) {
+        context.addIssue({ code: external_exports.ZodIssueCode.custom, path: ["includeValues"], message: "includeValues erfordert form=true." });
+      }
       if (value.minX !== void 0 && value.maxX !== void 0 && value.minX > value.maxX) {
         context.addIssue({
           code: external_exports.ZodIssueCode.custom,
@@ -23218,12 +23240,130 @@ var init_result_mutation_fields = __esm({
   }
 });
 
+// src/result-form.ts
+function formSummary(form) {
+  return {
+    invalidFields: form.fields.filter((f) => f.contentIsValid === false).length,
+    unassessedFields: form.fields.filter((f) => f.contentIsValid === null).length,
+    invalidTables: form.tables.filter((t) => t.contentIsValid === false).length,
+    unassessedTables: form.tables.filter((t) => t.contentIsValid === null).length,
+    unacceptableInputs: form.fields.filter((f) => f.acceptableInput === false).length
+  };
+}
+function boundForm(form) {
+  const names = /* @__PURE__ */ new Set();
+  for (const item of [...form.fields, ...form.tables]) {
+    if (names.has(item.objectName)) return false;
+    names.add(item.objectName);
+    if (item.nodeName !== null && (!form.dialogNodeName || item.nodeName !== form.dialogNodeName + item.objectName.slice(1))) return false;
+  }
+  return form.fields.every((f) => {
+    if (f.type === "ComboBox" !== (f.optionCount !== null)) return false;
+    if (!form.includeValues) return !("value" in f || "checked" in f || "empty" in f || "currentIndex" in f);
+    if (f.type === "CheckBox" || f.type === "RadioButton") {
+      return f.value === null && f.empty === null && f.currentIndex === null && (typeof f.checked === "boolean" || f.type === "CheckBox" && f.checked === "mixed");
+    }
+    return typeof f.value === "string" && f.empty === (f.value.length === 0) && f.checked === null && (f.optionCount === null ? f.currentIndex === null : typeof f.currentIndex === "number" && f.currentIndex < f.optionCount);
+  });
+}
+var text, quantity, valid, structural, widget, field, table, data, summary, FORM_DATA, OPTIONAL_FORM_STATE;
+var init_result_form = __esm({
+  "src/result-form.ts"() {
+    "use strict";
+    init_zod();
+    text = external_exports.string().max(16384);
+    quantity = external_exports.number().int().min(0).max(1e5);
+    valid = external_exports.boolean().nullable().describe("Lokaler SSE-Prüfzustand, null bei Unkenntnis.");
+    structural = external_exports.string().max(1024).regex(/^[A-Za-z_][A-Za-z0-9_+-]*(?:\.(?:[A-Za-z_][A-Za-z0-9_+-]*|\([0-9]{1,6}\)))*$/u).refine((name) => !/\d{7}/u.test(name));
+    widget = {
+      objectName: external_exports.string().min(3).max(1024).regex(/^\/\./u).refine((name) => structural.safeParse(name.slice(2)).success && !/kommentar|notiz|bemerkung/iu.test(name)).describe("Qt-Objektname im Dialog"),
+      nodeName: structural.nullable().describe("Bestätigter Pfad zum SSE-Knoten"),
+      enabled: external_exports.boolean().describe("Aktiviert"),
+      inViewport: external_exports.boolean().describe("Im sichtbaren Bereich"),
+      contentIsValid: valid
+    };
+    field = external_exports.object({
+      ...widget,
+      type: external_exports.enum(["Edit", "TextEdit", "ComboBox", "CheckBox", "RadioButton", "SpinBox"]).describe("Feldtyp"),
+      label: text.nullable().describe("Feldbeschriftung"),
+      group: text.nullable().describe("Gruppenbeschriftung"),
+      readOnly: external_exports.boolean().describe("Schreibgeschützt"),
+      acceptableInput: external_exports.boolean().nullable().describe("Qt-Eingabeprüfung, null falls unbekannt"),
+      hasValidator: external_exports.boolean().describe("Qt-Validator vorhanden"),
+      hasInputMask: external_exports.boolean().describe("Eingabemaske vorhanden"),
+      maxLength: external_exports.number().int().min(0).max(2147483647).nullable().describe("Textgrenze"),
+      optionCount: quantity.nullable().describe("Anzahl der Auswahloptionen"),
+      value: text.nullable().optional().describe("Feldinhalt"),
+      empty: external_exports.boolean().nullable().optional().describe("Text ist leer"),
+      checked: external_exports.union([external_exports.boolean(), external_exports.literal("mixed")]).nullable().optional().describe("Schaltzustand"),
+      currentIndex: external_exports.number().int().min(-1).max(99999).nullable().optional().describe("Auswahlindex ab 0, -1 ohne Auswahl")
+    }).strict();
+    table = external_exports.object({
+      ...widget,
+      modelRows: quantity.describe("Zeilen im Qt-Modell"),
+      modelColumns: external_exports.number().int().min(0).max(256).describe("Spalten im Qt-Modell"),
+      headers: external_exports.array(text).max(256).describe("Spaltentitel"),
+      rowsMayIncludePlaceholders: external_exports.literal(true).describe("Die Modellgröße kann Summen- und Eingabezeilen enthalten.")
+    }).strict().refine((row) => row.headers.length === row.modelColumns);
+    data = external_exports.object({
+      dialogNodeName: structural.nullable().describe("SSE-Knoten des Dialogs"),
+      dialogContentValid: valid,
+      uncovered: quantity.describe("Geschützte oder nicht unterstützte Bedienelemente"),
+      includeValues: external_exports.boolean().describe("Feldinhalt, Leerzustand, Auswahl und Schaltzustand enthalten"),
+      fields: external_exports.array(field).max(512).describe("Erkannte Eingabefelder"),
+      tables: external_exports.array(table).max(64).describe("Tabellenstruktur ohne Zellwerte")
+    }).strict();
+    summary = external_exports.object({
+      invalidFields: quantity.describe("Ungültige Felder"),
+      unassessedFields: quantity.describe("Felder ohne SSE-Prüfzustand"),
+      invalidTables: quantity.describe("Ungültige Tabellen"),
+      unassessedTables: quantity.describe("Tabellen ohne SSE-Prüfzustand"),
+      unacceptableInputs: quantity.describe("Von Qt abgelehnte Eingaben")
+    }).strict().describe("SSE- und Qt-Prüfung getrennt gezählt");
+    FORM_DATA = data.refine(boundForm);
+    OPTIONAL_FORM_STATE = data.extend({ summary }).refine(boundForm).refine((form) => {
+      const expected = formSummary(form);
+      return Object.entries(expected).every(([key, count]) => form.summary[key] === count);
+    }).optional().describe("Aktueller Qt-Formulardialog");
+  }
+});
+
 // src/result-utility-fields.ts
-var UTILITY_OPERATION_RESULT_FIELDS;
+function localValidationState(fields, preview) {
+  if (preview === "messages" || fields.dialogContentValid === false || fields.invalid.length > 0) return "issues";
+  return preview === "none" && fields.dialogContentValid === true ? "clear" : "unknown";
+}
+var sectionCount, VALIDATION_FIELDS, VALIDATION_PREVIEW_REASON, validationMessages, validation, UTILITY_OPERATION_RESULT_FIELDS;
 var init_result_utility_fields = __esm({
   "src/result-utility-fields.ts"() {
     "use strict";
+    init_zod();
+    init_result_form();
     init_result_schema_types();
+    sectionCount = external_exports.number().int().min(0).max(4096);
+    VALIDATION_FIELDS = external_exports.object({
+      available: external_exports.boolean().describe("Formular gebunden"),
+      dialogContentValid: external_exports.boolean().nullable().describe("Prüfstatus des Dialogs, sonst null"),
+      checked: external_exports.number().int().min(0).max(576).describe("Felder und Tabellen mit einem expliziten SSE-Prüfzustand."),
+      uncovered: external_exports.number().int().min(0).max(5e4).describe("Elemente ohne auswertbaren SSE-Prüfzustand."),
+      invalid: external_exports.array(external_exports.object({
+        objectName: FORM_DATA.shape.fields.element.shape.objectName,
+        label: external_exports.string().max(16384).nullable().describe("Beschriftung, falls eindeutig"),
+        type: external_exports.enum(["Edit", "TextEdit", "ComboBox", "CheckBox", "RadioButton", "SpinBox", "Table"]).describe("Feldtyp")
+      }).strict()).max(576).describe("Felder mit contentIsValid=false")
+    }).strict().refine((f) => f.invalid.length <= f.checked && new Set(f.invalid.map((item) => item.objectName)).size === f.invalid.length && (f.available || !f.checked && !f.uncovered && f.dialogContentValid === null)).describe("Prüfzustände des Formulars");
+    VALIDATION_PREVIEW_REASON = external_exports.enum(["missing", "hidden", "disabled", "empty"]).nullable().describe("Grund für unbekannten Status");
+    validationMessages = external_exports.array(external_exports.string().min(1).max(16384)).max(256);
+    validation = external_exports.object({
+      state: external_exports.enum(["issues", "clear", "unknown"]).describe("Gilt für die lokale Vorschau und den aktuellen Dialog."),
+      preview: external_exports.object({
+        state: external_exports.enum(["messages", "none", "unknown"]).describe("Hinweise, explizit keine oder unbekannt"),
+        reason: VALIDATION_PREVIEW_REASON,
+        messages: validationMessages.describe("Hinweise in Modellreihenfolge, einschließlich gleicher Texte"),
+        details: external_exports.array(validationMessages).max(256).describe("Unterzeilen je Hinweis ohne Wiederholung der Überschrift")
+      }).strict().refine((p) => p.state === "unknown" === (p.reason !== null) && p.state === "messages" === p.messages.length > 0 && p.details.length === p.messages.length && p.details.reduce((n, entries) => n + entries.length, p.messages.length) <= 256).describe("Lokaler Eingabeprüfer"),
+      fields: VALIDATION_FIELDS
+    }).strict().refine((v) => v.state === localValidationState(v.fields, v.preview.state));
     UTILITY_OPERATION_RESULT_FIELDS = {
       accessibility_probe: {
         hwnd: OPTIONAL_NON_NEGATIVE_NUMBER,
@@ -23265,6 +23405,7 @@ var init_result_utility_fields = __esm({
         hinweis: OPTIONAL_STRING
       },
       check: {
+        validation: validation.optional().describe("Lokale Prüfung bei validation=true"),
         beanstandungsfrei: OPTIONAL_BOOLEAN,
         seite: OPTIONAL_STRING,
         prueferMeldungen: OPTIONAL_ARRAY,
@@ -23343,6 +23484,17 @@ var init_result_utility_fields = __esm({
       },
       find: {
         count: OPTIONAL_NON_NEGATIVE_NUMBER,
+        statusSummary: external_exports.object({
+          withData: sectionCount.describe("Eigene Daten"),
+          branchOnly: sectionCount.describe("Daten nur in Unterabschnitten"),
+          empty: sectionCount.describe("Zweig ohne Daten"),
+          ready: sectionCount.describe("Als fertig markiert"),
+          unready: sectionCount.describe("Als unfertig markiert"),
+          unmarked: sectionCount.describe("Ohne Markierung"),
+          visited: sectionCount.describe("Laut SSE besucht"),
+          withNote: sectionCount.describe("Mit Notiz"),
+          withExplanation: sectionCount.describe("Mit Erläuterung")
+        }).strict().optional().describe("Abschnitte aller Treffer vor der Seiteneinteilung"),
         hits: OPTIONAL_ARRAY,
         stats: OPTIONAL_OBJECT,
         incomplete: OPTIONAL_BOOLEAN,
@@ -23623,12 +23775,12 @@ function createOperationResultSchema(operation) {
         physicalInputUsed: false,
         foregroundLeaseUsed: false
       };
-      for (const [field, expected] of Object.entries(exactControllerFields)) {
-        if (result[field] !== expected) {
+      for (const [field2, expected] of Object.entries(exactControllerFields)) {
+        if (result[field2] !== expected) {
           context.addIssue({
             code: external_exports.ZodIssueCode.custom,
-            path: [field],
-            message: `session-controller-busy braucht ${field}=${String(expected)}.`
+            path: [field2],
+            message: `session-controller-busy braucht ${field2}=${String(expected)}.`
           });
         }
       }
@@ -23646,12 +23798,12 @@ function createOperationResultSchema(operation) {
           foregroundLeaseUsed: false
         });
       }
-      for (const [field, expected] of Object.entries(exactIsolationFields)) {
-        if (result[field] !== expected) {
+      for (const [field2, expected] of Object.entries(exactIsolationFields)) {
+        if (result[field2] !== expected) {
           context.addIssue({
             code: external_exports.ZodIssueCode.custom,
-            path: [field],
-            message: `${String(result.reason)} braucht ${field}=${String(expected)}.`
+            path: [field2],
+            message: `${String(result.reason)} braucht ${field2}=${String(expected)}.`
           });
         }
       }
@@ -23668,6 +23820,7 @@ var init_result_contract = __esm({
     init_zod();
     init_api_contract();
     init_result_mutation_fields();
+    init_result_form();
     init_result_utility_fields();
     init_operation_live_evidence();
     init_result_schema_types();
@@ -23807,7 +23960,7 @@ var init_result_contract = __esm({
         epoch: OPTIONAL_STRING,
         privateValuesPersisted: OPTIONAL_BOOLEAN
       },
-      read_page: { heading: OPTIONAL_STRING, bounds: OPTIONAL_OBJECT, lines: OPTIONAL_ARRAY, stats: OPTIONAL_OBJECT },
+      read_page: { heading: OPTIONAL_STRING, bounds: OPTIONAL_OBJECT, lines: OPTIONAL_ARRAY, stats: OPTIONAL_OBJECT, form: OPTIONAL_FORM_STATE },
       read_full: {
         ueberschrift: OPTIONAL_STRING,
         gerollt: OPTIONAL_BOOLEAN,
@@ -24071,7 +24224,7 @@ var init_result_contract = __esm({
       MUTATION_OPERATION_RESULT_FIELDS,
       UTILITY_OPERATION_RESULT_FIELDS
     ];
-    duplicateOperations = RESULT_FIELD_TABLES.flatMap((table) => Object.keys(table)).filter((operation, index, operations) => operations.indexOf(operation) !== index);
+    duplicateOperations = RESULT_FIELD_TABLES.flatMap((table2) => Object.keys(table2)).filter((operation, index, operations) => operations.indexOf(operation) !== index);
     if (duplicateOperations.length > 0) {
       throw new Error(`Doppelte Operations-Ergebnisvertraege: ${[...new Set(duplicateOperations)].join(", ")}`);
     }
@@ -24251,14 +24404,14 @@ async function readApiJsonResponse(response, maxBytes = MAX_API_RESPONSE_BYTES) 
   } finally {
     reader.releaseLock();
   }
-  let text;
+  let text2;
   try {
-    text = new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks));
+    text2 = new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks));
   } catch {
     throw new ApiClientError("SSE-API lieferte kein gueltiges UTF-8.", "protocol");
   }
   try {
-    return JSON.parse(text);
+    return JSON.parse(text2);
   } catch {
     throw new ApiClientError("SSE-API lieferte kein gueltiges JSON.", "protocol");
   }
@@ -24562,14 +24715,14 @@ var init_bounded_files = __esm({
 // src/json-files.ts
 function parseJsonBytesStrict(bytes, label, source) {
   const suffix = source ? `: ${source}` : "";
-  let text;
+  let text2;
   try {
-    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    text2 = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   } catch {
     throw new Error(`${label} ist kein gueltiges UTF-8${suffix}`);
   }
   try {
-    return JSON.parse(text);
+    return JSON.parse(text2);
   } catch {
     throw new Error(`${label} ist kein gueltiges JSON${suffix}`);
   }
@@ -24647,13 +24800,13 @@ function readApiConfigFile(configPath) {
       `API-Konfiguration enthaelt das entfallene Feld 'token': ${configPath}. Zeile loeschen - die API braucht kein Token mehr.`
     );
   }
-  const unknownFields = Object.keys(file2).filter((field) => !CONFIG_FIELDS.has(field));
+  const unknownFields = Object.keys(file2).filter((field2) => !CONFIG_FIELDS.has(field2));
   if (unknownFields.length) {
     throw new Error(`Unbekanntes Feld in API-Konfiguration: '${unknownFields.sort()[0]}'.`);
   }
-  for (const field of STRING_CONFIG_FIELDS) {
-    if (file2[field] !== void 0 && typeof file2[field] !== "string") {
-      throw new Error(`API-Konfigurationsfeld '${field}' muss eine Zeichenkette sein.`);
+  for (const field2 of STRING_CONFIG_FIELDS) {
+    if (file2[field2] !== void 0 && typeof file2[field2] !== "string") {
+      throw new Error(`API-Konfigurationsfeld '${field2}' muss eine Zeichenkette sein.`);
     }
   }
   if (file2.port !== void 0 && typeof file2.port !== "number") {
@@ -24737,7 +24890,7 @@ var init_api_config_file = __esm({
       "qtNativeRuntime"
     ]);
     STRING_CONFIG_FIELDS = [...CONFIG_FIELDS].filter(
-      (field) => field !== "port" && field !== "operateExperimental" && field !== "qtNativeRuntime"
+      (field2) => field2 !== "port" && field2 !== "operateExperimental" && field2 !== "qtNativeRuntime"
     );
   }
 });
@@ -25455,8 +25608,8 @@ function redactPcLocalPaths(value) {
   return redactValue(value, false).value;
 }
 function contentFromRedacted(value, extra = []) {
-  const text = typeof value === "string" ? value : JSON.stringify(value, null, 2);
-  return [{ type: "text", text }, ...extra];
+  const text2 = typeof value === "string" ? value : JSON.stringify(value, null, 2);
+  return [{ type: "text", text: text2 }, ...extra];
 }
 function textResult(value, extra = []) {
   const redacted = redactPcLocalPaths(value);
@@ -25638,15 +25791,15 @@ var init_util2 = __esm({
       "map",
       "set"
     ]);
-    getParsedType2 = (data) => {
-      const t = typeof data;
+    getParsedType2 = (data2) => {
+      const t = typeof data2;
       switch (t) {
         case "undefined":
           return ZodParsedType.undefined;
         case "string":
           return ZodParsedType.string;
         case "number":
-          return Number.isNaN(data) ? ZodParsedType.nan : ZodParsedType.number;
+          return Number.isNaN(data2) ? ZodParsedType.nan : ZodParsedType.number;
         case "boolean":
           return ZodParsedType.boolean;
         case "function":
@@ -25656,22 +25809,22 @@ var init_util2 = __esm({
         case "symbol":
           return ZodParsedType.symbol;
         case "object":
-          if (Array.isArray(data)) {
+          if (Array.isArray(data2)) {
             return ZodParsedType.array;
           }
-          if (data === null) {
+          if (data2 === null) {
             return ZodParsedType.null;
           }
-          if (data.then && typeof data.then === "function" && data.catch && typeof data.catch === "function") {
+          if (data2.then && typeof data2.then === "function" && data2.catch && typeof data2.catch === "function") {
             return ZodParsedType.promise;
           }
-          if (typeof Map !== "undefined" && data instanceof Map) {
+          if (typeof Map !== "undefined" && data2 instanceof Map) {
             return ZodParsedType.map;
           }
-          if (typeof Set !== "undefined" && data instanceof Set) {
+          if (typeof Set !== "undefined" && data2 instanceof Set) {
             return ZodParsedType.set;
           }
-          if (typeof Date !== "undefined" && data instanceof Date) {
+          if (typeof Date !== "undefined" && data2 instanceof Date) {
             return ZodParsedType.date;
           }
           return ZodParsedType.object;
@@ -25965,7 +26118,7 @@ var init_parseUtil = __esm({
     init_errors3();
     init_en2();
     makeIssue = (params) => {
-      const { data, path, errorMaps, issueData } = params;
+      const { data: data2, path, errorMaps, issueData } = params;
       const fullPath = [...path, ...issueData.path || []];
       const fullIssue = {
         ...issueData,
@@ -25981,7 +26134,7 @@ var init_parseUtil = __esm({
       let errorMessage = "";
       const maps = errorMaps.filter((m) => !!m).slice().reverse();
       for (const map2 of maps) {
-        errorMessage = map2(fullIssue, { data, defaultError: errorMessage }).message;
+        errorMessage = map2(fullIssue, { data: data2, defaultError: errorMessage }).message;
       }
       return {
         ...issueData,
@@ -26328,13 +26481,13 @@ var init_types = __esm({
         const result = this._parse(input2);
         return Promise.resolve(result);
       }
-      parse(data, params) {
-        const result = this.safeParse(data, params);
+      parse(data2, params) {
+        const result = this.safeParse(data2, params);
         if (result.success)
           return result.data;
         throw result.error;
       }
-      safeParse(data, params) {
+      safeParse(data2, params) {
         const ctx = {
           common: {
             issues: [],
@@ -26344,13 +26497,13 @@ var init_types = __esm({
           path: params?.path || [],
           schemaErrorMap: this._def.errorMap,
           parent: null,
-          data,
-          parsedType: getParsedType2(data)
+          data: data2,
+          parsedType: getParsedType2(data2)
         };
-        const result = this._parseSync({ data, path: ctx.path, parent: ctx });
+        const result = this._parseSync({ data: data2, path: ctx.path, parent: ctx });
         return handleResult(ctx, result);
       }
-      "~validate"(data) {
+      "~validate"(data2) {
         const ctx = {
           common: {
             issues: [],
@@ -26359,12 +26512,12 @@ var init_types = __esm({
           path: [],
           schemaErrorMap: this._def.errorMap,
           parent: null,
-          data,
-          parsedType: getParsedType2(data)
+          data: data2,
+          parsedType: getParsedType2(data2)
         };
         if (!this["~standard"].async) {
           try {
-            const result = this._parseSync({ data, path: [], parent: ctx });
+            const result = this._parseSync({ data: data2, path: [], parent: ctx });
             return isValid(result) ? {
               value: result.value
             } : {
@@ -26380,19 +26533,19 @@ var init_types = __esm({
             };
           }
         }
-        return this._parseAsync({ data, path: [], parent: ctx }).then((result) => isValid(result) ? {
+        return this._parseAsync({ data: data2, path: [], parent: ctx }).then((result) => isValid(result) ? {
           value: result.value
         } : {
           issues: ctx.common.issues
         });
       }
-      async parseAsync(data, params) {
-        const result = await this.safeParseAsync(data, params);
+      async parseAsync(data2, params) {
+        const result = await this.safeParseAsync(data2, params);
         if (result.success)
           return result.data;
         throw result.error;
       }
-      async safeParseAsync(data, params) {
+      async safeParseAsync(data2, params) {
         const ctx = {
           common: {
             issues: [],
@@ -26402,10 +26555,10 @@ var init_types = __esm({
           path: params?.path || [],
           schemaErrorMap: this._def.errorMap,
           parent: null,
-          data,
-          parsedType: getParsedType2(data)
+          data: data2,
+          parsedType: getParsedType2(data2)
         };
-        const maybeAsyncResult = this._parse({ data, path: ctx.path, parent: ctx });
+        const maybeAsyncResult = this._parse({ data: data2, path: ctx.path, parent: ctx });
         const result = await (isAsync(maybeAsyncResult) ? maybeAsyncResult : Promise.resolve(maybeAsyncResult));
         return handleResult(ctx, result);
       }
@@ -26426,8 +26579,8 @@ var init_types = __esm({
             ...getIssueProperties(val)
           });
           if (typeof Promise !== "undefined" && result instanceof Promise) {
-            return result.then((data) => {
-              if (!data) {
+            return result.then((data2) => {
+              if (!data2) {
                 setError();
                 return false;
               } else {
@@ -26493,7 +26646,7 @@ var init_types = __esm({
         this["~standard"] = {
           version: 1,
           vendor: "zod",
-          validate: (data) => this["~validate"](data)
+          validate: (data2) => this["~validate"](data2)
         };
       }
       optional() {
@@ -26889,9 +27042,9 @@ var init_types = __esm({
         }
         return { status: status.value, value: input2.data };
       }
-      _regex(regex, validation, message) {
-        return this.refinement((data) => regex.test(data), {
-          validation,
+      _regex(regex, validation2, message) {
+        return this.refinement((data2) => regex.test(data2), {
+          validation: validation2,
           code: ZodIssueCode2.invalid_string,
           ...errorUtil.errToObj(message)
         });
@@ -29027,8 +29180,8 @@ var init_types = __esm({
           return INVALID2;
         }
         const promisified = ctx.parsedType === ZodParsedType.promise ? ctx.data : Promise.resolve(ctx.data);
-        return OK(promisified.then((data) => {
-          return this._def.type.parseAsync(data, {
+        return OK(promisified.then((data2) => {
+          return this._def.type.parseAsync(data2, {
             path: ctx.path,
             errorMap: ctx.common.contextualErrorMap
           });
@@ -29222,12 +29375,12 @@ var init_types = __esm({
     ZodDefault2 = class extends ZodType2 {
       _parse(input2) {
         const { ctx } = this._processInputParams(input2);
-        let data = ctx.data;
+        let data2 = ctx.data;
         if (ctx.parsedType === ZodParsedType.undefined) {
-          data = this._def.defaultValue();
+          data2 = this._def.defaultValue();
         }
         return this._def.innerType._parse({
-          data,
+          data: data2,
           path: ctx.path,
           parent: ctx
         });
@@ -29321,9 +29474,9 @@ var init_types = __esm({
     ZodBranded = class extends ZodType2 {
       _parse(input2) {
         const { ctx } = this._processInputParams(input2);
-        const data = ctx.data;
+        const data2 = ctx.data;
         return this._def.type._parse({
-          data,
+          data: data2,
           path: ctx.path,
           parent: ctx
         });
@@ -29390,13 +29543,13 @@ var init_types = __esm({
     ZodReadonly2 = class extends ZodType2 {
       _parse(input2) {
         const result = this._def.innerType._parse(input2);
-        const freeze = (data) => {
-          if (isValid(data)) {
-            data.value = Object.freeze(data.value);
+        const freeze = (data2) => {
+          if (isValid(data2)) {
+            data2.value = Object.freeze(data2.value);
           }
-          return data;
+          return data2;
         };
-        return isAsync(result) ? result.then((data) => freeze(data)) : freeze(result);
+        return isAsync(result) ? result.then((data2) => freeze(data2)) : freeze(result);
       }
       unwrap() {
         return this._def.innerType;
@@ -29543,17 +29696,17 @@ var init_schemas3 = __esm({
       set with(value) {
         own(this, "with", value);
       },
-      parse(data, params) {
-        return parse(this, data, params, { callee: this.parse });
+      parse(data2, params) {
+        return parse(this, data2, params, { callee: this.parse });
       },
-      parseAsync(data, params) {
-        return parseAsync(this, data, params, { callee: this.parseAsync });
+      parseAsync(data2, params) {
+        return parseAsync(this, data2, params, { callee: this.parseAsync });
       },
-      safeParse(data, params) {
-        return safeParse(this, data, params);
+      safeParse(data2, params) {
+        return safeParse(this, data2, params);
       },
-      safeParseAsync(data, params) {
-        return safeParseAsync(this, data, params);
+      safeParseAsync(data2, params) {
+        return safeParseAsync(this, data2, params);
       },
       check(...checks) {
         const def = this.def;
@@ -29643,22 +29796,22 @@ function objectFromShape(shape) {
     return objectType(shape);
   throw new Error("Mixed Zod versions detected in object shape.");
 }
-function safeParse3(schema, data) {
+function safeParse3(schema, data2) {
   if (isZ4Schema(schema)) {
-    const result2 = safeParse(schema, data);
+    const result2 = safeParse(schema, data2);
     return result2;
   }
   const v3Schema = schema;
-  const result = v3Schema.safeParse(data);
+  const result = v3Schema.safeParse(data2);
   return result;
 }
-async function safeParseAsync3(schema, data) {
+async function safeParseAsync3(schema, data2) {
   if (isZ4Schema(schema)) {
-    const result2 = await safeParseAsync(schema, data);
+    const result2 = await safeParseAsync(schema, data2);
     return result2;
   }
   const v3Schema = schema;
-  const result = await v3Schema.safeParseAsync(data);
+  const result = await v3Schema.safeParseAsync(data2);
   return result;
 }
 function getObjectShape(schema) {
@@ -31310,23 +31463,23 @@ var init_types2 = __esm({
       CreateTaskResultSchema
     ]);
     McpError = class _McpError extends Error {
-      constructor(code, message, data) {
+      constructor(code, message, data2) {
         super(`MCP error ${code}: ${message}`);
         this.code = code;
-        this.data = data;
+        this.data = data2;
         this.name = "McpError";
       }
       /**
        * Factory method to create the appropriate error type based on the error code and data
        */
-      static fromError(code, message, data) {
-        if (code === ErrorCode.UrlElicitationRequired && data) {
-          const errorData = data;
+      static fromError(code, message, data2) {
+        if (code === ErrorCode.UrlElicitationRequired && data2) {
+          const errorData = data2;
           if (errorData.elicitations) {
             return new UrlElicitationRequiredError(errorData.elicitations, message);
           }
         }
-        return new _McpError(code, message, data);
+        return new _McpError(code, message, data2);
       }
     };
     UrlElicitationRequiredError = class extends McpError {
@@ -32958,8 +33111,8 @@ function getMethodLiteral(schema) {
   }
   return value;
 }
-function parseWithCompat(schema, data) {
-  const result = safeParse3(schema, data);
+function parseWithCompat(schema, data2) {
+  const result = safeParse3(schema, data2);
   if (!result.success) {
     throw result.error;
   }
@@ -35225,7 +35378,7 @@ var require_errors = __commonJS({
       gen.if((0, codegen_1._)`${names_1.default.vErrors} !== null`, () => gen.if(errsCount, () => gen.assign((0, codegen_1._)`${names_1.default.vErrors}.length`, errsCount), () => gen.assign(names_1.default.vErrors, null)));
     }
     exports.resetErrorsCount = resetErrorsCount;
-    function extendErrors({ gen, keyword, schemaValue, data, errsCount, it }) {
+    function extendErrors({ gen, keyword, schemaValue, data: data2, errsCount, it }) {
       if (errsCount === void 0)
         throw new Error("ajv implementation error");
       const err = gen.name("err");
@@ -35235,7 +35388,7 @@ var require_errors = __commonJS({
         gen.assign((0, codegen_1._)`${err}.schemaPath`, (0, codegen_1.str)`${it.errSchemaPath}/${keyword}`);
         if (it.opts.verbose) {
           gen.assign((0, codegen_1._)`${err}.schema`, schemaValue);
-          gen.assign((0, codegen_1._)`${err}.data`, data);
+          gen.assign((0, codegen_1._)`${err}.data`, data2);
         }
       });
     }
@@ -35291,14 +35444,14 @@ var require_errors = __commonJS({
       return [E.schemaPath, schPath];
     }
     function extraErrorProps(cxt, { params, message }, keyValues) {
-      const { keyword, data, schemaValue, it } = cxt;
+      const { keyword, data: data2, schemaValue, it } = cxt;
       const { opts, propertyName, topSchemaRef, schemaPath } = it;
       keyValues.push([E.keyword, keyword], [E.params, typeof params == "function" ? params(cxt) : params || (0, codegen_1._)`{}`]);
       if (opts.messages) {
         keyValues.push([E.message, typeof message == "function" ? message(cxt) : message]);
       }
       if (opts.verbose) {
-        keyValues.push([E.schema, schemaValue], [E.parentSchema, (0, codegen_1._)`${topSchemaRef}${schemaPath}`], [names_1.default.data, data]);
+        keyValues.push([E.schema, schemaValue], [E.parentSchema, (0, codegen_1._)`${topSchemaRef}${schemaPath}`], [names_1.default.data, data2]);
       }
       if (propertyName)
         keyValues.push([E.propertyName, propertyName]);
@@ -35330,22 +35483,22 @@ var require_boolSchema = __commonJS({
       }
     }
     exports.topBoolOrEmptySchema = topBoolOrEmptySchema;
-    function boolOrEmptySchema(it, valid) {
+    function boolOrEmptySchema(it, valid2) {
       const { gen, schema } = it;
       if (schema === false) {
-        gen.var(valid, false);
+        gen.var(valid2, false);
         falseSchemaError(it);
       } else {
-        gen.var(valid, true);
+        gen.var(valid2, true);
       }
     }
     exports.boolOrEmptySchema = boolOrEmptySchema;
     function falseSchemaError(it, overrideAllErrors) {
-      const { gen, data } = it;
+      const { gen, data: data2 } = it;
       const cxt = {
         gen,
         keyword: "false schema",
-        data,
+        data: data2,
         schema: false,
         schemaCode: false,
         schemaValue: false,
@@ -35451,11 +35604,11 @@ var require_dataType = __commonJS({
     }
     exports.getJSONTypes = getJSONTypes;
     function coerceAndCheckDataType(it, types) {
-      const { gen, data, opts } = it;
+      const { gen, data: data2, opts } = it;
       const coerceTo = coerceToTypes(types, opts.coerceTypes);
       const checkTypes = types.length > 0 && !(coerceTo.length === 0 && types.length === 1 && (0, applicability_1.schemaHasRulesForType)(it, types[0]));
       if (checkTypes) {
-        const wrongType = checkDataTypes(types, data, opts.strictNumbers, DataType.Wrong);
+        const wrongType = checkDataTypes(types, data2, opts.strictNumbers, DataType.Wrong);
         gen.if(wrongType, () => {
           if (coerceTo.length)
             coerceData(it, types, coerceTo);
@@ -35471,11 +35624,11 @@ var require_dataType = __commonJS({
       return coerceTypes ? types.filter((t) => COERCIBLE.has(t) || coerceTypes === "array" && t === "array") : [];
     }
     function coerceData(it, types, coerceTo) {
-      const { gen, data, opts } = it;
-      const dataType = gen.let("dataType", (0, codegen_1._)`typeof ${data}`);
+      const { gen, data: data2, opts } = it;
+      const dataType = gen.let("dataType", (0, codegen_1._)`typeof ${data2}`);
       const coerced = gen.let("coerced", (0, codegen_1._)`undefined`);
       if (opts.coerceTypes === "array") {
-        gen.if((0, codegen_1._)`${dataType} == 'object' && Array.isArray(${data}) && ${data}.length == 1`, () => gen.assign(data, (0, codegen_1._)`${data}[0]`).assign(dataType, (0, codegen_1._)`typeof ${data}`).if(checkDataTypes(types, data, opts.strictNumbers), () => gen.assign(coerced, data)));
+        gen.if((0, codegen_1._)`${dataType} == 'object' && Array.isArray(${data2}) && ${data2}.length == 1`, () => gen.assign(data2, (0, codegen_1._)`${data2}[0]`).assign(dataType, (0, codegen_1._)`typeof ${data2}`).if(checkDataTypes(types, data2, opts.strictNumbers), () => gen.assign(coerced, data2)));
       }
       gen.if((0, codegen_1._)`${coerced} !== undefined`);
       for (const t of coerceTo) {
@@ -35487,74 +35640,74 @@ var require_dataType = __commonJS({
       reportTypeError(it);
       gen.endIf();
       gen.if((0, codegen_1._)`${coerced} !== undefined`, () => {
-        gen.assign(data, coerced);
+        gen.assign(data2, coerced);
         assignParentData(it, coerced);
       });
       function coerceSpecificType(t) {
         switch (t) {
           case "string":
-            gen.elseIf((0, codegen_1._)`${dataType} == "number" || ${dataType} == "boolean"`).assign(coerced, (0, codegen_1._)`"" + ${data}`).elseIf((0, codegen_1._)`${data} === null`).assign(coerced, (0, codegen_1._)`""`);
+            gen.elseIf((0, codegen_1._)`${dataType} == "number" || ${dataType} == "boolean"`).assign(coerced, (0, codegen_1._)`"" + ${data2}`).elseIf((0, codegen_1._)`${data2} === null`).assign(coerced, (0, codegen_1._)`""`);
             return;
           case "number":
-            gen.elseIf((0, codegen_1._)`${dataType} == "boolean" || ${data} === null
-              || (${dataType} == "string" && ${data} && ${data} == +${data})`).assign(coerced, (0, codegen_1._)`+${data}`);
+            gen.elseIf((0, codegen_1._)`${dataType} == "boolean" || ${data2} === null
+              || (${dataType} == "string" && ${data2} && ${data2} == +${data2})`).assign(coerced, (0, codegen_1._)`+${data2}`);
             return;
           case "integer":
-            gen.elseIf((0, codegen_1._)`${dataType} === "boolean" || ${data} === null
-              || (${dataType} === "string" && ${data} && ${data} == +${data} && !(${data} % 1))`).assign(coerced, (0, codegen_1._)`+${data}`);
+            gen.elseIf((0, codegen_1._)`${dataType} === "boolean" || ${data2} === null
+              || (${dataType} === "string" && ${data2} && ${data2} == +${data2} && !(${data2} % 1))`).assign(coerced, (0, codegen_1._)`+${data2}`);
             return;
           case "boolean":
-            gen.elseIf((0, codegen_1._)`${data} === "false" || ${data} === 0 || ${data} === null`).assign(coerced, false).elseIf((0, codegen_1._)`${data} === "true" || ${data} === 1`).assign(coerced, true);
+            gen.elseIf((0, codegen_1._)`${data2} === "false" || ${data2} === 0 || ${data2} === null`).assign(coerced, false).elseIf((0, codegen_1._)`${data2} === "true" || ${data2} === 1`).assign(coerced, true);
             return;
           case "null":
-            gen.elseIf((0, codegen_1._)`${data} === "" || ${data} === 0 || ${data} === false`);
+            gen.elseIf((0, codegen_1._)`${data2} === "" || ${data2} === 0 || ${data2} === false`);
             gen.assign(coerced, null);
             return;
           case "array":
             gen.elseIf((0, codegen_1._)`${dataType} === "string" || ${dataType} === "number"
-              || ${dataType} === "boolean" || ${data} === null`).assign(coerced, (0, codegen_1._)`[${data}]`);
+              || ${dataType} === "boolean" || ${data2} === null`).assign(coerced, (0, codegen_1._)`[${data2}]`);
         }
       }
     }
     function assignParentData({ gen, parentData, parentDataProperty }, expr) {
       gen.if((0, codegen_1._)`${parentData} !== undefined`, () => gen.assign((0, codegen_1._)`${parentData}[${parentDataProperty}]`, expr));
     }
-    function checkDataType(dataType, data, strictNums, correct = DataType.Correct) {
+    function checkDataType(dataType, data2, strictNums, correct = DataType.Correct) {
       const EQ = correct === DataType.Correct ? codegen_1.operators.EQ : codegen_1.operators.NEQ;
       let cond;
       switch (dataType) {
         case "null":
-          return (0, codegen_1._)`${data} ${EQ} null`;
+          return (0, codegen_1._)`${data2} ${EQ} null`;
         case "array":
-          cond = (0, codegen_1._)`Array.isArray(${data})`;
+          cond = (0, codegen_1._)`Array.isArray(${data2})`;
           break;
         case "object":
-          cond = (0, codegen_1._)`${data} && typeof ${data} == "object" && !Array.isArray(${data})`;
+          cond = (0, codegen_1._)`${data2} && typeof ${data2} == "object" && !Array.isArray(${data2})`;
           break;
         case "integer":
-          cond = numCond((0, codegen_1._)`!(${data} % 1) && !isNaN(${data})`);
+          cond = numCond((0, codegen_1._)`!(${data2} % 1) && !isNaN(${data2})`);
           break;
         case "number":
           cond = numCond();
           break;
         default:
-          return (0, codegen_1._)`typeof ${data} ${EQ} ${dataType}`;
+          return (0, codegen_1._)`typeof ${data2} ${EQ} ${dataType}`;
       }
       return correct === DataType.Correct ? cond : (0, codegen_1.not)(cond);
       function numCond(_cond = codegen_1.nil) {
-        return (0, codegen_1.and)((0, codegen_1._)`typeof ${data} == "number"`, _cond, strictNums ? (0, codegen_1._)`isFinite(${data})` : codegen_1.nil);
+        return (0, codegen_1.and)((0, codegen_1._)`typeof ${data2} == "number"`, _cond, strictNums ? (0, codegen_1._)`isFinite(${data2})` : codegen_1.nil);
       }
     }
     exports.checkDataType = checkDataType;
-    function checkDataTypes(dataTypes, data, strictNums, correct) {
+    function checkDataTypes(dataTypes, data2, strictNums, correct) {
       if (dataTypes.length === 1) {
-        return checkDataType(dataTypes[0], data, strictNums, correct);
+        return checkDataType(dataTypes[0], data2, strictNums, correct);
       }
       let cond;
       const types = (0, util_1.toHash)(dataTypes);
       if (types.array && types.object) {
-        const notObj = (0, codegen_1._)`typeof ${data} != "object"`;
-        cond = types.null ? notObj : (0, codegen_1._)`!${data} || ${notObj}`;
+        const notObj = (0, codegen_1._)`typeof ${data2} != "object"`;
+        cond = types.null ? notObj : (0, codegen_1._)`!${data2} || ${notObj}`;
         delete types.null;
         delete types.array;
         delete types.object;
@@ -35564,7 +35717,7 @@ var require_dataType = __commonJS({
       if (types.number)
         delete types.integer;
       for (const t in types)
-        cond = (0, codegen_1.and)(cond, checkDataType(t, data, strictNums, correct));
+        cond = (0, codegen_1.and)(cond, checkDataType(t, data2, strictNums, correct));
       return cond;
     }
     exports.checkDataTypes = checkDataTypes;
@@ -35578,12 +35731,12 @@ var require_dataType = __commonJS({
     }
     exports.reportTypeError = reportTypeError;
     function getTypeErrorContext(it) {
-      const { gen, data, schema } = it;
+      const { gen, data: data2, schema } = it;
       const schemaCode = (0, util_1.schemaRefOrVal)(it, schema, "type");
       return {
         gen,
         keyword: "type",
-        data,
+        data: data2,
         schema: schema.type,
         schemaCode,
         schemaValue: schemaCode,
@@ -35615,10 +35768,10 @@ var require_defaults = __commonJS({
     }
     exports.assignDefaults = assignDefaults;
     function assignDefault(it, prop, defaultValue) {
-      const { gen, compositeRule, data, opts } = it;
+      const { gen, compositeRule, data: data2, opts } = it;
       if (defaultValue === void 0)
         return;
-      const childData = (0, codegen_1._)`${data}${(0, codegen_1.getProperty)(prop)}`;
+      const childData = (0, codegen_1._)`${data2}${(0, codegen_1.getProperty)(prop)}`;
       if (compositeRule) {
         (0, util_1.checkStrictMode)(it, `default is ignored for: ${childData}`);
         return;
@@ -35643,15 +35796,15 @@ var require_code2 = __commonJS({
     var names_1 = require_names();
     var util_2 = require_util();
     function checkReportMissingProp(cxt, prop) {
-      const { gen, data, it } = cxt;
-      gen.if(noPropertyInData(gen, data, prop, it.opts.ownProperties), () => {
+      const { gen, data: data2, it } = cxt;
+      gen.if(noPropertyInData(gen, data2, prop, it.opts.ownProperties), () => {
         cxt.setParams({ missingProperty: (0, codegen_1._)`${prop}` }, true);
         cxt.error();
       });
     }
     exports.checkReportMissingProp = checkReportMissingProp;
-    function checkMissingProp({ gen, data, it: { opts } }, properties, missing) {
-      return (0, codegen_1.or)(...properties.map((prop) => (0, codegen_1.and)(noPropertyInData(gen, data, prop, opts.ownProperties), (0, codegen_1._)`${missing} = ${prop}`)));
+    function checkMissingProp({ gen, data: data2, it: { opts } }, properties, missing) {
+      return (0, codegen_1.or)(...properties.map((prop) => (0, codegen_1.and)(noPropertyInData(gen, data2, prop, opts.ownProperties), (0, codegen_1._)`${missing} = ${prop}`)));
     }
     exports.checkMissingProp = checkMissingProp;
     function reportMissingProp(cxt, missing) {
@@ -35667,18 +35820,18 @@ var require_code2 = __commonJS({
       });
     }
     exports.hasPropFunc = hasPropFunc;
-    function isOwnProperty(gen, data, property) {
-      return (0, codegen_1._)`${hasPropFunc(gen)}.call(${data}, ${property})`;
+    function isOwnProperty(gen, data2, property) {
+      return (0, codegen_1._)`${hasPropFunc(gen)}.call(${data2}, ${property})`;
     }
     exports.isOwnProperty = isOwnProperty;
-    function propertyInData(gen, data, property, ownProperties) {
-      const cond = (0, codegen_1._)`${data}${(0, codegen_1.getProperty)(property)} !== undefined`;
-      return ownProperties ? (0, codegen_1._)`${cond} && ${isOwnProperty(gen, data, property)}` : cond;
+    function propertyInData(gen, data2, property, ownProperties) {
+      const cond = (0, codegen_1._)`${data2}${(0, codegen_1.getProperty)(property)} !== undefined`;
+      return ownProperties ? (0, codegen_1._)`${cond} && ${isOwnProperty(gen, data2, property)}` : cond;
     }
     exports.propertyInData = propertyInData;
-    function noPropertyInData(gen, data, property, ownProperties) {
-      const cond = (0, codegen_1._)`${data}${(0, codegen_1.getProperty)(property)} === undefined`;
-      return ownProperties ? (0, codegen_1.or)(cond, (0, codegen_1.not)(isOwnProperty(gen, data, property))) : cond;
+    function noPropertyInData(gen, data2, property, ownProperties) {
+      const cond = (0, codegen_1._)`${data2}${(0, codegen_1.getProperty)(property)} === undefined`;
+      return ownProperties ? (0, codegen_1.or)(cond, (0, codegen_1.not)(isOwnProperty(gen, data2, property))) : cond;
     }
     exports.noPropertyInData = noPropertyInData;
     function allSchemaProperties(schemaMap) {
@@ -35689,8 +35842,8 @@ var require_code2 = __commonJS({
       return allSchemaProperties(schemaMap).filter((p) => !(0, util_1.alwaysValidSchema)(it, schemaMap[p]));
     }
     exports.schemaProperties = schemaProperties;
-    function callValidateCode({ schemaCode, data, it: { gen, topSchemaRef, schemaPath, errorPath }, it }, func, context, passSchema) {
-      const dataAndSchema = passSchema ? (0, codegen_1._)`${schemaCode}, ${data}, ${topSchemaRef}${schemaPath}` : data;
+    function callValidateCode({ schemaCode, data: data2, it: { gen, topSchemaRef, schemaPath, errorPath }, it }, func, context, passSchema) {
+      const dataAndSchema = passSchema ? (0, codegen_1._)`${schemaCode}, ${data2}, ${topSchemaRef}${schemaPath}` : data2;
       const valCxt = [
         [names_1.default.instancePath, (0, codegen_1.strConcat)(names_1.default.instancePath, errorPath)],
         [names_1.default.parentData, it.parentData],
@@ -35716,25 +35869,25 @@ var require_code2 = __commonJS({
     }
     exports.usePattern = usePattern;
     function validateArray(cxt) {
-      const { gen, data, keyword, it } = cxt;
-      const valid = gen.name("valid");
+      const { gen, data: data2, keyword, it } = cxt;
+      const valid2 = gen.name("valid");
       if (it.allErrors) {
         const validArr = gen.let("valid", true);
         validateItems(() => gen.assign(validArr, false));
         return validArr;
       }
-      gen.var(valid, true);
+      gen.var(valid2, true);
       validateItems(() => gen.break());
-      return valid;
+      return valid2;
       function validateItems(notValid) {
-        const len = gen.const("len", (0, codegen_1._)`${data}.length`);
+        const len = gen.const("len", (0, codegen_1._)`${data2}.length`);
         gen.forRange("i", 0, len, (i) => {
           cxt.subschema({
             keyword,
             dataProp: i,
             dataPropType: util_1.Type.Num
-          }, valid);
-          gen.if((0, codegen_1.not)(valid), notValid);
+          }, valid2);
+          gen.if((0, codegen_1.not)(valid2), notValid);
         });
       }
     }
@@ -35746,7 +35899,7 @@ var require_code2 = __commonJS({
       const alwaysValid = schema.some((sch) => (0, util_1.alwaysValidSchema)(it, sch));
       if (alwaysValid && !it.opts.unevaluated)
         return;
-      const valid = gen.let("valid", false);
+      const valid2 = gen.let("valid", false);
       const schValid = gen.name("_valid");
       gen.block(() => schema.forEach((_sch, i) => {
         const schCxt = cxt.subschema({
@@ -35754,12 +35907,12 @@ var require_code2 = __commonJS({
           schemaProp: i,
           compositeRule: true
         }, schValid);
-        gen.assign(valid, (0, codegen_1._)`${valid} || ${schValid}`);
+        gen.assign(valid2, (0, codegen_1._)`${valid2} || ${schValid}`);
         const merged = cxt.mergeValidEvaluated(schCxt, schValid);
         if (!merged)
-          gen.if((0, codegen_1.not)(valid));
+          gen.if((0, codegen_1.not)(valid2));
       }));
-      cxt.result(valid, () => cxt.reset(), () => cxt.error(true));
+      cxt.result(valid2, () => cxt.reset(), () => cxt.error(true));
     }
     exports.validateUnion = validateUnion;
   }
@@ -35781,15 +35934,15 @@ var require_keyword = __commonJS({
       const schemaRef = useKeyword(gen, keyword, macroSchema);
       if (it.opts.validateSchema !== false)
         it.self.validateSchema(macroSchema, true);
-      const valid = gen.name("valid");
+      const valid2 = gen.name("valid");
       cxt.subschema({
         schema: macroSchema,
         schemaPath: codegen_1.nil,
         errSchemaPath: `${it.errSchemaPath}/${keyword}`,
         topSchemaRef: schemaRef,
         compositeRule: true
-      }, valid);
-      cxt.pass(valid, () => cxt.error(true));
+      }, valid2);
+      cxt.pass(valid2, () => cxt.error(true));
     }
     exports.macroKeywordCode = macroKeywordCode;
     function funcKeywordCode(cxt, def) {
@@ -35798,9 +35951,9 @@ var require_keyword = __commonJS({
       checkAsyncKeyword(it, def);
       const validate2 = !$data && def.compile ? def.compile.call(it.self, schema, parentSchema, it) : def.validate;
       const validateRef = useKeyword(gen, keyword, validate2);
-      const valid = gen.let("valid");
-      cxt.block$data(valid, validateKeyword);
-      cxt.ok((_a3 = def.valid) !== null && _a3 !== void 0 ? _a3 : valid);
+      const valid2 = gen.let("valid");
+      cxt.block$data(valid2, validateKeyword);
+      cxt.ok((_a3 = def.valid) !== null && _a3 !== void 0 ? _a3 : valid2);
       function validateKeyword() {
         if (def.errors === false) {
           assignValid();
@@ -35816,7 +35969,7 @@ var require_keyword = __commonJS({
       }
       function validateAsync3() {
         const ruleErrs = gen.let("ruleErrs", null);
-        gen.try(() => assignValid((0, codegen_1._)`await `), (e) => gen.assign(valid, false).if((0, codegen_1._)`${e} instanceof ${it.ValidationError}`, () => gen.assign(ruleErrs, (0, codegen_1._)`${e}.errors`), () => gen.throw(e)));
+        gen.try(() => assignValid((0, codegen_1._)`await `), (e) => gen.assign(valid2, false).if((0, codegen_1._)`${e} instanceof ${it.ValidationError}`, () => gen.assign(ruleErrs, (0, codegen_1._)`${e}.errors`), () => gen.throw(e)));
         return ruleErrs;
       }
       function validateSync() {
@@ -35828,17 +35981,17 @@ var require_keyword = __commonJS({
       function assignValid(_await = def.async ? (0, codegen_1._)`await ` : codegen_1.nil) {
         const passCxt = it.opts.passContext ? names_1.default.this : names_1.default.self;
         const passSchema = !("compile" in def && !$data || def.schema === false);
-        gen.assign(valid, (0, codegen_1._)`${_await}${(0, code_1.callValidateCode)(cxt, validateRef, passCxt, passSchema)}`, def.modifying);
+        gen.assign(valid2, (0, codegen_1._)`${_await}${(0, code_1.callValidateCode)(cxt, validateRef, passCxt, passSchema)}`, def.modifying);
       }
       function reportErrs(errors) {
         var _a4;
-        gen.if((0, codegen_1.not)((_a4 = def.valid) !== null && _a4 !== void 0 ? _a4 : valid), errors);
+        gen.if((0, codegen_1.not)((_a4 = def.valid) !== null && _a4 !== void 0 ? _a4 : valid2), errors);
       }
     }
     exports.funcKeywordCode = funcKeywordCode;
     function modifyData(cxt) {
-      const { gen, data, it } = cxt;
-      gen.if(it.parentData, () => gen.assign(data, (0, codegen_1._)`${it.parentData}[${it.parentDataProperty}]`));
+      const { gen, data: data2, it } = cxt;
+      gen.if(it.parentData, () => gen.assign(data2, (0, codegen_1._)`${it.parentData}[${it.parentDataProperty}]`));
     }
     function addErrs(cxt, errs) {
       const { gen } = cxt;
@@ -35869,8 +36022,8 @@ var require_keyword = __commonJS({
         throw new Error(`parent schema must have dependencies of ${keyword}: ${deps.join(",")}`);
       }
       if (def.validateSchema) {
-        const valid = def.validateSchema(schema[keyword]);
-        if (!valid) {
+        const valid2 = def.validateSchema(schema[keyword]);
+        if (!valid2) {
           const msg = `keyword "${keyword}" value is invalid at path "${errSchemaPath}": ` + self.errorsText(def.validateSchema.errors);
           if (opts.validateSchema === "log")
             self.logger.error(msg);
@@ -35921,8 +36074,8 @@ var require_subschema = __commonJS({
       throw new Error('either "keyword" or "schema" must be passed');
     }
     exports.getSubschema = getSubschema;
-    function extendSubschemaData(subschema, it, { dataProp, dataPropType: dpType, data, dataTypes, propertyName }) {
-      if (data !== void 0 && dataProp !== void 0) {
+    function extendSubschemaData(subschema, it, { dataProp, dataPropType: dpType, data: data2, dataTypes, propertyName }) {
+      if (data2 !== void 0 && dataProp !== void 0) {
         throw new Error('both "data" and "dataProp" passed, only one allowed');
       }
       const { gen } = it;
@@ -35934,8 +36087,8 @@ var require_subschema = __commonJS({
         subschema.parentDataProperty = (0, codegen_1._)`${dataProp}`;
         subschema.dataPathArr = [...dataPathArr, subschema.parentDataProperty];
       }
-      if (data !== void 0) {
-        const nextData = data instanceof codegen_1.Name ? data : gen.let("data", data, true);
+      if (data2 !== void 0) {
+        const nextData = data2 instanceof codegen_1.Name ? data2 : gen.let("data", data2, true);
         dataContextProps(nextData);
         if (propertyName !== void 0)
           subschema.propertyName = propertyName;
@@ -36330,15 +36483,15 @@ var require_validate = __commonJS({
       const schId = typeof schema == "object" && schema[opts.schemaId];
       return schId && (opts.code.source || opts.code.process) ? (0, codegen_1._)`/*# sourceURL=${schId} */` : codegen_1.nil;
     }
-    function subschemaCode(it, valid) {
+    function subschemaCode(it, valid2) {
       if (isSchemaObj(it)) {
         checkKeywords(it);
         if (schemaCxtHasRules(it)) {
-          subSchemaObjCode(it, valid);
+          subSchemaObjCode(it, valid2);
           return;
         }
       }
-      (0, boolSchema_1.boolOrEmptySchema)(it, valid);
+      (0, boolSchema_1.boolOrEmptySchema)(it, valid2);
     }
     function schemaCxtHasRules({ schema, self }) {
       if (typeof schema == "boolean")
@@ -36351,7 +36504,7 @@ var require_validate = __commonJS({
     function isSchemaObj(it) {
       return typeof it.schema != "boolean";
     }
-    function subSchemaObjCode(it, valid) {
+    function subSchemaObjCode(it, valid2) {
       const { schema, gen, opts } = it;
       if (opts.$comment && schema.$comment)
         commentKeyword(it);
@@ -36359,7 +36512,7 @@ var require_validate = __commonJS({
       checkAsyncSchema(it);
       const errsCount = gen.const("_errs", names_1.default.errors);
       typeAndKeywords(it, errsCount);
-      gen.var(valid, (0, codegen_1._)`${errsCount} === ${names_1.default.errors}`);
+      gen.var(valid2, (0, codegen_1._)`${errsCount} === ${names_1.default.errors}`);
     }
     function checkKeywords(it) {
       (0, util_1.checkUnknownRules)(it);
@@ -36421,7 +36574,7 @@ var require_validate = __commonJS({
         gen.assign((0, codegen_1._)`${evaluated}.items`, items);
     }
     function schemaKeywords(it, types, typeErrors, errsCount) {
-      const { gen, schema, data, allErrors, opts, self } = it;
+      const { gen, schema, data: data2, allErrors, opts, self } = it;
       const { RULES } = self;
       if (schema.$ref && (opts.ignoreKeywordsWithRef || !(0, util_1.schemaHasRulesButRef)(schema, RULES))) {
         gen.block(() => keywordCode(it, "$ref", RULES.all.$ref.definition));
@@ -36438,7 +36591,7 @@ var require_validate = __commonJS({
         if (!(0, applicability_1.shouldUseGroup)(schema, group))
           return;
         if (group.type) {
-          gen.if((0, dataType_2.checkDataType)(group.type, data, opts.strictNumbers));
+          gen.if((0, dataType_2.checkDataType)(group.type, data2, opts.strictNumbers));
           iterateKeywords(it, group);
           if (types.length === 1 && types[0] === group.type && typeErrors) {
             gen.else();
@@ -36626,24 +36779,24 @@ var require_validate = __commonJS({
         else
           this.params = obj;
       }
-      block$data(valid, codeBlock, $dataValid = codegen_1.nil) {
+      block$data(valid2, codeBlock, $dataValid = codegen_1.nil) {
         this.gen.block(() => {
-          this.check$data(valid, $dataValid);
+          this.check$data(valid2, $dataValid);
           codeBlock();
         });
       }
-      check$data(valid = codegen_1.nil, $dataValid = codegen_1.nil) {
+      check$data(valid2 = codegen_1.nil, $dataValid = codegen_1.nil) {
         if (!this.$data)
           return;
         const { gen, schemaCode, schemaType, def } = this;
         gen.if((0, codegen_1.or)((0, codegen_1._)`${schemaCode} === undefined`, $dataValid));
-        if (valid !== codegen_1.nil)
-          gen.assign(valid, true);
+        if (valid2 !== codegen_1.nil)
+          gen.assign(valid2, true);
         if (schemaType.length || def.validateSchema) {
           gen.elseIf(this.invalid$data());
           this.$dataError();
-          if (valid !== codegen_1.nil)
-            gen.assign(valid, false);
+          if (valid2 !== codegen_1.nil)
+            gen.assign(valid2, false);
         }
         gen.else();
       }
@@ -36667,12 +36820,12 @@ var require_validate = __commonJS({
           return codegen_1.nil;
         }
       }
-      subschema(appl, valid) {
+      subschema(appl, valid2) {
         const subschema = (0, subschema_1.getSubschema)(this.it, appl);
         (0, subschema_1.extendSubschemaData)(subschema, this.it, appl);
         (0, subschema_1.extendSubschemaMode)(subschema, appl);
         const nextContext = { ...this.it, ...subschema, items: void 0, props: void 0 };
-        subschemaCode(nextContext, valid);
+        subschemaCode(nextContext, valid2);
         return nextContext;
       }
       mergeEvaluated(schemaCxt, toName) {
@@ -36686,10 +36839,10 @@ var require_validate = __commonJS({
           it.items = util_1.mergeEvaluated.items(gen, schemaCxt.items, it.items, toName);
         }
       }
-      mergeValidEvaluated(schemaCxt, valid) {
+      mergeValidEvaluated(schemaCxt, valid2) {
         const { it, gen } = this;
         if (it.opts.unevaluated && (it.props !== true || it.items !== true)) {
-          gen.if(valid, () => this.mergeEvaluated(schemaCxt, codegen_1.Name));
+          gen.if(valid2, () => this.mergeEvaluated(schemaCxt, codegen_1.Name));
           return true;
         }
       }
@@ -36711,14 +36864,14 @@ var require_validate = __commonJS({
     var RELATIVE_JSON_POINTER = /^([0-9]+)(#|\/(?:[^~]|~0|~1)*)?$/;
     function getData($data, { dataLevel, dataNames, dataPathArr }) {
       let jsonPointer;
-      let data;
+      let data2;
       if ($data === "")
         return names_1.default.rootData;
       if ($data[0] === "/") {
         if (!JSON_POINTER.test($data))
           throw new Error(`Invalid JSON-pointer: ${$data}`);
         jsonPointer = $data;
-        data = names_1.default.rootData;
+        data2 = names_1.default.rootData;
       } else {
         const matches = RELATIVE_JSON_POINTER.exec($data);
         if (!matches)
@@ -36732,16 +36885,16 @@ var require_validate = __commonJS({
         }
         if (up > dataLevel)
           throw new Error(errorMsg("data", up));
-        data = dataNames[dataLevel - up];
+        data2 = dataNames[dataLevel - up];
         if (!jsonPointer)
-          return data;
+          return data2;
       }
-      let expr = data;
+      let expr = data2;
       const segments = jsonPointer.split("/");
       for (const segment of segments) {
         if (segment) {
-          data = (0, codegen_1._)`${data}${(0, codegen_1.getProperty)((0, util_1.unescapeJsonPointer)(segment))}`;
-          expr = (0, codegen_1._)`${expr} && ${data}`;
+          data2 = (0, codegen_1._)`${data2}${(0, codegen_1.getProperty)((0, util_1.unescapeJsonPointer)(segment))}`;
+          expr = (0, codegen_1._)`${expr} && ${data2}`;
         }
       }
       return expr;
@@ -38370,7 +38523,7 @@ var require_core = __commonJS({
         const { meta: meta3, schemaId } = this.opts;
         return this.opts.defaultMeta = typeof meta3 == "object" ? meta3[schemaId] || meta3 : void 0;
       }
-      validate(schemaKeyRef, data) {
+      validate(schemaKeyRef, data2) {
         let v;
         if (typeof schemaKeyRef == "string") {
           v = this.getSchema(schemaKeyRef);
@@ -38379,10 +38532,10 @@ var require_core = __commonJS({
         } else {
           v = this.compile(schemaKeyRef);
         }
-        const valid = v(data);
+        const valid2 = v(data2);
         if (!("$async" in v))
           this.errors = v.errors;
-        return valid;
+        return valid2;
       }
       compile(schema, _meta) {
         const sch = this._addSchema(schema, _meta);
@@ -38479,15 +38632,15 @@ var require_core = __commonJS({
           this.errors = null;
           return true;
         }
-        const valid = this.validate($schema, schema);
-        if (!valid && throwOrLogError) {
+        const valid2 = this.validate($schema, schema);
+        if (!valid2 && throwOrLogError) {
           const message = "schema is invalid: " + this.errorsText();
           if (this.opts.validateSchema === "log")
             this.logger.error(message);
           else
             throw new Error(message);
         }
-        return valid;
+        return valid2;
       }
       // Get compiled schema by `key` or `ref`.
       // (`key` that was passed to `addSchema` or full schema reference - `schema.$id` or resolved id)
@@ -38607,7 +38760,7 @@ var require_core = __commonJS({
       errorsText(errors = this.errors, { separator = ", ", dataVar = "data" } = {}) {
         if (!errors || errors.length === 0)
           return "No errors";
-        return errors.map((e) => `${dataVar}${e.instancePath} ${e.message}`).reduce((text, msg) => text + separator + msg);
+        return errors.map((e) => `${dataVar}${e.instancePath} ${e.message}`).reduce((text2, msg) => text2 + separator + msg);
       }
       $dataMetaSchema(metaSchema, keywordsJsonPointers) {
         const rules = this.RULES.all;
@@ -38880,16 +39033,16 @@ var require_ref = __commonJS({
         }
         function inlineRefSchema(sch) {
           const schName = gen.scopeValue("schema", opts.code.source === true ? { ref: sch, code: (0, codegen_1.stringify)(sch) } : { ref: sch });
-          const valid = gen.name("valid");
+          const valid2 = gen.name("valid");
           const schCxt = cxt.subschema({
             schema: sch,
             dataTypes: [],
             schemaPath: codegen_1.nil,
             topSchemaRef: schName,
             errSchemaPath: $ref
-          }, valid);
+          }, valid2);
           cxt.mergeEvaluated(schCxt);
-          cxt.ok(valid);
+          cxt.ok(valid2);
         }
       }
     };
@@ -38909,19 +39062,19 @@ var require_ref = __commonJS({
       function callAsyncRef() {
         if (!env.$async)
           throw new Error("async schema referenced by sync schema");
-        const valid = gen.let("valid");
+        const valid2 = gen.let("valid");
         gen.try(() => {
           gen.code((0, codegen_1._)`await ${(0, code_1.callValidateCode)(cxt, v, passCxt)}`);
           addEvaluatedFrom(v);
           if (!allErrors)
-            gen.assign(valid, true);
+            gen.assign(valid2, true);
         }, (e) => {
           gen.if((0, codegen_1._)`!(${e} instanceof ${it.ValidationError})`, () => gen.throw(e));
           addErrorsFrom(e);
           if (!allErrors)
-            gen.assign(valid, false);
+            gen.assign(valid2, false);
         });
-        cxt.ok(valid);
+        cxt.ok(valid2);
       }
       function callSyncRef() {
         cxt.result((0, code_1.callValidateCode)(cxt, v, passCxt), () => addEvaluatedFrom(v), () => addErrorsFrom(v));
@@ -39008,8 +39161,8 @@ var require_limitNumber = __commonJS({
       $data: true,
       error: error62,
       code(cxt) {
-        const { keyword, data, schemaCode } = cxt;
-        cxt.fail$data((0, codegen_1._)`${data} ${KWDs[keyword].fail} ${schemaCode} || isNaN(${data})`);
+        const { keyword, data: data2, schemaCode } = cxt;
+        cxt.fail$data((0, codegen_1._)`${data2} ${KWDs[keyword].fail} ${schemaCode} || isNaN(${data2})`);
       }
     };
     exports.default = def;
@@ -39033,11 +39186,11 @@ var require_multipleOf = __commonJS({
       $data: true,
       error: error62,
       code(cxt) {
-        const { gen, data, schemaCode, it } = cxt;
+        const { gen, data: data2, schemaCode, it } = cxt;
         const prec = it.opts.multipleOfPrecision;
         const res = gen.let("res");
         const invalid = prec ? (0, codegen_1._)`Math.abs(Math.round(${res}) - ${res}) > 1e-${prec}` : (0, codegen_1._)`${res} !== parseInt(${res})`;
-        cxt.fail$data((0, codegen_1._)`(${schemaCode} === 0 || (${res} = ${data}/${schemaCode}, ${invalid}))`);
+        cxt.fail$data((0, codegen_1._)`(${schemaCode} === 0 || (${res} = ${data2}/${schemaCode}, ${invalid}))`);
       }
     };
     exports.default = def;
@@ -39092,9 +39245,9 @@ var require_limitLength = __commonJS({
       $data: true,
       error: error62,
       code(cxt) {
-        const { keyword, data, schemaCode, it } = cxt;
+        const { keyword, data: data2, schemaCode, it } = cxt;
         const op = keyword === "maxLength" ? codegen_1.operators.GT : codegen_1.operators.LT;
-        const len = it.opts.unicode === false ? (0, codegen_1._)`${data}.length` : (0, codegen_1._)`${(0, util_1.useFunc)(cxt.gen, ucs2length_1.default)}(${data})`;
+        const len = it.opts.unicode === false ? (0, codegen_1._)`${data2}.length` : (0, codegen_1._)`${(0, util_1.useFunc)(cxt.gen, ucs2length_1.default)}(${data2})`;
         cxt.fail$data((0, codegen_1._)`${len} ${op} ${schemaCode}`);
       }
     };
@@ -39121,17 +39274,17 @@ var require_pattern = __commonJS({
       $data: true,
       error: error62,
       code(cxt) {
-        const { gen, data, $data, schema, schemaCode, it } = cxt;
+        const { gen, data: data2, $data, schema, schemaCode, it } = cxt;
         const u = it.opts.unicodeRegExp ? "u" : "";
         if ($data) {
           const { regExp } = it.opts.code;
           const regExpCode = regExp.code === "new RegExp" ? (0, codegen_1._)`new RegExp` : (0, util_1.useFunc)(gen, regExp);
-          const valid = gen.let("valid");
-          gen.try(() => gen.assign(valid, (0, codegen_1._)`${regExpCode}(${schemaCode}, ${u}).test(${data})`), () => gen.assign(valid, false));
-          cxt.fail$data((0, codegen_1._)`!${valid}`);
+          const valid2 = gen.let("valid");
+          gen.try(() => gen.assign(valid2, (0, codegen_1._)`${regExpCode}(${schemaCode}, ${u}).test(${data2})`), () => gen.assign(valid2, false));
+          cxt.fail$data((0, codegen_1._)`!${valid2}`);
         } else {
           const regExp = (0, code_1.usePattern)(cxt, schema);
-          cxt.fail$data((0, codegen_1._)`!${regExp}.test(${data})`);
+          cxt.fail$data((0, codegen_1._)`!${regExp}.test(${data2})`);
         }
       }
     };
@@ -39159,9 +39312,9 @@ var require_limitProperties = __commonJS({
       $data: true,
       error: error62,
       code(cxt) {
-        const { keyword, data, schemaCode } = cxt;
+        const { keyword, data: data2, schemaCode } = cxt;
         const op = keyword === "maxProperties" ? codegen_1.operators.GT : codegen_1.operators.LT;
-        cxt.fail$data((0, codegen_1._)`Object.keys(${data}).length ${op} ${schemaCode}`);
+        cxt.fail$data((0, codegen_1._)`Object.keys(${data2}).length ${op} ${schemaCode}`);
       }
     };
     exports.default = def;
@@ -39187,7 +39340,7 @@ var require_required = __commonJS({
       $data: true,
       error: error62,
       code(cxt) {
-        const { gen, schema, schemaCode, data, $data, it } = cxt;
+        const { gen, schema, schemaCode, data: data2, $data, it } = cxt;
         const { opts } = it;
         if (!$data && schema.length === 0)
           return;
@@ -39219,9 +39372,9 @@ var require_required = __commonJS({
         function exitOnErrorMode() {
           const missing = gen.let("missing");
           if (useLoop || $data) {
-            const valid = gen.let("valid", true);
-            cxt.block$data(valid, () => loopUntilMissing(missing, valid));
-            cxt.ok(valid);
+            const valid2 = gen.let("valid", true);
+            cxt.block$data(valid2, () => loopUntilMissing(missing, valid2));
+            cxt.ok(valid2);
           } else {
             gen.if((0, code_1.checkMissingProp)(cxt, schema, missing));
             (0, code_1.reportMissingProp)(cxt, missing);
@@ -39231,14 +39384,14 @@ var require_required = __commonJS({
         function loopAllRequired() {
           gen.forOf("prop", schemaCode, (prop) => {
             cxt.setParams({ missingProperty: prop });
-            gen.if((0, code_1.noPropertyInData)(gen, data, prop, opts.ownProperties), () => cxt.error());
+            gen.if((0, code_1.noPropertyInData)(gen, data2, prop, opts.ownProperties), () => cxt.error());
           });
         }
-        function loopUntilMissing(missing, valid) {
+        function loopUntilMissing(missing, valid2) {
           cxt.setParams({ missingProperty: missing });
           gen.forOf(missing, schemaCode, () => {
-            gen.assign(valid, (0, code_1.propertyInData)(gen, data, missing, opts.ownProperties));
-            gen.if((0, codegen_1.not)(valid), () => {
+            gen.assign(valid2, (0, code_1.propertyInData)(gen, data2, missing, opts.ownProperties));
+            gen.if((0, codegen_1.not)(valid2), () => {
               cxt.error();
               gen.break();
             });
@@ -39270,9 +39423,9 @@ var require_limitItems = __commonJS({
       $data: true,
       error: error62,
       code(cxt) {
-        const { keyword, data, schemaCode } = cxt;
+        const { keyword, data: data2, schemaCode } = cxt;
         const op = keyword === "maxItems" ? codegen_1.operators.GT : codegen_1.operators.LT;
-        cxt.fail$data((0, codegen_1._)`${data}.length ${op} ${schemaCode}`);
+        cxt.fail$data((0, codegen_1._)`${data2}.length ${op} ${schemaCode}`);
       }
     };
     exports.default = def;
@@ -39310,18 +39463,18 @@ var require_uniqueItems = __commonJS({
       $data: true,
       error: error62,
       code(cxt) {
-        const { gen, data, $data, schema, parentSchema, schemaCode, it } = cxt;
+        const { gen, data: data2, $data, schema, parentSchema, schemaCode, it } = cxt;
         if (!$data && !schema)
           return;
-        const valid = gen.let("valid");
+        const valid2 = gen.let("valid");
         const itemTypes = parentSchema.items ? (0, dataType_1.getSchemaTypes)(parentSchema.items) : [];
-        cxt.block$data(valid, validateUniqueItems, (0, codegen_1._)`${schemaCode} === false`);
-        cxt.ok(valid);
+        cxt.block$data(valid2, validateUniqueItems, (0, codegen_1._)`${schemaCode} === false`);
+        cxt.ok(valid2);
         function validateUniqueItems() {
-          const i = gen.let("i", (0, codegen_1._)`${data}.length`);
+          const i = gen.let("i", (0, codegen_1._)`${data2}.length`);
           const j = gen.let("j");
           cxt.setParams({ i, j });
-          gen.assign(valid, true);
+          gen.assign(valid2, true);
           gen.if((0, codegen_1._)`${i} > 1`, () => (canOptimize() ? loopN : loopN2)(i, j));
         }
         function canOptimize() {
@@ -39332,23 +39485,23 @@ var require_uniqueItems = __commonJS({
           const wrongType = (0, dataType_1.checkDataTypes)(itemTypes, item, it.opts.strictNumbers, dataType_1.DataType.Wrong);
           const indices = gen.const("indices", (0, codegen_1._)`{}`);
           gen.for((0, codegen_1._)`;${i}--;`, () => {
-            gen.let(item, (0, codegen_1._)`${data}[${i}]`);
+            gen.let(item, (0, codegen_1._)`${data2}[${i}]`);
             gen.if(wrongType, (0, codegen_1._)`continue`);
             if (itemTypes.length > 1)
               gen.if((0, codegen_1._)`typeof ${item} == "string"`, (0, codegen_1._)`${item} += "_"`);
             gen.if((0, codegen_1._)`typeof ${indices}[${item}] == "number"`, () => {
               gen.assign(j, (0, codegen_1._)`${indices}[${item}]`);
               cxt.error();
-              gen.assign(valid, false).break();
+              gen.assign(valid2, false).break();
             }).code((0, codegen_1._)`${indices}[${item}] = ${i}`);
           });
         }
         function loopN2(i, j) {
           const eql = (0, util_1.useFunc)(gen, equal_1.default);
           const outer = gen.name("outer");
-          gen.label(outer).for((0, codegen_1._)`;${i}--;`, () => gen.for((0, codegen_1._)`${j} = ${i}; ${j}--;`, () => gen.if((0, codegen_1._)`${eql}(${data}[${i}], ${data}[${j}])`, () => {
+          gen.label(outer).for((0, codegen_1._)`;${i}--;`, () => gen.for((0, codegen_1._)`${j} = ${i}; ${j}--;`, () => gen.if((0, codegen_1._)`${eql}(${data2}[${i}], ${data2}[${j}])`, () => {
             cxt.error();
-            gen.assign(valid, false).break(outer);
+            gen.assign(valid2, false).break(outer);
           })));
         }
       }
@@ -39374,11 +39527,11 @@ var require_const = __commonJS({
       $data: true,
       error: error62,
       code(cxt) {
-        const { gen, data, $data, schemaCode, schema } = cxt;
+        const { gen, data: data2, $data, schemaCode, schema } = cxt;
         if ($data || schema && typeof schema == "object") {
-          cxt.fail$data((0, codegen_1._)`!${(0, util_1.useFunc)(gen, equal_1.default)}(${data}, ${schemaCode})`);
+          cxt.fail$data((0, codegen_1._)`!${(0, util_1.useFunc)(gen, equal_1.default)}(${data2}, ${schemaCode})`);
         } else {
-          cxt.fail((0, codegen_1._)`${schema} !== ${data}`);
+          cxt.fail((0, codegen_1._)`${schema} !== ${data2}`);
         }
       }
     };
@@ -39404,30 +39557,30 @@ var require_enum = __commonJS({
       $data: true,
       error: error62,
       code(cxt) {
-        const { gen, data, $data, schema, schemaCode, it } = cxt;
+        const { gen, data: data2, $data, schema, schemaCode, it } = cxt;
         if (!$data && schema.length === 0)
           throw new Error("enum must have non-empty array");
         const useLoop = schema.length >= it.opts.loopEnum;
         let eql;
         const getEql = () => eql !== null && eql !== void 0 ? eql : eql = (0, util_1.useFunc)(gen, equal_1.default);
-        let valid;
+        let valid2;
         if (useLoop || $data) {
-          valid = gen.let("valid");
-          cxt.block$data(valid, loopEnum);
+          valid2 = gen.let("valid");
+          cxt.block$data(valid2, loopEnum);
         } else {
           if (!Array.isArray(schema))
             throw new Error("ajv implementation error");
           const vSchema = gen.const("vSchema", schemaCode);
-          valid = (0, codegen_1.or)(...schema.map((_x, i) => equalCode(vSchema, i)));
+          valid2 = (0, codegen_1.or)(...schema.map((_x, i) => equalCode(vSchema, i)));
         }
-        cxt.pass(valid);
+        cxt.pass(valid2);
         function loopEnum() {
-          gen.assign(valid, false);
-          gen.forOf("v", schemaCode, (v) => gen.if((0, codegen_1._)`${getEql()}(${data}, ${v})`, () => gen.assign(valid, true).break()));
+          gen.assign(valid2, false);
+          gen.forOf("v", schemaCode, (v) => gen.if((0, codegen_1._)`${getEql()}(${data2}, ${v})`, () => gen.assign(valid2, true).break()));
         }
         function equalCode(vSchema, i) {
           const sch = schema[i];
-          return typeof sch === "object" && sch !== null ? (0, codegen_1._)`${getEql()}(${data}, ${vSchema}[${i}])` : (0, codegen_1._)`${data} === ${sch}`;
+          return typeof sch === "object" && sch !== null ? (0, codegen_1._)`${getEql()}(${data2}, ${vSchema}[${i}])` : (0, codegen_1._)`${data2} === ${sch}`;
         }
       }
     };
@@ -39450,7 +39603,7 @@ var require_validation = __commonJS({
     var uniqueItems_1 = require_uniqueItems();
     var const_1 = require_const();
     var enum_1 = require_enum();
-    var validation = [
+    var validation2 = [
       // number
       limitNumber_1.default,
       multipleOf_1.default,
@@ -39469,7 +39622,7 @@ var require_validation = __commonJS({
       const_1.default,
       enum_1.default
     ];
-    exports.default = validation;
+    exports.default = validation2;
   }
 });
 
@@ -39502,22 +39655,22 @@ var require_additionalItems = __commonJS({
       }
     };
     function validateAdditionalItems(cxt, items) {
-      const { gen, schema, data, keyword, it } = cxt;
+      const { gen, schema, data: data2, keyword, it } = cxt;
       it.items = true;
-      const len = gen.const("len", (0, codegen_1._)`${data}.length`);
+      const len = gen.const("len", (0, codegen_1._)`${data2}.length`);
       if (schema === false) {
         cxt.setParams({ len: items.length });
         cxt.pass((0, codegen_1._)`${len} <= ${items.length}`);
       } else if (typeof schema == "object" && !(0, util_1.alwaysValidSchema)(it, schema)) {
-        const valid = gen.var("valid", (0, codegen_1._)`${len} <= ${items.length}`);
-        gen.if((0, codegen_1.not)(valid), () => validateItems(valid));
-        cxt.ok(valid);
+        const valid2 = gen.var("valid", (0, codegen_1._)`${len} <= ${items.length}`);
+        gen.if((0, codegen_1.not)(valid2), () => validateItems(valid2));
+        cxt.ok(valid2);
       }
-      function validateItems(valid) {
+      function validateItems(valid2) {
         gen.forRange("i", items.length, len, (i) => {
-          cxt.subschema({ keyword, dataProp: i, dataPropType: util_1.Type.Num }, valid);
+          cxt.subschema({ keyword, dataProp: i, dataPropType: util_1.Type.Num }, valid2);
           if (!it.allErrors)
-            gen.if((0, codegen_1.not)(valid), () => gen.break());
+            gen.if((0, codegen_1.not)(valid2), () => gen.break());
         });
       }
     }
@@ -39551,13 +39704,13 @@ var require_items = __commonJS({
       }
     };
     function validateTuple(cxt, extraItems, schArr = cxt.schema) {
-      const { gen, parentSchema, data, keyword, it } = cxt;
+      const { gen, parentSchema, data: data2, keyword, it } = cxt;
       checkStrictTuple(parentSchema);
       if (it.opts.unevaluated && schArr.length && it.items !== true) {
         it.items = util_1.mergeEvaluated.items(gen, schArr.length, it.items);
       }
-      const valid = gen.name("valid");
-      const len = gen.const("len", (0, codegen_1._)`${data}.length`);
+      const valid2 = gen.name("valid");
+      const len = gen.const("len", (0, codegen_1._)`${data2}.length`);
       schArr.forEach((sch, i) => {
         if ((0, util_1.alwaysValidSchema)(it, sch))
           return;
@@ -39565,8 +39718,8 @@ var require_items = __commonJS({
           keyword,
           schemaProp: i,
           dataProp: i
-        }, valid));
-        cxt.ok(valid);
+        }, valid2));
+        cxt.ok(valid2);
       });
       function checkStrictTuple(sch) {
         const { opts, errSchemaPath } = it;
@@ -39654,7 +39807,7 @@ var require_contains = __commonJS({
       trackErrors: true,
       error: error62,
       code(cxt) {
-        const { gen, schema, parentSchema, data, it } = cxt;
+        const { gen, schema, parentSchema, data: data2, it } = cxt;
         let min;
         let max;
         const { minContains, maxContains } = parentSchema;
@@ -39664,7 +39817,7 @@ var require_contains = __commonJS({
         } else {
           min = 1;
         }
-        const len = gen.const("len", (0, codegen_1._)`${data}.length`);
+        const len = gen.const("len", (0, codegen_1._)`${data2}.length`);
         cxt.setParams({ min, max });
         if (max === void 0 && min === 0) {
           (0, util_1.checkStrictMode)(it, `"minContains" == 0 without "maxContains": "contains" keyword ignored`);
@@ -39683,18 +39836,18 @@ var require_contains = __commonJS({
           return;
         }
         it.items = true;
-        const valid = gen.name("valid");
+        const valid2 = gen.name("valid");
         if (max === void 0 && min === 1) {
-          validateItems(valid, () => gen.if(valid, () => gen.break()));
+          validateItems(valid2, () => gen.if(valid2, () => gen.break()));
         } else if (min === 0) {
-          gen.let(valid, true);
+          gen.let(valid2, true);
           if (max !== void 0)
-            gen.if((0, codegen_1._)`${data}.length > 0`, validateItemsWithCount);
+            gen.if((0, codegen_1._)`${data2}.length > 0`, validateItemsWithCount);
         } else {
-          gen.let(valid, false);
+          gen.let(valid2, false);
           validateItemsWithCount();
         }
-        cxt.result(valid, () => cxt.reset());
+        cxt.result(valid2, () => cxt.reset());
         function validateItemsWithCount() {
           const schValid = gen.name("_valid");
           const count = gen.let("count", 0);
@@ -39714,13 +39867,13 @@ var require_contains = __commonJS({
         function checkLimits(count) {
           gen.code((0, codegen_1._)`${count}++`);
           if (max === void 0) {
-            gen.if((0, codegen_1._)`${count} >= ${min}`, () => gen.assign(valid, true).break());
+            gen.if((0, codegen_1._)`${count} >= ${min}`, () => gen.assign(valid2, true).break());
           } else {
-            gen.if((0, codegen_1._)`${count} > ${max}`, () => gen.assign(valid, false).break());
+            gen.if((0, codegen_1._)`${count} > ${max}`, () => gen.assign(valid2, false).break());
             if (min === 1)
-              gen.assign(valid, true);
+              gen.assign(valid2, true);
             else
-              gen.if((0, codegen_1._)`${count} >= ${min}`, () => gen.assign(valid, true));
+              gen.if((0, codegen_1._)`${count} >= ${min}`, () => gen.assign(valid2, true));
           }
         }
       }
@@ -39772,7 +39925,7 @@ var require_dependencies = __commonJS({
       return [propertyDeps, schemaDeps];
     }
     function validatePropertyDeps(cxt, propertyDeps = cxt.schema) {
-      const { gen, data, it } = cxt;
+      const { gen, data: data2, it } = cxt;
       if (Object.keys(propertyDeps).length === 0)
         return;
       const missing = gen.let("missing");
@@ -39780,7 +39933,7 @@ var require_dependencies = __commonJS({
         const deps = propertyDeps[prop];
         if (deps.length === 0)
           continue;
-        const hasProperty = (0, code_1.propertyInData)(gen, data, prop, it.opts.ownProperties);
+        const hasProperty = (0, code_1.propertyInData)(gen, data2, prop, it.opts.ownProperties);
         cxt.setParams({
           property: prop,
           depsCount: deps.length,
@@ -39801,21 +39954,21 @@ var require_dependencies = __commonJS({
     }
     exports.validatePropertyDeps = validatePropertyDeps;
     function validateSchemaDeps(cxt, schemaDeps = cxt.schema) {
-      const { gen, data, keyword, it } = cxt;
-      const valid = gen.name("valid");
+      const { gen, data: data2, keyword, it } = cxt;
+      const valid2 = gen.name("valid");
       for (const prop in schemaDeps) {
         if ((0, util_1.alwaysValidSchema)(it, schemaDeps[prop]))
           continue;
         gen.if(
-          (0, code_1.propertyInData)(gen, data, prop, it.opts.ownProperties),
+          (0, code_1.propertyInData)(gen, data2, prop, it.opts.ownProperties),
           () => {
-            const schCxt = cxt.subschema({ keyword, schemaProp: prop }, valid);
-            cxt.mergeValidEvaluated(schCxt, valid);
+            const schCxt = cxt.subschema({ keyword, schemaProp: prop }, valid2);
+            cxt.mergeValidEvaluated(schCxt, valid2);
           },
-          () => gen.var(valid, true)
+          () => gen.var(valid2, true)
           // TODO var
         );
-        cxt.ok(valid);
+        cxt.ok(valid2);
       }
     }
     exports.validateSchemaDeps = validateSchemaDeps;
@@ -39840,11 +39993,11 @@ var require_propertyNames = __commonJS({
       schemaType: ["object", "boolean"],
       error: error62,
       code(cxt) {
-        const { gen, schema, data, it } = cxt;
+        const { gen, schema, data: data2, it } = cxt;
         if ((0, util_1.alwaysValidSchema)(it, schema))
           return;
-        const valid = gen.name("valid");
-        gen.forIn("key", data, (key) => {
+        const valid2 = gen.name("valid");
+        gen.forIn("key", data2, (key) => {
           cxt.setParams({ propertyName: key });
           cxt.subschema({
             keyword: "propertyNames",
@@ -39852,14 +40005,14 @@ var require_propertyNames = __commonJS({
             dataTypes: ["string"],
             propertyName: key,
             compositeRule: true
-          }, valid);
-          gen.if((0, codegen_1.not)(valid), () => {
+          }, valid2);
+          gen.if((0, codegen_1.not)(valid2), () => {
             cxt.error(true);
             if (!it.allErrors)
               gen.break();
           });
         });
-        cxt.ok(valid);
+        cxt.ok(valid2);
       }
     };
     exports.default = def;
@@ -39887,7 +40040,7 @@ var require_additionalProperties = __commonJS({
       trackErrors: true,
       error: error62,
       code(cxt) {
-        const { gen, schema, parentSchema, data, errsCount, it } = cxt;
+        const { gen, schema, parentSchema, data: data2, errsCount, it } = cxt;
         if (!errsCount)
           throw new Error("ajv implementation error");
         const { allErrors, opts } = it;
@@ -39899,7 +40052,7 @@ var require_additionalProperties = __commonJS({
         checkAdditionalProperties();
         cxt.ok((0, codegen_1._)`${errsCount} === ${names_1.default.errors}`);
         function checkAdditionalProperties() {
-          gen.forIn("key", data, (key) => {
+          gen.forIn("key", data2, (key) => {
             if (!props.length && !patProps.length)
               additionalPropertyCode(key);
             else
@@ -39922,7 +40075,7 @@ var require_additionalProperties = __commonJS({
           return (0, codegen_1.not)(definedProp);
         }
         function deleteAdditional(key) {
-          gen.code((0, codegen_1._)`delete ${data}[${key}]`);
+          gen.code((0, codegen_1._)`delete ${data2}[${key}]`);
         }
         function additionalPropertyCode(key) {
           if (opts.removeAdditional === "all" || opts.removeAdditional && schema === false) {
@@ -39937,21 +40090,21 @@ var require_additionalProperties = __commonJS({
             return;
           }
           if (typeof schema == "object" && !(0, util_1.alwaysValidSchema)(it, schema)) {
-            const valid = gen.name("valid");
+            const valid2 = gen.name("valid");
             if (opts.removeAdditional === "failing") {
-              applyAdditionalSchema(key, valid, false);
-              gen.if((0, codegen_1.not)(valid), () => {
+              applyAdditionalSchema(key, valid2, false);
+              gen.if((0, codegen_1.not)(valid2), () => {
                 cxt.reset();
                 deleteAdditional(key);
               });
             } else {
-              applyAdditionalSchema(key, valid);
+              applyAdditionalSchema(key, valid2);
               if (!allErrors)
-                gen.if((0, codegen_1.not)(valid), () => gen.break());
+                gen.if((0, codegen_1.not)(valid2), () => gen.break());
             }
           }
         }
-        function applyAdditionalSchema(key, valid, errors) {
+        function applyAdditionalSchema(key, valid2, errors) {
           const subschema = {
             keyword: "additionalProperties",
             dataProp: key,
@@ -39964,7 +40117,7 @@ var require_additionalProperties = __commonJS({
               allErrors: false
             });
           }
-          cxt.subschema(subschema, valid);
+          cxt.subschema(subschema, valid2);
         }
       }
     };
@@ -39986,7 +40139,7 @@ var require_properties = __commonJS({
       type: "object",
       schemaType: "object",
       code(cxt) {
-        const { gen, schema, parentSchema, data, it } = cxt;
+        const { gen, schema, parentSchema, data: data2, it } = cxt;
         if (it.opts.removeAdditional === "all" && parentSchema.additionalProperties === void 0) {
           additionalProperties_1.default.code(new validate_1.KeywordCxt(it, additionalProperties_1.default, "additionalProperties"));
         }
@@ -40000,19 +40153,19 @@ var require_properties = __commonJS({
         const properties = allProps.filter((p) => !(0, util_1.alwaysValidSchema)(it, schema[p]));
         if (properties.length === 0)
           return;
-        const valid = gen.name("valid");
+        const valid2 = gen.name("valid");
         for (const prop of properties) {
           if (hasDefault(prop)) {
             applyPropertySchema(prop);
           } else {
-            gen.if((0, code_1.propertyInData)(gen, data, prop, it.opts.ownProperties));
+            gen.if((0, code_1.propertyInData)(gen, data2, prop, it.opts.ownProperties));
             applyPropertySchema(prop);
             if (!it.allErrors)
-              gen.else().var(valid, true);
+              gen.else().var(valid2, true);
             gen.endIf();
           }
           cxt.it.definedProperties.add(prop);
-          cxt.ok(valid);
+          cxt.ok(valid2);
         }
         function hasDefault(prop) {
           return it.opts.useDefaults && !it.compositeRule && schema[prop].default !== void 0;
@@ -40022,7 +40175,7 @@ var require_properties = __commonJS({
             keyword: "properties",
             schemaProp: prop,
             dataProp: prop
-          }, valid);
+          }, valid2);
         }
       }
     };
@@ -40044,7 +40197,7 @@ var require_patternProperties = __commonJS({
       type: "object",
       schemaType: "object",
       code(cxt) {
-        const { gen, schema, data, parentSchema, it } = cxt;
+        const { gen, schema, data: data2, parentSchema, it } = cxt;
         const { opts } = it;
         const patterns = (0, code_1.allSchemaProperties)(schema);
         const alwaysValidPatterns = patterns.filter((p) => (0, util_1.alwaysValidSchema)(it, schema[p]));
@@ -40052,7 +40205,7 @@ var require_patternProperties = __commonJS({
           return;
         }
         const checkProperties = opts.strictSchema && !opts.allowMatchingProperties && parentSchema.properties;
-        const valid = gen.name("valid");
+        const valid2 = gen.name("valid");
         if (it.props !== true && !(it.props instanceof codegen_1.Name)) {
           it.props = (0, util_2.evaluatedPropsToName)(gen, it.props);
         }
@@ -40065,9 +40218,9 @@ var require_patternProperties = __commonJS({
             if (it.allErrors) {
               validateProperties(pat);
             } else {
-              gen.var(valid, true);
+              gen.var(valid2, true);
               validateProperties(pat);
-              gen.if(valid);
+              gen.if(valid2);
             }
           }
         }
@@ -40079,7 +40232,7 @@ var require_patternProperties = __commonJS({
           }
         }
         function validateProperties(pat) {
-          gen.forIn("key", data, (key) => {
+          gen.forIn("key", data2, (key) => {
             gen.if((0, codegen_1._)`${(0, code_1.usePattern)(cxt, pat)}.test(${key})`, () => {
               const alwaysValid = alwaysValidPatterns.includes(pat);
               if (!alwaysValid) {
@@ -40088,12 +40241,12 @@ var require_patternProperties = __commonJS({
                   schemaProp: pat,
                   dataProp: key,
                   dataPropType: util_2.Type.Str
-                }, valid);
+                }, valid2);
               }
               if (it.opts.unevaluated && props !== true) {
                 gen.assign((0, codegen_1._)`${props}[${key}]`, true);
               } else if (!alwaysValid && !it.allErrors) {
-                gen.if((0, codegen_1.not)(valid), () => gen.break());
+                gen.if((0, codegen_1.not)(valid2), () => gen.break());
               }
             });
           });
@@ -40120,14 +40273,14 @@ var require_not = __commonJS({
           cxt.fail();
           return;
         }
-        const valid = gen.name("valid");
+        const valid2 = gen.name("valid");
         cxt.subschema({
           keyword: "not",
           compositeRule: true,
           createErrors: false,
           allErrors: false
-        }, valid);
-        cxt.failResult(valid, () => cxt.reset(), () => cxt.error());
+        }, valid2);
+        cxt.failResult(valid2, () => cxt.reset(), () => cxt.error());
       },
       error: { message: "must NOT be valid" }
     };
@@ -40175,12 +40328,12 @@ var require_oneOf = __commonJS({
         if (it.opts.discriminator && parentSchema.discriminator)
           return;
         const schArr = schema;
-        const valid = gen.let("valid", false);
+        const valid2 = gen.let("valid", false);
         const passing = gen.let("passing", null);
         const schValid = gen.name("_valid");
         cxt.setParams({ passing });
         gen.block(validateOneOf);
-        cxt.result(valid, () => cxt.reset(), () => cxt.error(true));
+        cxt.result(valid2, () => cxt.reset(), () => cxt.error(true));
         function validateOneOf() {
           schArr.forEach((sch, i) => {
             let schCxt;
@@ -40194,10 +40347,10 @@ var require_oneOf = __commonJS({
               }, schValid);
             }
             if (i > 0) {
-              gen.if((0, codegen_1._)`${schValid} && ${valid}`).assign(valid, false).assign(passing, (0, codegen_1._)`[${passing}, ${i}]`).else();
+              gen.if((0, codegen_1._)`${schValid} && ${valid2}`).assign(valid2, false).assign(passing, (0, codegen_1._)`[${passing}, ${i}]`).else();
             }
             gen.if(schValid, () => {
-              gen.assign(valid, true);
+              gen.assign(valid2, true);
               gen.assign(passing, i);
               if (schCxt)
                 cxt.mergeEvaluated(schCxt, codegen_1.Name);
@@ -40223,12 +40376,12 @@ var require_allOf = __commonJS({
         const { gen, schema, it } = cxt;
         if (!Array.isArray(schema))
           throw new Error("ajv implementation error");
-        const valid = gen.name("valid");
+        const valid2 = gen.name("valid");
         schema.forEach((sch, i) => {
           if ((0, util_1.alwaysValidSchema)(it, sch))
             return;
-          const schCxt = cxt.subschema({ keyword: "allOf", schemaProp: i }, valid);
-          cxt.ok(valid);
+          const schCxt = cxt.subschema({ keyword: "allOf", schemaProp: i }, valid2);
+          cxt.ok(valid2);
           cxt.mergeEvaluated(schCxt);
         });
       }
@@ -40262,7 +40415,7 @@ var require_if = __commonJS({
         const hasElse = hasSchema(it, "else");
         if (!hasThen && !hasElse)
           return;
-        const valid = gen.let("valid", true);
+        const valid2 = gen.let("valid", true);
         const schValid = gen.name("_valid");
         validateIf();
         cxt.reset();
@@ -40275,7 +40428,7 @@ var require_if = __commonJS({
         } else {
           gen.if((0, codegen_1.not)(schValid), validateClause("else"));
         }
-        cxt.pass(valid, () => cxt.error(true));
+        cxt.pass(valid2, () => cxt.error(true));
         function validateIf() {
           const schCxt = cxt.subschema({
             keyword: "if",
@@ -40288,8 +40441,8 @@ var require_if = __commonJS({
         function validateClause(keyword, ifClause) {
           return () => {
             const schCxt = cxt.subschema({ keyword }, schValid);
-            gen.assign(valid, schValid);
-            cxt.mergeValidEvaluated(schCxt, valid);
+            gen.assign(valid2, schValid);
+            cxt.mergeValidEvaluated(schCxt, valid2);
             if (ifClause)
               gen.assign(ifClause, (0, codegen_1._)`${keyword}`);
             else
@@ -40389,7 +40542,7 @@ var require_format = __commonJS({
       $data: true,
       error: error62,
       code(cxt, ruleType) {
-        const { gen, data, $data, schema, schemaCode, it } = cxt;
+        const { gen, data: data2, $data, schema, schemaCode, it } = cxt;
         const { opts, errSchemaPath, schemaEnv, self } = it;
         if (!opts.validateFormats)
           return;
@@ -40413,8 +40566,8 @@ var require_format = __commonJS({
             return (0, codegen_1._)`${schemaCode} && !${format}`;
           }
           function invalidFmt() {
-            const callFormat = schemaEnv.$async ? (0, codegen_1._)`(${fDef}.async ? await ${format}(${data}) : ${format}(${data}))` : (0, codegen_1._)`${format}(${data})`;
-            const validData = (0, codegen_1._)`(typeof ${format} == "function" ? ${callFormat} : ${format}.test(${data}))`;
+            const callFormat = schemaEnv.$async ? (0, codegen_1._)`(${fDef}.async ? await ${format}(${data2}) : ${format}(${data2}))` : (0, codegen_1._)`${format}(${data2})`;
+            const validData = (0, codegen_1._)`(typeof ${format} == "function" ? ${callFormat} : ${format}.test(${data2}))`;
             return (0, codegen_1._)`${format} && ${format} !== true && ${fType} === ${ruleType} && !${validData}`;
           }
         }
@@ -40451,9 +40604,9 @@ var require_format = __commonJS({
             if (typeof formatDef == "object" && !(formatDef instanceof RegExp) && formatDef.async) {
               if (!schemaEnv.$async)
                 throw new Error("async format in sync schema");
-              return (0, codegen_1._)`await ${fmtRef}(${data})`;
+              return (0, codegen_1._)`await ${fmtRef}(${data2})`;
             }
-            return typeof format == "function" ? (0, codegen_1._)`${fmtRef}(${data})` : (0, codegen_1._)`${fmtRef}.test(${data})`;
+            return typeof format == "function" ? (0, codegen_1._)`${fmtRef}(${data2})` : (0, codegen_1._)`${fmtRef}.test(${data2})`;
           }
         }
       }
@@ -40552,7 +40705,7 @@ var require_discriminator = __commonJS({
       schemaType: "object",
       error: error62,
       code(cxt) {
-        const { gen, data, schema, parentSchema, it } = cxt;
+        const { gen, data: data2, schema, parentSchema, it } = cxt;
         const { oneOf } = parentSchema;
         if (!it.opts.discriminator) {
           throw new Error("discriminator: requires discriminator option");
@@ -40564,16 +40717,16 @@ var require_discriminator = __commonJS({
           throw new Error("discriminator: mapping is not supported");
         if (!oneOf)
           throw new Error("discriminator: requires oneOf keyword");
-        const valid = gen.let("valid", false);
-        const tag = gen.const("tag", (0, codegen_1._)`${data}${(0, codegen_1.getProperty)(tagName)}`);
+        const valid2 = gen.let("valid", false);
+        const tag = gen.const("tag", (0, codegen_1._)`${data2}${(0, codegen_1.getProperty)(tagName)}`);
         gen.if((0, codegen_1._)`typeof ${tag} == "string"`, () => validateMapping(), () => cxt.error(false, { discrError: types_1.DiscrError.Tag, tag, tagName }));
-        cxt.ok(valid);
+        cxt.ok(valid2);
         function validateMapping() {
           const mapping = getMapping();
           gen.if(false);
           for (const tagValue in mapping) {
             gen.elseIf((0, codegen_1._)`${tag} === ${tagValue}`);
-            gen.assign(valid, applyTagSchema(mapping[tagValue]));
+            gen.assign(valid2, applyTagSchema(mapping[tagValue]));
           }
           gen.else();
           cxt.error(false, { discrError: types_1.DiscrError.Mapping, tag, tagName });
@@ -41093,7 +41246,7 @@ var require_limit = __commonJS({
       $data: true,
       error: error62,
       code(cxt) {
-        const { gen, data, schemaCode, keyword, it } = cxt;
+        const { gen, data: data2, schemaCode, keyword, it } = cxt;
         const { opts, self } = it;
         if (!opts.validateFormats)
           return;
@@ -41126,7 +41279,7 @@ var require_limit = __commonJS({
           cxt.fail$data(compareCode(fmt));
         }
         function compareCode(fmt) {
-          return (0, codegen_1._)`${fmt}.compare(${data}, ${schemaCode}) ${KWDs[keyword].fail} 0`;
+          return (0, codegen_1._)`${fmt}.compare(${data2}, ${schemaCode}) ${KWDs[keyword].fail} 0`;
         }
       },
       dependencies: ["format"]
@@ -41234,8 +41387,8 @@ var init_ajv_provider = __esm({
       getValidator(schema) {
         const ajvValidator = "$id" in schema && typeof schema.$id === "string" ? this._ajv.getSchema(schema.$id) ?? this._ajv.compile(schema) : this._ajv.compile(schema);
         return (input2) => {
-          const valid = ajvValidator(input2);
-          if (valid) {
+          const valid2 = ajvValidator(input2);
+          if (valid2) {
             return {
               valid: true,
               data: input2,
@@ -42298,9 +42451,9 @@ function promptArgumentsFromSchema(schema) {
   const shape = getObjectShape(schema);
   if (!shape)
     return [];
-  return Object.entries(shape).map(([name, field]) => {
-    const description = getSchemaDescription(field);
-    const isOptional = isSchemaOptional(field);
+  return Object.entries(shape).map(([name, field2]) => {
+    const description = getSchemaDescription(field2);
+    const isOptional = isSchemaOptional(field2);
     return {
       name,
       description,
@@ -42611,11 +42764,11 @@ var init_mcp = __esm({
           return EMPTY_COMPLETION_RESULT;
         }
         const promptShape = getObjectShape(prompt.argsSchema);
-        const field = promptShape?.[request2.params.argument.name];
-        if (!isCompletable(field)) {
+        const field2 = promptShape?.[request2.params.argument.name];
+        if (!isCompletable(field2)) {
           return EMPTY_COMPLETION_RESULT;
         }
-        const completer = getCompleter(field);
+        const completer = getCompleter(field2);
         if (!completer) {
           return EMPTY_COMPLETION_RESULT;
         }
@@ -42888,8 +43041,8 @@ var init_mcp = __esm({
         };
         this._registeredPrompts[name] = registeredPrompt;
         if (argsSchema) {
-          const hasCompletable = Object.values(argsSchema).some((field) => {
-            const inner = field instanceof ZodOptional ? field._def?.innerType : field;
+          const hasCompletable = Object.values(argsSchema).some((field2) => {
+            const inner = field2 instanceof ZodOptional ? field2._def?.innerType : field2;
             return isCompletable(inner);
           });
           if (hasCompletable) {
@@ -43709,17 +43862,19 @@ function registerAnalysisTools(registry2) {
     "sse_check_page",
     {
       title: "Seite pruefen",
-      description: "Prueferlage der aktuellen Seite: Meldungen des Eingabepruefers, rot markierte Fehler im Navigationsbaum, leere Pflicht-Auswahlfelder und der angezeigte Ergebniswert (Gewinn bzw. Erstattung). ok ist nur true, wenn nichts beanstandet wird. Nach JEDER Aenderung aufrufen - das Programm prueft fachlich mit und meldet z. B. fehlende Begruendungen, die sonst erst beim Abgabeversuch auffallen."
+      description: "Liest Seitenhinweise und mit validation=true die lokale Qt-Prüfvorschau und ungültige Formularfelder. ok bestätigt nur die Lesung. validation.state unterscheidet Hinweise oder Beanstandungen (issues), lokal unauffällige Befunde (clear) und fehlende Nachweise (unknown, beanstandungsfrei=null). Ohne validation sind leere Auswahlfelder und Markierungen im Baum nur Anhaltspunkte. Die globale Prüfung wird nicht gestartet."
     },
     (r) => ({
       beanstandungsfrei: r.beanstandungsfrei,
       seite: r.seite,
       urteil: r.urteil,
       prueferMeldungen: asArray(r.prueferMeldungen),
-      baumFehler: asArray(r.baumFehler),
-      leerePflichtfelder: asArray(r.leerePflichtfelder),
-      ergebnisAnzeige: r.ergebnisAnzeige,
-      steuerpruefer: r.steuerpruefer
+      ...r.validation !== void 0 ? { validation: r.validation, leerePflichtfelder: null } : {
+        baumFehler: asArray(r.baumFehler),
+        leerePflichtfelder: asArray(r.leerePflichtfelder),
+        ergebnisAnzeige: r.ergebnisAnzeige,
+        steuerpruefer: r.steuerpruefer
+      }
     }),
     { timeoutMs: 18e4 }
   );
@@ -44387,12 +44542,12 @@ function registerDiagnosticTools(registry2) {
     },
     (r) => {
       const originalText = typeof r.text === "string" ? r.text : "";
-      const text = redactLocalPathText(originalText);
+      const text2 = redactLocalPathText(originalText);
       return {
         ...r,
-        text,
-        textRedigiert: text !== originalText,
-        ...text !== originalText ? { redaktionsHinweis: "Lokale PC-Pfade wurden entfernt; diesen Text nicht unveraendert zurueckschreiben." } : {}
+        text: text2,
+        textRedigiert: text2 !== originalText,
+        ...text2 !== originalText ? { redaktionsHinweis: "Lokale PC-Pfade wurden entfernt; diesen Text nicht unveraendert zurueckschreiben." } : {}
       };
     }
   );
@@ -45454,13 +45609,13 @@ function registerUiTools(registry2) {
     "sse_read_page",
     {
       title: "Seite lesen",
-      description: "Liest die aktuell angezeigte Eingabeseite als Zeilen 'Beschriftung = Wert'. Betraege stehen NICHT im Namen eines Feldes, sondern im ValuePattern - dieses Werkzeug holt beides und fuehrt es zusammen. Die Spaltengrenzen des Arbeitsbereichs werden aus der Fensterbreite berechnet, funktioniert also bei jeder Fenstergroesse. Das Hauptwerkzeug zum Auslesen von Steuerdaten."
+      description: "Liest die aktuell angezeigte Eingabeseite als Zeilen 'Beschriftung = Wert'. Mit form=true liest Qt Felder, Tabellenstruktur und Prüfzustände ohne Bildschirmgrenzen. Feldwerte nur mit includeValues=true. null bedeutet unbekannt. Tabellenzeilen können Platzhalter enthalten."
     },
-    (r) => ({
+    (r) => r.form ? { heading: r.heading, form: r.form } : {
       heading: r.heading,
       lines: asArray(r.lines).map((l) => l.cells.join("  ::  ")),
       stats: r.stats
-    })
+    }
   );
   registerShapedApiTool(
     "sse_read_table",
@@ -45513,12 +45668,13 @@ function registerUiTools(registry2) {
     "sse_find",
     {
       title: "Element suchen",
-      description: "Sucht Bedienelemente oder liest mit Qt auch eingeklappte Navigationspfade und bekannte Befehle. Ohne scope liefert die Suche Typ, Lage und Zustand. Für TreeItem liest scope=navigation den Baum, scope=current nur den aktuellen Pfad samt Sichtbarkeit. scope=commands liest die Werkzeugleiste (Button) und Navigationsaktionen (MenuItem). Mit name oder type filtern. Bis zu 100 Treffer, weiter mit nextOffset als offset. Der Zustand erlaubt keine Ausführung. Bei überlastetem UIA können Treffer fehlen. Im Zweifel sse_health."
+      description: "Sucht Bedienelemente. Ohne scope liefert die Suche Typ, Lage und Zustand. Qt liest mit scope=navigation den Baum, mit scope=current den aktiven Pfad. includeStatus ergänzt Abschnittsstatus und Summen. scope=commands liest die Werkzeugleiste (Button) und Navigationsaktionen (MenuItem). Mit name oder type filtern. Bis zu 100 Treffer, weiter mit nextOffset als offset. Der Zustand erlaubt keine Ausführung. Bei überlastetem UIA können Treffer fehlen. Im Zweifel sse_health."
     },
     (r) => ({
       count: r.count,
       hits: asArray(r.hits),
       incomplete: r.incomplete,
+      ...!!r.statusSummary && { statusSummary: r.statusSummary },
       ...r.total !== void 0 ? { total: r.total, nextOffset: r.nextOffset } : {}
     })
   );

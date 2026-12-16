@@ -9,6 +9,8 @@ import "./native-product.mjs";
 import "./native-close.mjs";
 import "./qt-native-scroll.mjs";
 import "./qt-native-navigation-catalog.mjs";
+import "./qt-native-validation.mjs";
+import "./qt-native-form-state.mjs";
 import "./qt-native-accessibility-probe.mjs";
 import "./qt-native-public-fields.mjs";
 import "./qt-native-navigation-buttons.mjs";

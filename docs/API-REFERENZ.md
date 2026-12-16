@@ -240,7 +240,7 @@ Operation: `tracked_set_value` (destruktiv, drift-gesperrt).
 
 **Seite pruefen**
 
-Prueferlage der aktuellen Seite: Meldungen des Eingabepruefers, rot markierte Fehler im Navigationsbaum, leere Pflicht-Auswahlfelder und der angezeigte Ergebniswert (Gewinn bzw.
+Liest Seitenhinweise und mit validation=true die lokale Qt-Prüfvorschau und ungültige Formularfelder.
 
 Operation: `check` (zustandsaendernd).
 
@@ -408,7 +408,7 @@ Operation: `fill_fields` (destruktiv, drift-gesperrt).
 
 **Element suchen**
 
-Sucht Bedienelemente oder liest mit Qt auch eingeklappte Navigationspfade und bekannte Befehle.
+Sucht Bedienelemente.
 
 Operation: `find` (lesend).
 

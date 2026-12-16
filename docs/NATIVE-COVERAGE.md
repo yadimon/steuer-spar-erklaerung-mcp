@@ -192,7 +192,9 @@ und Transportquittungen sind gemeinsame Infrastruktur.
 - `find` mit `scope: "navigation"` liest auch eingeklappte Zweige. Bei gleichen
   Namen bindet `navigationPath` den exakten Pfad für `goto` oder zeigt ihn mit
   `scroll` direkt im Baum an, ohne die Seite zu wechseln. `scope: "current"`
-  liest nur den aktuellen Pfad und seine Sichtbarkeit. `scope: "commands"`
+  liest nur den aktuellen Pfad und seine Sichtbarkeit. `includeStatus: true`
+  liefert in beiden Modi Datenstand, Markierung, Besuch, Notiz- und
+  Erläuterungskennzeichen sowie Summen über alle Treffer. `scope: "commands"`
   liest bekannte Werkzeuge und bereits angelegte Navigationsaktionen.
 - `save` bindet eine vorhandene Datei an den aktuellen vollständigen Pfad,
   den Hash und den Schalter „Sichern“. Gekürzte Titel ohne aktuellen
@@ -231,7 +233,12 @@ und Transportquittungen sind gemeinsame Infrastruktur.
   Speicherstatus erneut. `ui_state` liest nur eine bereits geöffnete
   Werte-Info. Beide prüfen die sichtbaren Zellen gegen das Tabellenmodell,
   bevor sie Vollständigkeit melden.
+- `read_page` mit `form: true` liest Feldtypen, Modellpfade, Prüfzustände und
+  Tabellenstruktur des Eingabedialogs, auch außerhalb des sichtbaren Ausschnitts.
+  Nur `includeValues: true` ergänzt die Feldwerte.
 - `check` liest die aktuelle Seite einschließlich vorhandener Prüfhinweise.
+  Mit `validation: true` liefert die [lokale Prüfung](NATIVE-QT.md#formulardaten-und-lokale-prüfung)
+  die SSE-Meldungen und betroffenen Felder. Fehlende Nachweise bleiben erkennbar.
   `checker_results` liest den globalen Prüfer. `checker_open` öffnet die
   exakt bezeichnete Meldung und `checker_detail` liest den strukturierten
   Text einer offenen Karte. `checker_reset` prüft und schließt offene

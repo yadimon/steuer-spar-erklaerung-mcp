@@ -5,7 +5,7 @@
 // Work in the widget's logical coordinates. A QScrollArea moves its child by
 // exactly one logical pixel per range unit, independent of the monitor's DPI.
 // The exposed IDs also tie the range to the form in the accessibility tree.
-static Json pageScrollState(QWidget *root, QPointer<QScrollBar> &selected) {
+static Json pageScrollState(QWidget *root, QPointer<QScrollBar> &selected, QPointer<QWidget> *boundBody = nullptr) {
     if (!root || !root->isVisible() || !root->isEnabled() || root->isMinimized()
         || QApplication::activeModalWidget() || QApplication::activePopupWidget())
         throw std::runtime_error("The main window is unavailable or obstructed");
@@ -61,6 +61,7 @@ static Json pageScrollState(QWidget *root, QPointer<QScrollBar> &selected) {
         return Json::array({origin.x(), origin.y(), widget->width(), widget->height()});
     };
     selected = bar;
+    if (boundBody) *boundBody = body;
     return {{"rootAid", rootAid}, {"contentRid", rid(content, contentAid)}, {"areaRid", rid(area, areaAid)},
         {"viewRid", rid(view, areaAid + ".qt_scrollarea_viewport")},
         {"bodyRid", rid(body, areaAid + ".qt_scrollarea_viewport.DialogUI")},

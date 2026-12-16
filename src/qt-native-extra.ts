@@ -1,5 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { MenuSession } from "./qt-native-menu-session.js";
+import { readQtValidation } from "./qt-native-validation.js";
 import { pageReader, type PageRead } from "./qt-native-extra-common.js";
 import { QtNativeTransportError } from "./qt-native-client.js";
 import { qtNativeContentBounds, qtNativeHeading } from "./qt-native-pages.js";
@@ -108,7 +109,8 @@ export const executeQtNativeCheckerClose = pageReader(async (read, args) => {
 const EXCLUDED = ["Eingabehilfe", "Steuertipps", "Prüfer", "Mehr Details", "Zurzeit keine Hinweise zu diesem Dialog."];
 
 /** One passive observation of the case window. Opening the global checker is a separate operation. */
-export const executeQtNativeCheck = pageReader(async read => {
+export const executeQtNativeCheck = pageReader(async (read, args) => {
+  if (args.validation === true) return readQtValidation(read, args);
   await read.windows();
   const snapshot = await read.snapshot();
   const nodes = splitWindowScope(snapshot.nodes).own;

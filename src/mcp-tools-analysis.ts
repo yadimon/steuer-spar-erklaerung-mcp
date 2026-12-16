@@ -84,21 +84,21 @@ export function registerAnalysisTools(registry: McpRegistry): void {
     {
       title: "Seite pruefen",
       description:
-        "Prueferlage der aktuellen Seite: Meldungen des Eingabepruefers, rot markierte Fehler im " +
-        "Navigationsbaum, leere Pflicht-Auswahlfelder und der angezeigte Ergebniswert (Gewinn bzw. " +
-        "Erstattung). ok ist nur true, wenn nichts beanstandet wird. " +
-        "Nach JEDER Aenderung aufrufen - das Programm prueft fachlich mit und meldet z. B. fehlende " +
-        "Begruendungen, die sonst erst beim Abgabeversuch auffallen.",
+        "Liest Seitenhinweise und mit validation=true die lokale Qt-Prüfvorschau und ungültige Formularfelder. " +
+        "ok bestätigt nur die Lesung. validation.state unterscheidet Hinweise oder Beanstandungen (issues), " +
+        "lokal unauffällige Befunde (clear) und fehlende Nachweise (unknown, beanstandungsfrei=null). " +
+        "Ohne validation sind leere Auswahlfelder und Markierungen im Baum nur Anhaltspunkte. " +
+        "Die globale Prüfung wird nicht gestartet.",
     },
     (r) => ({
       beanstandungsfrei: r.beanstandungsfrei,
       seite: r.seite,
       urteil: r.urteil,
       prueferMeldungen: asArray(r.prueferMeldungen),
-      baumFehler: asArray(r.baumFehler),
-      leerePflichtfelder: asArray(r.leerePflichtfelder),
-      ergebnisAnzeige: r.ergebnisAnzeige,
-      steuerpruefer: r.steuerpruefer,
+      ...(r.validation !== undefined ? { validation: r.validation, leerePflichtfelder: null } : {
+        baumFehler: asArray(r.baumFehler), leerePflichtfelder: asArray(r.leerePflichtfelder),
+        ergebnisAnzeige: r.ergebnisAnzeige, steuerpruefer: r.steuerpruefer,
+      }),
     }),
     { timeoutMs: 180_000 },
   );

@@ -97,7 +97,6 @@ const operationPaths = Object.freeze(Object.fromEntries(
       {
         get: {
           operationId: `describe_${operation}`,
-          summary: `Schema und Sicherheitsmerkmale fuer ${operation}`,
           tags: ["discovery"],
           responses: {
             "200": { $ref: "#/components/responses/OperationDiscovery" },
@@ -107,7 +106,6 @@ const operationPaths = Object.freeze(Object.fromEntries(
         },
         post: {
           operationId: operation,
-          summary: `SSE lokal · ${operation}`,
           tags: [traits.readOnlyHint ? "read-only" : "stateful"],
           "x-sse-read-only": traits.readOnlyHint,
           "x-sse-destructive": traits.destructiveHint,
@@ -177,6 +175,11 @@ export const SSE_OPENAPI_DOCUMENT = Object.freeze({
       "'Origin' oder 'Sec-Fetch-Site' sowie einer 'Host'-Kopfzeile ausserhalb von Loopback werden mit 403 abgelehnt.",
   },
   servers: [{ url: "/", description: "Aktueller lokaler API-Server" }],
+  tags: [
+    { name: "discovery", description: "Schemas und Sicherheitsmerkmale der lokalen API" },
+    { name: "read-only", description: "Lokale Abfragen" },
+    { name: "stateful", description: "Operationen mit möglicher Zustandsänderung" },
+  ],
   paths: Object.freeze({
     [SSE_API_SHUTDOWN_PATH]: {
       post: {

@@ -1,5 +1,6 @@
-import type { z } from "zod";
+import { z } from "zod";
 import type { SseApiOperation } from "./api-contract.js";
+import { FORM_DATA } from "./result-form.js";
 import {
   OPTIONAL_ARRAY,
   OPTIONAL_BOOLEAN,
@@ -10,6 +11,39 @@ import {
   OPTIONAL_STRING,
   OPTIONAL_STRING_ARRAY,
 } from "./result-schema-types.js";
+
+const sectionCount = z.number().int().min(0).max(4096);
+export const VALIDATION_FIELDS = z.object({
+  available: z.boolean().describe("Formular gebunden"),
+  dialogContentValid: z.boolean().nullable().describe("Prüfstatus des Dialogs, sonst null"),
+  checked: z.number().int().min(0).max(576).describe("Felder und Tabellen mit einem expliziten SSE-Prüfzustand."),
+  uncovered: z.number().int().min(0).max(50000).describe("Elemente ohne auswertbaren SSE-Prüfzustand."),
+  invalid: z.array(z.object({
+    objectName: FORM_DATA.shape.fields.element.shape.objectName,
+    label: z.string().max(16384).nullable().describe("Beschriftung, falls eindeutig"),
+    type: z.enum(["Edit", "TextEdit", "ComboBox", "CheckBox", "RadioButton", "SpinBox", "Table"]).describe("Feldtyp"),
+  }).strict()).max(576).describe("Felder mit contentIsValid=false"),
+}).strict().refine(f => f.invalid.length <= f.checked && new Set(f.invalid.map(item => item.objectName)).size === f.invalid.length
+  && (f.available || (!f.checked && !f.uncovered && f.dialogContentValid === null))).describe("Prüfzustände des Formulars");
+export const VALIDATION_PREVIEW_REASON = z.enum(["missing", "hidden", "disabled", "empty"]).nullable().describe("Grund für unbekannten Status");
+const validationMessages = z.array(z.string().min(1).max(16384)).max(256);
+export function localValidationState(fields: z.infer<typeof VALIDATION_FIELDS>, preview: "messages" | "none" | "unknown") {
+  if (preview === "messages" || fields.dialogContentValid === false || fields.invalid.length > 0) return "issues";
+  return preview === "none" && fields.dialogContentValid === true ? "clear" : "unknown";
+}
+
+const validation = z.object({
+  state: z.enum(["issues", "clear", "unknown"]).describe("Gilt für die lokale Vorschau und den aktuellen Dialog."),
+  preview: z.object({
+    state: z.enum(["messages", "none", "unknown"]).describe("Hinweise, explizit keine oder unbekannt"),
+    reason: VALIDATION_PREVIEW_REASON,
+    messages: validationMessages.describe("Hinweise in Modellreihenfolge, einschließlich gleicher Texte"),
+    details: z.array(validationMessages).max(256).describe("Unterzeilen je Hinweis ohne Wiederholung der Überschrift"),
+  }).strict().refine(p => (p.state === "unknown") === (p.reason !== null)
+    && (p.state === "messages") === (p.messages.length > 0) && p.details.length === p.messages.length
+    && p.details.reduce((n, entries) => n + entries.length, p.messages.length) <= 256).describe("Lokaler Eingabeprüfer"),
+  fields: VALIDATION_FIELDS,
+}).strict().refine(v => v.state === localValidationState(v.fields, v.preview.state));
 
 /**
  * Ergebnisse der Lese-, Diagnose-, Navigations- und Cleanup-Hilfsoperationen.
@@ -60,6 +94,7 @@ export const UTILITY_OPERATION_RESULT_FIELDS = {
     hinweis: OPTIONAL_STRING,
   },
   check: {
+    validation: validation.optional().describe("Lokale Prüfung bei validation=true"),
     beanstandungsfrei: OPTIONAL_BOOLEAN,
     seite: OPTIONAL_STRING,
     prueferMeldungen: OPTIONAL_ARRAY,
@@ -138,6 +173,17 @@ export const UTILITY_OPERATION_RESULT_FIELDS = {
   },
   find: {
     count: OPTIONAL_NON_NEGATIVE_NUMBER,
+    statusSummary: z.object({
+      withData: sectionCount.describe("Eigene Daten"),
+      branchOnly: sectionCount.describe("Daten nur in Unterabschnitten"),
+      empty: sectionCount.describe("Zweig ohne Daten"),
+      ready: sectionCount.describe("Als fertig markiert"),
+      unready: sectionCount.describe("Als unfertig markiert"),
+      unmarked: sectionCount.describe("Ohne Markierung"),
+      visited: sectionCount.describe("Laut SSE besucht"),
+      withNote: sectionCount.describe("Mit Notiz"),
+      withExplanation: sectionCount.describe("Mit Erläuterung"),
+    }).strict().optional().describe("Abschnitte aller Treffer vor der Seiteneinteilung"),
     hits: OPTIONAL_ARRAY,
     stats: OPTIONAL_OBJECT,
     incomplete: OPTIONAL_BOOLEAN,

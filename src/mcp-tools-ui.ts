@@ -367,12 +367,11 @@ export function registerUiTools(registry: McpRegistry): void {
     {
       title: "Seite lesen",
       description:
-        "Liest die aktuell angezeigte Eingabeseite als Zeilen 'Beschriftung = Wert'. Betraege stehen NICHT " +
-        "im Namen eines Feldes, sondern im ValuePattern - dieses Werkzeug holt beides und fuehrt es zusammen. " +
-        "Die Spaltengrenzen des Arbeitsbereichs werden aus der Fensterbreite berechnet, funktioniert also " +
-        "bei jeder Fenstergroesse. Das Hauptwerkzeug zum Auslesen von Steuerdaten.",
+        "Liest die aktuell angezeigte Eingabeseite als Zeilen 'Beschriftung = Wert'. " +
+        "Mit form=true liest Qt Felder, Tabellenstruktur und Prüfzustände ohne Bildschirmgrenzen. " +
+        "Feldwerte nur mit includeValues=true. null bedeutet unbekannt. Tabellenzeilen können Platzhalter enthalten.",
     },
-    (r) => ({
+    (r) => r.form ? { heading: r.heading, form: r.form } : ({
       heading: r.heading,
       lines: asArray<{ y: number; cells: string[]; }>(r.lines).map((l) => l.cells.join("  ::  ")),
       stats: r.stats,
@@ -451,13 +450,14 @@ export function registerUiTools(registry: McpRegistry): void {
     {
       title: "Element suchen",
       description:
-        "Sucht Bedienelemente oder liest mit Qt auch eingeklappte Navigationspfade und bekannte Befehle. Ohne scope liefert die Suche Typ, Lage und Zustand. " +
-        "Für TreeItem liest scope=navigation den Baum, scope=current nur den aktuellen Pfad samt Sichtbarkeit. " +
+        "Sucht Bedienelemente. Ohne scope liefert die Suche Typ, Lage und Zustand. " +
+        "Qt liest mit scope=navigation den Baum, mit scope=current den aktiven Pfad. includeStatus ergänzt Abschnittsstatus und Summen. " +
         "scope=commands liest die Werkzeugleiste (Button) und Navigationsaktionen (MenuItem). " +
         "Mit name oder type filtern. Bis zu 100 Treffer, weiter mit nextOffset als offset. Der Zustand erlaubt keine Ausführung. " +
         "Bei überlastetem UIA können Treffer fehlen. Im Zweifel sse_health.",
     },
     (r) => ({ count: r.count, hits: asArray(r.hits), incomplete: r.incomplete,
+      ...(!!r.statusSummary && { statusSummary: r.statusSummary }),
       ...(r.total !== undefined ? { total: r.total, nextOffset: r.nextOffset } : {}) }),
   );
 

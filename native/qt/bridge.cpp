@@ -237,6 +237,8 @@ static Json tableCursorFocusBinding(QTableView *view, const Json &model);
 #include "bridge-navigation-model.h"
 #include "bridge-menu.h"
 #include "bridge-command-catalog.h"
+#include "bridge-form-state.h"
+#include "bridge-validation-preview.h"
 #include "bridge-checker.h"
 #include "bridge-screenshot.h"
 #include "bridge-dialog.h"
@@ -311,6 +313,10 @@ static Json execute(const Json &request) {
         result = qtMenu(root, request, op);
     } else if (op == "auxiliary_state" || op == "auxiliary_close") {
         result = qtAuxiliary(root, request, op == "auxiliary_close");
+    } else if (op == "form_state") {
+        result = qtFormState(root, request);
+    } else if (op == "validation_preview") {
+        result = qtValidationPreview(root, request);
     } else if (op == "command_catalog") {
         result = qtCommandCatalog(root, request);
     } else if (op == "navigation_catalog" || op == "navigation_lookup" || op == "navigation_go" || op == "navigation_reveal") {

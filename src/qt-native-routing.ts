@@ -48,6 +48,10 @@ export function createQtNativeRouting(
     signal: AbortSignal | undefined, internalUstvaPage: boolean, execute: NestedApiExecutor) {
     if ((operation === "goto" || operation === "scroll") && args.navigationPath && !enabled)
       return operationError("navigationPath erfordert ein konfiguriertes Qt-Backend.", "bad-args");
+    if (!enabled && ((operation === "read_page" && args.form === true) || (operation === "check" && args.validation === true)))
+      return operationError("Diese Formularabfrage erfordert ein konfiguriertes Qt-Backend.", "bad-args");
+    if (operation === "find" && args.includeStatus !== undefined && args.scope !== "navigation" && args.scope !== "current")
+      return operationError("includeStatus erfordert scope=navigation oder current.", "bad-args");
     if (operation === "find" && args.offset !== undefined && !args.scope)
       return operationError("offset erfordert einen Qt-Katalog.", "bad-args");
     if (operation === "find" && args.scope && !enabled)

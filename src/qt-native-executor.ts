@@ -6,6 +6,7 @@ import { executeQtNativeTableRead } from "./qt-native-tables.js";
 import { executeQtNativeSnapshot, executeQtSnapshotGetValue, qtSnapshotArguments } from "./qt-native-snapshot.js";
 import type { ProductProfile } from "./product-profiles.js";
 import { executeQtNativeKnownPageState, executeQtNativePositions, executeQtNativeReadPage, executeQtNativeSubpages } from "./qt-native-pages.js";
+import { executeQtNativeFormState } from "./qt-native-form-state.js";
 import { executeQtNativeCatalog } from "./qt-native-catalog.js";
 import { executeQtNativeFind } from "./qt-native-find.js";
 import { executeQtNativeUstvaPage, executeQtNativeUstvaRead } from "./qt-native-ustva.js";
@@ -91,7 +92,8 @@ export async function executeQtNativeOperation(
       : operation === "receipt_manager_classification_options" ? executeQtNativeClassificationOptions
       : operation === "receipt_manager_classify" ? executeQtNativeClassify
       : operation === "receipt_manager_list" ? executeQtNativeReceiptManagerList
-      : operation === "read_page" ? executeQtNativeReadPage : operation === "subpages" ? executeQtNativeSubpages
+      : operation === "read_page" ? (args.form === true ? executeQtNativeFormState : executeQtNativeReadPage)
+      : operation === "subpages" ? executeQtNativeSubpages
       : operation === "find" ? (args.scope ? executeQtNativeCatalog : executeQtNativeFind)
       : operation === "snapshot" ? executeQtNativeSnapshot : operation === "table_read" ? executeQtNativeTableRead
       : typeof args.rid === "string" && args.rid.startsWith("42.") ? executeQtSnapshotGetValue : executeQtNativeGetValue;

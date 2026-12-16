@@ -1,4 +1,5 @@
 #pragma once
+#include "bridge-navigation-status.h"
 
 // A path may be below a collapsed parent. Keep selection proof independent
 // of scrollbar range, which can change when QTreeView reveals the ancestors.
@@ -95,6 +96,8 @@ static Json navigationModel(QWidget *root, const Json &request, bool activate) {
         }
         stable();
     }
+    std::optional<NavigationStatus> status;
+    if (catalog && request.value("includeStatus", false)) status.emplace();
     int count = 0, hits = 0;
     Json rowsRead = Json::array();
     std::size_t labelBytes = 0;
@@ -133,6 +136,7 @@ static Json navigationModel(QWidget *root, const Json &request, bool activate) {
                 stable();
                 rowsRead.push_back({{"name", label}, {"depth", path.size()}, {"expanded", expanded},
                     {"selected", tree->currentIndex() == index}, {"on", available && flags.testFlag(Qt::ItemIsSelectable)}});
+                if (status) rowsRead.back()["status"] = status->read(index, stable);
             } else if (label == name && pathMatches(path)) {
                 ++hits;
                 if (available && flags.testFlag(Qt::ItemIsSelectable)) {
@@ -156,6 +160,7 @@ static Json navigationModel(QWidget *root, const Json &request, bool activate) {
         Json result = {{"ok", true}, {"catalogProtocol", 1}, {"scope", currentOnly ? "current" : "navigation"},
             {"items", std::move(rowsRead)}, {"pid", GetCurrentProcessId()}, {"hwnd", config.window},
             {"complete", true}, {"count", count}};
+        if (status) result["statusProtocol"] = 1;
         if (currentOnly) {
             if (!branch.empty()) result["visible"] = navigationViewport(tree, model, branch.front()).at("visible");
             stable();
