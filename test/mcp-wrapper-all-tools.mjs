@@ -23,6 +23,14 @@ import {
   validBoundaryValues,
 } from "./json-schema-samples.mjs";
 
+// Exercise both bounds in the mode that owns the argument. Invalid
+// combinations must still be rejected before the wrapper sends a request.
+const boundaryContext = new Map([
+  ["sse_read_page.includeValues", { form: true, expectedPage: "Seite" }],
+  ["sse_find.includeStatus", { scope: "navigation" }],
+  ["sse_find.offset", { scope: "navigation" }],
+]);
+
 const assertPropertyDescriptions = (schema, path) => {
   if (!schema || typeof schema !== "object") return;
   for (const [property, child] of Object.entries(schema.properties ?? {})) {
@@ -651,14 +659,16 @@ try {
 
       for (const value of validBoundaryValues(propertySchema)) {
         const beforeBoundary = calls.length;
+        const context = boundaryContext.get(`${tool.name}.${property}`) ?? {};
         const boundary = await client.callTool(
-          { name: tool.name, arguments: { ...baseArgs, [property]: value } },
+          { name: tool.name, arguments: { ...baseArgs, ...context, [property]: value } },
           undefined,
           { timeout: 10_000, maxTotalTimeout: 10_000 },
         );
         assert.notEqual(boundary.isError, true, `${tool.name}.${property} lehnt gueltige Grenze '${value}' ab.`);
         assert.equal(calls.length, beforeBoundary + 1);
         assert.equal(calls.at(-1).args[property], value);
+        for (const [key, expected] of Object.entries(context)) assert.equal(calls.at(-1).args[key], expected);
         boundaryVariants += 1;
       }
 
@@ -908,6 +918,11 @@ try {
   assert.equal(oversizedFind.isError, true, "MCP muss uebergrosse UI-Texte vor HTTP ablehnen");
   assert.equal(calls.length, beforeInvalid, "uebergrosse MCP-Argumente duerfen die API nicht erreichen");
   for (const [name, argumentsValue] of [
+    ["sse_read_page", { includeValues: false }],
+    ["sse_read_page", { includeValues: true }],
+    ["sse_read_page", { form: true, maxX: 20 }],
+    ["sse_read_page", { expectedPage: "Seite" }],
+    ["sse_check_page", { expectedPage: "Seite" }],
     ["sse_find", {}],
     ["sse_click", { pattern: "invoke" }],
     ["sse_combo_select", {
@@ -915,7 +930,7 @@ try {
     }],
   ]) {
     const semanticInvalid = await client.callTool({ name, arguments: argumentsValue });
-    assert.equal(semanticInvalid.isError, true, `${name} muss einen fehlenden Selektor lokal ablehnen`);
+    assert.equal(semanticInvalid.isError, true, `${name} muss unvollständige oder widersprüchliche Argumente lokal ablehnen`);
     assert.equal(calls.length, beforeInvalid, `${name} darf semantisch ungueltig keinen HTTP-Aufruf ausloesen`);
     strictRejections += 1;
   }

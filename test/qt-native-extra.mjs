@@ -8,6 +8,9 @@ import "./qt-native-collect.mjs";
 import "./native-product.mjs";
 import "./native-close.mjs";
 import "./qt-native-scroll.mjs";
+import "./qt-native-navigation-catalog.mjs";
+import "./qt-native-validation.mjs";
+import "./qt-native-form-state.mjs";
 import "./qt-native-accessibility-probe.mjs";
 import "./qt-native-public-fields.mjs";
 import "./qt-native-navigation-buttons.mjs";
@@ -30,7 +33,7 @@ const inventory = (...windows) => ["window_inventory", {}, {
 const bound = { expectedRootHwnd: 42, expectedPid: 99 };
 
 // Every request and every mutation acknowledgment has exactly one expected place in the transcript.
-async function execute(handler, args, transcript) {
+async function execute(handler, args, transcript, extensionsAvailable = {}) {
   const calls = [];
   const send = acknowledged => async (operation, params, timeout) => {
     const [, , result] = transcript[calls.length];
@@ -39,7 +42,7 @@ async function execute(handler, args, transcript) {
     return { result: { ok: true, controllerBound: true, mutationAttempted: acknowledged, ...result },
       durationMs: 1, receiptAcknowledged: acknowledged };
   };
-  const client = { binding: { hwnd: 42, pid: 99 }, request: send(false), requestAcknowledged: send(true) };
+  const client = { binding: { hwnd: 42, pid: 99 }, extensionsAvailable, request: send(false), requestAcknowledged: send(true) };
   const result = await handler(client, args, 5000, undefined, profile);
   assert.deepEqual(calls, transcript.map(([operation, params, , acknowledged = false]) => [operation, params, acknowledged]));
   assert.equal(result.backend, "qt");
@@ -85,6 +88,16 @@ const menu = await execute(executeQtNativeMenu, { alle: false }, [inventory(main
 assert.equal(menu.ok, true);
 assert.deepEqual(menu.menues, ["Datei", "Bearbeiten"]);
 assert.equal(menu.hinweis, "Mit name='Datei' oeffnen und die Eintraege lesen.");
+const barContext = ["window_context", { fieldContext: true, expectedCasePath: undefined },
+  { boundMain: true, unique: true, windows: [main], title: main.title, inputTick: 21, exactLaunchCase: false, windowCaseMatch: null }];
+const barState = patch => ["menu_state", { ...bound, expectedWindowTitle: main.title, expectedInputTick: 21 },
+  { menuProtocol: 1, foregroundReady: false, popupHwnd: 0, popupCount: 0, activeRid: "",
+    menus: ["Bearbeiten", "Datei"].map((name, i) => ({ name, on: true, rid: "42.42.4." + (i + 1),
+      x: 150 - i * 120, barId: 1, actionId: i + 2, menuId: i + 4 })), ...patch }];
+const directBar = patch => execute(executeQtNativeMenu, {}, [inventory(main), barContext, barState(patch)], { menuTrigger: true });
+assert.deepEqual((await directBar({})).menues, menu.menues);
+assert.equal((await directBar({ menuProtocol: 0 })).kind, "native-contract");
+assert.equal((await directBar({ outcomeUnknown: true })).outcomeUnknown, true);
 assert.equal((await execute(executeQtNativeMenu, { name: "Datei" }, [])).kind, "bad-args");
 assert.equal((await execute(executeQtNativeMenu, { alle: true }, [])).kind, "bad-args");
 

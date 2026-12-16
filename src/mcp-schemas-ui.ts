@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { NAVIGATION_PATH } from "./operation-schema-goto.js";
 import {
   RESULT_REF,
   SSE_OPERATION_LIMITS,
@@ -55,6 +56,7 @@ export const SSE_MCP_UI_SCHEMAS = {
     hwnd: WINDOW_HANDLE.optional(),
   }).strict(),
   "sse_goto": z.object({
+    navigationPath: NAVIGATION_PATH.optional(),
     name: z.string().optional().describe("Ueberschrift der Zielseite, z. B. 'Einnahmen: Freiberufler'"),
     pageId: z.string().min(1).max(200).optional().describe(
       "Bevorzugte stabile pageId aus sse_page_objects; erkennt auch dynamische nummerierte Ueberschriften",
@@ -197,6 +199,9 @@ export const SSE_MCP_UI_SCHEMAS = {
   }).strict(),
   "sse_read_page": z.object({
     hwnd: WINDOW_HANDLE.optional(),
+    expectedPage: z.string().min(1).max(16384).optional().describe("Nur mit form=true. Exakte Seitenüberschrift prüfen."),
+    form: z.boolean().optional().describe("Qt-Formularstruktur und Prüfzustände der aktuellen Seite anstelle von Bildschirmzeilen lesen. Ohne minX und maxX."),
+    includeValues: z.boolean().optional().describe("Nur mit form=true. Feldwerte, Leerzustand, Auswahl und Häkchen einbeziehen. Vorgabe ist false."),
     minX: UI_COORDINATE.optional().describe("Linke Grenze ueberschreiben (sonst automatisch: rechts vom Navigationsbaum)"),
     maxX: UI_COORDINATE.optional().describe("Rechte Grenze ueberschreiben (sonst automatisch: links von der Hilfespalte)"),
   }).strict(),
@@ -232,6 +237,11 @@ export const SSE_MCP_UI_SCHEMAS = {
     includeMsaa: z.boolean().optional().describe("Begrenzte MSAA-Punktprobe mitliefern"),
   }).strict(),
   "sse_find": z.object({
+    scope: z.enum(["navigation", "current", "commands"]).optional().describe(
+      "Nur Qt. navigation liest alle geladenen Zweige, current nur den aktuellen Pfad mit Sichtbarkeit, commands bekannte Werkzeuge und Kontextaktionen.",
+    ),
+    includeStatus: z.boolean().optional().describe("Nur navigation und current. Liest Datenstand, Markierung, Besuch und Notiz- und Erläuterungskennzeichen je Abschnitt."),
+    offset: z.number().int().min(0).max(4096).optional().describe("Nur für Qt-Kataloge. Mit nextOffset dieselbe Suche fortsetzen."),
     name: z.string().optional().describe("Beschriftung des Elements"),
     aid: z
       .string()

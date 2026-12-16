@@ -503,7 +503,7 @@ stattfindet. Ein über die Snapshot-ID gelesener Wert benötigt einen vollständ
 Der Umfang ist Qt-Inhalt, kein allgemeiner Ersatz für native Windows-Dialoge oder
 nicht von Qt bereitgestellte Fensterdekoration.
 
-`find`, `read_page` und `subpages` verwenden denselben frischen Qt-Baum ohne
+`find` ohne `scope`, `read_page` ohne `form` und `subpages` verwenden denselben frischen Qt-Baum ohne
 PowerShell-Prozess. `find` liest keine Feldwerte; Namens-/Typvergleich und
 AutomationId-Endungen behalten die Suchsemantik des Workers einschließlich
 Wildcard-Zeichen und Backtick-Escapes. Exakte Vergleiche laufen über die
@@ -534,6 +534,110 @@ Fenster und den Dirty-State des gebundenen Hauptfensters direkt aus zwei
 begrenzten Qt-Snapshots. Runtime-IDs und Fingerprints bleiben mit den bestehenden
 quittierten Belegmutationen kompatibel; eine nicht vollständig exponierte Liste
 wird als unvollständig markiert und nicht als sichere Mutationsgrundlage ausgegeben.
+
+### Formulardaten und lokale Prüfung
+
+Mit `read_page({ form: true })` liest die Qt-Brücke den aktiven Eingabedialog
+einschließlich der Felder außerhalb des sichtbaren Ausschnitts. Der Aufruf
+scrollt nicht. `minX` und `maxX` gelten nur beim Lesen von Bildschirmzeilen.
+Bei `form: true` und bei `check` mit `validation: true` kann `expectedPage`
+die exakte Überschrift vorgeben. Beide Abfragen lesen den gebundenen Dialog
+ohne vollständige Aufnahme des Fensters.
+
+- `form.fields` nennt unter anderem Typ, Beschriftung, Gruppe, `objectName`,
+  bestätigten SSE-Knoten `nodeName`, Schreibschutz und `inViewport`. Fehlende
+  Nachweise ergeben `null`. Objektnamen gelten im jeweiligen Dialog und
+  erlauben keinen Schreibzugriff.
+- Erst `includeValues: true` ergänzt Text, Leerzustand, Auswahlindex und
+  Schaltzustand. Passwortfelder, geschützte Eingaben sowie Kommentar- und
+  Notizfelder werden ausgelassen. `form.uncovered` zählt ausgelassene
+  Bedienelemente. Auch Beschriftungen und Prüftexte können Falldaten enthalten.
+- `form.tables` beschreibt Spalten, Überschriften und Modellgröße. Zeilen
+  können Platzhalter und Summen enthalten. Zellwerte liefert `table_read`.
+- `form.summary` zählt ungültige und nicht beurteilte Felder und Tabellen.
+  SSE meldet `contentIsValid` am einzelnen Element. Qt prüft mit
+  `acceptableInput` die Eingabe gegen Maske und Validator. Ein formal
+  passender Text kann in SSE fachlich beanstandet werden.
+
+`check({ validation: true })` liest die lokale Vorschau `ValidationPreview`
+und die Prüfflags des Formulars gemeinsam. `validation.fields.invalid` nennt
+die von SSE beanstandeten Felder und Tabellen. `checked` und `uncovered`
+zeigen die Reichweite der Prüfung. Die Meldungen in `preview.messages`
+haben unter demselben Index in `preview.details` ihre Unterzeilen. Wiederholt
+eine Unterzeile nur den Titel ihres Elternknotens, entfällt diese Wiederholung.
+Gleichlautende, eigenständige Meldungen bleiben erhalten.
+
+| `validation.state` | `beanstandungsfrei` | Bedeutung |
+| --- | --- | --- |
+| `issues` | `false` | Lokale Hinweise, ungültiger Dialog oder einzelne ungültige Elemente |
+| `clear` | `true` | Vorschau meldet ausdrücklich keine Hinweise, Dialog ist gültig und kein gelesenes Element meldet einen Fehler |
+| `unknown` | `null` | Ohne positiven Befund fehlen Nachweise, etwa bei ausgeblendeter Vorschau |
+
+Ein lokales Ergebnis bewertet nur den aktuellen Dialog und die erfassten
+Elemente. Es startet keine globale Prüfung. Die Angaben aus dem globalen
+Prüfer und der Ergebnisleiste entfallen. Bei `validation: true` bleibt
+`leerePflichtfelder` auf `null`, da eine leere Auswahl allein keine
+Pflichtverletzung belegt. `ok` bestätigt den Lesevorgang.
+
+### Navigation und Werkzeuge direkt im Qt-Modell
+
+`find` mit `scope: "navigation"` und `type: "TreeItem"` liest auch geladene
+Knoten unter eingeklappten Eltern. Jeder Treffer enthält den vollständigen
+`path`, die Zustände `selected`, `expanded` und `on` sowie `gesperrt` für
+Übermittlungszweige. Die Abfrage klappt nichts auf und lädt keine Kinder nach.
+Ein unvollständiges oder verändertes Modell beendet die Abfrage mit einem Fehler.
+
+Mit `scope: "current"` und `type: "TreeItem"` liest `find` nur den aktuellen
+Index und seine Vorfahren. Das Feld `visible` beschreibt die Sichtbarkeit
+der Zeile im Baum. Ohne aktuellen Index gibt es keinen Treffer. Die Auswahl
+im Baum allein bestätigt keinen Wechsel der Formularseite.
+
+Bei beiden Abfragen ergänzt `includeStatus: true` den `status` jedes Treffers.
+Die Brücke verwendet ausschließlich das typisierte Element des gebundenen
+`NavigationViewModel` und festgelegte Lesezugriffe der geprüften `Dm.dll`.
+Sie hält keine Elementzeiger über die Abfrage hinaus. Eine andere Modellversion,
+ein unpassender Rollentyp oder ein veraltetes Protokoll bricht die Abfrage ab.
+
+| Feld | Aussage von SSE |
+| --- | --- |
+| `hasData` | Der Abschnitt selbst enthält Daten. |
+| `hasDataInBranch` | Der Abschnitt oder mindestens ein Unterabschnitt enthält Daten. |
+| `marked` | Explizite Markierung `ready`, `unready` oder `unmarked` |
+| `visited` | SSE führt den Abschnitt als besucht. |
+| `hasNote`, `hasExplanation` | Vorhandensein einer Notiz bzw. Erläuterung, jeweils ohne deren Text |
+
+`statusSummary` zählt alle gefilterten Treffer vor der Seiteneinteilung.
+`withData`, `branchOnly` und `empty` unterscheiden eigene Daten, Daten
+ausschließlich in Unterabschnitten und leere Zweige. Die Markierungen werden
+getrennt gezählt. Weder ein Besuch noch ein gefüllter Abschnitt belegt eine
+abgeschlossene Prüfung. Die Abfrage verändert keine Markierung.
+
+`scope: "commands"` erfasst bekannte Schaltflächen der Werkzeugleiste
+(`Button`) und bereits angelegte Einträge des Navigationsmenüs (`MenuItem`).
+Die Abfrage öffnet kein Menü und liefert keine Aktionskennungen. Der Zustand
+einer Kontextaktion kann sich beim Öffnen des Menüs ändern.
+
+Alle drei Abfragen erlauben auch `name` und `contains`. Eine AutomationId ist hier
+unzulässig. `count` zählt die Treffer der Antwort, `total` alle Treffer.
+Pro Antwort werden bis zu 100 Einträge geliefert. Bei `incomplete: true`
+dieselbe Abfrage mit `nextOffset` als `offset` wiederholen. Jede Abfrage liest
+das aktuelle Modell neu. Nach einer Änderung wieder bei null beginnen.
+
+Bei gleichnamigen Seiten übernimmt `goto` den vollständigen `path` als
+`navigationPath` zusätzlich zu `pageId` oder `name`. Nur dieser Pfad darf
+geöffnet werden. Danach müssen Zielseite und aktuell ausgewählter Modellpfad
+übereinstimmen. Fehlt der Pfad oder ist er gesperrt oder mehrdeutig, endet
+der Auftrag ohne Klick, globale Suche oder Blättern. Blätteroptionen sind
+mit einem expliziten Pfad nicht kombinierbar.
+
+Um den Eintrag nur einzublenden, übernimmt `scroll` mit `mode: "intoview"`
+denselben `navigationPath`. Qt zeigt die Zeile an und kann dabei Vorfahren
+aufklappen. Überschrift, Modell, Auswahl und Sichtbarkeit werden geprüft.
+Eine bereits sichtbare Zeile erfordert keine Aktion. Beide Pfadvarianten und
+die Kataloge benötigen eine passende Qt-Brücke. Eine fehlende Bestätigung
+führt zu keinem zweiten Versuch.
+
+### Navigation ohne expliziten Pfad
 
 `goto` führt Navigation vollständig über die gebundene Qt-Verbindung aus.
 Es unterstützt die bestehenden Ziel-/Suchaliase, `pageId`, Schrittgrenzen und
@@ -669,7 +773,10 @@ Radioauswahl, Baumerweiterung oder die freie Textsuche bleiben beim Worker.
 
 ## Menüs und Nebenfenster
 
-`menu` liest ohne `name` und ohne `alle: true` die Menüleiste. Mit `name`
+`menu` liest ohne `name` und ohne `alle: true` die Menüleiste. Mit dem
+Menüprotokoll der Brücke liest die API dafür nur den Zustand der Leiste
+am gebundenen Fenster. Ältere Brücken liefern die Leiste über den gesamten
+Accessibility-Baum. Mit `name`
 öffnet die API ein eindeutig passendes, freigegebenes Hauptmenü oder liest
 das bereits offene Menü desselben Namens. Es bleibt anschließend geöffnet.
 `alle: true` erfordert geschlossene Menüs und liest die Hauptmenüs von links

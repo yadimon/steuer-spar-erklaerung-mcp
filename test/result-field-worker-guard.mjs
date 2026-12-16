@@ -28,6 +28,9 @@ const knowledgeSource = readFileSync(join(here, "..", "powershell", "tax-knowled
 const uiaDeleteSource = readFileSync(join(here, "..", "powershell", "table-uia-delete.ps1"), "utf8");
 const receiptPolicySource = readFileSync(join(here, "..", "src", "receipt-interaction-policy.ts"), "utf8");
 const localExecutors = new Map([
+  ["check", readFileSync(join(here, "..", "src", "qt-native-validation.ts"), "utf8")],
+  ["find", readFileSync(join(here, "..", "src", "qt-native-catalog.ts"), "utf8")],
+  ["read_page", readFileSync(join(here, "..", "src", "qt-native-form-state.ts"), "utf8")],
   ["backup_cases", readFileSync(join(here, "..", "src", "backup-executor.ts"), "utf8")],
   ["archive_cases", readFileSync(join(here, "..", "src", "archive-executor.ts"), "utf8")],
   ["fill_fields", readFileSync(join(here, "..", "src", "bulk-plan-executor.ts"), "utf8")],
@@ -93,6 +96,9 @@ const API_INTERNAL_OPERATIONS = [
 
 /** API-lokale Zusatzfelder dual implementierter Operationen. */
 const API_LOCAL_RESULT_FIELDS = new Map([
+  ["check", new Set(["validation"])],
+  ["find", new Set(["statusSummary"])],
+  ["read_page", new Set(["form"])],
   ["backup_cases", new Set(["copiedBeforeFailure", "rolledBack", "retainedTargets", "backupStillExists"])],
   ["archive_cases", new Set(["recoveryFiles", "retainedTargets"])],
 ]);

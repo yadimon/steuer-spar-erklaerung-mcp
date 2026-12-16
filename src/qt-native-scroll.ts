@@ -3,6 +3,7 @@ import type { WorkerResult } from "./api-contract.js";
 import type { ProductProfile } from "./product-profiles.js";
 import { QtNativeTransportError } from "./qt-native-client.js";
 import type { QtNativeExecutorDependencies } from "./qt-native-executor.js";
+import { revealNavigation } from "./qt-native-reveal.js";
 import { PageRead } from "./qt-native-extra-common.js";
 import { nativeWildcard } from "./qt-native-find.js";
 import { isSystemOverlay } from "./qt-native-projections.js";
@@ -103,10 +104,13 @@ export async function tryQtNativeScroll(
   signal: AbortSignal | undefined, profile: ProductProfile,
 ): Promise<WorkerResult | undefined> {
   const started = performance.now();
-  const meta = { backend: "qt", patternBackend: "win32-uia", mutationAttempted: false, physicalInputUsed: false };
+  const meta = { backend: "qt", ...(args.navigationPath === undefined ? { patternBackend: "win32-uia" } : {}),
+    mutationAttempted: false, physicalInputUsed: false };
   let read: PageRead | undefined;
   try {
     const client = dependencies.qtNativeClient ?? await dependencies.qtNativeClientFor!(args, budget, signal);
+    if (args.navigationPath !== undefined)
+      return await revealNavigation(client, args, budget - (performance.now() - started), signal, profile);
     read = new PageRead(client, profile, budget - (performance.now() - started), signal);
     const result = await observe(read, args);
     return result && { ...result, ...meta, nativeDurationMs: read.nativeDurationMs };
@@ -114,6 +118,6 @@ export async function tryQtNativeScroll(
     const known = error instanceof QtNativeTransportError;
     return { ok: false, ...meta, nativeDurationMs: read?.nativeDurationMs ?? 0, retryable: false,
       kind: signal?.aborted ? "aborted" : known ? error.kind : "native-contract",
-      error: known ? error.message : "Die Windows-Scrollmuster konnten nicht bestätigt werden." };
+      error: known ? error.message : "Die Bindung für die Scrollaktion konnte nicht bestätigt werden." };
   }
 }

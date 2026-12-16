@@ -41,7 +41,8 @@ export class MenuSession {
       ...(target && { rid: target.rid, all }) }, budget(), signal);
     this.read.nativeDurationMs += reply.durationMs;
     const result = reply.result;
-    if (!result.ok) throw new QtNativeTransportError(String(result.error), String(result.code), result.outcomeUnknown === true);
+    if (!result.ok || result.outcomeUnknown === true) throw new QtNativeTransportError(String(result.error ?? "Menüzustand unbestätigt."),
+      String(result.code ?? "native-contract"), result.outcomeUnknown === true);
     const parsed = snapshot.safeParse(result);
     requireMenu(parsed.success, "native-contract", "Unvollständiger nativer Menüzustand.");
     const state = parsed.data;

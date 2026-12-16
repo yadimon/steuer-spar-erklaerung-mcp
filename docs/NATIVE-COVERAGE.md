@@ -144,7 +144,7 @@ und Transportquittungen sind gemeinsame Infrastruktur.
 | `save_as` | Speichern | Nicht umgestellt | funktional belegt |
 | `scenario_run` | Dateien und API | Nicht umgestellt | funktional belegt |
 | `screenshot` | Seite und Navigation | **Qt optional** (gebundenes Hauptfenster, neues PNG-Ziel) | funktional belegt |
-| `scroll` | Seite und Navigation | **Qt optional** (`mode: "list"` mit UIA-Musterprüfung) | funktional belegt |
+| `scroll` | Seite und Navigation | **Qt optional** (`navigationPath` direkt, `mode: "list"` mit UIA-Musterprüfung) | funktional belegt |
 | `scroll_page` | Seite und Navigation | **Qt optional** (Formularbereich) | funktional belegt |
 | `set_value` | Felder und Bedienung | **Qt optional** (nur globale Suche) | funktional belegt |
 | `snapshot` | Seite und Navigation | **Qt optional** | funktional belegt |
@@ -189,6 +189,13 @@ und Transportquittungen sind gemeinsame Infrastruktur.
 - `tree_top` und `tree_scroll` bewegen die vertikale Bildlaufleiste des
   Navigationsbaums ohne physische Eingabe. Auswahl, Modell und Endposition
   werden geprüft. `goto` kann eingeklappte Ziele über eindeutige Modellpfade öffnen.
+- `find` mit `scope: "navigation"` liest auch eingeklappte Zweige. Bei gleichen
+  Namen bindet `navigationPath` den exakten Pfad für `goto` oder zeigt ihn mit
+  `scroll` direkt im Baum an, ohne die Seite zu wechseln. `scope: "current"`
+  liest nur den aktuellen Pfad und seine Sichtbarkeit. `includeStatus: true`
+  liefert in beiden Modi Datenstand, Markierung, Besuch, Notiz- und
+  Erläuterungskennzeichen sowie Summen über alle Treffer. `scope: "commands"`
+  liest bekannte Werkzeuge und bereits angelegte Navigationsaktionen.
 - `save` bindet eine vorhandene Datei an den aktuellen vollständigen Pfad,
   den Hash und den Schalter „Sichern“. Gekürzte Titel ohne aktuellen
   Qt-Dateipfad, geöffnete Suche, Korrekturaufträge und Fälle mit vorhandenem
@@ -226,7 +233,12 @@ und Transportquittungen sind gemeinsame Infrastruktur.
   Speicherstatus erneut. `ui_state` liest nur eine bereits geöffnete
   Werte-Info. Beide prüfen die sichtbaren Zellen gegen das Tabellenmodell,
   bevor sie Vollständigkeit melden.
+- `read_page` mit `form: true` liest Feldtypen, Modellpfade, Prüfzustände und
+  Tabellenstruktur des Eingabedialogs, auch außerhalb des sichtbaren Ausschnitts.
+  Nur `includeValues: true` ergänzt die Feldwerte.
 - `check` liest die aktuelle Seite einschließlich vorhandener Prüfhinweise.
+  Mit `validation: true` liefert die [lokale Prüfung](NATIVE-QT.md#formulardaten-und-lokale-prüfung)
+  die SSE-Meldungen und betroffenen Felder. Fehlende Nachweise bleiben erkennbar.
   `checker_results` liest den globalen Prüfer. `checker_open` öffnet die
   exakt bezeichnete Meldung und `checker_detail` liest den strukturierten
   Text einer offenen Karte. `checker_reset` prüft und schließt offene

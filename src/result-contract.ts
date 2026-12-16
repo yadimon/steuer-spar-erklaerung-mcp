@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { SSE_API_OPERATIONS, type SseApiOperation, type WorkerResult } from "./api-contract.js";
 import { MUTATION_OPERATION_RESULT_FIELDS } from "./result-mutation-fields.js";
+import { OPTIONAL_FORM_STATE } from "./result-form.js";
 import { UTILITY_OPERATION_RESULT_FIELDS } from "./result-utility-fields.js";
 import { SSE_LIVE_EVIDENCE_STATUSES } from "./operation-live-evidence.js";
 import {
@@ -162,7 +163,7 @@ const CORE_OPERATION_RESULT_FIELDS = {
     epoch: OPTIONAL_STRING,
     privateValuesPersisted: OPTIONAL_BOOLEAN,
   },
-  read_page: { heading: OPTIONAL_STRING, bounds: OPTIONAL_OBJECT, lines: OPTIONAL_ARRAY, stats: OPTIONAL_OBJECT },
+  read_page: { heading: OPTIONAL_STRING, bounds: OPTIONAL_OBJECT, lines: OPTIONAL_ARRAY, stats: OPTIONAL_OBJECT, form: OPTIONAL_FORM_STATE },
   read_full: {
     ueberschrift: OPTIONAL_STRING,
     gerollt: OPTIONAL_BOOLEAN,

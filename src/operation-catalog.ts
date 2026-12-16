@@ -338,7 +338,21 @@ schemasByOperation.click_point = SSE_MCP_TOOL_SCHEMAS.sse_click_point.superRefin
     });
   }
 });
+schemasByOperation.check = SSE_MCP_TOOL_SCHEMAS.sse_check_page.superRefine((value, context) => {
+  if (value.expectedPage !== undefined && !value.validation) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ["expectedPage"], message: "expectedPage erfordert validation=true." });
+  }
+});
 schemasByOperation.read_page = SSE_MCP_TOOL_SCHEMAS.sse_read_page.superRefine((value, context) => {
+  if (value.expectedPage !== undefined && !value.form) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ["expectedPage"], message: "expectedPage erfordert form=true." });
+  }
+  if (value.form && (value.minX !== undefined || value.maxX !== undefined)) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ["form"], message: "Die Formularabfrage hat keine Bildschirmgrenzen." });
+  }
+  if (value.includeValues !== undefined && !value.form) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ["includeValues"], message: "includeValues erfordert form=true." });
+  }
   if (value.minX !== undefined && value.maxX !== undefined && value.minX > value.maxX) {
     context.addIssue({
       code: z.ZodIssueCode.custom,

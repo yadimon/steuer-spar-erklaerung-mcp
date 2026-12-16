@@ -240,7 +240,7 @@ Operation: `tracked_set_value` (destruktiv, drift-gesperrt).
 
 **Seite pruefen**
 
-Prueferlage der aktuellen Seite: Meldungen des Eingabepruefers, rot markierte Fehler im Navigationsbaum, leere Pflicht-Auswahlfelder und der angezeigte Ergebniswert (Gewinn bzw.
+Liest Seitenhinweise und mit validation=true die lokale Qt-Prüfvorschau und ungültige Formularfelder.
 
 Operation: `check` (zustandsaendernd).
 
@@ -408,7 +408,7 @@ Operation: `fill_fields` (destruktiv, drift-gesperrt).
 
 **Element suchen**
 
-Sucht Bedienelemente nach Beschriftung.
+Sucht Bedienelemente.
 
 Operation: `find` (lesend).
 
@@ -424,7 +424,7 @@ Operation: `get_value` (lesend).
 
 **Seite ansteuern**
 
-Navigiert bevorzugt ueber eine stabile pageId, alternativ ueber die exakte Ueberschrift.
+Navigiert über pageId oder Überschrift und unterscheidet mit Qt gleichnamige Ziele über navigationPath.
 
 Operation: `goto` (zustandsaendernd, drift-gesperrt).
 
@@ -704,7 +704,7 @@ Operation: `screenshot` (zustandsaendernd).
 
 **[Fallback] Scrollen**
 
-[Fallback] Nur bei konkret benoetigter manueller Sichtbarkeit; vollstaendige passive Tabellenlesung und Spezialnavigation bevorzugen.
+[Fallback] Scrollt zu einem Element oder zeigt mit Qt einen Navigationspfad ohne Seitenwechsel an.
 
 Operation: `scroll` (zustandsaendernd).
 

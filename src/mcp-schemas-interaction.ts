@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { NAVIGATION_PATH } from "./operation-schema-goto.js";
 import {
   CASE_REF,
   SHA256,
@@ -264,6 +265,7 @@ export const SSE_MCP_INTERACTION_SCHEMAS = {
     hwnd: WINDOW_HANDLE.optional(),
   }).strict(),
   "sse_scroll": z.object({
+    navigationPath: NAVIGATION_PATH.optional(),
     mode: z.enum(["intoview", "percent", "list"]).optional().describe("Scrollmodus; Vorgabe intoview"),
     name: z.string().optional().describe("Element, das sichtbar werden soll (bei mode='intoview')"),
     contains: z.boolean().optional().describe("Teilstringsuche fuer name statt exakter Uebereinstimmung"),
