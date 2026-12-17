@@ -137,8 +137,9 @@ die API nicht senden kann. Ob bereits eine Meldung abgegeben wurde, muss
 separat geprüft werden.
 
 Bei gekürztem Fenstertitel prüft die API den sichtbaren Pfad einschließlich
-Dateinamen, den Startpfad oder den aktuellen Qt-Dateipfad und den
-angegebenen Datei-Hash. Wenn SSE keinen aktuellen Dateipfad bereitstellt,
+Dateinamen, den Startpfad oder den aktuellen Dateipfad aus Qt oder dem
+Datenmodell von SSE und den angegebenen Datei-Hash. Wenn SSE keinen
+aktuellen Dateipfad bereitstellt,
 kann ein Wechsel per „Speichern unter“ in einen gleichnamigen Fall mit
 identisch gekürztem Titel unerkannt bleiben. In diesem Fall die Zieldatei
 in einer eigenen Instanz erneut öffnen und das Fenster frisch binden.

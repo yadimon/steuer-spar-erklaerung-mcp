@@ -13,7 +13,7 @@ export const sourceFiles = [
   "CMakeLists.txt", "bridge.cpp", "bridge-load.cpp", "bridge-protocol.h", "bridge-session-server.h",
   "bridge-window-context.h", "bridge-windows.h", "bridge-table-snapshot.h", "bridge-table-focus.h", "bridge-table-focus-policy.h", "bridge-discovery.h", "bridge-image.h",
   "bridge-table-position.h", "bridge-table-position-policy.h", "bridge-table-summary-policy.h", "bridge-table-model-read.h",
-  "bridge-profiled-row.h", "bridge-field-context.h", "bridge-field-options.h", "bridge-page-scroll.h", "bridge-navigation-model.h", "bridge-navigation-status.h", "bridge-tree-scroll.h",
+  "bridge-profiled-row.h", "bridge-field-context.h", "bridge-field-options.h", "bridge-page-scroll.h", "bridge-navigation-model.h", "bridge-navigation-status.h", "bridge-model-file.h", "bridge-tree-scroll.h",
   "bridge-interactive-session.h", "bridge-accessibility.h", "bridge-accessible-types.h", "bridge-accessible-options.h", "bridge-desktop-marker.h", "bridge-desktop-launch.h", "bridge-desktop-start.h",
   "bridge-desktop-stop.h", "bridge-stop-policy.h", "bridge-stop-uia.h", "bridge-edit-actions.h", "bridge-edit-trace.h", "bridge-dispatch-fence.h", "bridge-table-edit-actions.h", "bridge-navigation-actions.h",
   "bridge-broker.h", "bridge-pipe-peer.h", "bridge-desktop-status.h", "compatibility.json", "scripts/generate-config.mjs", "scripts/package.mjs",
@@ -29,7 +29,7 @@ export function compatibility() {
   assert.equal(profile.status, "supported"); assert.equal(profile.operationAccess, "full");
   assert.deepEqual(binding.profile, { id: profile.id, taxYear: profile.taxYear, engineFileMajor: profile.engineFileMajor,
     verifiedBuild: profile.verifiedBuild, qtVersion: profile.nativeQtVersion });
-  assert.deepEqual(Object.keys(binding.sha256).sort(), ["Dm.dll", "Qt6Core.dll", "Qt6Gui.dll", "Qt6Widgets.dll", "SSE.exe"]);
+  assert.deepEqual(Object.keys(binding.sha256).sort(), ["DMBasicServices.dll", "Dm.dll", "Qt6Core.dll", "Qt6Gui.dll", "Qt6Widgets.dll", "SSE.exe"]);
   for (const digest of Object.values(binding.sha256)) assert.match(digest, /^[A-F0-9]{64}$/u);
   return binding;
 }
@@ -57,7 +57,7 @@ export function generate(directory) {
   const tools = Object.values(pages.windows).filter(item => item.role === "nonmodal-tool-window"
     && item.closePolicy === "allow-exact-nonmodal-close").map(item => item.title);
   lines.push(`#define SSE_NATIVE_STOP_TOOLS_JSON ${JSON.stringify(JSON.stringify(tools))}`);
-  for (const [name, macro] of [["SSE.exe", "EXE"], ["Dm.dll", "DM"], ["Qt6Core.dll", "QT_CORE"],
+  for (const [name, macro] of [["SSE.exe", "EXE"], ["Dm.dll", "DM"], ["DMBasicServices.dll", "DM_BASIC"], ["Qt6Core.dll", "QT_CORE"],
     ["Qt6Gui.dll", "QT_GUI"], ["Qt6Widgets.dll", "QT_WIDGETS"]]) {
     lines.push(`#define SSE_NATIVE_${macro}_SHA256 "${binding.sha256[name]}"`);
   }

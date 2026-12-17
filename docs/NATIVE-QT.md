@@ -707,10 +707,15 @@ weder wiederholt noch durch eine Gegenänderung verdeckt; unsichere Zustände me
 
 ## Speichern
 
-Für `save` muss der aktuelle vollständige Pfad aus dem Titel oder der
-Qt-Dokumenteigenschaft hervorgehen. Ein Startargument allein reicht auch
-bei passendem Dateinamen und Hash nicht. Bei gekürztem Titel ohne aktuellen
-Qt-Pfad, offener Suche, Korrekturen und Fällen mit vorhandenem oder
+Für `save` muss der aktuelle vollständige Pfad aus dem Titel, der
+Qt-Dokumenteigenschaft oder dem Datenmodell von SSE hervorgehen. Ein
+Startargument allein reicht auch bei passendem Dateinamen und Hash nicht.
+SSE setzt die Qt-Dokumenteigenschaft nicht. Die [Brücke](../native/qt/bridge-model-file.h)
+liest deshalb über exportierte, nur lesende Zugriffe von `Dm.dll` und
+`DMBasicServices.dll` den Dateinamen, den das Modell für den offenen Fall
+führt. Der Lader prüft beide Bibliotheken über ihren SHA-256-Wert. Ist das
+Modell nicht lesbar, liefert die Brücke keinen Beleg. Bei gekürztem Titel
+ohne Pfadbeleg, offener Suche, Korrekturen und Fällen mit vorhandenem oder
 unbekanntem Übermittlungsstatus gilt weiterhin der Worker-Vertrag.
 Die API prüft den Vorher-Hash und den stabilen Dateistand. Der GUI-Thread
 bindet den Schalter „Sichern“ an Hauptfenster, Fall und Seite und vergleicht

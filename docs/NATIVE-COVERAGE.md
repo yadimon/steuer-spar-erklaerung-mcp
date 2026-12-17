@@ -197,9 +197,11 @@ und Transportquittungen sind gemeinsame Infrastruktur.
   Erläuterungskennzeichen sowie Summen über alle Treffer. `scope: "commands"`
   liest bekannte Werkzeuge und bereits angelegte Navigationsaktionen.
 - `save` bindet eine vorhandene Datei an den aktuellen vollständigen Pfad,
-  den Hash und den Schalter „Sichern“. Gekürzte Titel ohne aktuellen
-  Qt-Dateipfad, geöffnete Suche, Korrekturaufträge und Fälle mit vorhandenem
-  oder unklarem Übermittlungsvermerk bleiben beim Worker.
+  den Hash und den Schalter „Sichern“. Bei gekürztem Titel belegt der
+  Dateiname aus dem Datenmodell von SSE den aktuellen Pfad. Fehlt dieser
+  Beleg, bleiben gekürzte Titel beim Worker, ebenso geöffnete Suche,
+  Korrekturaufträge und Fälle mit vorhandenem oder unklarem
+  Übermittlungsvermerk.
 - `menu` liest ohne Namen und ohne `alle: true` die Menüleiste. Ein eindeutig
   benanntes, freigegebenes Menü bleibt nach dem Lesen offen. `alle: true`
   liest die zulässigen Hauptmenüs der Reihe nach und schließt jedes wieder.
