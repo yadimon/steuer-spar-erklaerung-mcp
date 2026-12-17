@@ -39,7 +39,7 @@ async function trial(op, args, ...script) {
 assert.equal((await trial("dismiss", idle, inventory(main))).geschlossen, 0);
 assert.equal(await trial("dismiss", idle, inventory(main, { ...tool, title: "ELSTER" })), undefined);
 assert.equal(await trial("dismiss", idle, inventory(main, { ...tool, w: 1000 })), undefined);
-assert.equal(await trial("window_close", { ...target, titleFingerprint: textSha256("BelegManager") }), undefined);
+assert.equal(await trial("window_close", { ...target, titleFingerprint: textSha256("ELSTER") }), undefined);
 assert.equal(await trial("window_close", { ...target, pid: 123 }), undefined);
 assert.equal(await trial("window_close", { ...target, hwnd: 42 }, before), undefined);
 assert.equal(await trial("window_close", target, inventory(main, { ...tool, class: "#32770" })), undefined);
@@ -67,3 +67,25 @@ const lost = await tryQtNativeAuxiliary("window_close", target, { qtNativeClient
 } }, 3000, undefined, profile);
 assert.equal(lost.retryable, false);
 assert.equal(lost.outcomeUnknown, true);
+
+// The receipt manager is the one tool window SSE runs application-modal and
+// full-size. Only the exact window_close may close it; dismiss never does.
+const manager = { ...main, hwnd: 84, order: 1, title: "BelegManager", class: "Qt692QWindow", w: 3400, h: 1800 };
+const managerTarget = { ...target, titleFingerprint: textSha256(manager.title) };
+const managerClient = (...script) => async () => ({ binding: main,
+  request(command) { const [expected, result] = script.shift(); assert.equal(command, expected);
+    return { result: { ok: true, controllerBound: true, ...result }, durationMs: 1 }; },
+  requestAcknowledged(command, input) { assert.equal(command, "auxiliary_close"); assert.deepEqual(input.windows, [main, manager]);
+    const [expected, result] = script.shift(); assert.equal(command, expected);
+    return { result: { ok: true, controllerBound: true, ...result }, durationMs: 1, receiptAcknowledged: true }; } });
+const managerBefore = inventory(main, manager);
+const closedManager = await tryQtNativeAuxiliary("window_close", managerTarget,
+  { qtNativeClientFor: managerClient(managerBefore, state, accepted, gone, inventory(main)) }, 3000, undefined, profile);
+assert.equal(closedManager.windowId, "receiptManager");
+assert.equal(closedManager.windowRole, "nonmodal-tool-window");
+assert.equal(closedManager.closed, true);
+assert.equal(closedManager.backend, "qt");
+assert.equal(await tryQtNativeAuxiliary("dismiss", idle, { qtNativeClientFor: managerClient(managerBefore) },
+  3000, undefined, profile), undefined);
+assert.equal(await tryQtNativeAuxiliary("window_close", managerTarget,
+  { qtNativeClientFor: managerClient(inventory(main, { ...manager, class: "Qt692QWindowToolSaveBits" })) }, 3000, undefined, profile), undefined);

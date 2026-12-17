@@ -119,7 +119,7 @@ und Transportquittungen sind gemeinsame Infrastruktur.
 | `list_cases` | Dateien und API | Nicht umgestellt | funktional belegt |
 | `make_working_copy` | Dateien und API | Nicht umgestellt | funktional belegt |
 | `menu` | Felder und Bedienung | **Qt optional** (Menüleiste, einzelnes Menü und `alle` mit Freigabeprüfung) | funktional belegt |
-| `menu_click` | Felder und Bedienung | **Qt optional** (zwei Einträge im offenen Menü „Extras“) | funktional belegt |
+| `menu_click` | Felder und Bedienung | **Qt optional** (drei Einträge im offenen Menü „Extras“) | funktional belegt |
 | `menu_close` | Felder und Bedienung | **Qt optional** (gebundenes Menü oder bestätigte Abwesenheit) | funktional belegt |
 | `page` | Seite und Navigation | **Qt optional** | funktional belegt |
 | `page_objects` | Dateien und API | Nicht umgestellt | funktional belegt |
@@ -204,10 +204,12 @@ und Transportquittungen sind gemeinsame Infrastruktur.
   benanntes, freigegebenes Menü bleibt nach dem Lesen offen. `alle: true`
   liest die zulässigen Hauptmenüs der Reihe nach und schließt jedes wieder.
   `menu_close` prüft, dass kein Menü mehr offen ist. `menu_click` unterstützt
-  „Steuerprüfer“ und „Werte-Info Strg+F8“ im bereits geöffneten Menü „Extras“.
+  „Steuerprüfer“, „Werte-Info Strg+F8“ und „BelegManager“ im bereits
+  geöffneten Menü „Extras“.
   `get_value` mit `selectorNamespace: "uia"` verwendet den Worker.
 - `window_close` und `dismiss` können ein eindeutig gebundenes, nichtmodales
-  Tipps- oder Vergleichsfenster schließen. `dismiss` kann auch bestätigen,
+  Tipps- oder Vergleichsfenster schließen. `window_close` schließt zusätzlich
+  den exakt adressierten BelegManager. `dismiss` kann auch bestätigen,
   dass kein Nebenfenster offen ist. Andere Fensterkonstellationen benötigen
   den Worker.
 - Bei einer eindeutig gebundenen modalen Prüfungswarnung können

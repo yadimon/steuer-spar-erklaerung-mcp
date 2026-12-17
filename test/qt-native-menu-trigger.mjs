@@ -93,3 +93,52 @@ for (const [options, kind, expected] of [
   assert.equal(result.outcomeUnknown, true);
   assert.equal(result.retryable, false);
 }
+
+// SSE builds the receipt manager as an application-modal window inside the
+// triggered slot. The bridge posts that trigger; the outcome comes from the
+// complete inventory and a dirty read that admits exactly that modal title.
+{
+  const receipts = { name: "BelegManager", rid: "42.77.4.13", on: true, commandId: 5 };
+  const manager = { pid: binding.pid, hwnd: 91, title: "BelegManager", class: "Qt692QWindow",
+    x: 190, y: 140, w: 3400, h: 1800, order: 1, minimized: false, hung: false };
+  const busy = { ok: false, code: "GUI_QUEUE_TIMEOUT", error: "Busy.", mutationAttempted: false, outcomeUnknown: false };
+  const popup = { ...opened, popupCount: 1 };
+  async function managerTrial(results) {
+    const states = [popup, { ...popup, entries: [entry, receipts] }];
+    const script = [windows([plain], 3), page([save]), ...results];
+    const calls = [], snapshots = [];
+    const client = {
+      binding: { ...binding, desktop: "Synthetic" },
+      extensionsAvailable: { menuTrigger: true },
+      async request(op, args) {
+        calls.push(op);
+        if (op === "accessibility_snapshot") snapshots.push(args);
+        const data = op === "window_context" ? { boundMain: true, unique: true, windows: [binding],
+          title: main.title, inputTick: 21, exactLaunchCase: false, windowCaseMatch: null }
+          : op === "menu_state" ? states.shift() : script.shift();
+        return { result: data.ok === false ? data : { ok: true, controllerBound: true, mutationAttempted: false, ...data }, durationMs: 1 };
+      },
+      async requestAcknowledged(op) {
+        calls.push(op);
+        return { receiptAcknowledged: true, durationMs: 1, result: { ok: true, controllerBound: true, mutationAttempted: true,
+          menuProtocol: 1, action: op, menuId: extras.menuId, rid: extras.rid, entry: receipts, deferred: true } };
+      },
+    };
+    const result = await tryQtNativeMenu("menu_click", { name: receipts.name, waitMs: 1000 }, { qtNativeClient: client },
+      5000, undefined, profile);
+    return { calls, result, snapshots };
+  }
+  const managerWindows = { windows: [main, manager], untitledWindows: [overlay], visibleWindowCount: 3, productWindowCount: 3 };
+  const opened1 = await managerTrial([busy, managerWindows, page([save])]);
+  assert.deepEqual(opened1.calls, [...dispatch, "window_inventory", "window_inventory", "accessibility_snapshot"]);
+  assert.equal(opened1.result.verified, true);
+  assert.equal(opened1.result.ausgeloest, "BelegManager");
+  assert.equal(opened1.result.method, "qt-action-trigger");
+  assert.equal(opened1.snapshots.at(-1).allowedModalTitle, "BelegManager");
+  const dirtied = await managerTrial([managerWindows, page([{ ...save, on: true }])]);
+  assert.equal(dirtied.result.kind, "postcondition-failed");
+  assert.equal(dirtied.result.outcomeUnknown, true);
+  const unknown = await managerTrial([{ ...busy, outcomeUnknown: true }]);
+  assert.equal(unknown.result.kind, "GUI_QUEUE_TIMEOUT");
+  assert.equal(unknown.result.outcomeUnknown, true);
+}

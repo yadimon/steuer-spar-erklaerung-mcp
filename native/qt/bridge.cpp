@@ -273,7 +273,8 @@ static Json execute(const Json &request) {
         return {{"ok", false}, {"code", "RECOVERY_REQUIRED"}, {"mutationAttempted", false},
             {"error", "A previous session lost confirmation of a mutation; inspect the current state before further writes"}};
     }
-    if (isMutation(op) && op != "warning_dismiss" && (op == "accessibility_action" ? accessibilityActionObstructed(root, request)
+    // auxiliary_close admits only the exact modal receipt manager as its own target.
+    if (isMutation(op) && op != "warning_dismiss" && op != "auxiliary_close" && (op == "accessibility_action" ? accessibilityActionObstructed(root, request)
         : (!root->isEnabled() || QApplication::activeModalWidget()))) {
         return noMutationError("window-obstructed", "The bound window is disabled or blocked by a modal dialog");
     }

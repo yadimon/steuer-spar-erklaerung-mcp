@@ -786,11 +786,21 @@ nur das gebundene aktive Menü, falls ein angegebener Name dazu passt.
 Erfolg verlangt, dass anschließend kein Popup mehr sichtbar ist.
 
 `menu_click` unterstützt im offenen Menü „Extras“ ausschließlich die
-exakten Einträge „Steuerprüfer“ und „Werte-Info Strg+F8“. Das zugehörige
+exakten Einträge „Steuerprüfer“, „Werte-Info Strg+F8“ und „BelegManager“. Das zugehörige
 Werkzeug muss geschlossen sein. Die [Menüaktion](../src/qt-native-menu-trigger.ts)
 benötigt genau einen aktiven, gebundenen Eintrag. Nach dem Auslösen prüft
 die API das geschlossene Menü, das neu sichtbare Werkzeug, unveränderte
 Nebenfenster und den Speicherstatus. Andere Einträge behalten den Worker-Weg.
+
+SSE baut den BelegManager innerhalb des ausgelösten Befehls als
+anwendungsmodales Fenster auf und bleibt dabei länger im Befehl, als eine
+Brückenanfrage dauern darf. Die Brücke stellt diesen einen Befehl deshalb in
+die Ereigniswarteschlange und prüft die Bindung beim Ausführen erneut. Den
+Ausgang belegen danach das vollständige Fensterinventar und der
+Speicherstatus des Hauptfensters, den die Brücke trotz des modalen
+BelegManagers lesen darf. Eine Leseanfrage, die vor ihrer Ausführung
+abgebrochen wurde, weil SSE den BelegManager noch aufbaut, wird bis zum Ende
+von `waitMs` wiederholt.
 
 Die [Menübrücke](../native/qt/bridge-menu.h) prüft Qt-Menü, Popup-Fenster
 und gegebenenfalls Schatten zusammen. Sie sendet keine Tasten und holt SSE
@@ -801,6 +811,9 @@ Menüprotokoll ausdrücklich als nicht unterstützt meldet.
 
 `window_close` und `dismiss` dürfen über Qt genau ein nichtmodales Fenster
 „Steuer-Spar-Tipps“ oder das Vergleichsfenster der Werte-Info schließen.
+`window_close` schließt außerdem den exakt adressierten BelegManager. Er ist
+das einzige modale Fenster, das die Brücke schließt, und nur, wenn er selbst
+das aktive modale Fenster ist. `dismiss` lässt den BelegManager stehen.
 `window_close` bindet PID und Fensterhandle sowie Titel oder Titelfingerabdruck.
 `dismiss` kann auch bestätigen, dass kein Nebenfenster offen ist.
 Mehrere Nebenfenster und andere Dialogtypen bleiben beim Worker.

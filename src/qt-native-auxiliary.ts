@@ -19,7 +19,18 @@ function inspect(inventory: Inventory, client: QtNativeClient) {
   return { main, others: windows.filter(w => w !== main && !isSystemOverlay(w)), overlays: all.filter(isSystemOverlay).length };
 }
 
+const RECEIPT_MANAGER_TITLE = "BelegManager";
+
 function policy(target: QtProcessWindow, profile: ProductProfile) {
+  if (target.title === RECEIPT_MANAGER_TITLE) {
+    // Like the worker's WM_CLOSE: the manager owns no unsaved editor state
+    // that a close event could discard without its own confirmation dialog.
+    const rule = profile.pageObjectsCatalog.windows.receiptManager as Record<string, unknown> | undefined;
+    if (rule?.title !== target.title || rule.role !== "nonmodal-tool-window" || rule.closePolicy !== "allow-exact-nonmodal-close"
+      || typeof rule.classPattern !== "string" || !new RegExp(rule.classPattern, "u").test(target.class)
+      || target.w <= 0 || target.h <= 0) return;
+    return { windowId: "receiptManager", windowRole: "nonmodal-tool-window" };
+  }
   const tips = target.title === TIPS_TITLE;
   if (!tips && target.title !== WERTE_INFO_TITLE) return;
   if (!/^Qt\d+QWindow(?:Icon|ToolSaveBits)?$/u.test(target.class) || target.w <= 0 || target.h <= 0
@@ -58,7 +69,8 @@ async function run(read: PageRead, exact: boolean, args: Readonly<Record<string,
   const target = scope.others[0];
   if (!target) return exact ? undefined : dismissed(0, scope.overlays, before.visibleWindowCount);
   const rule = policy(target, read.profile);
-  if (!rule || (exact && (args.pid !== target.pid || args.hwnd !== target.hwnd))) return;
+  if (!rule || (!exact && rule.windowId === "receiptManager")
+    || (exact && (args.pid !== target.pid || args.hwnd !== target.hwnd))) return;
   const { pid, hwnd, title } = target;
   const titleFingerprint = textSha256(title);
   if (exact && (typeof args.titleFingerprint === "string" ? titleFingerprint !== args.titleFingerprint.toUpperCase() : title !== args.expectedTitle))
@@ -97,7 +109,7 @@ export async function tryQtNativeAuxiliary(
   timeoutMs: number, signal: AbortSignal | undefined, profile: ProductProfile,
 ): Promise<WorkerResult | undefined> {
   const start = performance.now(), exact = operation === "window_close";
-  if (exact && ![TIPS_TITLE, WERTE_INFO_TITLE].some(title => typeof args.titleFingerprint === "string"
+  if (exact && ![TIPS_TITLE, WERTE_INFO_TITLE, RECEIPT_MANAGER_TITLE].some(title => typeof args.titleFingerprint === "string"
     ? textSha256(title) === args.titleFingerprint.toUpperCase() : args.expectedTitle === title)) return;
   let read: PageRead | undefined;
   try {

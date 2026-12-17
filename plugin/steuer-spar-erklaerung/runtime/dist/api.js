@@ -33605,12 +33605,24 @@ async function observe5(session, { popupHwnd, popupCount }) {
   const others = inventory2.windows.filter((w) => w !== popup && w.hwnd !== binding.hwnd && !isSystemOverlay(w));
   const tools = others.filter((w) => w.title === WERTE_INFO_TITLE && w.w <= 900 && w.h <= 700);
   const tips = others.filter((w) => w.title === TIPS_TITLE && w.w <= 850 && w.h <= 650);
-  requireMenu(inventory2.windows.some((w) => w.hwnd === binding.hwnd) && tools.length <= 1 && tips.length <= 1 && tools.length + tips.length === others.length, "dialog-open", "Unerwartetes Fenster beim Menüaufruf.");
+  const managers = others.filter((w) => w.title === receipts && /^Qt\d+QWindow$/u.test(w.class) && w.w > 0 && w.h > 0);
+  requireMenu(
+    inventory2.windows.some((w) => w.hwnd === binding.hwnd) && tools.length <= 1 && tips.length <= 1 && managers.length <= 1 && tools.length + tips.length + managers.length === others.length,
+    "dialog-open",
+    "Unerwartetes Fenster beim Menüaufruf."
+  );
+  const counts = { tool: tools[0]?.hwnd, tip: tips[0]?.hwnd, manager: managers[0]?.hwnd, count: inventory2.productWindowCount };
+  if (managers.length) {
+    const state = await receiptDirtyState(read.client, binding.hwnd, receipts, read.budget(), read.signal);
+    if (state.error) throw new QtNativeTransportError(String(state.error.error), String(state.error.kind));
+    read.nativeDurationMs += state.durationMs;
+    return { dirty: state.dirty, checker: void 0, ...counts };
+  }
   const { own: own2 } = splitWindowScope((await read.snapshot()).nodes);
   const dirty = findContainerNode(own2, ".MainToolBar.tb_sichern", "Button")?.on;
   const trees = own2.filter((n) => n.type === "Tree" && n.aid.endsWith(CHECKER_TREE_SUFFIX));
   requireMenu(typeof dirty === "boolean" && trees.length <= 1, "stale", "Speicherzustand oder Prüferbaum ist nicht eindeutig.");
-  return { dirty, checker: trees.length === 1, tool: tools[0]?.hwnd, tip: tips[0]?.hwnd, count: inventory2.productWindowCount };
+  return { dirty, checker: trees.length === 1, ...counts };
 }
 async function activateExtra(session, before, name2, waitMs) {
   const menu2 = before.menus.find((item3) => item3.rid === before.activeRid);
@@ -33628,21 +33640,33 @@ async function activateExtra(session, before, name2, waitMs) {
     "Der aktive Eintrag ist nicht eindeutig an eine unterstützte Qt-Aktion gebunden."
   );
   const start = await observe5(session, after);
-  requireMenu(name2 === checker ? !start.checker : !start.tool, "precondition-failed", "Das Werkzeug ist bereits geöffnet.");
+  const opened = (state) => name2 === checker ? state.checker : name2 === receipts ? !!state.manager : !!state.tool;
+  requireMenu(!opened(start), "precondition-failed", "Das Werkzeug ist bereits geöffnet.");
   requireMenu(session.read.budget() > waitMs + 100, "timeout", "Zeitbudget für Menüaktion und Rücklesung zu klein.");
   await session.trigger(menu2, after, entry2, start.dirty);
   const until = performance.now() + waitMs;
   const settleBy = Math.min(until, performance.now() + 500);
   for (; ; ) {
-    const state = await session.observeClosure(settleBy);
-    requireMenu(!state.popupCount, "postcondition-failed", "Menü blieb nach der Aktion offen.");
-    const end2 = await observe5(session, state);
+    let end2;
+    try {
+      if (name2 === receipts) {
+        end2 = await observe5(session, { popupHwnd: 0, popupCount: 0 });
+      } else {
+        const state = await session.observeClosure(settleBy);
+        requireMenu(!state.popupCount, "postcondition-failed", "Menü blieb nach der Aktion offen.");
+        end2 = await observe5(session, state);
+      }
+    } catch (error62) {
+      if (name2 !== receipts || !(error62 instanceof QtNativeTransportError) || error62.outcomeUnknown || !retryKinds.has(error62.kind) || performance.now() >= until) throw error62;
+      await delay9(Math.min(40, session.read.budget()), void 0, { signal: session.read.signal });
+      continue;
+    }
     requireMenu(
-      end2.dirty === start.dirty && end2.tip === start.tip && (name2 === checker ? end2.tool === start.tool : end2.checker === start.checker),
+      end2.dirty === start.dirty && end2.tip === start.tip && (name2 === checker || name2 === receipts || end2.checker === start.checker) && (name2 === values2 || end2.tool === start.tool) && (name2 === receipts || end2.manager === start.manager),
       "postcondition-failed",
       "Unerwartete Änderung nach der Menüaktion."
     );
-    if (name2 === checker ? end2.checker : !!end2.tool)
+    if (opened(end2))
       return {
         ok: true,
         ausgeloest: name2,
@@ -33660,15 +33684,19 @@ async function activateExtra(session, before, name2, waitMs) {
     await delay9(Math.min(40, session.read.budget()), void 0, { signal: session.read.signal });
   }
 }
-var checker, values2, supportedExtra;
+var checker, values2, receipts, retryKinds, supportedExtra;
 var init_qt_native_menu_trigger = __esm({
   "src/qt-native-menu-trigger.ts"() {
     "use strict";
+    init_qt_native_client();
     init_qt_native_menu_session();
+    init_qt_native_receipts();
     init_qt_native_projections();
     checker = "Steuerprüfer";
     values2 = "Werte-Info Strg+F8";
-    supportedExtra = (name2) => name2 === checker || name2 === values2;
+    receipts = "BelegManager";
+    retryKinds = /* @__PURE__ */ new Set(["GUI_QUEUE_TIMEOUT", "GUI_PREPARATION_CANCELLED", "precondition-failed", "dialog-open"]);
+    supportedExtra = (name2) => name2 === checker || name2 === values2 || name2 === receipts;
   }
 });
 
@@ -34325,6 +34353,11 @@ function inspect(inventory2, client) {
   return { main: main2, others: windows.filter((w) => w !== main2 && !isSystemOverlay(w)), overlays: all.filter(isSystemOverlay).length };
 }
 function policy(target2, profile) {
+  if (target2.title === RECEIPT_MANAGER_TITLE) {
+    const rule2 = profile.pageObjectsCatalog.windows.receiptManager;
+    if (rule2?.title !== target2.title || rule2.role !== "nonmodal-tool-window" || rule2.closePolicy !== "allow-exact-nonmodal-close" || typeof rule2.classPattern !== "string" || !new RegExp(rule2.classPattern, "u").test(target2.class) || target2.w <= 0 || target2.h <= 0) return;
+    return { windowId: "receiptManager", windowRole: "nonmodal-tool-window" };
+  }
   const tips = target2.title === TIPS_TITLE;
   if (!tips && target2.title !== WERTE_INFO_TITLE) return;
   if (!/^Qt\d+QWindow(?:Icon|ToolSaveBits)?$/u.test(target2.class) || target2.w <= 0 || target2.h <= 0 || target2.w > (tips ? 850 : 900) || target2.h > (tips ? 650 : 700)) return;
@@ -34357,7 +34390,7 @@ async function run2(read, exact, args) {
   const target2 = scope.others[0];
   if (!target2) return exact ? void 0 : dismissed(0, scope.overlays, before.visibleWindowCount);
   const rule = policy(target2, read.profile);
-  if (!rule || exact && (args.pid !== target2.pid || args.hwnd !== target2.hwnd)) return;
+  if (!rule || !exact && rule.windowId === "receiptManager" || exact && (args.pid !== target2.pid || args.hwnd !== target2.hwnd)) return;
   const { pid: pid7, hwnd: hwnd4, title } = target2;
   const titleFingerprint = textSha256(title);
   if (exact && (typeof args.titleFingerprint === "string" ? titleFingerprint !== args.titleFingerprint.toUpperCase() : title !== args.expectedTitle))
@@ -34389,7 +34422,7 @@ async function run2(read, exact, args) {
 }
 async function tryQtNativeAuxiliary(operation, args, dependencies, timeoutMs, signal, profile) {
   const start = performance.now(), exact = operation === "window_close";
-  if (exact && ![TIPS_TITLE, WERTE_INFO_TITLE].some((title) => typeof args.titleFingerprint === "string" ? textSha256(title) === args.titleFingerprint.toUpperCase() : args.expectedTitle === title)) return;
+  if (exact && ![TIPS_TITLE, WERTE_INFO_TITLE, RECEIPT_MANAGER_TITLE].some((title) => typeof args.titleFingerprint === "string" ? textSha256(title) === args.titleFingerprint.toUpperCase() : args.expectedTitle === title)) return;
   let read;
   try {
     const client = dependencies.qtNativeClient ?? await dependencies.qtNativeClientFor(exact ? {} : args, timeoutMs, signal);
@@ -34417,12 +34450,14 @@ async function tryQtNativeAuxiliary(operation, args, dependencies, timeoutMs, si
     };
   }
 }
+var RECEIPT_MANAGER_TITLE;
 var init_qt_native_auxiliary = __esm({
   "src/qt-native-auxiliary.ts"() {
     "use strict";
     init_qt_native_client();
     init_qt_native_extra_common();
     init_qt_native_projections();
+    RECEIPT_MANAGER_TITLE = "BelegManager";
   }
 });
 

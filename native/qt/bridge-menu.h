@@ -80,7 +80,8 @@ static bool profiledExtra(QAction *command, const std::string &label) {
         || menuTransmission(command->text())) return false;
     const auto text = command->text().remove('&').section('\t', 0, 0).trimmed();
     return (label == "Werte-Info Strg+F8" && text == QStringLiteral("Werte-Info"))
-        || (label == "Steuerprüfer" && text == QStringLiteral("Steuerprüfer"));
+        || (label == "Steuerprüfer" && text == QStringLiteral("Steuerprüfer"))
+        || (label == "BelegManager" && text == QStringLiteral("BelegManager"));
 }
 static Json menuEntries(QPointer<QMenu> menu, std::uint64_t hwnd, int limit, QPointer<QAction> *chosen = nullptr,
                         const std::string &targetRid = {}) {
@@ -108,7 +109,7 @@ static Json menuEntries(QPointer<QMenu> menu, std::uint64_t hwnd, int limit, QPo
         bytes += name.size() + rid.size();
         if (!seen.insert(rid).second || bytes > 512 * 1024) throw std::runtime_error("Invalid popup item identity or size");
         Json entry = {{"name", name}, {"on", !state.disabled}, {"rid", rid}};
-        if (!state.disabled && (name == "Werte-Info Strg+F8" || name == "Steuerprüfer")) {
+        if (!state.disabled && (name == "Werte-Info Strg+F8" || name == "Steuerprüfer" || name == "BelegManager")) {
             const auto rect = item->rect();
             auto *action = rect.isEmpty() ? nullptr : menu->actionAt(menu->mapFromGlobal(rect.center()));
             if (profiledExtra(action, name) && menu->actions().count(action) == 1) {
@@ -262,7 +263,18 @@ static Json qtMenu(QWidget *root, const Json &request, const std::string &op) {
             || !dirtyMatches() || objectId(command) != request.at("entry").at("commandId"))
             throw std::runtime_error("Menu command changed while closing the popup");
         result["entry"] = request.at("entry");
-        command->trigger();
+        if (label == "BelegManager") {
+            // SSE builds the receipt manager inside the triggered slot and can
+            // stay there beyond the GUI request bound. Post the trigger so this
+            // receipt returns first; the posted event re-checks the binding and
+            // the caller proves the outcome from the window inventory.
+            const QPointer<QAction> queued(command);
+            if (!QMetaObject::invokeMethod(command, [queued, label] {
+                    if (queued && profiledExtra(queued, label)) queued->trigger();
+                }, Qt::QueuedConnection))
+                throw std::runtime_error("The receipt-manager command could not be posted");
+            result["deferred"] = true;
+        } else command->trigger();
     }
     return result;
 }
