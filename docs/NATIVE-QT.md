@@ -692,6 +692,22 @@ Ohne beweisbaren Abschluss meldet die API `cleanupRequired`. Die interaktive
 Belegfreigabe und die Profilgrenzen gelten auch für diesen Pfad. Ein innerhalb
 des Worker-Batchs ausgeführtes Upsert verwendet weiterhin dessen bestehenden Pfad.
 
+`receipt_manager_import` prüft Endung, PDF-Kopf und SHA-256 der Quelldatei sowie
+Liste, Zähler, Entwurfsfreiheit, Fenstermenge und Dirty-State, bevor es etwas
+auslöst. Danach drückt es im GUI-Thread die katalogisierten Schaltflächen
+„Neuer Beleg“ und „Datei auswählen“. Den dadurch geöffneten nativen
+Öffnen-Dialog bedient die Brücke im SSE-Prozess: Sie verlangt genau einen
+sichtbaren Dialog dieses Prozesses mit profiliertem Titel, dem BelegManager als
+Besitzer, Dateiname-Beschriftung und Öffnen-Schalter, setzt den exakten Pfad,
+liest ihn zurück und stellt Öffnen erst danach in die Nachrichtenschlange.
+Erfolg verlangt einen geschlossenen Dialog, die Vorschauseite mit Bild statt
+der Auswahlseite, genau einen neuen Entwurf, unveränderte übrige Belege,
+Fenstermenge und Dirty-State sowie eine unveränderte Quelldatei, jeweils in
+zwei Beobachtungen. Scheitert der Ablauf bei offenem Dialog, bricht die Brücke
+genau diesen Dialog ab; der Entwurf wird gemeldet und nie automatisch erneut
+angelegt. Der Weg braucht weder Vordergrund noch physische Eingabe und
+funktioniert auch auf dem versteckten Desktop.
+
 `receipt_manager_link` bindet Zielseite, Start- und Footertext sowie die vollständige
 Belegliste ohne Entwürfe. Jede binäre Checkboxänderung prüft im GUI-Thread das
 unveränderte Fenster, die exakte Zeile und den alten Modellzustand, bevor sie

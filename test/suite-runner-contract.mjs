@@ -77,6 +77,7 @@ const expectedNames = [
   "tracked-rollback-display",
   "qt-native-receipt-update",
   "qt-native-receipt-link",
+  "qt-native-receipt-import",
   "qt-native-classification-options",
   "qt-native-classify",
   "qt-native-goto",

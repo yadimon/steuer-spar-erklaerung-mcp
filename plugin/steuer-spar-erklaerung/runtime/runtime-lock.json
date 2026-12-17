@@ -18,8 +18,8 @@
     },
     {
       "path": "dist/api.js",
-      "sha256": "d9ea6f281ea95dfdf0d651b52620e76156a479b3e3a64bd7bff5f2653b95df9a",
-      "size": 2193884
+      "sha256": "fb7bee1c74ee328764cdb052a9e0425db4990ac7c1404ed9092062e2ef6dcc89",
+      "size": 2213933
     },
     {
       "path": "dist/mcp.js",
@@ -208,8 +208,8 @@
     },
     {
       "path": "profiles/2025/page-objects.json",
-      "sha256": "f2b3c3933784b6d9ebf6cc5682f76b039aaa907142a64586f538abb5429dfdaa",
-      "size": 149413
+      "sha256": "edde5892880c58bb9ec11abb15e6dbc7516ddd7a3929b02d79d42ec5d4d41e08",
+      "size": 150023
     },
     {
       "path": "profiles/2025/profile.json",

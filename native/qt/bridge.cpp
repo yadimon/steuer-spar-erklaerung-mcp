@@ -78,7 +78,7 @@ static bool ownerAlive(const std::shared_ptr<NativeSession> &session) {
 static bool alwaysFenced(const std::string &op) {
     return op == "profiled_row_mutation" || op == "menu_trigger" || op == "warning_dismiss"
         || op == "page_scroll" || op == "tree_scroll" || op == "combo_select" || op == "navigation_go" || op == "navigation_reveal"
-        || op == "menu_open" || op == "menu_close" || op == "auxiliary_close"
+        || op == "menu_open" || op == "menu_close" || op == "auxiliary_close" || op == "file_dialog_open"
         || op == "checker_expand" || op == "checker_collapse";
 }
 static bool isMutation(const std::string &op) {
@@ -245,6 +245,7 @@ static Json tableCursorFocusBinding(QTableView *view, const Json &model);
 #include "bridge-scroll-probe.h"
 #include "bridge-accessibility-probe.h"
 #include "bridge-auxiliary.h"
+#include "bridge-file-dialog.h"
 
 static Json nativeWidgetScreenRect(QWidget *widget) {
     if (!widget || !boundRoot || !belongsTo(widget, boundRoot) || !widget->isVisible()) return nullptr;
@@ -273,8 +274,9 @@ static Json execute(const Json &request) {
         return {{"ok", false}, {"code", "RECOVERY_REQUIRED"}, {"mutationAttempted", false},
             {"error", "A previous session lost confirmation of a mutation; inspect the current state before further writes"}};
     }
-    // auxiliary_close admits only the exact modal receipt manager as its own target.
-    if (isMutation(op) && op != "warning_dismiss" && op != "auxiliary_close" && (op == "accessibility_action" ? accessibilityActionObstructed(root, request)
+    // auxiliary_close admits only the exact modal receipt manager as its own target;
+    // file_dialog_open addresses only the native dialog that is itself the modal.
+    if (isMutation(op) && op != "warning_dismiss" && op != "auxiliary_close" && op != "file_dialog_open" && (op == "accessibility_action" ? accessibilityActionObstructed(root, request)
         : (!root->isEnabled() || QApplication::activeModalWidget()))) {
         return noMutationError("window-obstructed", "The bound window is disabled or blocked by a modal dialog");
     }
@@ -314,6 +316,8 @@ static Json execute(const Json &request) {
         result = qtMenu(root, request, op);
     } else if (op == "auxiliary_state" || op == "auxiliary_close") {
         result = qtAuxiliary(root, request, op == "auxiliary_close");
+    } else if (op == "file_dialog_open") {
+        result = qtFileDialogOpen(request);
     } else if (op == "form_state") {
         result = qtFormState(root, request);
     } else if (op == "validation_preview") {

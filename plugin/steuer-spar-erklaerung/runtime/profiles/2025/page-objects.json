@@ -127,6 +127,16 @@
         "attachFile": {
           "automationIdSuffix": ".panel_asset.DetailPagePreview.panel_asset"
         },
+        "addFile": {
+          "automationIdSuffix": ".panel_asset.stackedWidget_assetPreview.page_selectAsset.btn_addFile",
+          "expectedName": "Datei auswählen"
+        },
+        "assetPreview": {
+          "automationIdSuffix": ".panel_asset.stackedWidget_assetPreview",
+          "selectPageAutomationIdSuffix": ".panel_asset.stackedWidget_assetPreview.page_selectAsset",
+          "previewPageAutomationIdSuffix": ".panel_asset.stackedWidget_assetPreview.page_preview",
+          "previewImageAutomationIdSuffix": ".panel_asset.stackedWidget_assetPreview.page_preview.previewContainer"
+        },
       "deleteReceipt": {
         "automationIdSuffix": ".btn_delete",
         "expectedName": "Löschen"
