@@ -39,6 +39,13 @@ export interface CsvExportDialog {
   buttons: CsvExportButton[]; texts: string[]; fingerprint: string;
 }
 
+export type Inventory = Awaited<ReturnType<typeof readProcessWindowInventory>>;
+export const listed = (inventory: Inventory) => [...inventory.windows, ...inventory.untitledWindows];
+/** Complete, own, responsive, and without popups: what a press may start from and a result may rest on. */
+export const settled = (inventory: Inventory, pid: number) => listed(inventory).length === inventory.visibleWindowCount
+  && listed(inventory).every(window => window.pid === pid && !window.hung && !/Popup|Shadow/iu.test(window.class))
+  && inventory.untitledWindows.every(isSystemOverlay);
+
 /**
  * Reproduces the worker's CSV-export descriptor: its two relative MSAA point
  * probes, read here as the Qt buttons under the same points. The worker binds

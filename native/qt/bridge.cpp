@@ -285,7 +285,7 @@ static Json execute(const Json &request) {
         result = {{"ok", true}, {"pid", GetCurrentProcessId()}, {"hwnd", config.window},
             {"qtVersion", qVersion()}, {"guiThread", true}, {"rootClass", root->metaObject()->className()},
             {"bridgeProtocol", 1}, {"creationTime", std::to_string(config.creationTime)},
-            {"capabilities", {{"checkerCardProtocol", 1}, {"menuTriggerProtocol", 1}, {"csvExportTriggerProtocol", 1},
+            {"capabilities", {{"checkerCardProtocol", 1}, {"menuTriggerProtocol", 1}, {"csvExportTriggerProtocol", 1}, {"exportFolderProtocol", 1},
                 {"tableFocusOnlyProtocol", 1}, {"tablePositionNumberProtocol", 1},
                 {"profiledRowMutationProtocol", 1}, {"profiledRowAddProtocol", 1}, {"tableTargetIdentityProtocol", 1}}},
             {"sessionGeneration", generation.load()}, {"ownerPid", config.ownerProcessId},
@@ -317,7 +317,7 @@ static Json execute(const Json &request) {
     } else if (op == "auxiliary_state" || op == "auxiliary_close") {
         result = qtAuxiliary(root, request, op == "auxiliary_close");
     } else if (op == "file_dialog_open") {
-        result = qtFileDialogOpen(request);
+        result = qtFileDialogOpen(root, request);
     } else if (op == "form_state") {
         result = qtFormState(root, request);
     } else if (op == "validation_preview") {

@@ -3,7 +3,7 @@ import type { WorkerResult } from "./api-contract.js";
 import { SSE_DIALOG_BUTTONS } from "./operation-schema-primitives.js";
 import type { ProductProfile } from "./product-profiles.js";
 import { QtNativeAcknowledgmentError, QtNativeTransportError, type QtNativeClient } from "./qt-native-client.js";
-import { csvExportProbe, isCsvExportTitle } from "./qt-native-csv-export.js";
+import { csvExportProbe, isCsvExportTitle, listed, settled, type Inventory } from "./qt-native-csv-export.js";
 import type { QtNativeExecutorDependencies } from "./qt-native-executor.js";
 import {
   isSystemOverlay, readProcessWindowInventory, TIPS_TITLE, transmissionName, WERTE_INFO_TITLE, type QtProcessWindow,
@@ -17,12 +17,6 @@ const CLOSE = "Schließen";
 const ARGUMENTS = new Set(["hwnd", "fingerprint", "button", "waitMs"]);
 const canonical = (name: string) => SSE_DIALOG_BUTTONS.find(button => button.toLowerCase() === name.toLowerCase());
 
-type Inventory = Awaited<ReturnType<typeof readProcessWindowInventory>>;
-const listed = (inventory: Inventory) => [...inventory.windows, ...inventory.untitledWindows];
-/** Complete, own, responsive, and without popups: what a press may start from and a result may rest on. */
-const settled = (inventory: Inventory, pid: number) => listed(inventory).length === inventory.visibleWindowCount
-  && listed(inventory).every(window => window.pid === pid && !window.hung && !/Popup|Shadow/iu.test(window.class))
-  && inventory.untitledWindows.every(isSystemOverlay);
 
 /** The single enabled Qt button the worker would choose for this answer. */
 function pressTarget(dialog: QtProcessWindow, nodes: readonly QtSnapshotNode[], button: string, fingerprint: string) {

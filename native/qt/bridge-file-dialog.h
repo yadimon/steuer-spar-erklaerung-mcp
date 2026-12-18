@@ -1,9 +1,10 @@
 #pragma once
 #include <commctrl.h>
 
-// Enters one exact absolute path into the native open dialog that a catalogued
-// Qt command of this process opened, then posts its own Open command. Only the
-// receipt manager owns such a dialog here; no other dialog or path is reachable.
+// Enters one exact absolute path into the native dialog that a catalogued Qt
+// command of this process opened, then posts its own default command. Only two
+// dialogs are reachable: the receipt manager's open dialog and the CSV export's
+// folder dialog, which the bound main window owns while the export window waits.
 static std::wstring fileDialogText(HWND window) {
     const auto length = GetWindowTextLengthW(window);
     if (length < 0 || length > 32767) return {};
@@ -19,22 +20,67 @@ static std::wstring withoutMnemonic(std::wstring text) {
     text.erase(std::remove(text.begin(), text.end(), L'&'), text.end());
     return text;
 }
-static Json qtFileDialogOpen(const Json &request) {
+// The folder dialog binds its folder editor and command by their native control IDs.
+static Json fileDialogSelectFolder(HWND dialog, const std::wstring &path) {
+    const auto label = withoutMnemonic(fileDialogText(GetDlgItem(dialog, 1090)));
+    const auto edit = GetDlgItem(dialog, 1152);
+    const auto select = GetDlgItem(dialog, IDOK);
+    if ((label != L"Ordner:" && label != L"Folder:") || !edit || fileDialogClass(edit) != L"Edit"
+        || !IsWindowVisible(edit) || !IsWindowEnabled(edit) || GetParent(edit) != dialog
+        || !select || fileDialogClass(select) != L"Button" || !IsWindowVisible(select) || !IsWindowEnabled(select))
+        return noMutationError("dialog-unmapped", "The folder dialog has no exact folder field and select command");
+    const auto selectText = withoutMnemonic(fileDialogText(select));
+    if (selectText != L"Ordner auswählen" && selectText != L"Select Folder")
+        return noMutationError("dialog-unmapped", "The folder dialog's default command is not Select Folder");
+    if (const auto denial = requireEditMutationPermit(); !denial.is_null()) return denial;
+    SendMessageW(edit, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(path.c_str()));
+    const auto shown = fileDialogText(edit);
+    Json result = {{"ok", true}, {"fileDialogProtocol", 1}, {"dialogHwnd", reinterpret_cast<std::uint64_t>(dialog)},
+        {"pathShown", shown == path}, {"openPosted", false}};
+    if (shown != path) {
+        result["ok"] = false; result["code"] = "postcondition-failed";
+        result["error"] = "The folder editor does not show the exact path";
+        return result;
+    }
+    // With focus in the editor the dialog treats its default command like Enter and
+    // opens the typed folder; focused on the command it selects it, as a click does.
+    SendMessageW(dialog, WM_NEXTDLGCTL, reinterpret_cast<WPARAM>(select), TRUE);
+    if (GetFocus() != select) {
+        result["ok"] = false; result["code"] = "postcondition-failed";
+        result["error"] = "The Select Folder command could not take the focus";
+        return result;
+    }
+    if (!PostMessageW(dialog, WM_COMMAND, MAKEWPARAM(IDOK, BN_CLICKED), reinterpret_cast<LPARAM>(select)))
+        return error("state-unknown", "The Select Folder command could not be posted");
+    result["openPosted"] = true;
+    return result;
+}
+static const wchar_t *const kExportFolderTitle = L"Ausgabe-Verzeichnis wählen";
+static Json qtFileDialogOpen(QWidget *root, const Json &request) {
     const auto title = QString::fromUtf8(request.at("expectedTitle").get<std::string>().c_str()).toStdWString();
     const auto ownerTitle = QString::fromUtf8(request.at("expectedOwnerTitle").get<std::string>().c_str());
     const auto owner = reinterpret_cast<HWND>(request.at("expectedOwnerHwnd").get<std::uint64_t>());
     const auto path = QString::fromUtf8(request.value("path", std::string()).c_str()).toStdWString();
     const bool cancel = request.value("cancel", false);
-    if (title != L"Öffnen" || ownerTitle != QStringLiteral("BelegManager"))
+    const bool folder = title == kExportFolderTitle;
+    if (!folder && (title != L"Öffnen" || ownerTitle != QStringLiteral("BelegManager")))
         return noMutationError("bad-args", "The file dialog request is outside its catalogued bound");
     if (!cancel && (path.size() < 4 || path.size() > 1024
         || path[1] != L':' || path[2] != L'\\' || path.find_first_of(L"\"*?<>|%") != std::wstring::npos
         || std::any_of(path.begin(), path.end(), [](wchar_t c) { return c < 0x20; })))
         return noMutationError("bad-args", "The file dialog request is outside its catalogued bound");
-    // The owner must be this process's exact visible receipt manager.
+    // The owner must be this process's exact visible receipt manager, or for the
+    // folder dialog the bound main window below one visible CSV export window.
     QPointer<QWidget> manager = QWidget::find(reinterpret_cast<WId>(owner));
-    if (!manager || !manager->isWindow() || !manager->isVisible() || manager->windowTitle() != ownerTitle)
-        return noMutationError("stale-window", "The receipt manager that owns the file dialog changed");
+    if (!manager || !manager->isWindow() || !manager->isVisible() || manager->windowTitle() != ownerTitle
+        || (folder && manager != root))
+        return noMutationError("stale-window", "The window that owns the file dialog changed");
+    if (folder) {
+        QPointer<QWidget> requester = QWidget::find(static_cast<WId>(request.value("expectedRequesterHwnd", std::uint64_t{0})));
+        if (!requester || requester == manager || !requester->isWindow() || !requester->isVisible()
+            || !requester->windowTitle().startsWith(QStringLiteral("Export für das Finanzamt (*.csv)")))
+            return noMutationError("stale-window", "The CSV export window that requested the folder changed");
+    }
     struct Search { std::vector<HWND> matches; const std::wstring *title; } search{{}, &title};
     EnumWindows([](HWND window, LPARAM data) -> BOOL {
         auto *state = reinterpret_cast<Search *>(data);
@@ -62,6 +108,7 @@ static Json qtFileDialogOpen(const Json &request) {
         return {{"ok", true}, {"fileDialogProtocol", 1}, {"dialogHwnd", reinterpret_cast<std::uint64_t>(dialog)},
             {"cancelPosted", true}};
     }
+    if (folder) return fileDialogSelectFolder(dialog, path);
     const auto label = withoutMnemonic(fileDialogText(GetDlgItem(dialog, 1090)));
     const auto combo = GetDlgItem(dialog, 1148);
     const auto open = GetDlgItem(dialog, IDOK);

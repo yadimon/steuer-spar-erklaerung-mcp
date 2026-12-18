@@ -106,7 +106,7 @@ und Transportquittungen sind gemeinsame Infrastruktur.
 | `dialog_list` | Felder und Bedienung | **Qt optional** (profilierte Warnung) oder **Win32 optional** (dialogfrei) | funktional belegt |
 | `dismiss` | Felder und Bedienung | **Qt optional** (kein oder ein profiliertes Nebenfenster) | funktional belegt |
 | `export_csv` | Dateien und API | **Qt optional** (gebundener Menüeintrag, Dialog mit Worker-Fingerprint) | funktional belegt |
-| `file_dialog_select` | Felder und Bedienung | Nicht umgestellt | funktional belegt |
+| `file_dialog_select` | Felder und Bedienung | **Qt optional** (nur Ordnerdialog des CSV-Exports) | funktional belegt |
 | `fill_fields` | Felder und Bedienung | **Qt optional** (vollständig profilierter Plan auf einer Seite) | funktional belegt |
 | `find` | Seite und Navigation | **Qt optional** | funktional belegt |
 | `get_value` | Felder und Bedienung | **Qt optional** (außer explizitem UIA-Zugriff) | funktional belegt |

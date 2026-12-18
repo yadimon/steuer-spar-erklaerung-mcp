@@ -17,6 +17,7 @@ import { tryQtNativeCheckerReset } from "./qt-native-checker-reset.js";
 import { tryQtNativeWarning } from "./qt-native-warning.js";
 import { tryQtNativeMenu } from "./qt-native-menus.js";
 import { tryQtNativeCsvExport } from "./qt-native-csv-export.js";
+import { tryQtNativeExportFolder } from "./qt-native-export-folder.js";
 import { tryQtNativePageButton } from "./qt-native-navigation-buttons.js";
 import { tryQtNativeAuxiliary } from "./qt-native-auxiliary.js";
 import { tryQtNativeField, tryQtNativeFillFields } from "./qt-native-public-fields.js";
@@ -41,6 +42,11 @@ function isProfiled(operation: SseApiOperation): operation is ProfiledOperation 
 
 type WorkerCall = (operation: SseApiOperation, args: Record<string, unknown>, timeoutMs: number | undefined,
   signal?: AbortSignal) => Promise<WorkerResult>;
+type ExportRoute = typeof tryQtNativeCsvExport;
+/** Worker operations whose configured arguments a Qt route may take first. */
+const EXPORT_ROUTES: Partial<Record<SseApiOperation, ExportRoute>> = {
+  export_csv: tryQtNativeCsvExport, file_dialog_select: tryQtNativeExportFolder,
+};
 
 /** Only validated public arguments reach these routes. A result, including a refusal, is always terminal. */
 export function createQtNativeRouting(
@@ -164,17 +170,18 @@ export function createQtNativeRouting(
   }
   const fillFields = enabled ? (actions: readonly { id: string; args: Record<string, unknown> }[], budget: number, signal?: AbortSignal) =>
     measure(() => tryQtNativeFillFields(actions, dependencies, budget, signal, profile)) : undefined;
-  // Runs inside the executor's export folder lifecycle. A declined Qt export
+  // Runs inside the executor's export folder lifecycle. A declined Qt route
   // leaves the worker only the remaining request budget.
   // Every other operation receives the worker's own promise, without added scheduling steps.
   function viaWorker(operation: SseApiOperation, args: Record<string, unknown>, timeoutMs: number | undefined,
     signal: AbortSignal | undefined, worker: WorkerCall): Promise<WorkerResult> {
-    return operation === "export_csv" && enabled ? csvExport(args, timeoutMs, signal, worker) : worker(operation, args, timeoutMs, signal);
+    const route = enabled ? EXPORT_ROUTES[operation] : undefined;
+    return route ? exportStep(route, operation, args, timeoutMs, signal, worker) : worker(operation, args, timeoutMs, signal);
   }
-  async function csvExport(args: Record<string, unknown>, timeoutMs: number | undefined, signal: AbortSignal | undefined,
-    worker: WorkerCall): Promise<WorkerResult> {
-    const operation = "export_csv", start = performance.now();
-    const native = await measure(() => tryQtNativeCsvExport(args, dependencies, timeoutMs ?? DEFAULT_OPERATION_TIMEOUT_MS, signal, profile));
+  async function exportStep(route: ExportRoute, operation: SseApiOperation, args: Record<string, unknown>,
+    timeoutMs: number | undefined, signal: AbortSignal | undefined, worker: WorkerCall): Promise<WorkerResult> {
+    const start = performance.now();
+    const native = await measure(() => route(args, dependencies, timeoutMs ?? DEFAULT_OPERATION_TIMEOUT_MS, signal, profile));
     return native ?? worker(operation, args, timeoutMs === undefined ? undefined
       : Math.max(1, Math.floor(timeoutMs - (performance.now() - start))), signal);
   }

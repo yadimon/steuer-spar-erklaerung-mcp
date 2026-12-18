@@ -894,6 +894,17 @@ Qt nicht; die Antwort meldet es zur frischen Lesung. Der Exportlink
 zugängliche Aktion. Er bleibt deshalb beim Worker, ebenso jede Antwort, die
 die Brücke vor dem Auslösen ablehnt.
 
+Den Ordnerdialog „Ausgabe-Verzeichnis wählen“ bedient
+`file_dialog_select` über den [Qt-Exportordner](../src/qt-native-export-folder.ts)
+ebenfalls ohne Mausklick. Die Brücke schreibt den exakten, leeren Zielordner
+in das Ordnerfeld des Dialogs und löst dessen Befehl „Ordner auswählen“ aus.
+Vorher legt sie den Fokus auf diesen Befehl. Mit dem Fokus im Feld würde der
+Dialog den Ordner nur öffnen, statt ihn auszuwählen. Der Dialog muss dem
+gebundenen Hauptfenster gehören, während genau ein CSV-Exportfenster wartet.
+Danach muss er innerhalb von `waitMs` verschwinden. Andere Datei- und
+Ordnerdialoge, ein nicht leerer Ordner und eine Brücke ohne
+`exportFolderProtocol` bleiben beim Worker.
+
 Die [Menübrücke](../native/qt/bridge-menu.h) prüft Qt-Menü, Popup-Fenster
 und gegebenenfalls Schatten zusammen. Sie sendet keine Tasten und holt SSE
 nicht in den Vordergrund. Auf dem interaktiven Desktop muss das Hauptfenster
