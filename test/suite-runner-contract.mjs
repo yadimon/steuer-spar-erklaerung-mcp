@@ -79,6 +79,7 @@ const expectedNames = [
   "qt-native-receipt-link",
   "qt-native-receipt-import",
   "receipt-bulk-upsert",
+  "qt-native-receipt-delete",
   "qt-native-classification-options",
   "qt-native-classify",
   "qt-native-goto",

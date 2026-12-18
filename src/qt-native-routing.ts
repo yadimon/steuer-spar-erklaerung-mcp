@@ -22,6 +22,7 @@ import { tryQtNativeField, tryQtNativeFillFields } from "./qt-native-public-fiel
 import { executeQtNativeOperation, isQtNativeOperation, type QtNativeExecutorDependencies } from "./qt-native-executor.js";
 import { tryQtNativeSave } from "./qt-native-save.js";
 import { tryQtNativeReceiptImport } from "./qt-native-receipt-import.js";
+import { tryQtNativeReceiptDelete } from "./qt-native-receipt-delete.js";
 import { executeQtNativeUstvaStep } from "./qt-native-ustva-direct.js";
 import { tryProfiledAdd } from "./table-profiled-add.js";
 import { executeUstvaOperation, isUstvaOperation, type NestedApiExecutor } from "./ustva-executor.js";
@@ -30,7 +31,7 @@ const profiles = [
   "checker_run", "save", "table_add", "table_add_rows", "menu", "menu_close", "menu_click", "checker_reset", "warning_popup_read",
   "toggle", "tracked_set_value", "window_close", "dismiss", "click", "checker_open", "checker_detail", "collect", "screenshot", "scroll", "accessibility_probe",
   "product_info", "instances", "health", "window_restore", "windows", "dialog_list", "dialog_answer", "close",
-  "receipt_manager_import",
+  "receipt_manager_import", "receipt_manager_delete",
 ] as const satisfies readonly SseApiOperation[];
 type ProfiledOperation = typeof profiles[number];
 function isProfiled(operation: SseApiOperation): operation is ProfiledOperation {
@@ -141,6 +142,7 @@ export function createQtNativeRouting(
           case "tracked_set_value": return tryQtNativeField(operation, args, dependencies, budget, signal, profile);
           case "save": return tryQtNativeSave(args, dependencies, budget, signal, profile);
           case "receipt_manager_import": return tryQtNativeReceiptImport(args, dependencies, budget, signal, profile);
+          case "receipt_manager_delete": return tryQtNativeReceiptDelete(args, dependencies, budget, signal, profile);
           case "table_add":
           case "table_add_rows": return tryProfiledAdd(operation, args, profile.pageObjectsCatalog, dependencies, remaining, signal);
         }

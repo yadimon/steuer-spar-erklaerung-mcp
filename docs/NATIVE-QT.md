@@ -707,6 +707,17 @@ genau diesen Dialog ab; der Entwurf wird gemeldet und nie automatisch erneut
 angelegt. Der Weg braucht weder Vordergrund noch physische Eingabe und
 funktioniert auch auf dem versteckten Desktop.
 
+`receipt_manager_delete` bindet Liste, Zähler, Zeile, Fenstermenge und Dirty-State
+und wählt die Zeile über die Tabellenzelle. Danach drückt es den profilierten
+Toolbarbefehl „Löschen“; der namenlose Löschbefehl der Belegdatei in der
+Vorschau trägt eine andere AutomationId und ist nie erreichbar. Die Bestätigung
+muss genau einmal mit profiliertem Titel, Text und den zwei Antworten
+erscheinen, sonst beantwortet die API sie mit der profilierten Abbruchantwort.
+Ist die Bestätigungsantwort einmal ausgelöst, folgt nie mehr eine Gegenantwort.
+Erfolg verlangt einen geschlossenen Dialog, genau eine Zeile weniger,
+unveränderte übrige Belege, Fenstermenge und Dirty-State in zwei
+Beobachtungen.
+
 Mit Qt-Backend setzt die API `receipt_manager_bulk_upsert` aus den öffentlichen
 Einzeloperationen Liste, Lesen, Import, Update und Klassifikation zusammen,
 statt den Worker-Plan zu starten. Jeder Schritt trägt dabei seine eigenen

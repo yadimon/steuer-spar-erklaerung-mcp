@@ -138,7 +138,7 @@
           "previewImageAutomationIdSuffix": ".panel_asset.stackedWidget_assetPreview.page_preview.previewContainer"
         },
       "deleteReceipt": {
-        "automationIdSuffix": ".btn_delete",
+        "automationIdSuffix": ".frame_toolbar.btn_delete",
         "expectedName": "Löschen"
       },
       "detailClose": {

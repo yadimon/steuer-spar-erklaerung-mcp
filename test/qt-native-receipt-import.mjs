@@ -87,6 +87,7 @@ function fixture(options = {}) {
       calls.push(operation + (args.cancel ? ":cancel" : args.aid ? ":" + args.aid.slice(args.aid.lastIndexOf(".") + 1) : ""));
       if (operation === "accessibility_action") {
         assert.equal(args.toolTitle, policy.title); assert.equal(args.action, "press");
+        assert.equal(args.expectedRootHwnd, MANAGER, "Every press binds the exact manager window");
         if (args.aid.endsWith(".btn_new")) { draft = true; selecting = true; }
         else { assert(args.aid.endsWith(".btn_addFile")); assert.equal(args.expectedName, "Datei auswählen"); dialog = true; }
         return { durationMs: 1, mutationAckMs: 0, receiptAcknowledged: true, result: { ok: true, mutationAttempted: true } };

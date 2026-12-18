@@ -799,9 +799,10 @@ und Nachprüfungen bleiben bestehen. Es gibt dafür keinen öffentlichen
 Konfigurationsschalter. Mit konfiguriertem Qt-Paket besitzen
 `receipt_manager_action`, `receipt_manager_read`, `receipt_manager_update`,
 `receipt_manager_link` und beide Klassifikationsoperationen neben
-`receipt_manager_list` direkte native Handler. `receipt_manager_import`,
-`receipt_manager_delete` und `receipt_manager_bulk_upsert` bleiben
-workerbasiert. Die folgenden Beschreibungen unterscheiden diese Wege; allein
+`receipt_manager_list` direkte native Handler. Auch `receipt_manager_import`
+und `receipt_manager_delete` laufen dann ohne physische Eingabe über Qt, und
+`receipt_manager_bulk_upsert` setzt sich aus diesen Einzeloperationen zusammen.
+Ohne Qt-Paket bleiben diese drei workerbasiert. Die folgenden Beschreibungen unterscheiden diese Wege; allein
 ein vorhandener Handler beweist keine vollständige Live-Abdeckung.
 
 Der vorgesehene Weg sind stattdessen eigene, eng gefasste Operationen je
