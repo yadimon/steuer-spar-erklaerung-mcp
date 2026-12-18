@@ -7,6 +7,7 @@ import { createApiExecutor } from "../dist/api-executor.js";
 import { loadProductProfile } from "../dist/product-profiles.js";
 import { QtNativeAcknowledgmentError } from "../dist/qt-native-client.js";
 import { WERTE_INFO_TITLE } from "../dist/qt-native-projections.js";
+import { diffResultRows } from "../dist/qt-native-public-results.js";
 
 const root = mkdtempSync(join(tmpdir(), "qt-fields-"));
 const file = join(root, "synthetic.GewErfass2026");
@@ -81,17 +82,17 @@ function withDetails(page) {
   return { ...page, nodes, stats: { ...page.stats, n: nodes.length } };
 }
 function fixture(pages, { actions = [ack, ack, ack, ack], desk = { desktop: "Synthetic" }, ticks = [], windowTitle = title,
-  values = [], open = false } = {}) {
+  values = [], open = false, peers = [] } = {}) {
   const writes = [], workers = [], requests = [];
   const main = { ...binding, title: windowTitle, ...rect, class: "Qt692QWindowIcon", hung: false, minimized: false, order: 0 };
-  const shown = () => open ? [main, werte] : [main];
+  const shown = () => [main, ...(open ? [werte] : []), ...peers];
   const auxiliary = () => ({ ok: true, controllerBound: true, auxiliaryProtocol: 1, targetHwnd: werte.hwnd, eligible: open, exists: open });
   const responses = {
     window_context: () => ({ ok: true, unique: true, boundMain: true, title: windowTitle, inputTick: ticks.shift() ?? 123,
       windows: [binding], exactLaunchCase: true, windowCaseMatch: null }),
     window_inventory: () => ({ ok: true, windows: shown(), untitledWindows: [],
       visibleWindowCount: shown().length, productWindowCount: shown().length }),
-    accessibility_snapshot: params => params?.toolTitle === WERTE_INFO_TITLE ? values.shift() : pages.shift(),
+    accessibility_snapshot: params => params?.toolTitle === WERTE_INFO_TITLE ? (values.length > 1 ? values.shift() : values[0]) : pages.shift(),
     auxiliary_state: auxiliary,
   };
   const client = {
@@ -280,12 +281,18 @@ try {
   await other.run("toggle", { ...checkbox, aid: ".MainToolBar.tb_faden" });
   assert.deepEqual(other.workers, ["bulk_action", "toggle", "toggle"]);
   assert.deepEqual(other.writes, []);
+  // Like Test-SSEScalarEqual, a changed display form of the same value or an empty cell is no result change.
+  const row = (name, current) => ({ beobachteterWert: name, aktuell: current, festgehalten: "", differenz: "" });
+  assert.deepEqual(diffResultRows(
+    [row("A", "1.234,00"), row("B", "5"), row("C", "x"), row("E", ""), row("F", "-0,00"), row("G", "12,00")],
+    [row("A", "1234,00"), row("B", "5,00"), row("C", "X"), row("D", "1"), row("E", " "), row("F", "0"), row("G", "14,00")]),
+  [{ name: "D", vorher: null, nachher: "1" }, { name: "G", vorher: "12,00", nachher: "14,00" }]);
   // Result comparison reads the Werte-Info before and 500 ms after each forward commit, like the worker.
   const before = results(["Abgabe", "12,00", "10,00", "2,00"], ["Betrag", "4", "3", "1"]);
   const after = results(["Abgabe", "14,00", "10,00", "4,00"], ["Betrag", "4", "3", "1"]);
   const visible = { ...linked, pageId, ...name };
   for (const [desk, args] of [[{}, visible], [{ desktop: "Synthetic" }, { ...visible, trackResults: true }]]) {
-    const seen = fixture([clean, one], { desk, open: true, values: [before, after] });
+    const seen = fixture([clean, clean, one], { desk, open: true, values: [before, after] });
     const result = await seen.run("tracked_set_value", args);
     assert.equal(result.verified, true, JSON.stringify(result));
     assert.equal(result.ergebnisVerfolgt, true);
@@ -297,7 +304,7 @@ try {
     assert.deepEqual(seen.writes.map(w => w.value), ["Muster"]);
     assert.deepEqual(seen.workers, []);
   }
-  const opened = fixture([withDetails(clean), clean, one, one, two, two], { desk: {}, values: [before, before, after, after] });
+  const opened = fixture([clean, withDetails(clean), clean, one, one, two, two], { desk: {}, values: [before, before, after, after] });
   const plan = await opened.run("fill_fields", bulk);
   assert.equal(plan.resultingState, "completed-verified", JSON.stringify(plan));
   assert.deepEqual(plan.completed.map(item => item.result.ergebnisDiff.length), [1, 0]);
@@ -307,13 +314,45 @@ try {
     "auxiliary_close"]);
   assert.equal(opened.isOpen(), false);
   assert.deepEqual(opened.workers, []);
-  const noButton = fixture([clean], { desk: {} });
+  const noButton = fixture([clean, clean], { desk: {} });
   const unopened = await noButton.run("tracked_set_value", visible);
   assert.equal(unopened.kind, "precondition-failed");
   assert.equal(unopened.mutationStarted, false);
   assert.equal(unopened.resultingState, "unchanged");
   assert.deepEqual(noButton.writes, []);
   assert.deepEqual(noButton.workers, []);
+  // A failed precondition opens nothing, as in the worker.
+  const stale = fixture([clean, clean], { desk: {} });
+  const staleResult = await stale.run("tracked_set_value", { ...visible, expectedBefore: "Alt" });
+  assert.equal(staleResult.kind, "precondition-failed");
+  assert.equal(staleResult.ergebnisVerfolgt, undefined);
+  assert.deepEqual(stale.writes, []);
+  assert.equal(stale.isOpen(), false);
+  // Another tool window could keep our comparison open: the worker decides before anything is dispatched.
+  const manager = { ...werte, hwnd: 126, order: 2, title: "BelegManager", w: 800, h: 600 };
+  const crowded = fixture([clean], { desk: {}, peers: [manager] });
+  await crowded.run("tracked_set_value", visible);
+  assert.deepEqual(crowded.workers, ["tracked_set_value"]);
+  assert.deepEqual(crowded.writes, []);
+  // An incomplete reread fails the step and restores the own value; the opened window is closed again.
+  const partial = results(["Abgabe", "14,00", "10,00", "9,00"]);
+  const reverted = fixture([clean, withDetails(clean), clean, one, one, cleared], { desk: {}, values: [before, before, partial] });
+  const unproven = await reverted.run("tracked_set_value", visible, 5000);
+  assert.equal(unproven.kind, "postcondition-failed", JSON.stringify(unproven));
+  assert.equal(unproven.ergebnisVollstaendig, false);
+  assert.equal(unproven.resultingState, "rolled-back-verified");
+  assert.equal(unproven.ergebnisFensterGeschlossen, true);
+  assert.deepEqual(reverted.writes.map(w => w.action ?? "auxiliary_close"),
+    ["press", "replace-edit-text", "replace-edit-text", "auxiliary_close"]);
+  assert.equal(reverted.isOpen(), false);
+  // An unreadable baseline closes the window it opened and reports that nothing changed.
+  const blind = fixture([clean, withDetails(clean)], { desk: {}, values: [partial, partial] });
+  const unread = await blind.run("tracked_set_value", visible, 5000);
+  assert.equal(unread.kind, "precondition-failed", JSON.stringify(unread));
+  assert.equal(unread.outcomeUnknown, false);
+  assert.equal(unread.resultingState, "unchanged");
+  assert.deepEqual(blind.writes.map(w => w.action ?? "auxiliary_close"), ["press", "auxiliary_close"]);
+  assert.equal(blind.isOpen(), false);
   // Proven currency edits keep SSE's own display form; other input stays with the worker.
   for (const value of ["18,00", "1.234,00"]) {
     const currency = fixture([fee("16,00", false), fee(value), fee(value)], { windowTitle: estTitle });

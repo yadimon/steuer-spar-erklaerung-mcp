@@ -35387,7 +35387,7 @@ var init_qt_native_extra_result = __esm({
 // src/qt-native-public-results.ts
 import { setTimeout as delay14 } from "node:timers/promises";
 async function readRows(read, window, stable) {
-  const deadline = performance.now() + Math.min(read.budget(), READ_MS);
+  const deadline = performance.now() + Math.min(read.budget() - CLOSE_RESERVE_MS, READ_MS);
   let previous;
   for (; ; ) {
     const snapshot2 = await read.snapshot(window.title, VALUE_TABLE_SUFFIX);
@@ -35399,12 +35399,32 @@ async function readRows(read, window, stable) {
     await delay14(Math.min(details.vollstaendig ? 100 : 400, read.budget()), void 0, { signal: read.signal });
   }
 }
+function tableNumber(value) {
+  const text5 = (value ?? "").trim().replace(/\s/gu, "");
+  let normalized4;
+  if (/^-?\d+$/u.test(text5)) normalized4 = text5;
+  else if (/^-?(?:\d{1,3}(?:\.\d{3})+|\d+),\d+$/u.test(text5)) normalized4 = text5.replaceAll(".", "").replace(",", ".");
+  else if (/^-?\d+\.\d+$/u.test(text5)) normalized4 = text5.replace(/^-/u, "").split(".")[1].length === 3 ? text5.replace(".", "") : text5;
+  else if (/^-?\d{1,3}(?:\.\d{3}){2,}$/u.test(text5)) normalized4 = text5.replaceAll(".", "");
+  else return null;
+  const negative = normalized4.startsWith("-");
+  const [whole, fraction = ""] = normalized4.replace(/^-/u, "").split(".");
+  const kept = fraction.replace(/0+$/u, "");
+  const digits = whole.replace(/^0+(?=\d)/u, "") + (kept ? "." + kept : "");
+  return negative && /[1-9]/u.test(digits) ? "-" + digits : digits;
+}
+function scalarEqual(left, right) {
+  const scalar = (value) => (value ?? "").replace(/\s/gu, "").replaceAll(",", ".").trim();
+  if (psEquals(scalar(left), scalar(right))) return true;
+  const a = tableNumber(left), b = tableNumber(right);
+  return a !== null && a === b;
+}
 function diffResultRows(before, after) {
   const current2 = (rows2) => new Map(rows2.filter((row) => row.beobachteterWert).map((row) => [row.beobachteterWert, row.aktuell]));
   const was = current2(before), now = current2(after);
-  return [.../* @__PURE__ */ new Set([...was.keys(), ...now.keys()])].sort((a, b) => a.localeCompare(b, "de")).filter((name2) => was.get(name2) !== now.get(name2)).map((name2) => ({ name: name2, vorher: was.get(name2) ?? null, nachher: now.get(name2) ?? null }));
+  return [.../* @__PURE__ */ new Set([...was.keys(), ...now.keys()])].sort((a, b) => a.localeCompare(b, "de")).filter((name2) => !scalarEqual(was.get(name2), now.get(name2))).map((name2) => ({ name: name2, vorher: was.get(name2) ?? null, nachher: now.get(name2) ?? null }));
 }
-var SETTLE_MS, READ_MS, ResultTracking;
+var SETTLE_MS, READ_MS, CLOSE_RESERVE_MS, ResultTracking;
 var init_qt_native_public_results = __esm({
   "src/qt-native-public-results.ts"() {
     "use strict";
@@ -35414,6 +35434,7 @@ var init_qt_native_public_results = __esm({
     init_qt_native_projections();
     SETTLE_MS = 500;
     READ_MS = 8e3;
+    CLOSE_RESERVE_MS = 2500;
     ResultTracking = class _ResultTracking {
       constructor(read, window, opened, rows2) {
         this.read = read;
@@ -35426,30 +35447,37 @@ var init_qt_native_public_results = __esm({
       opened;
       rows;
       static async start(read) {
-        let window = await currentWindow(read);
-        const opened = !window;
-        if (!window) {
-          const main2 = await read.snapshot();
-          if (dirtyState(main2.nodes) === null) {
-            throw new QtNativeTransportError("Speicherstatus ist vor dem Öffnen der Werte-Info nicht nachgewiesen.", "precondition-failed");
-          }
-          await openResultWindow(read, main2);
-          const deadline = performance.now() + Math.min(read.budget(), READ_MS);
+        const known = await currentWindow(read);
+        if (known) {
+          const rows2 = await readRows(read, known, false);
+          if (!rows2) throw new QtNativeTransportError("Der Ergebnisstand vor der Änderung war nicht vollständig lesbar.", "precondition-failed");
+          return new _ResultTracking(read, known, false, rows2);
+        }
+        const main2 = await read.snapshot();
+        if (dirtyState(main2.nodes) === null) {
+          throw new QtNativeTransportError("Speicherstatus ist vor dem Öffnen der Werte-Info nicht nachgewiesen.", "precondition-failed");
+        }
+        if (read.budget() <= CLOSE_RESERVE_MS + 500) throw new QtNativeTransportError("Zeitbudget für die Werte-Info fehlt.", "timeout");
+        await openResultWindow(read, main2);
+        let window;
+        try {
+          const deadline = performance.now() + Math.min(read.budget() - CLOSE_RESERVE_MS, READ_MS);
           while (!(window = await currentWindow(read))) {
             if (performance.now() >= deadline) {
               throw new QtNativeTransportError("Die Werte-Info ist nach dem Öffnen nicht erschienen.", "postcondition-failed", true);
             }
             await delay14(Math.min(50, read.budget()), void 0, { signal: read.signal });
           }
+          const rows2 = await readRows(read, window, true);
+          if (!rows2) throw new QtNativeTransportError("Der Ergebnisstand vor der Änderung war nicht vollständig lesbar.", "precondition-failed");
+          read.actionStarted = false;
+          return new _ResultTracking(read, window, true, rows2);
+        } catch (error62) {
+          const { closed } = window ? await new _ResultTracking(read, window, true, []).close() : { closed: false };
+          if (!closed) throw error62 instanceof QtNativeTransportError ? new QtNativeTransportError(error62.message, error62.kind, true) : error62;
+          read.actionStarted = false;
+          throw error62 instanceof QtNativeTransportError ? new QtNativeTransportError(error62.message, error62.kind) : error62;
         }
-        const rows2 = await readRows(read, window, opened);
-        const tracking = new _ResultTracking(read, window, opened, rows2 ?? []);
-        read.actionStarted = false;
-        if (!rows2) {
-          const closed = await tracking.close();
-          throw new QtNativeTransportError("Der Ergebnisstand vor der Änderung war nicht vollständig lesbar.", "precondition-failed", !closed);
-        }
-        return tracking;
       }
       /** Read once after a confirmed forward commit; the new rows become the next step's baseline. */
       async after(changed) {
@@ -35460,11 +35488,15 @@ var init_qt_native_public_results = __esm({
         if (rows2) this.rows = rows2;
         return { complete: !!rows2, diff: rows2 ? diffResultRows(before, rows2) : [], rowsBefore: before.length, rowsAfter: rows2?.length ?? 0 };
       }
-      /** Like Close-TrackedResultWindow: true when nothing of ours remains open. Never throws. */
+      /**
+       * Like Close-TrackedResultWindow: closed when nothing of ours remains open. A declined close
+       * dispatched nothing; a failed or interrupted one may have left the window in any state.
+       */
       async close() {
-        if (!this.opened) return true;
+        if (!this.opened) return { closed: true, outcomeUnknown: false };
+        let result;
         try {
-          const result = await tryQtNativeAuxiliary(
+          result = await tryQtNativeAuxiliary(
             "window_close",
             {
               pid: this.window.pid,
@@ -35477,10 +35509,11 @@ var init_qt_native_public_results = __esm({
             this.read.signal,
             this.read.profile
           );
-          return result?.ok === true && result.closed === true;
         } catch {
-          return false;
+          return { closed: false, outcomeUnknown: true };
         }
+        if (!result) return { closed: false, outcomeUnknown: false };
+        return result.ok === true && result.closed === true ? { closed: true, outcomeUnknown: false } : { closed: false, outcomeUnknown: result.outcomeUnknown !== false || result.mutationStarted === true };
       }
     };
   }
@@ -35527,6 +35560,7 @@ var init_qt_native_public_session = __esm({
       /** Present on a visible desktop unless the caller disabled result comparison. */
       tracking;
       initial;
+      windowChangeAccepted = false;
       heading;
       epoch;
       identities = /* @__PURE__ */ new Map();
@@ -35542,6 +35576,8 @@ var init_qt_native_public_session = __esm({
           (w) => [w.hwnd, w.pid, w.title, w.class, w.x, w.y, w.w, w.h, w.minimized]
         )));
         const guard = { title: context.title, tick: this.client.binding.desktop ? null : context.inputTick, fingerprint };
+        if (this.windowChangeAccepted && this.initial) this.initial = { ...this.initial, fingerprint };
+        this.windowChangeAccepted = false;
         this.initial ??= guard;
         ensure(
           guard.title === this.initial.title && guard.tick === this.initial.tick && fingerprint === this.initial.fingerprint,
@@ -35549,6 +35585,10 @@ var init_qt_native_public_session = __esm({
           "Eingabe oder Fensterbindung hat sich geändert."
         );
         return guard;
+      }
+      /** The comparison window this session just opened is part of the window set from the next guard on. */
+      acceptWindowChange() {
+        this.windowChangeAccepted = true;
       }
       async observe(spec, ownChange = false) {
         const definition = this.profile.pageObjectsCatalog.pages[spec.pageId];
@@ -35644,16 +35684,25 @@ async function openSession(spec, dependencies, budget, signal, profile) {
   const client = dependencies.qtNativeClient ?? await dependencies.qtNativeClientFor?.(spec.args, budget, signal);
   if (!client) return;
   const session = new FieldSession(client, profile, budget - (performance.now() - started), signal);
-  if (spec.type === "Edit" && (spec.args.trackResults ?? !client.binding.desktop) === true) {
-    session.tracking = await ResultTracking.start(session);
-  }
+  if (spec.type !== "Edit" || (spec.args.trackResults ?? !client.binding.desktop) !== true) return session;
+  const before = await session.observe(spec);
+  const { owned } = await session.windows();
+  if (owned.some((window) => window.title !== TIPS_TITLE && window.title !== WERTE_INFO_TITLE)) return;
+  if (before.value !== spec.args.expectedBefore || spec.args.expectedEpoch !== void 0 && before.state?.epoch !== spec.args.expectedEpoch) return session;
+  session.tracking = await ResultTracking.start(session);
+  session.acceptWindowChange();
   return session;
 }
 async function closeTracking(read, result) {
   if (!read.tracking) return result;
-  const ergebnisFensterGeschlossen = await read.tracking.close();
+  const { closed: ergebnisFensterGeschlossen, outcomeUnknown } = await read.tracking.close();
   const completed = Array.isArray(result.completed) ? result.completed.map((item3) => ({ ...item3, result: { ...item3.result, ergebnisFensterGeschlossen } })) : void 0;
-  return { ...result, ergebnisFensterGeschlossen, ...completed ? { completed } : {} };
+  return {
+    ...result,
+    ergebnisFensterGeschlossen,
+    ...outcomeUnknown ? { cleanupRequired: true } : {},
+    ...completed ? { completed } : {}
+  };
 }
 async function tryQtNativeField(operation, args, dependencies, budget, signal, profile) {
   const spec = publicFieldProfile(operation, args, profile);
@@ -35721,6 +35770,7 @@ var init_qt_native_public_fields = __esm({
     "use strict";
     init_qt_native_public_bulk();
     init_qt_native_public_profile();
+    init_qt_native_projections();
     init_qt_native_public_results();
     init_qt_native_public_session();
     init_qt_native_public_step();
@@ -41201,6 +41251,7 @@ async function tryQtNativeReceiptDelete(args, dependencies, timeoutMs, signal, p
   const run3 = new ReceiptRun(client, policy3, Math.floor(timeoutMs - (performance.now() - started)), signal);
   let clickBinding = { method: "already-open-detail", clickCount: 0 };
   let confirmationHwnd;
+  let contentBefore;
   try {
     const before = await run3.detail();
     if (before.state !== "list" || !before.list.rowsComplete)
@@ -41216,6 +41267,7 @@ async function tryQtNativeReceiptDelete(args, dependencies, timeoutMs, signal, p
     const dirtyBefore = await run3.dirty(args.hwnd);
     const windowSetBefore = await run3.windowSet();
     const remainingBefore = contentOf(before.list, row.rowRid);
+    contentBefore = contentOf(before.list);
     const showsRow = (nodes) => {
       const editable = receiptEditableValues(nodes, policy3);
       return receiptDetailFields(nodes).length > 0 && editable.complete && detailIdentityMatches(editable.values, row, policy3);
@@ -41266,7 +41318,7 @@ async function tryQtNativeReceiptDelete(args, dependencies, timeoutMs, signal, p
     let previous;
     let stableSince = 0;
     let last;
-    await run3.until(input2.waitMs + 700, async () => {
+    const observeDeleted = async () => {
       const windows = await run3.inventory();
       const dialogClosed = !windows.some((window) => window.hwnd === dialog2.hwnd);
       if (!dialogClosed) return void 0;
@@ -41295,9 +41347,16 @@ async function tryQtNativeReceiptDelete(args, dependencies, timeoutMs, signal, p
         return void 0;
       }
       return performance.now() - stableSince >= 200 ? true : void 0;
-    });
+    };
+    const stable = await run3.until(
+      input2.waitMs + 700,
+      () => observeDeleted().catch((error62) => {
+        previous = void 0;
+        throw error62;
+      })
+    );
     const proof2 = last;
-    const verified = Boolean(proof2 && proof2.list.rowsComplete && proof2.list.count === input2.countBefore - 1 && proof2.deletedRowGone && proof2.remainingRowsUnchanged && proof2.windowSetUnchanged && proof2.dirtyAfter === dirtyBefore && previous !== void 0);
+    const verified = Boolean(proof2 && proof2.list.rowsComplete && proof2.list.count === input2.countBefore - 1 && proof2.deletedRowGone && proof2.remainingRowsUnchanged && proof2.windowSetUnchanged && proof2.dirtyAfter === dirtyBefore && stable === true);
     const common2 = {
       backend: "qt",
       pid: client.binding.pid,
@@ -41352,18 +41411,21 @@ async function tryQtNativeReceiptDelete(args, dependencies, timeoutMs, signal, p
       physicalInputUsed: false,
       foregroundLeaseUsed: false
     };
+    const listAfterCancel = confirmationCancelled ? await run3.detail().catch(() => void 0) : void 0;
+    const unchanged = !!listAfterCancel && listAfterCancel.list.rowsComplete && listAfterCancel.list.count === input2.countBefore && contentOf(listAfterCancel.list) === contentBefore;
     return {
       ok: false,
       backend: "qt",
       kind,
       verified: false,
       mutationStarted: true,
-      outcomeUnknown: !confirmationCancelled,
-      cleanupRequired: !confirmationCancelled,
+      outcomeUnknown: !unchanged,
+      cleanupRequired: !unchanged,
+      resultingState: unchanged ? "unchanged" : "unknown",
       physicalInputUsed: false,
       foregroundLeaseUsed: false,
       clickBinding,
-      ...confirmationHwnd !== void 0 ? { confirmationCancelled } : {},
+      ...confirmationHwnd !== void 0 ? { confirmationCancelled, listUnchangedAfterCancel: unchanged } : {},
       error: `${message} Belegloeschung nicht wiederholen; zuerst die Belegliste lesen.`
     };
   }

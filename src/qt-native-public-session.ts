@@ -41,6 +41,7 @@ export class FieldSession extends PageRead {
   /** Present on a visible desktop unless the caller disabled result comparison. */
   tracking?: ResultTracking;
   private initial?: Guard;
+  private windowChangeAccepted = false;
   private heading?: string;
   private epoch: unknown;
   private readonly identities = new Map<string, string>();
@@ -56,10 +57,17 @@ export class FieldSession extends PageRead {
     const fingerprint = textSha256(JSON.stringify(inventory.windows.filter(w => !isSystemOverlay(w)).map(
       w => [w.hwnd, w.pid, w.title, w.class, w.x, w.y, w.w, w.h, w.minimized])));
     const guard = { title: context.title, tick: this.client.binding.desktop ? null : context.inputTick, fingerprint };
+    if (this.windowChangeAccepted && this.initial) this.initial = { ...this.initial, fingerprint };
+    this.windowChangeAccepted = false;
     this.initial ??= guard;
     ensure(guard.title === this.initial.title && guard.tick === this.initial.tick && fingerprint === this.initial.fingerprint,
       "interference", "Eingabe oder Fensterbindung hat sich geändert.");
     return guard;
+  }
+
+  /** The comparison window this session just opened is part of the window set from the next guard on. */
+  acceptWindowChange() {
+    this.windowChangeAccepted = true;
   }
 
   async observe(spec: FieldSpec, ownChange = false): Promise<Observation> {

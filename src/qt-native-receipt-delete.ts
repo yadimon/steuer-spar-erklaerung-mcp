@@ -84,6 +84,7 @@ export async function tryQtNativeReceiptDelete(
   const run = new ReceiptRun<DeletePolicy>(client, policy, Math.floor(timeoutMs - (performance.now() - started)), signal);
   let clickBinding: Record<string, unknown> = { method: "already-open-detail", clickCount: 0 };
   let confirmationHwnd: number | undefined;
+  let contentBefore: string | undefined;
   try {
     const before = await run.detail();
     if (before.state !== "list" || !before.list.rowsComplete)
@@ -99,6 +100,7 @@ export async function tryQtNativeReceiptDelete(
     const dirtyBefore = await run.dirty(args.hwnd);
     const windowSetBefore = await run.windowSet();
     const remainingBefore = contentOf(before.list, row.rowRid);
+    contentBefore = contentOf(before.list);
 
     // Select exactly this row; an already open detail of the same receipt needs no action.
     const showsRow = (nodes: QtSnapshotNode[]) => {
@@ -140,7 +142,7 @@ export async function tryQtNativeReceiptDelete(
     let previous: string | undefined;
     let stableSince = 0;
     let last: Record<string, unknown> | undefined;
-    await run.until(input.waitMs + 700, async () => {
+    const observeDeleted = async () => {
       const windows = await run.inventory();
       const dialogClosed = !windows.some(window => window.hwnd === dialog.hwnd);
       if (!dialogClosed) return undefined;
@@ -158,11 +160,14 @@ export async function tryQtNativeReceiptDelete(
       const key = `${read.list.listFingerprint}|${dirtyAfter}`;
       if (key !== previous) { previous = key; stableSince = performance.now(); return undefined; }
       return performance.now() - stableSince >= 200 ? true : undefined;
-    });
+    };
+    // Two equal verified observations at least 200 ms apart; a failed read in between restarts the proof.
+    const stable = await run.until(input.waitMs + 700,
+      () => observeDeleted().catch((error: unknown) => { previous = undefined; throw error; }));
     const proof = last as { list: ReceiptListProjection; dialogClosed: boolean; dirtyAfter: boolean; windowSetUnchanged: boolean;
       deletedRowGone: boolean; remainingRowsUnchanged: boolean } | undefined;
     const verified = Boolean(proof && proof.list.rowsComplete && proof.list.count === input.countBefore - 1 && proof.deletedRowGone
-      && proof.remainingRowsUnchanged && proof.windowSetUnchanged && proof.dirtyAfter === dirtyBefore && previous !== undefined);
+      && proof.remainingRowsUnchanged && proof.windowSetUnchanged && proof.dirtyAfter === dirtyBefore && stable === true);
     const common = {
       backend: "qt", pid: client.binding.pid, hwnd: before.snapshot.hwnd, mainHwnd: client.binding.hwnd, deletedRow: row,
       countBefore: input.countBefore, countAfter: proof?.list.count ?? null,
@@ -196,10 +201,15 @@ export async function tryQtNativeReceiptDelete(
     }
     if (!run.mutationStarted) return { ...fail(kind, message), mutationStarted: false, outcomeUnknown: false,
       physicalInputUsed: false, foregroundLeaseUsed: false };
+    // The cancel answer of an unprofiled dialog proves nothing by itself: only the unchanged complete list does.
+    const listAfterCancel = confirmationCancelled ? await run.detail().catch(() => undefined) : undefined;
+    const unchanged = !!listAfterCancel && listAfterCancel.list.rowsComplete && listAfterCancel.list.count === input.countBefore
+      && contentOf(listAfterCancel.list) === contentBefore;
     return {
-      ok: false, backend: "qt", kind, verified: false, mutationStarted: true, outcomeUnknown: !confirmationCancelled,
-      cleanupRequired: !confirmationCancelled, physicalInputUsed: false, foregroundLeaseUsed: false, clickBinding,
-      ...(confirmationHwnd !== undefined ? { confirmationCancelled } : {}),
+      ok: false, backend: "qt", kind, verified: false, mutationStarted: true, outcomeUnknown: !unchanged,
+      cleanupRequired: !unchanged, resultingState: unchanged ? "unchanged" : "unknown",
+      physicalInputUsed: false, foregroundLeaseUsed: false, clickBinding,
+      ...(confirmationHwnd !== undefined ? { confirmationCancelled, listUnchangedAfterCancel: unchanged } : {}),
       error: `${message} Belegloeschung nicht wiederholen; zuerst die Belegliste lesen.`,
     };
   }

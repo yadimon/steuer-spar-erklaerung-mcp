@@ -16,7 +16,7 @@ const target = { title: "Synthetic receipt", date: "2025-01-01", documentNumber:
 /** A receipt manager with the target and one other receipt; every Qt action changes only what SSE would. */
 function fixture(options = {}) {
   const calls = [];
-  let open = false, asking = false, deleted = false, cancelled = false;
+  let open = false, asking = false, deleted = false, cancelled = false, readsAfterDelete = 0;
   const nodes = () => {
     const list = [];
     const add = (type, name, aid, extra = {}) => {
@@ -78,12 +78,14 @@ function fixture(options = {}) {
       const dialog = args.toolTitle === confirmation.title;
       const tool = args.toolTitle === policy.title;
       assert(dialog || tool || args.allowedModalTitle === policy.title);
+      // Optionally only the first manager read after the deletion is unobstructed.
+      const obstructed = tool && deleted && !!options.obstructAfterDelete && ++readsAfterDelete > 1;
       const list = dialog ? dialogNodes() : tool ? nodes() : [{ i: 0, p: -1, d: 0, type: "Button", name: "Speichern",
         aid: "main.MainToolBar.tb_sichern", rid: "42.42.4.1", x: 0, y: 0, w: 50, h: 20, on: Boolean(options.dirtyDrift && deleted),
         val: null, ro: null, checked: null, selected: null, scroll: null }];
       return { durationMs: 2, result: { ok: true, controllerBound: true, scope: "qt-accessibility-content",
         hwnd: dialog ? CONFIRM : tool ? MANAGER : MAIN, windowRect: { x: 0, y: 0, w: 1000, h: 600 }, windowEnabled: true,
-        modalBlocked: asking && !dialog, ...(args.tableProof ? { tableProof: receiptGridFixture(list) } : {}),
+        modalBlocked: (asking && !dialog) || obstructed, ...(args.tableProof ? { tableProof: receiptGridFixture(list) } : {}),
         exactMatches: {}, nodes: list, stats: { n: list.length, err: 0, cyc: 0, cycleRid: "", cycleName: "", truncated: false,
           depthLimited: false, valErr: 0, scrollErr: 0, source: "qt", fallbackReason: "", snapshotMs: 1 } } };
     },
@@ -99,7 +101,7 @@ function fixture(options = {}) {
       else if (!dialog) {
         assert(node.aid.endsWith(".frame_toolbar.btn_delete"), "Only the toolbar command may be pressed");
         asking = !options.noConfirmation;
-      } else if (node.name === confirmation.cancelButton) { asking = false; cancelled = true; }
+      } else if (node.name === confirmation.cancelButton) { asking = false; cancelled = true; deleted = !!options.cancelDeletes; }
       else {
         if (options.lostAcknowledgment) throw new QtNativeAcknowledgmentError("lost", "native-ack", { ok: true, id: 1, mutationAttempted: true });
         asking = false; deleted = true;
@@ -150,8 +152,20 @@ const foreign = fixture({ foreignText: "Soll die hinterlegte Belegdatei unwiderr
 const foreignResult = await foreign.run();
 assert.equal(foreignResult.ok, false); assert.equal(foreignResult.kind, "dialog-mismatch");
 assert.equal(foreignResult.confirmationCancelled, true); assert.equal(foreignResult.outcomeUnknown, false);
+assert.equal(foreignResult.listUnchangedAfterCancel, true); assert.equal(foreignResult.resultingState, "unchanged");
 assert.equal(foreign.state().deleted, false); assert.equal(foreign.state().cancelled, true);
 assert(!actions(foreign.calls).includes(`press:${confirmation.confirmButton}`));
+
+// Only the reread list proves that the cancel answer of an unprofiled dialog deleted nothing.
+const cancelDeleted = await fixture({ foreignText: "Unbekannte Rückfrage", cancelDeletes: true }).run();
+assert.equal(cancelDeleted.confirmationCancelled, true); assert.equal(cancelDeleted.listUnchangedAfterCancel, false);
+assert.equal(cancelDeleted.outcomeUnknown, true); assert.equal(cancelDeleted.resultingState, "unknown");
+assert.equal(cancelDeleted.cleanupRequired, true);
+
+// One verified read followed by obstructed reads never proves a stable deletion.
+const obstructed = await fixture({ obstructAfterDelete: true }).run();
+assert.equal(obstructed.ok, false); assert.equal(obstructed.verified, false); assert.equal(obstructed.outcomeUnknown, true);
+assert.equal(obstructed.cleanupRequired, true);
 
 // A renamed toolbar command is never pressed.
 const renamed = fixture({ renamedDelete: "Entfernen" });

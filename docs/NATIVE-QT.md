@@ -789,10 +789,14 @@ umformatieren. Solche Eingaben bleiben deshalb beim Worker.
 Wie beim Worker verfolgt ein Schreiben auf dem sichtbaren Desktop
 standardmäßig die Werte-Info. Auf dem isolierten Desktop geschieht das nur mit
 `trackResults: true`. Die [Qt-Verfolgung](../src/qt-native-public-results.ts)
-öffnet die Werte-Info über „Mehr Details“, falls sie noch nicht offen ist. Ein
-frisch geöffnetes Fenster muss zweimal gleich und vollständig gelesen werden.
+prüft zuerst Fallbindung, Seite, Vorwert und Epoche. Erst dann öffnet sie die
+Werte-Info über „Mehr Details“, falls sie noch nicht offen ist. Ist neben
+Tipps und Werte-Info ein weiteres Werkzeugfenster offen, entscheidet der
+Worker vor jeder Aktion. Ein frisch geöffnetes Fenster muss zweimal gleich und
+vollständig gelesen werden; scheitert das, schließt die Verfolgung es wieder.
 Nach jedem geänderten Wert liest sie die Tabelle nach 500 ms erneut. `ergebnisDiff`
-nennt die Zeilen, deren Spalte „Aktuell“ sich geändert hat. Eine unvollständige
+nennt wie beim Worker die Zeilen, deren Spalte „Aktuell“ sich nicht nur in der
+Schreibweise geändert hat. Eine unvollständige
 Lesung gilt als verfehlte Nachbedingung und nimmt den eigenen Wert zurück.
 Ein Fenster, das die Verfolgung selbst geöffnet hat, schließt sie am Ende über
 den Qt-Weg von `window_close`. `fill_fields` hält es über den ganzen Plan offen.
