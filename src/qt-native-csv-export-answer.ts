@@ -4,6 +4,7 @@ import { SSE_DIALOG_BUTTONS } from "./operation-schema-primitives.js";
 import type { ProductProfile } from "./product-profiles.js";
 import { QtNativeAcknowledgmentError, QtNativeTransportError, type QtNativeClient } from "./qt-native-client.js";
 import { csvExportProbe, isCsvExportTitle, listed, settled, type Inventory } from "./qt-native-csv-export.js";
+import { CSV_EXPORT_SUCCESS_TITLE } from "./qt-native-csv-export-list.js";
 import type { QtNativeExecutorDependencies } from "./qt-native-executor.js";
 import {
   isSystemOverlay, readProcessWindowInventory, TIPS_TITLE, transmissionName, WERTE_INFO_TITLE, type QtProcessWindow,
@@ -12,7 +13,6 @@ import { receiptLinkDialogFingerprint } from "./qt-native-receipt-link-dialog.js
 import { receiptDirtyState } from "./qt-native-receipts.js";
 import { readQtNativeSnapshot, type QtSnapshotNode } from "./qt-native-snapshot.js";
 
-export const CSV_EXPORT_SUCCESS_TITLE = "Export erfolgreich durchgeführt!";
 const CLOSE = "Schließen";
 const ARGUMENTS = new Set(["hwnd", "fingerprint", "button", "waitMs"]);
 const canonical = (name: string) => SSE_DIALOG_BUTTONS.find(button => button.toLowerCase() === name.toLowerCase());

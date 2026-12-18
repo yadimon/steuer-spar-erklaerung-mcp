@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { loadProductProfile } from "../dist/product-profiles.js";
 import { CSV_EXPORT_BUTTON } from "../dist/qt-native-csv-export.js";
-import { CSV_EXPORT_SUCCESS_TITLE, tryQtNativeCsvExportAnswer } from "../dist/qt-native-csv-export-answer.js";
+import { tryQtNativeCsvExportAnswer } from "../dist/qt-native-csv-export-answer.js";
+import { CSV_EXPORT_SUCCESS_TITLE } from "../dist/qt-native-csv-export-list.js";
 
 const profile = loadProductProfile("2025");
 const binding = { pid: 7, hwnd: 42 };

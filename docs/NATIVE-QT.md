@@ -906,6 +906,17 @@ Qt nicht; die Antwort meldet es zur frischen Lesung. Der Exportlink
 zugängliche Aktion. Er bleibt deshalb beim Worker, ebenso jede Antwort, die
 die Brücke vor dem Auslösen ablehnt.
 
+Solange der Exportdialog offen ist, liest `dialog_list` ihn über die
+[Qt-Exportliste](../src/qt-native-csv-export-list.ts), allein oder unter
+seiner Erfolgsmeldung. Beide Beschreibungen tragen den Fingerprint, den der
+Worker bildet, sodass jeder der beiden Antwortwege sie annimmt. Die Fenster
+erscheinen wie beim Worker nach absteigender Fläche. Die Schaltflächen
+nennen als Quelle `qt-accessibility`, und `qtReadOk` ersetzt die UIA- und
+MSAA-Marken. Daneben dürfen nur das Hauptfenster, Steuer-Spar-Tipps und
+Eingabeanzeigen des Systems offen sein. Den Ordnerdialog des Betriebssystems
+und jedes andere Fenster beschreibt Qt nicht. Dann liest der Worker, ebenso
+wenn sich die Fensterliste während der Lesung ändert.
+
 Den Ordnerdialog „Ausgabe-Verzeichnis wählen“ bedient
 `file_dialog_select` über den [Qt-Exportordner](../src/qt-native-export-folder.ts)
 ebenfalls ohne Mausklick. Die Brücke schreibt den exakten, leeren Zielordner

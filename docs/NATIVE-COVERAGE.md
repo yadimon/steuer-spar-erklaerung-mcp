@@ -103,7 +103,7 @@ und Transportquittungen sind gemeinsame Infrastruktur.
 | `desktop_status` | Programm und Fenster | **Win32 optional** | funktional belegt |
 | `desktop_stop` | Programm und Fenster | **Win32/UIA optional** | funktional belegt |
 | `dialog_answer` | Felder und Bedienung | **Qt optional** („Jetzt ignorieren“ bei geprüfter Warnung, „Schließen“/„OK“ im CSV-Export) | funktional belegt |
-| `dialog_list` | Felder und Bedienung | **Qt optional** (profilierte Warnung) oder **Win32 optional** (dialogfrei) | funktional belegt |
+| `dialog_list` | Felder und Bedienung | **Qt optional** (profilierte Warnung, CSV-Exportdialog mit Erfolgsmeldung) oder **Win32 optional** (dialogfrei) | funktional belegt |
 | `dismiss` | Felder und Bedienung | **Qt optional** (kein oder ein profiliertes Nebenfenster) | funktional belegt |
 | `export_csv` | Dateien und API | **Qt optional** (gebundener Menüeintrag, Dialog mit Worker-Fingerprint) | funktional belegt |
 | `file_dialog_select` | Felder und Bedienung | **Qt optional** (nur Ordnerdialog des CSV-Exports) | funktional belegt |
@@ -224,6 +224,9 @@ und Transportquittungen sind gemeinsame Infrastruktur.
   („Schließen“) und bestätigt die Erfolgsmeldung („OK“), wenn der
   Fingerprint des Workers frisch zum Qt-Baum passt. Der Exportlink bietet
   keine zugängliche Aktion und bleibt beim Worker.
+- `dialog_list` beschreibt den offenen CSV-Exportdialog und seine
+  Erfolgsmeldung über Qt mit den Fingerprints des Workers. Mit dem
+  Ordnerdialog oder einem anderen Fenster daneben liest der Worker.
 - `accessibility_probe` prüft Schaltflächen und Menüeinträge per Runtime-ID
   gegen eine unabhängige UIA-Lesung. Zusätzliche Selektoren, MSAA und
   angeforderte RawView-Unterbäume mit Kindern erfordern den Worker.

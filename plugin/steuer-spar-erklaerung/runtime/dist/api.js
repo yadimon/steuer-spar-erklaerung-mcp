@@ -3737,8 +3737,8 @@ var init_schemas = __esm({
       const _normalized = cached(() => normalizeDef(def));
       const memo2 = globalConfig.memoizer;
       const generateFastpass = (shape) => {
-        const normalized5 = _normalized.value;
-        const syms = normalized5.symbolKeys;
+        const normalized6 = _normalized.value;
+        const syms = normalized6.symbolKeys;
         const doc = new Doc(["payload", "ctx"], { shape, inst, memo: memo2, syms });
         const parseStr = (k) => `shape[${k}]._zod.run({ value: input[${k}], issues: [] }, ctx)`;
         const prefixStr = (id3, k) => `
@@ -3756,11 +3756,11 @@ var init_schemas = __esm({
         doc.write(`const input = payload.value;`);
         const ids = /* @__PURE__ */ Object.create(null);
         let counter = 0;
-        for (const key of normalized5.allKeys) {
+        for (const key of normalized6.allKeys) {
           ids[key] = `key_${counter++}`;
         }
         doc.write(memo2 ? `const newResult = memo.alloc(inst, payload, {}, ctx);` : `const newResult = {};`);
-        for (const key of normalized5.allKeys) {
+        for (const key of normalized6.allKeys) {
           if (key === "__proto__")
             continue;
           const id3 = ids[key];
@@ -19987,23 +19987,23 @@ function fromJSONSchema(schema, params) {
   if (typeof schema === "boolean") {
     return schema ? z.any() : z.never();
   }
-  let normalized5;
+  let normalized6;
   try {
-    normalized5 = JSON.parse(JSON.stringify(schema));
+    normalized6 = JSON.parse(JSON.stringify(schema));
   } catch {
     throw new Error("fromJSONSchema input is not valid JSON (possibly cyclic); use $defs/$ref for recursive schemas");
   }
-  const version3 = detectVersion(normalized5, params?.defaultTarget);
-  const defs = normalized5.$defs || normalized5.definitions || {};
+  const version3 = detectVersion(normalized6, params?.defaultTarget);
+  const defs = normalized6.$defs || normalized6.definitions || {};
   const ctx = {
     version: version3,
     defs,
     refs: /* @__PURE__ */ new Map(),
     processing: /* @__PURE__ */ new Set(),
-    rootSchema: normalized5,
+    rootSchema: normalized6,
     registry: params?.registry ?? globalRegistry
   };
-  return convertSchema(normalized5, ctx);
+  return convertSchema(normalized6, ctx);
 }
 var z, RECOGNIZED_KEYS, SCHEMA_KEYWORDS, SCHEMA_MAP_KEYWORDS, fullTime;
 var init_from_json_schema = __esm({
@@ -27494,20 +27494,20 @@ function parseTableNumber(value) {
   text5 = text5.replace(/\s*(?:€|EUR|%)$/iu, "");
   text5 = removeDotNetWhitespace(text5);
   if (!text5) return null;
-  let normalized5;
+  let normalized6;
   if (/^-?[0-9]+$/u.test(text5)) {
-    normalized5 = text5;
+    normalized6 = text5;
   } else if (/^-?(?:[0-9]{1,3}(?:\.[0-9]{3})+|[0-9]+),[0-9]+$/u.test(text5)) {
-    normalized5 = text5.replaceAll(".", "").replace(",", ".");
+    normalized6 = text5.replaceAll(".", "").replace(",", ".");
   } else if (/^-?[0-9]+\.[0-9]+$/u.test(text5)) {
     const fraction = text5.replace(/^-/, "").split(".", 2)[1] ?? "";
-    normalized5 = fraction.length === 3 ? text5.replace(".", "") : text5;
+    normalized6 = fraction.length === 3 ? text5.replace(".", "") : text5;
   } else if (/^-?[0-9]{1,3}(?:\.[0-9]{3}){2,}$/u.test(text5)) {
-    normalized5 = text5.replaceAll(".", "");
+    normalized6 = text5.replaceAll(".", "");
   } else {
     return null;
   }
-  return decimalFromNormalized(normalized5);
+  return decimalFromNormalized(normalized6);
 }
 function decimalEqual(left, right) {
   const scale = Math.max(left.scale, right.scale);
@@ -29890,10 +29890,10 @@ function powershellCompactJson(value) {
 }
 function transmissionName(name2) {
   if (!name2) return false;
-  const normalized5 = comparableForm(name2);
-  if (!normalized5) return false;
-  if (VERSAND_FORMS.has(normalized5)) return true;
-  return ["elster", "versend", "versand", "ubermittl", "ubermittel", "abschick", "nachreich", "abschliess", "datenubertrag", "transfer"].some((stem) => normalized5.includes(stem)) || normalized5.startsWith("senden");
+  const normalized6 = comparableForm(name2);
+  if (!normalized6) return false;
+  if (VERSAND_FORMS.has(normalized6)) return true;
+  return ["elster", "versend", "versand", "ubermittl", "ubermittel", "abschick", "nachreich", "abschliess", "datenubertrag", "transfer"].some((stem) => normalized6.includes(stem)) || normalized6.startsWith("senden");
 }
 function findContainerNode(nodes, aidSuffix, containerType = "") {
   if (!aidSuffix) return null;
@@ -30473,9 +30473,9 @@ function providerDecision(data2, nodes, hwnd4) {
   const caption = "42." + (hwnd4 | 0) + ".3.-2147483647." + (hwnd4 | 0) + ".-2.5";
   const all = provider.parse(data2);
   const items = all.filter((n) => !(n.type === "Button" && n.aid === "Close" && n.rid === caption));
-  const canonical3 = (node2) => JSON.stringify([node2.type, ["Button", "Pane"].includes(node2.type) ? node2.name : normalized(node2.name), node2.on, node2.rid, node2.aid]);
+  const canonical4 = (node2) => JSON.stringify([node2.type, ["Button", "Pane"].includes(node2.type) ? node2.name : normalized(node2.name), node2.on, node2.rid, node2.aid]);
   const qt = nodes.filter((n) => n.name && ["Button", "Pane", "Text", "TreeItem"].includes(n.type));
-  if (new Set(all.map((n) => n.rid)).size !== all.length || JSON.stringify(items.map(canonical3).sort()) !== JSON.stringify(qt.map(canonical3).sort()))
+  if (new Set(all.map((n) => n.rid)).size !== all.length || JSON.stringify(items.map(canonical4).sort()) !== JSON.stringify(qt.map(canonical4).sort()))
     throw fail2("dialog-unreadable", "Qt und UI Automation liefern unterschiedliche Texte oder Aktionen des Prüfhinweises.");
   const buttons = items.flatMap((node2) => {
     if (node2.type !== "Button" && node2.type !== "Pane") return [];
@@ -31502,8 +31502,8 @@ function linkTimestampTransition(before, after, item3, policy3, commitStartedMs)
   const oldStamp = receiptModifiedTimestamp(before, previous, policy3), newStamp = receiptModifiedTimestamp(after, next, policy3);
   if (!oldStamp || !newStamp || oldStamp.value === newStamp.value || newStamp.time < oldStamp.time || newStamp.time < commitStartedMs - 1e3 || newStamp.time > Date.now() + 1e3) return null;
   const restored = { ...next, cells: next.cells.map((cell, index) => index === oldStamp.column ? { ...cell, name: oldStamp.value } : cell) };
-  const normalized5 = { ...after.list, rows: after.list.rows.map((row) => row === next ? restored : row) };
-  if (linkListIdentity(normalized5, policy3) !== linkListIdentity(before.list, policy3)) return null;
+  const normalized6 = { ...after.list, rows: after.list.rows.map((row) => row === next ? restored : row) };
+  if (linkListIdentity(normalized6, policy3) !== linkListIdentity(before.list, policy3)) return null;
   const oldKey = linkRowIdentity(previous, policy3), newKey = linkRowIdentity(next, policy3);
   const rekey = (states) => {
     if (states.get(oldKey)?.length !== 1 || states.has(newKey)) return null;
@@ -31601,9 +31601,9 @@ var init_qt_native_receipt_link_projection = __esm({
 import { setTimeout as delay3 } from "node:timers/promises";
 function receiptLinkDialogFingerprint(title, nodes) {
   const observed = [...new Set(nodes.filter((node2) => ["Button", "Pane"].includes(node2.type) && node2.name).map((node2) => normalized2(node2.name)))];
-  const canonical3 = (name2) => SSE_DIALOG_BUTTONS.find((button) => button.toLowerCase() === name2.toLowerCase());
-  const buttons = nodes.filter((node2) => ["Button", "Pane"].includes(node2.type) && canonical3(node2.name)).map((node2) => `${canonical3(node2.name)}=${node2.on ? 1 : 0}`);
-  const unsupported = observed.filter((name2) => !canonical3(name2));
+  const canonical4 = (name2) => SSE_DIALOG_BUTTONS.find((button) => button.toLowerCase() === name2.toLowerCase());
+  const buttons = nodes.filter((node2) => ["Button", "Pane"].includes(node2.type) && canonical4(node2.name)).map((node2) => `${canonical4(node2.name)}=${node2.on ? 1 : 0}`);
+  const unsupported = observed.filter((name2) => !canonical4(name2));
   const texts = [...new Set(nodes.filter((node2) => ["Text", "TreeItem"].includes(node2.type) && node2.name).map((node2) => normalized2(node2.name)).filter(Boolean))];
   return textSha256([normalized2(title), sorted(buttons).join("|"), sorted(unsupported).join("|"), sorted(texts).join("|")].join("\0"));
 }
@@ -32198,6 +32198,139 @@ var init_qt_native_csv_export = __esm({
   }
 });
 
+// src/qt-native-csv-export-list.ts
+function noticeDescriptor(window, nodes) {
+  const actions = nodes.filter((node2) => node2.name && ["Button", "Pane"].includes(node2.type) && canonical2(node2.name));
+  if (!actions.length || nodes.some((node2) => node2.type === "Window")) return void 0;
+  const texts = [...new Set(nodes.filter((node2) => ["Text", "TreeItem"].includes(node2.type) && node2.name).map((node2) => normalized5(node2.name)).filter(Boolean))];
+  return {
+    ...frame(window, window.title, "qt-dialog"),
+    buttons: actions.map((node2) => ({
+      name: canonical2(node2.name),
+      enabled: node2.on,
+      rid: node2.rid,
+      type: node2.type,
+      source: "qt-accessibility",
+      path: null
+    })),
+    texts,
+    fingerprint: receiptLinkDialogFingerprint(window.title, nodes),
+    ...QT_READ
+  };
+}
+function exportScope(inventory2, client, bound, profile) {
+  const { windows, untitledWindows, visibleWindowCount, productWindowCount } = inventory2, { pid: pid7, hwnd: hwnd4 } = client.binding;
+  const all = [...windows, ...untitledWindows];
+  if (all.length !== visibleWindowCount || !bound && productWindowCount !== visibleWindowCount || new Set(all.map((window) => window.hwnd)).size !== all.length || all.some((window) => window.pid !== pid7 || window.hung) || untitledWindows.some((window) => !isSystemOverlay(window)) || windows.some((window) => window.title.length === 4095)) return void 0;
+  const main2 = windows.filter((window) => window.hwnd === hwnd4);
+  const exports = windows.filter((window) => isCsvExportTitle(window.title));
+  const notices = windows.filter((window) => window.title === CSV_EXPORT_SUCCESS_TITLE);
+  const dialogs = [...exports, ...notices];
+  if (main2.length !== 1 || exports.length !== 1 || notices.length > 1 || dialogs.includes(main2[0]) || dialogs.some((window) => window.minimized || window.w <= 0 || window.h <= 0 || !/^Qt\d+QWindow(?:Icon)?$/u.test(window.class)) || windows.some((window) => window !== main2[0] && !dialogs.includes(window) && auxiliaryWindowKind(window, profile) !== "steuer-tipps")) return void 0;
+  return { main: main2[0], exported: exports[0], notice: notices[0] };
+}
+async function tryQtNativeCsvExportDialogList(args, dependencies, budget, signal, profile) {
+  if (profile.status !== "supported" || profile.operationAccess !== "full" || Object.keys(args).some((key) => key !== "pid")) return void 0;
+  const started = performance.now();
+  const left = () => {
+    const value = Math.floor(budget - (performance.now() - started));
+    if (value < 1) throw new QtNativeTransportError("Zeitbudget für die Dialogliste abgelaufen.", "native-timeout");
+    return value;
+  };
+  let nativeDurationMs = 0;
+  try {
+    const client = dependencies.qtNativeClient ?? await dependencies.qtNativeClientFor({}, budget, signal);
+    if (args.pid !== void 0 && args.pid !== client.binding.pid) return void 0;
+    const inventory2 = async () => {
+      const read = await readProcessWindowInventory(client, left(), signal);
+      nativeDurationMs += read.durationMs;
+      return read;
+    };
+    const tree2 = async (window) => {
+      const snapshot2 = await readQtNativeSnapshot(client, { toolTitle: window.title, maxNodes: 1200 }, left(), signal);
+      nativeDurationMs += snapshot2.nativeDurationMs;
+      return snapshot2.hwnd === window.hwnd && !snapshot2.stats.truncated ? snapshot2 : void 0;
+    };
+    const before = await inventory2();
+    const scope = exportScope(before, client, args.pid !== void 0, profile);
+    if (!scope) return void 0;
+    const exportTree = await tree2(scope.exported);
+    const exported = exportTree && csvExportDescriptor(scope.exported, exportTree.nodes);
+    if (!exported) return void 0;
+    let notice;
+    if (scope.notice) {
+      const noticeTree = await tree2(scope.notice);
+      if (!noticeTree?.windowEnabled || noticeTree.modalBlocked || noticeTree.activeModalHwnd !== scope.notice.hwnd) return void 0;
+      notice = noticeDescriptor(scope.notice, noticeTree.nodes);
+      if (!notice) return void 0;
+    } else if (!exportTree.windowEnabled || exportTree.modalBlocked || exportTree.activeModalHwnd !== scope.exported.hwnd) return void 0;
+    if (!same2(before, await inventory2())) return void 0;
+    const described = new Map([
+      [scope.exported.hwnd, {
+        ...frame(scope.exported, scope.exported.title, "qt-dialog"),
+        buttons: exported.buttons,
+        texts: exported.texts,
+        fingerprint: exported.fingerprint,
+        ...QT_READ
+      }],
+      ...notice ? [[scope.notice.hwnd, notice]] : []
+    ]);
+    const listed2 = [...before.windows, ...before.untitledWindows.map((window) => ({ ...window, title: "" }))].sort((first, second) => second.w * second.h - first.w * first.h || first.order - second.order);
+    const windows = listed2.map((window) => described.get(window.hwnd) ?? { ...frame(window, window.title, window === scope.main ? "main" : window.title ? "tips" : "shadow"), ...UNREAD });
+    return {
+      ok: true,
+      count: windows.length,
+      dialogs: windows.filter((window) => window.kind === "qt-dialog"),
+      windows,
+      backend: "qt",
+      nativeDurationMs,
+      physicalInputUsed: false
+    };
+  } catch (error62) {
+    if (error62 instanceof QtNativeTransportError && !signal?.aborted) return void 0;
+    throw error62;
+  }
+}
+var CSV_EXPORT_SUCCESS_TITLE, normalized5, canonical2, QT_READ, UNREAD, frame, same2;
+var init_qt_native_csv_export_list = __esm({
+  "src/qt-native-csv-export-list.ts"() {
+    "use strict";
+    init_operation_schema_primitives();
+    init_qt_native_client();
+    init_qt_native_csv_export();
+    init_qt_native_projections();
+    init_qt_native_receipt_link_dialog();
+    init_qt_native_snapshot();
+    CSV_EXPORT_SUCCESS_TITLE = "Export erfolgreich durchgeführt!";
+    normalized5 = (text5) => text5.replace(/[\s\u0085]+/gu, " ").trim();
+    canonical2 = (name2) => SSE_DIALOG_BUTTONS.find((button) => button.toLowerCase() === name2.toLowerCase());
+    QT_READ = {
+      recoveryPrompt: false,
+      requiresCaseBinding: false,
+      updatePrompt: false,
+      qtReadOk: true,
+      uiaReadOk: false,
+      uiaError: null,
+      msaaReadOk: false,
+      msaaError: null
+    };
+    UNREAD = {
+      buttons: [],
+      texts: [],
+      fingerprint: null,
+      recoveryPrompt: false,
+      requiresCaseBinding: false,
+      updatePrompt: false,
+      uiaReadOk: false,
+      uiaError: null,
+      msaaReadOk: false,
+      msaaError: null
+    };
+    frame = ({ hwnd: hwnd4, pid: pid7, class: cls, x, y, w, h, minimized }, title, kind) => ({ hwnd: hwnd4, pid: pid7, cls, title, kind, x, y, w, h, minimiert: minimized });
+    same2 = (left, right) => JSON.stringify([left.windows, left.untitledWindows, left.visibleWindowCount]) === JSON.stringify([right.windows, right.untitledWindows, right.visibleWindowCount]);
+  }
+});
+
 // src/qt-native-csv-export-answer.ts
 import { setTimeout as delay6 } from "node:timers/promises";
 function pressTarget(dialog2, nodes, button, fingerprint) {
@@ -32207,7 +32340,7 @@ function pressTarget(dialog2, nodes, button, fingerprint) {
     return index < 0 ? void 0 : probe2.nodes[index];
   }
   if (receiptLinkDialogFingerprint(dialog2.title, [...nodes]) !== fingerprint) return void 0;
-  const named = nodes.filter((node2) => ["Button", "Pane"].includes(node2.type) && canonical2(node2.name) === button && node2.on);
+  const named = nodes.filter((node2) => ["Button", "Pane"].includes(node2.type) && canonical3(node2.name) === button && node2.on);
   return named.length === 1 && named[0].type === "Button" && named[0].w > 0 && named[0].h > 0 ? named[0] : void 0;
 }
 async function tryQtNativeCsvExportAnswer(args, dependencies, budget, signal, profile) {
@@ -32367,21 +32500,21 @@ async function tryQtNativeCsvExportAnswer(args, dependencies, budget, signal, pr
     };
   }
 }
-var CSV_EXPORT_SUCCESS_TITLE, CLOSE, ARGUMENTS, canonical2;
+var CLOSE, ARGUMENTS, canonical3;
 var init_qt_native_csv_export_answer = __esm({
   "src/qt-native-csv-export-answer.ts"() {
     "use strict";
     init_operation_schema_primitives();
     init_qt_native_client();
     init_qt_native_csv_export();
+    init_qt_native_csv_export_list();
     init_qt_native_projections();
     init_qt_native_receipt_link_dialog();
     init_qt_native_receipts();
     init_qt_native_snapshot();
-    CSV_EXPORT_SUCCESS_TITLE = "Export erfolgreich durchgeführt!";
     CLOSE = "Schließen";
     ARGUMENTS = /* @__PURE__ */ new Set(["hwnd", "fingerprint", "button", "waitMs"]);
-    canonical2 = (name2) => SSE_DIALOG_BUTTONS.find((button) => button.toLowerCase() === name2.toLowerCase());
+    canonical3 = (name2) => SSE_DIALOG_BUTTONS.find((button) => button.toLowerCase() === name2.toLowerCase());
   }
 });
 
@@ -32393,13 +32526,14 @@ async function tryQtNativeDialogAnswer(args, dependencies, budget, signal, profi
 }
 async function tryQtNativeDialogList(args, dependencies, budget, signal, profile) {
   if (Object.keys(args).some((key) => key !== "pid")) return void 0;
-  return tryQtNativeWarning(args, dependencies, budget, signal, profile, "list");
+  return await tryQtNativeWarning(args, dependencies, budget, signal, profile, "list") ?? tryQtNativeCsvExportDialogList(args, dependencies, budget, signal, profile);
 }
 var init_qt_native_dialog_answer = __esm({
   "src/qt-native-dialog-answer.ts"() {
     "use strict";
     init_qt_native_warning();
     init_qt_native_csv_export_answer();
+    init_qt_native_csv_export_list();
   }
 });
 
@@ -32636,8 +32770,8 @@ function qtNativePageLines(nodes, minX, maxX) {
   return lines;
 }
 function transmissionName2(name2) {
-  const normalized5 = name2.toLowerCase().replaceAll("ä", "a").replaceAll("ö", "o").replaceAll("ü", "u").replaceAll("ß", "ss").replace(/[^\p{L}\p{N}]/gu, "");
-  return ["elster", "versend", "versand", "ubermittl", "ubermittel", "abschick", "nachreich", "abschliess", "datenubertrag", "transfer"].some((stem) => normalized5.includes(stem)) || normalized5.startsWith("senden");
+  const normalized6 = name2.toLowerCase().replaceAll("ä", "a").replaceAll("ö", "o").replaceAll("ü", "u").replaceAll("ß", "ss").replace(/[^\p{L}\p{N}]/gu, "");
+  return ["elster", "versend", "versand", "ubermittl", "ubermittel", "abschick", "nachreich", "abschliess", "datenubertrag", "transfer"].some((stem) => normalized6.includes(stem)) || normalized6.startsWith("senden");
 }
 async function executeQtNativeSubpages(client, args, timeoutMs, signal) {
   const result = await readQtNativeSnapshot(client, args, timeoutMs, signal);
@@ -35898,14 +36032,14 @@ async function readRows(read, window, stable) {
 }
 function tableNumber(value) {
   const text5 = (value ?? "").trim().replace(/\s/gu, "");
-  let normalized5;
-  if (/^-?\d+$/u.test(text5)) normalized5 = text5;
-  else if (/^-?(?:\d{1,3}(?:\.\d{3})+|\d+),\d+$/u.test(text5)) normalized5 = text5.replaceAll(".", "").replace(",", ".");
-  else if (/^-?\d+\.\d+$/u.test(text5)) normalized5 = text5.replace(/^-/u, "").split(".")[1].length === 3 ? text5.replace(".", "") : text5;
-  else if (/^-?\d{1,3}(?:\.\d{3}){2,}$/u.test(text5)) normalized5 = text5.replaceAll(".", "");
+  let normalized6;
+  if (/^-?\d+$/u.test(text5)) normalized6 = text5;
+  else if (/^-?(?:\d{1,3}(?:\.\d{3})+|\d+),\d+$/u.test(text5)) normalized6 = text5.replaceAll(".", "").replace(",", ".");
+  else if (/^-?\d+\.\d+$/u.test(text5)) normalized6 = text5.replace(/^-/u, "").split(".")[1].length === 3 ? text5.replace(".", "") : text5;
+  else if (/^-?\d{1,3}(?:\.\d{3}){2,}$/u.test(text5)) normalized6 = text5.replaceAll(".", "");
   else return null;
-  const negative = normalized5.startsWith("-");
-  const [whole, fraction = ""] = normalized5.replace(/^-/u, "").split(".");
+  const negative = normalized6.startsWith("-");
+  const [whole, fraction = ""] = normalized6.replace(/^-/u, "").split(".");
   const kept = fraction.replace(/0+$/u, "");
   const digits = whole.replace(/^0+(?=\d)/u, "") + (kept ? "." + kept : "");
   return negative && /[1-9]/u.test(digits) ? "-" + digits : digits;
@@ -40516,14 +40650,14 @@ async function initial(read) {
   }
   const content = nodes.filter((node2) => node2.aid === root + CONTENT);
   const guides = nodes.filter((node2) => node2.aid === root + CONTENT + ".GuideViewer");
-  const frame = content[0], guide = guides[0];
-  if (content.length !== 1 || !frame?.on || !frame.w || !frame.h || guides.length !== 1 || !guide?.on || !guide.w || !guide.h || guide.p !== frame.i || guide.type !== "Group" || !nodes.some((node2) => node2.p === guide.i && node2.type === "Document")) {
+  const frame2 = content[0], guide = guides[0];
+  if (content.length !== 1 || !frame2?.on || !frame2.w || !frame2.h || guides.length !== 1 || !guide?.on || !guide.w || !guide.h || guide.p !== frame2.i || guide.type !== "Group" || !nodes.some((node2) => node2.p === guide.i && node2.type === "Document")) {
     throw new QtNativeTransportError("Kein eindeutig gebundener Seitenbereich.", "scroll-state-unknown");
   }
-  const form = descendants(nodes, frame.i);
+  const form = descendants(nodes, frame2.i);
   const heading2 = heading(form, read.profile);
   if (!heading2) throw new QtNativeTransportError("Die Überschrift der Einführungsseite fehlt.", "incomplete");
-  const lines = qtNativePageLines(form, frame.x, frame.x + frame.w);
+  const lines = qtNativePageLines(form, frame2.x, frame2.x + frame2.w);
   return { guide: { heading: heading2, lines } };
 }
 function descendants(nodes, root) {
@@ -42485,13 +42619,13 @@ function isProfiledTable(args, catalog) {
 }
 function requireProfiledTable(before) {
   const binding = before.cursorFocusBinding;
-  if (!binding || binding.tableName !== "/.Bankgebuehren.Tab" || !binding.tableAid.endsWith("/.Bankgebuehren.Tab") || before.table.class !== "DialogUITable" || before.table.modelClass !== "DialogUITableModel" || before.table.rows !== before.rows || !same2(before.headers, headers) || before.hiddenColumns.length || before.hiddenRows.length || !before.windowEnabled || before.modalBlocked)
+  if (!binding || binding.tableName !== "/.Bankgebuehren.Tab" || !binding.tableAid.endsWith("/.Bankgebuehren.Tab") || before.table.class !== "DialogUITable" || before.table.modelClass !== "DialogUITableModel" || before.table.rows !== before.rows || !same3(before.headers, headers) || before.hiddenColumns.length || before.hiddenRows.length || !before.windowEnabled || before.modalBlocked)
     return rejectProof("profiled-row-table");
   return binding;
 }
 function checkModel(before, after, row, edit) {
   const binding = before.cursorFocusBinding, fresh = after.cursorFocusBinding;
-  if (!binding || !fresh || binding.tableId !== fresh.tableId || binding.modelId !== fresh.modelId || binding.tableAid !== fresh.tableAid || before.tableCount !== after.tableCount || !after.windowEnabled || after.modalBlocked || after.table.rows !== after.rows || before.table.modelClass !== after.table.modelClass || !same2(before.headers, after.headers) || !same2(before.hiddenColumns, after.hiddenColumns) || !same2(before.hiddenRows, after.hiddenRows) || after.rows !== before.rows - (edit ? 0 : 1)) {
+  if (!binding || !fresh || binding.tableId !== fresh.tableId || binding.modelId !== fresh.modelId || binding.tableAid !== fresh.tableAid || before.tableCount !== after.tableCount || !after.windowEnabled || after.modalBlocked || after.table.rows !== after.rows || before.table.modelClass !== after.table.modelClass || !same3(before.headers, after.headers) || !same3(before.hiddenColumns, after.hiddenColumns) || !same3(before.hiddenRows, after.hiddenRows) || after.rows !== before.rows - (edit ? 0 : 1)) {
     rejectProof("profiled-row-model-structure");
   }
   for (let i = 0; i < after.rows; i++) {
@@ -42504,7 +42638,7 @@ function checkModel(before, after, row, edit) {
       } else if (edit?.column === 2 && i === row && column === 2) {
         if (now.display !== edit.value || now.edit !== edit.value || was.flags !== now.flags || was.checkState !== now.checkState)
           rejectProof("profiled-row-description-readback");
-      } else if (!same2(was, now)) rejectProof("profiled-row-untouched-cell");
+      } else if (!same3(was, now)) rejectProof("profiled-row-untouched-cell");
     }
   }
 }
@@ -42602,7 +42736,7 @@ async function tryProfiledRowMutation(operation, args, catalog, dependencies, re
       if (!inverse.receiptAcknowledged || !restored.mutationAttempted || restored.row !== row || restored.column !== edit.column || restored.targetRid !== proof2.fieldRid || restored.fieldRid !== proof2.fieldRid) rejectProof("profiled-row-rollback-receipt");
       const reread = await readQtNativeCompleteTable(client, nativeArgs, remaining(), signal);
       const state = await readPageGuard(client, headingSuffix, remaining, signal);
-      if (reread.cursorFocusBinding?.modelFingerprint !== binding.modelFingerprint || reread.cursorFocusBinding.modelId !== binding.modelId || reread.cursorFocusBinding.tableId !== binding.tableId || reread.summary !== before.summary || !same2(reread.values, before.values) || state.title !== guard.title || !same2(state.checker, guard.checker)) rejectProof("profiled-row-rollback-readback");
+      if (reread.cursorFocusBinding?.modelFingerprint !== binding.modelFingerprint || reread.cursorFocusBinding.modelId !== binding.modelId || reread.cursorFocusBinding.tableId !== binding.tableId || reread.summary !== before.summary || !same3(reread.values, before.values) || state.title !== guard.title || !same3(state.checker, guard.checker)) rejectProof("profiled-row-rollback-readback");
       return {
         ok: false,
         kind: "checker-regression",
@@ -42693,7 +42827,7 @@ async function tryProfiledRowMutation(operation, args, catalog, dependencies, re
     };
   }
 }
-var page, headers, policy2, nativeResult, same2;
+var page, headers, policy2, nativeResult, same3;
 var init_table_profiled_row = __esm({
   "src/table-profiled-row.ts"() {
     "use strict";
@@ -42729,12 +42863,12 @@ var init_table_profiled_row = __esm({
       targetRid: external_exports.string().min(1),
       fieldRid: external_exports.string().min(1)
     });
-    same2 = (left, right) => JSON.stringify(left) === JSON.stringify(right);
+    same3 = (left, right) => JSON.stringify(left) === JSON.stringify(right);
   }
 });
 
 // src/table-profiled-add.ts
-import { isDeepStrictEqual as same3 } from "node:util";
+import { isDeepStrictEqual as same4 } from "node:util";
 function plan(values3) {
   const [, date5 = "", description = "", amount2 = ""] = values3;
   if (values3.length > 7 || values3.some((text5, i) => text5 !== "" && (i < 1 || i > 3)) || !/^[^\u0000-\u001f\u007f]{0,160}$/u.test(description) || amount2.length > 18) return;
@@ -42749,7 +42883,7 @@ function plan(values3) {
 }
 function checkAppend(before, after, entry2, total) {
   const old = requireProfiledTable(before), fresh = requireProfiledTable(after);
-  if (old.tableAid !== fresh.tableAid || old.tableId !== fresh.tableId || old.modelId !== fresh.modelId || after.tableCount !== before.tableCount || after.rows !== before.rows + 1 || !same3(before.values.slice(0, -1), after.values.slice(0, -2)) || !same3(before.values.at(-1), after.values.at(-1))) rejectProof("append-untouched-model");
+  if (old.tableAid !== fresh.tableAid || old.tableId !== fresh.tableId || old.modelId !== fresh.modelId || after.tableCount !== before.tableCount || after.rows !== before.rows + 1 || !same4(before.values.slice(0, -1), after.values.slice(0, -2)) || !same4(before.values.at(-1), after.values.at(-1))) rejectProof("append-untouched-model");
   const row = after.values[before.rows - 1], slot = before.values.at(-1);
   for (const [column, cell] of row.entries()) {
     if (column === 3 || column === 6) {
@@ -42757,8 +42891,8 @@ function checkAppend(before, after, entry2, total) {
         rejectProof("append-gross-net");
     } else if (column === 1 || column === 2) {
       const expected = column === 1 ? entry2.date : entry2.description;
-      if (!same3(cell, { ...slot[column], display: expected, edit: expected })) rejectProof("append-text-readback");
-    } else if (!same3(cell, slot[column])) rejectProof("append-defaults");
+      if (!same4(cell, { ...slot[column], display: expected, edit: expected })) rejectProof("append-text-readback");
+    } else if (!same4(cell, slot[column])) rejectProof("append-defaults");
   }
   if (amountCents(after.summary) !== total) rejectProof("append-total-readback");
   return row;
@@ -42834,7 +42968,7 @@ async function tryProfiledAdd(operation, args, catalog, dependencies, remaining,
       confirmed = reply.result.mutationAttempted === true;
       const proof2 = receipt.parse(reply.result);
       const columns = [1, 2, 3].filter((column) => !!item3.values[column]);
-      if (!reply.receiptAcknowledged || proof2.row !== row || !same3(Object.keys(proof2.cellRids), columns.map(String)) || new Set(Object.values(proof2.cellRids)).size !== columns.length) rejectProof("append-receipt");
+      if (!reply.receiptAcknowledged || proof2.row !== row || !same4(Object.keys(proof2.cellRids), columns.map(String)) || new Set(Object.values(proof2.cellRids)).size !== columns.length) rejectProof("append-receipt");
       foregroundBefore ||= proof2.targetForegroundBefore;
       foregroundAfter ||= proof2.targetForegroundAfter;
       const after = await read();
@@ -44047,8 +44181,8 @@ var init_table_cursor_position = __esm({
 function amountEqual(actual, expected) {
   const normalize = (value) => {
     const text5 = String(value ?? "").trim().replace(/\s|€/gu, "");
-    const canonical3 = text5.includes(",") ? text5.replaceAll(".", "").replace(",", ".") : text5;
-    return /^[+-]?[0-9]+(?:\.[0-9]{1,2})?$/u.test(canonical3) ? Number(canonical3) : null;
+    const canonical4 = text5.includes(",") ? text5.replaceAll(".", "").replace(",", ".") : text5;
+    return /^[+-]?[0-9]+(?:\.[0-9]{1,2})?$/u.test(canonical4) ? Number(canonical4) : null;
   };
   const a = normalize(actual), b = normalize(expected);
   return a !== null && b !== null && a === b;
@@ -50000,10 +50134,10 @@ async function projectNativeProduct(value, marker, options) {
   const processes = state.processes.map((p) => {
     const file2 = identity4(p.image, profile);
     if (file2.supported) supported.add(p.pid);
-    const same4 = p.image.path.toLowerCase() === options.executable.toLowerCase();
+    const same5 = p.image.path.toLowerCase() === options.executable.toLowerCase();
     const installed = state.executable;
-    if (same4 && (p.image.exists !== installed.exists || p.image.exists && installed.exists && (p.image.fileMajor !== installed.fileMajor || p.image.fileVersion !== installed.fileVersion || p.image.productName !== installed.productName || p.image.companyName !== installed.companyName))) throw failure7("native-binding");
-    const eligible = p.image.exists && same4 && p.image.fileMajor === profile.engineFileMajor;
+    if (same5 && (p.image.exists !== installed.exists || p.image.exists && installed.exists && (p.image.fileMajor !== installed.fileMajor || p.image.fileVersion !== installed.fileVersion || p.image.productName !== installed.productName || p.image.companyName !== installed.companyName))) throw failure7("native-binding");
+    const eligible = p.image.exists && same5 && p.image.fileMajor === profile.engineFileMajor;
     if (p.eligible !== eligible || p.commandRead && (!eligible || operation !== "instances") || !p.commandRead && p.commandCase !== null)
       throw failure7("native-binding");
     return {

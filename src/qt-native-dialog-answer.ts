@@ -3,6 +3,7 @@ import type { ProductProfile } from "./product-profiles.js";
 import type { QtNativeExecutorDependencies } from "./qt-native-executor.js";
 import { tryQtNativeWarning } from "./qt-native-warning.js";
 import { tryQtNativeCsvExportAnswer } from "./qt-native-csv-export-answer.js";
+import { tryQtNativeCsvExportDialogList } from "./qt-native-csv-export-list.js";
 
 /** Recovery, update, case-bound and affirmative answers keep the existing
  * worker policies. A dual-bound passive warning and the fingerprint-bound
@@ -25,5 +26,6 @@ export async function tryQtNativeDialogList(
   signal: AbortSignal | undefined, profile: ProductProfile,
 ): Promise<WorkerResult | undefined> {
   if (Object.keys(args).some(key => key !== "pid")) return undefined;
-  return tryQtNativeWarning(args, dependencies, budget, signal, profile, "list");
+  return await tryQtNativeWarning(args, dependencies, budget, signal, profile, "list")
+    ?? tryQtNativeCsvExportDialogList(args, dependencies, budget, signal, profile);
 }
