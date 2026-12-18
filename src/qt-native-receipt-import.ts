@@ -37,6 +37,8 @@ type Detail = Awaited<ReturnType<typeof receiptDetailSnapshot>>;
 
 const SHA256 = /^[A-F0-9]{64}$/u;
 const TRANSITIONAL = new Set(["state-unknown", "profile-contract", "native-incomplete", "window-obstructed", "precondition-failed"]);
+/** A GUI thread busy loading the preview may cancel a read before dispatch; that read never ran. */
+const BUSY = new Set(["GUI_QUEUE_TIMEOUT", "GUI_PREPARATION_CANCELLED"]);
 const fileHash = (path: string) => createHash("sha256").update(readFileSync(path)).digest("hex").toUpperCase();
 function pdfHeader(path: string) {
   const handle = openSync(path, "r");
@@ -139,7 +141,8 @@ class ImportRun {
       let value: T | undefined;
       try { value = await probe(); }
       catch (error) {
-        if (!(error instanceof QtNativeTransportError) || !TRANSITIONAL.has(error.kind)) throw error;
+        if (!(error instanceof QtNativeTransportError)
+          || !(TRANSITIONAL.has(error.kind) || (BUSY.has(error.kind) && !error.outcomeUnknown))) throw error;
         this.transitionalError = error.message;
       }
       if (value !== undefined || performance.now() >= deadline) return value;
@@ -307,11 +310,16 @@ export async function tryQtNativeReceiptImport(args: Readonly<Record<string, unk
     if (!run.mutationStarted) return { ...fail(kind, message), mutationStarted: false, outcomeUnknown: false, resultingState: "unchanged",
       physicalInputUsed: false, foregroundLeaseUsed: false };
     // A dialog left open would block SSE; dismiss exactly that dialog, opening nothing.
+    // Only an observed disappearance of that dialog counts as cancelled.
     let dialogCancelled = false;
     if (dialogOpen) {
-      dialogCancelled = await run.change("file_dialog_open", { expectedTitle: policy.importDialog.title,
+      const posted = await run.change("file_dialog_open", { expectedTitle: policy.importDialog.title,
         expectedOwnerTitle: policy.title, expectedOwnerHwnd: dialogOpen.owner, cancel: true })
         .then(reply => reply.result.cancelPosted === true, () => false);
+      dialogCancelled = posted && await run.until(2000, async () => {
+        const windows = await run.inventory();
+        return windows.some(window => window.class === policy.importDialog.class) ? undefined : true;
+      }).catch(() => undefined) === true;
     }
     return {
       ok: false, backend: "qt", kind, verified: false, mutationStarted: true, outcomeUnknown: true, resultingState: "unknown",

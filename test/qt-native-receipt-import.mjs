@@ -20,7 +20,8 @@ const MAIN = 42, MANAGER = 84, DIALOG = 168;
 
 function fixture(options = {}) {
   const calls = [];
-  let draft = false, selecting = false, dialog = false, imported = false, cancelled = false;
+  let draft = Boolean(options.draftBefore), selecting = false, dialog = Boolean(options.dialogBefore);
+  let imported = false, cancelled = false, busy = options.busyAfterOpen ?? 0;
   const nodes = () => {
     const list = [];
     const add = (type, name, aid, extra = {}) => {
@@ -67,6 +68,11 @@ function fixture(options = {}) {
       }
       assert.equal(operation, "accessibility_snapshot");
       const tool = args.toolTitle === policy.title;
+      if (tool && imported && busy > 0) {
+        busy--;
+        return { durationMs: 1, result: { ok: false, code: "GUI_PREPARATION_CANCELLED", mutationAttempted: false,
+          outcomeUnknown: false, error: "GUI busy" } };
+      }
       assert(tool || args.allowedModalTitle === policy.title, "Main-window reads must admit only the receipt manager as modal");
       const list = tool ? nodes() : [{ i: 0, p: -1, d: 0, type: "Button", name: "Speichern", aid: "main.MainToolBar.tb_sichern",
         rid: "42.42.4.1", x: 0, y: 0, w: 50, h: 20, on: Boolean(options.dirtyDrift && imported), val: null, ro: null, checked: null,
@@ -87,7 +93,7 @@ function fixture(options = {}) {
       }
       assert.equal(operation, "file_dialog_open");
       assert.deepEqual([args.expectedTitle, args.expectedOwnerTitle, args.expectedOwnerHwnd], ["Öffnen", "BelegManager", MANAGER]);
-      if (args.cancel) { dialog = false; cancelled = true;
+      if (args.cancel) { dialog = Boolean(options.cancelIgnored); cancelled = true;
         return { durationMs: 1, mutationAckMs: 0, receiptAcknowledged: true, result: { ok: true, mutationAttempted: true, cancelPosted: true } }; }
       assert.equal(args.path, pdf);
       if (options.dialogRefuses) return { durationMs: 1, mutationAckMs: 0, receiptAcknowledged: false,
@@ -99,7 +105,7 @@ function fixture(options = {}) {
     },
   };
   const args = { expectedPath: pdf, expectedHash: hash, expectedListFingerprint: before.listFingerprint,
-    expectedCountBefore: 1, acknowledgeImport: true, hwnd: MAIN, waitMs: 500 };
+    expectedCountBefore: before.count, acknowledgeImport: true, hwnd: MAIN, waitMs: 500 };
   return { calls, args, state: () => ({ cancelled }),
     run: (overrides = {}, dependencies = { qtNativeClient: client }) =>
       tryQtNativeReceiptImport({ ...args, ...overrides }, dependencies, 8000, undefined, profile) };
@@ -164,6 +170,23 @@ try {
     assert.equal(drift.ok, false, option); assert.equal(drift.verified, false, option);
     assert.equal(drift.kind, "postcondition-failed", option); assert.equal(drift.cleanupRequired, true, option);
   }
+  // An existing draft or an open dialog refuses before any press.
+  for (const option of ["draftBefore", "dialogBefore"]) {
+    const blocked = fixture({ [option]: true });
+    const outcome = await blocked.run();
+    assert.equal(outcome.ok, false, option);
+    assert.equal(outcome.kind, option === "draftBefore" ? "draft-exists" : "window-obstructed", option);
+    assert.equal(blocked.calls.some(call => call.includes(":") || call.startsWith("file_dialog")), false, option);
+  }
+
+  // A GUI busy loading the preview cancels reads before dispatch; the import still verifies.
+  const busy = await fixture({ busyAfterOpen: 4 }).run();
+  assert.equal(busy.ok, true, JSON.stringify(busy)); assert.equal(busy.verified, true);
+
+  // A posted Cancel that leaves the dialog open is never reported as cancelled.
+  const ignored = await fixture({ dialogRefuses: true, cancelIgnored: true }).run();
+  assert.equal(ignored.ok, false); assert.equal(ignored.dialogCancelled, false); assert.equal(ignored.cleanupRequired, true);
+
   const renamed = await fixture({ addFileName: "Anhängen" }).run();
   assert.equal(renamed.ok, false); assert.equal(renamed.kind, "postcondition-failed");
   assert.equal(renamed.attachClickBinding, undefined, "A renamed attach button must never be pressed");

@@ -257,7 +257,7 @@ static Json qtMenu(QWidget *root, const Json &request, const std::string &op) {
     Json result = {{"ok", true}, {"menuProtocol", 1}, {"rid", target}, {"action", op}, {"menuId", objectId(selected)}};
     if (trigger) {
         // Closing the popup can synchronously delete/repopulate its actions.
-        // Never queue an operation that could outlive this controller lease.
+        // Only the receipt-manager trigger below is queued, and it re-checks itself.
         if (selected->isVisible() || QApplication::activePopupWidget() || !menuContext(main, request)
             || !active() || !profiledExtra(command, label) || !selected->actions().contains(command)
             || !dirtyMatches() || objectId(command) != request.at("entry").at("commandId"))
@@ -266,11 +266,14 @@ static Json qtMenu(QWidget *root, const Json &request, const std::string &op) {
         if (label == "BelegManager") {
             // SSE builds the receipt manager inside the triggered slot and can
             // stay there beyond the GUI request bound. Post the trigger so this
-            // receipt returns first; the posted event re-checks the binding and
-            // the caller proves the outcome from the window inventory.
+            // receipt returns first. The posted event outlives this lease by
+            // design, so it re-checks the action and that no modal or popup
+            // appeared meanwhile; otherwise it does nothing. The caller proves
+            // the outcome from the window inventory either way.
             const QPointer<QAction> queued(command);
             if (!QMetaObject::invokeMethod(command, [queued, label] {
-                    if (queued && profiledExtra(queued, label)) queued->trigger();
+                    if (queued && profiledExtra(queued, label) && queued->isEnabled()
+                        && !QApplication::activeModalWidget() && !QApplication::activePopupWidget()) queued->trigger();
                 }, Qt::QueuedConnection))
                 throw std::runtime_error("The receipt-manager command could not be posted");
             result["deferred"] = true;

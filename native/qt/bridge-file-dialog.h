@@ -28,7 +28,7 @@ static Json qtFileDialogOpen(const Json &request) {
     if (title != L"Öffnen" || ownerTitle != QStringLiteral("BelegManager"))
         return noMutationError("bad-args", "The file dialog request is outside its catalogued bound");
     if (!cancel && (path.size() < 4 || path.size() > 1024
-        || path[1] != L':' || path[2] != L'\\' || path.find_first_of(L"\"*?<>|") != std::wstring::npos
+        || path[1] != L':' || path[2] != L'\\' || path.find_first_of(L"\"*?<>|%") != std::wstring::npos
         || std::any_of(path.begin(), path.end(), [](wchar_t c) { return c < 0x20; })))
         return noMutationError("bad-args", "The file dialog request is outside its catalogued bound");
     // The owner must be this process's exact visible receipt manager.
@@ -39,8 +39,9 @@ static Json qtFileDialogOpen(const Json &request) {
     EnumWindows([](HWND window, LPARAM data) -> BOOL {
         auto *state = reinterpret_cast<Search *>(data);
         DWORD pid = 0;
-        GetWindowThreadProcessId(window, &pid);
-        if (pid == GetCurrentProcessId() && IsWindowVisible(window) && fileDialogClass(window) == L"#32770"
+        // Text is read only from GUI-thread windows: a direct call, never a cross-thread wait.
+        if (GetWindowThreadProcessId(window, &pid) == GetCurrentThreadId() && pid == GetCurrentProcessId()
+            && IsWindowVisible(window) && fileDialogClass(window) == L"#32770"
             && fileDialogText(window) == *state->title) state->matches.push_back(window);
         return TRUE;
     }, reinterpret_cast<LPARAM>(&search));
@@ -48,8 +49,7 @@ static Json qtFileDialogOpen(const Json &request) {
         return noMutationError(search.matches.empty() ? "dialog-not-found" : "ambiguous", "The exact open dialog is not unique");
     const auto dialog = search.matches.front();
     // Same thread: every message below is a direct call into the dialog's own procedure.
-    if (GetWindow(dialog, GW_OWNER) != owner || GetWindowThreadProcessId(dialog, nullptr) != GetCurrentThreadId()
-        || !IsWindowEnabled(dialog) || IsIconic(dialog))
+    if (GetWindow(dialog, GW_OWNER) != owner || !IsWindowEnabled(dialog) || IsIconic(dialog))
         return noMutationError("precondition-failed", "The open dialog has another owner or is unavailable");
     // Cleanup after a refused selection: dismiss only this exact dialog, opening nothing.
     if (cancel) {
@@ -57,7 +57,8 @@ static Json qtFileDialogOpen(const Json &request) {
         if (!cancelButton || fileDialogClass(cancelButton) != L"Button" || !IsWindowEnabled(cancelButton))
             return noMutationError("dialog-unmapped", "The open dialog has no exact Cancel command");
         if (const auto denial = requireEditMutationPermit(); !denial.is_null()) return denial;
-        if (!PostMessageW(cancelButton, BM_CLICK, 0, 0)) return error("state-unknown", "The Cancel command could not be posted");
+        if (!PostMessageW(dialog, WM_COMMAND, MAKEWPARAM(IDCANCEL, BN_CLICKED), reinterpret_cast<LPARAM>(cancelButton)))
+            return error("state-unknown", "The Cancel command could not be posted");
         return {{"ok", true}, {"fileDialogProtocol", 1}, {"dialogHwnd", reinterpret_cast<std::uint64_t>(dialog)},
             {"cancelPosted", true}};
     }
@@ -84,8 +85,10 @@ static Json qtFileDialogOpen(const Json &request) {
         result["error"] = "The file-name editor does not show the exact path";
         return result;
     }
-    // Posted: the dialog leaves its own loop after this callback has returned.
-    if (!PostMessageW(open, BM_CLICK, 0, 0)) return error("state-unknown", "The Open command could not be posted");
+    // Posted as the button's own notification: BM_CLICK may be dropped while the
+    // dialog is inactive, which is the normal state without foreground.
+    if (!PostMessageW(dialog, WM_COMMAND, MAKEWPARAM(IDOK, BN_CLICKED), reinterpret_cast<LPARAM>(open)))
+        return error("state-unknown", "The Open command could not be posted");
     result["openPosted"] = true;
     return result;
 }

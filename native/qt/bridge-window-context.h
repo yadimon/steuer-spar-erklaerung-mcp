@@ -43,7 +43,8 @@ static QString modelCasePath(QWidget *root, Json &context) {
         const auto path = ModelCaseFile().read(model->index(0, 0));
         context["casePathSource"] = "model";
         return QString::fromStdWString(path);
-    } catch (const std::exception &) {
+    } catch (...) {
+        // Vendor code may throw its own types; any of them means no proof.
         context["casePathSource"] = "model-unavailable";
         return {};
     }
