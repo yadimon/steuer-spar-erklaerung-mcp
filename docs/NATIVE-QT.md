@@ -327,11 +327,22 @@ Lesung. Nach einer fehlenden Startquittung bleibt der Prozesszustand zu klären.
 [Schließen](../src/native-close.ts) über `close` bindet das Hauptfenster
 der sichtbaren Instanz und hält das Prozessobjekt. Der Helfer prüft den
 Speicherzustand über COM-UIA und sendet einmal `WM_CLOSE`. Ein bekanntes,
-eindeutig zugeordnetes Tipps-Fenster darf beim normalen Schließen mit
-verschwinden. `save: true` ist gesperrt. Ungespeicherte Änderungen erfordern
-vorheriges Speichern oder `discardChanges: true`. Auch `force: true` oder
-das Beenden eines hängenden Prozesses setzt die ausdrückliche Freigabe zum
-Verwerfen voraus. Ein Erfolg erfordert das bestätigte Prozessende.
+eindeutig zugeordnetes Tipps-Fenster darf beim Schließen mit verschwinden,
+auch neben einer Speicherrückfrage. Nur `force: true` und ein hängender
+Prozess bleiben mit Tipps-Fenster beim Worker. `save: true` ist gesperrt.
+Ungespeicherte Änderungen erfordern vorheriges Speichern oder
+`discardChanges: true`. Auch `force: true` oder das Beenden eines hängenden
+Prozesses setzt die ausdrückliche Freigabe zum Verwerfen voraus. Ein Erfolg
+erfordert das bestätigte Prozessende.
+
+Das Programm fragt beim Schließen auch dann nach dem Speichern, wenn nur
+Einstellungen des Falls geändert sind und der Speichern-Button aus ist.
+`discardChanges: true` deckt beide Rückfragen ab; `unsavedChanges` nennt
+weiterhin nur den Zustand des Speichern-Buttons vor dem Schließen. Ohne die
+Freigabe meldet `close` den offenen Dialog. Eine Rückfrage ist kurz sichtbar,
+bevor sie ihr Hauptfenster sperrt. Der Helfer beurteilt ein neues Fenster
+deshalb erst, wenn zwei aufeinanderfolgende Beobachtungen
+[dasselbe Bild](../native/qt/bridge-close-settle.h) zeigen.
 
 Ein eben erst gestartetes Programm beendet sich verzögert, solange eine beim
 Start begonnene Hintergrundabfrage noch auf ihre Antwort wartet. Die

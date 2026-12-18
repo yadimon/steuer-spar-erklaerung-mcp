@@ -48,13 +48,13 @@ export function parseNativeClose(value: unknown, options: NativeCloseOptions): W
     || (r.pid !== undefined) !== (r.creationTime !== undefined)
     || (!r.outcomeUnknown && (r.pid !== undefined) !== (r.stillRunning !== null))
     || r.discardChanges !== (options.args.discardChanges === true) || options.args.save === true
-    || (r.tipsVerified && (hard || r.discardChanges || !r.pid || r.kind === "close-unsupported"))
+    || (r.tipsVerified && (hard || !r.pid || r.kind === "close-unsupported"))
     || (r.ok ? r.kind || r.error || !r.mutationAttempted || r.closeRequested === r.killed : !r.kind || !r.error)
     || r.outcomeUnknown !== (r.mutationAttempted && !r.ok) || r.ok !== (r.stillRunning === false)
     || (r.mutationAttempted && (!r.pid || (hard ? !r.discardChanges || r.unsavedChanges !== undefined
       : r.unsavedChanges === undefined || (r.unsavedChanges && !r.discardChanges))))
     || (r.killed && (!r.ok || !r.mutationAttempted || !hard)) || (r.closeRequested && (!r.mutationAttempted || hard))
-    || (r.speichernAntwort !== null && (!r.closeRequested || !r.unsavedChanges || !r.discardChanges
+    || (r.speichernAntwort !== null && (!r.closeRequested || r.unsavedChanges === undefined || !r.discardChanges
       || !["nein", "nicht speichern", "verwerfen"].includes(r.speichernAntwort.toLowerCase()))))
     throw fail("native-contract", "Widersprüchliche Prozess- oder Schließbestätigung.", true);
   if (r.kind === "close-unsupported") {
