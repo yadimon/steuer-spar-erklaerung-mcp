@@ -2,9 +2,10 @@
 #include <commctrl.h>
 
 // Enters one exact absolute path into the native dialog that a catalogued Qt
-// command of this process opened, then posts its own default command. Only two
-// dialogs are reachable: the receipt manager's open dialog and the CSV export's
-// folder dialog, which the bound main window owns while the export window waits.
+// command of this process opened, then posts its own default command. Only three
+// dialogs are reachable: the receipt manager's open dialog, the CSV export's
+// folder dialog, which the bound main window owns while the export window waits,
+// and the bound main window's own Save As dialog.
 static std::wstring fileDialogText(HWND window) {
     const auto length = GetWindowTextLengthW(window);
     if (length < 0 || length > 32767) return {};
@@ -55,7 +56,46 @@ static Json fileDialogSelectFolder(HWND dialog, const std::wstring &path) {
     result["openPosted"] = true;
     return result;
 }
+// Save As keeps its file-name editor in a combo box of the item dialog, not under a dialog control ID.
+static Json fileDialogSaveAs(HWND dialog, const std::wstring &path) {
+    std::vector<HWND> editors;
+    EnumChildWindows(dialog, [](HWND child, LPARAM data) -> BOOL {
+        if (GetDlgCtrlID(child) == 1001 && fileDialogClass(child) == L"Edit" && fileDialogClass(GetParent(child)) == L"ComboBox")
+            reinterpret_cast<std::vector<HWND> *>(data)->push_back(child);
+        return TRUE;
+    }, reinterpret_cast<LPARAM>(&editors));
+    const auto save = GetDlgItem(dialog, IDOK);
+    if (editors.size() != 1 || !IsWindowVisible(editors.front()) || !IsWindowEnabled(editors.front())
+        || GetWindowThreadProcessId(editors.front(), nullptr) != GetCurrentThreadId()
+        || !save || fileDialogClass(save) != L"Button" || !IsWindowVisible(save) || !IsWindowEnabled(save))
+        return noMutationError("dialog-unmapped", "The Save As dialog has no exact file-name field and Save command");
+    const auto saveText = withoutMnemonic(fileDialogText(save));
+    if (saveText != L"Speichern" && saveText != L"Save")
+        return noMutationError("dialog-unmapped", "The Save As dialog's default command is not Save");
+    if (const auto denial = requireEditMutationPermit(); !denial.is_null()) return denial;
+    const auto edit = editors.front();
+    SendMessageW(edit, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(path.c_str()));
+    const auto shown = fileDialogText(edit);
+    Json result = {{"ok", true}, {"fileDialogProtocol", 1}, {"dialogHwnd", reinterpret_cast<std::uint64_t>(dialog)},
+        {"pathShown", shown == path}, {"openPosted", false}};
+    if (shown != path) {
+        // Leave the dialog open for an explicit decision; nothing was saved.
+        result["ok"] = false; result["code"] = "postcondition-failed";
+        result["error"] = "The file-name editor does not show the exact path";
+        return result;
+    }
+    if (!PostMessageW(dialog, WM_COMMAND, MAKEWPARAM(IDOK, BN_CLICKED), reinterpret_cast<LPARAM>(save)))
+        return error("state-unknown", "The Save command could not be posted");
+    result["openPosted"] = true;
+    return result;
+}
 static const wchar_t *const kExportFolderTitle = L"Ausgabe-Verzeichnis wählen";
+// "<kind of case> speichern", e.g. "Gewinnermittlung speichern".
+static bool saveAsTitle(const std::wstring &title) {
+    static const std::wstring suffix = L" speichern";
+    return title.size() > suffix.size() && title.size() <= 64
+        && title.compare(title.size() - suffix.size(), suffix.size(), suffix) == 0;
+}
 static Json qtFileDialogOpen(QWidget *root, const Json &request) {
     const auto title = QString::fromUtf8(request.at("expectedTitle").get<std::string>().c_str()).toStdWString();
     const auto ownerTitle = QString::fromUtf8(request.at("expectedOwnerTitle").get<std::string>().c_str());
@@ -63,17 +103,19 @@ static Json qtFileDialogOpen(QWidget *root, const Json &request) {
     const auto path = QString::fromUtf8(request.value("path", std::string()).c_str()).toStdWString();
     const bool cancel = request.value("cancel", false);
     const bool folder = title == kExportFolderTitle;
-    if (!folder && (title != L"Öffnen" || ownerTitle != QStringLiteral("BelegManager")))
+    const bool saveAs = !folder && request.value("saveAs", false) && saveAsTitle(title);
+    if (!folder && !saveAs && (title != L"Öffnen" || ownerTitle != QStringLiteral("BelegManager")))
         return noMutationError("bad-args", "The file dialog request is outside its catalogued bound");
     if (!cancel && (path.size() < 4 || path.size() > 1024
         || path[1] != L':' || path[2] != L'\\' || path.find_first_of(L"\"*?<>|%") != std::wstring::npos
         || std::any_of(path.begin(), path.end(), [](wchar_t c) { return c < 0x20; })))
         return noMutationError("bad-args", "The file dialog request is outside its catalogued bound");
-    // The owner must be this process's exact visible receipt manager, or for the
-    // folder dialog the bound main window below one visible CSV export window.
+    // The owner must be this process's exact visible receipt manager, for the
+    // folder dialog the bound main window below one visible CSV export window,
+    // and for Save As the bound main window itself.
     QPointer<QWidget> manager = QWidget::find(reinterpret_cast<WId>(owner));
     if (!manager || !manager->isWindow() || !manager->isVisible() || manager->windowTitle() != ownerTitle
-        || (folder && manager != root))
+        || ((folder || saveAs) && manager != root))
         return noMutationError("stale-window", "The window that owns the file dialog changed");
     if (folder) {
         QPointer<QWidget> requester = QWidget::find(static_cast<WId>(request.value("expectedRequesterHwnd", std::uint64_t{0})));
@@ -109,6 +151,7 @@ static Json qtFileDialogOpen(QWidget *root, const Json &request) {
             {"cancelPosted", true}};
     }
     if (folder) return fileDialogSelectFolder(dialog, path);
+    if (saveAs) return fileDialogSaveAs(dialog, path);
     const auto label = withoutMnemonic(fileDialogText(GetDlgItem(dialog, 1090)));
     const auto combo = GetDlgItem(dialog, 1148);
     const auto open = GetDlgItem(dialog, IDOK);

@@ -939,6 +939,23 @@ Danach muss er innerhalb von `waitMs` verschwinden. Andere Datei- und
 Ordnerdialoge, ein nicht leerer Ordner und eine Brücke ohne
 `exportFolderProtocol` bleiben beim Worker.
 
+`save_as` läuft über [Qt-Speichern-unter](../src/qt-native-save-as.ts) ohne
+Tasten und Mausklicks. Die Brücke löst den gebundenen Eintrag „Speichern
+unter...“ im Menü „Datei“ aus, schreibt den exakten Zielpfad in das
+Dateinamenfeld des Windows-Dialogs und löst dessen Befehl „Speichern“ aus.
+Der Dialog muss dem gebundenen Hauptfenster gehören und einen Titel der Form
+„… speichern“ tragen. Vorher gelten die Bedingungen des Workers: Quelldatei
+und Hash stimmen, die Zieldatei fehlt, der Zielordner besteht, und neben dem
+Hauptfenster ist höchstens Steuer-Spar-Tipps offen. Was davon abweicht,
+bleibt beim Worker, ebenso eine Brücke ohne `saveAsProtocol`. Als Beleg
+dient dieselbe Rücklesung wie beim Worker. Der Dialog ist verschwunden, die
+Zieldatei liest sich zweimal gleich, die Quelldatei ist unverändert, das
+Fenster nennt den Zielpfad, und die Kopfdaten weisen denselben Fall aus.
+Erkennt die Brücke den Dialog nicht, bricht sie ihn ab und meldet den
+unveränderten Zustand. Eine Rückfrage nach dem Speichern beantwortet sie
+nicht. Das Ergebnis nennt dann die offenen Dialoge und einen unbekannten
+Ausgang.
+
 Die [Menübrücke](../native/qt/bridge-menu.h) prüft Qt-Menü, Popup-Fenster
 und gegebenenfalls Schatten zusammen. Sie sendet keine Tasten und holt SSE
 nicht in den Vordergrund. Auf dem interaktiven Desktop muss das Hauptfenster

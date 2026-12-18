@@ -1,27 +1,27 @@
 # Native-Abdeckung je API-Operation
 
-Von den **103 API-Operationen** können **55** im normalen Betrieb mindestens
+Von den **103 API-Operationen** können **56** im normalen Betrieb mindestens
 eine Variante über die Qt-DLL ausführen. Neun weitere Qt-Pfade sind internen
 Belegtests vorbehalten. Für **10 weitere** Operationen gibt es einen externen
-Windows-Helfer. Das ergibt 74 verschiedene Operationen mit einem nativen Pfad,
-davon 65 im normalen Betrieb. Teilabdeckung zählt mit. Wie oft Aufrufe ohne
+Windows-Helfer. Das ergibt 75 verschiedene Operationen mit einem nativen Pfad,
+davon 66 im normalen Betrieb. Teilabdeckung zählt mit. Wie oft Aufrufe ohne
 Worker auskommen, lässt sich daraus nicht ableiten.
 
 | Kennzahl | Anzahl |
 | --- | ---: |
 | API-Operationen | 103 |
-| Mit optionalem Qt-DLL-Pfad, einschließlich 9 interner Testpfade | 64 |
+| Mit optionalem Qt-DLL-Pfad, einschließlich 9 interner Testpfade | 65 |
 | Davon im [Qt-Executor](../src/qt-native-executor.ts) registriert | 33 |
-| Davon weitere [profilierte Operationen und Kompositionen](../src/qt-native-routing.ts) | 31 |
-| Ohne Qt-DLL-Pfad | 39 |
+| Davon weitere [profilierte Operationen und Kompositionen](../src/qt-native-routing.ts) | 32 |
+| Ohne Qt-DLL-Pfad | 38 |
 | Davon mit eigenem Win32-Pfad, teilweise mit COM-UIA | 10 |
-| Davon ohne eigenen nativen Pfad | 29 |
+| Davon ohne eigenen nativen Pfad | 28 |
 | Funktional live belegt, unabhängig vom Backend | 97 |
 | Live nur auf dem Fehlerpfad belegt | 6 |
 | Live ungetestet | 0 |
 
 Jede Operation im [API-Katalog](../src/api-contract.ts) zählt einmal.
-Von den 31 Pfaden außerhalb des Qt-Executors sind vier UStVA-Kompositionen,
+Von den 32 Pfaden außerhalb des Qt-Executors sind vier UStVA-Kompositionen,
 eine Beleg-Komposition und vier profilierte Zeilenschreiboperationen. Die Backend-Auswahl trifft
 der [API-Executor](../src/api-executor.ts). `dialog_list` zählt bei Qt, obwohl
 für eine leere Dialogliste auch Win32 ausreicht. `health` und `window_restore`
@@ -141,7 +141,7 @@ und Transportquittungen sind gemeinsame Infrastruktur.
 | `receipt_manager_update` | Belege | **Qt optional** (interne Testfreigabe) | funktional belegt |
 | `result_details` | Seite und Navigation | **Qt optional** (Werte-Info) | funktional belegt |
 | `save` | Speichern | **Qt optional** | funktional belegt |
-| `save_as` | Speichern | Nicht umgestellt | funktional belegt |
+| `save_as` | Speichern | **Qt optional** (gebundener Menüeintrag, Speichern-Dialog des Hauptfensters) | funktional belegt |
 | `scenario_run` | Dateien und API | Nicht umgestellt | funktional belegt |
 | `screenshot` | Seite und Navigation | **Qt optional** (gebundenes Hauptfenster, neues PNG-Ziel) | funktional belegt |
 | `scroll` | Seite und Navigation | **Qt optional** (`navigationPath` direkt, `mode: "list"` mit UIA-Musterprüfung) | funktional belegt |

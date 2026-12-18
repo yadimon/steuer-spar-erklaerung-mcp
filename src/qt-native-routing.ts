@@ -18,6 +18,7 @@ import { tryQtNativeWarning } from "./qt-native-warning.js";
 import { tryQtNativeMenu } from "./qt-native-menus.js";
 import { tryQtNativeCsvExport } from "./qt-native-csv-export.js";
 import { tryQtNativeExportFolder } from "./qt-native-export-folder.js";
+import { tryQtNativeSaveAs } from "./qt-native-save-as.js";
 import { tryQtNativePageButton } from "./qt-native-navigation-buttons.js";
 import { tryQtNativeAuxiliary } from "./qt-native-auxiliary.js";
 import { tryQtNativeField, tryQtNativeFillFields } from "./qt-native-public-fields.js";
@@ -45,7 +46,7 @@ type WorkerCall = (operation: SseApiOperation, args: Record<string, unknown>, ti
 type ExportRoute = typeof tryQtNativeCsvExport;
 /** Worker operations whose configured arguments a Qt route may take first. */
 const EXPORT_ROUTES: Partial<Record<SseApiOperation, ExportRoute>> = {
-  export_csv: tryQtNativeCsvExport, file_dialog_select: tryQtNativeExportFolder,
+  export_csv: tryQtNativeCsvExport, file_dialog_select: tryQtNativeExportFolder, save_as: tryQtNativeSaveAs,
 };
 
 /** Only validated public arguments reach these routes. A result, including a refusal, is always terminal. */
