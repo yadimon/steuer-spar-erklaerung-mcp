@@ -58,6 +58,33 @@ static QPointer<QWidget> boundRoot;
 static bool rootResolved = false;
 static constexpr DWORD MAX_FRAME = 16 * 1024 * 1024;
 #include "bridge-window-context.h"
+#include "bridge-exit-wait.h"
+static std::atomic<bool> exitWaitRequested{false};
+static std::atomic<bool> exitWaitArmed{false};
+static const std::uint8_t *exitWaitFlag() {
+    const auto *base = reinterpret_cast<const std::uint8_t*>(GetModuleHandleW(nullptr));
+    const auto *nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + reinterpret_cast<const IMAGE_DOS_HEADER*>(base)->e_lfanew);
+    exitWait::Span code, data;
+    int codeSections = 0, dataSections = 0;
+    const auto *section = IMAGE_FIRST_SECTION(nt);
+    for (WORD i = 0; i < nt->FileHeader.NumberOfSections; ++i, ++section) {
+        const exitWait::Span span{base + section->VirtualAddress, section->Misc.VirtualSize};
+        if (section->Characteristics & IMAGE_SCN_MEM_EXECUTE) { code = span; ++codeSections; }
+        else if (!std::memcmp(section->Name, ".data\0\0\0", 8) && (section->Characteristics & IMAGE_SCN_MEM_WRITE)) { data = span; ++dataSections; }
+    }
+    return codeSections == 1 && dataSections == 1 ? exitWait::locate(code, data) : nullptr;
+}
+// Only the end of the event loop sets the flag: from then on the exit can no longer be cancelled.
+static void armExitWaitAbort() {
+    auto *app = QCoreApplication::instance();
+    if (!app || exitWaitRequested.exchange(true)) return;
+    auto *flag = const_cast<std::uint8_t*>(exitWaitFlag());
+    if (!flag) return;
+    QMetaObject::invokeMethod(app, [app, flag] {
+        if (QObject::connect(app, &QCoreApplication::aboutToQuit, app, [flag] { *static_cast<volatile std::uint8_t*>(flag) = 1; }))
+            exitWaitArmed = true;
+    }, Qt::QueuedConnection);
+}
 struct NativeSession {
     HANDLE pipe = INVALID_HANDLE_VALUE;
     HANDLE owner = nullptr;
@@ -284,7 +311,7 @@ static Json execute(const Json &request) {
     if (op == "ping") {
         result = {{"ok", true}, {"pid", GetCurrentProcessId()}, {"hwnd", config.window},
             {"qtVersion", qVersion()}, {"guiThread", true}, {"rootClass", root->metaObject()->className()},
-            {"bridgeProtocol", 1}, {"creationTime", std::to_string(config.creationTime)},
+            {"bridgeProtocol", 1}, {"creationTime", std::to_string(config.creationTime)}, {"exitWaitAbort", exitWaitArmed.load()},
             {"capabilities", {{"checkerCardProtocol", 1}, {"menuTriggerProtocol", 1}, {"csvExportTriggerProtocol", 1}, {"exportFolderProtocol", 1},
                 {"tableFocusOnlyProtocol", 1}, {"tablePositionNumberProtocol", 1},
                 {"profiledRowMutationProtocol", 1}, {"profiledRowAddProtocol", 1}, {"tableTargetIdentityProtocol", 1}}},

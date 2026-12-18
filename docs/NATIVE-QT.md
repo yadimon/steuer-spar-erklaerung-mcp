@@ -333,6 +333,18 @@ vorheriges Speichern oder `discardChanges: true`. Auch `force: true` oder
 das Beenden eines hängenden Prozesses setzt die ausdrückliche Freigabe zum
 Verwerfen voraus. Ein Erfolg erfordert das bestätigte Prozessende.
 
+Ein eben erst gestartetes Programm beendet sich verzögert, solange eine beim
+Start begonnene Hintergrundabfrage noch auf ihre Antwort wartet. Die
+[Brücke](../native/qt/bridge-exit-wait.h) verkürzt diese Wartezeit mit dem
+programmeigenen Abbruchschalter. Sie sucht ihn über die Form des Codes, der
+ihn liest und setzt, und verlangt genau eine Wartestelle und genau eine
+Setzstelle für dieselbe Adresse im Datenbereich. Gesetzt wird der Schalter
+erst mit dem Ende der Ereignisschleife, also wenn das Beenden nicht mehr
+abgebrochen werden kann. Findet die Brücke die Stelle nicht eindeutig, bleibt
+alles unverändert. `ping` meldet den Zustand als `exitWaitAbort`. Ein Prozess
+ohne Brücke, etwa nach `launch` ohne weiteren Qt-Aufruf, beendet sich wie
+bisher.
+
 ## Desktopstatus, Start und Stop
 
 `desktop_status` liefert `backend: "win32"`. Der gebundene Loader liest die

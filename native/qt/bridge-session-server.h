@@ -163,6 +163,7 @@ extern "C" __declspec(dllexport) DWORD WINAPI BridgeStart(void *raw) {
     auto *argument = new std::shared_ptr<NativeSession>(session);
     Handle thread(CreateThread(nullptr, 0, serve, argument, 0, nullptr));
     if (!thread.value) { delete argument; started = false; return 5; }
+    armExitWaitAbort();
     return 0;
 }
 extern "C" __declspec(dllexport) DWORD WINAPI BridgeState(void*) {
