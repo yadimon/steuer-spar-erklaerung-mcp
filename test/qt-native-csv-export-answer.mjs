@@ -125,6 +125,12 @@ for (const [options, expected] of [
     [false, "dialog-unreadable", true, true, "unknown"]);
 }
 
+// A refusal that leaves the bridge's own state unknown is never handed to the worker.
+{
+  const { result } = await trial({ action: { ok: false, code: "RECOVERY_REQUIRED", mutationAttempted: false, outcomeUnknown: true } });
+  assert.deepEqual([result.ok, result.outcomeUnknown, result.resultingState, result.mutationAttempted], [false, true, "unknown", true]);
+}
+
 // A lost acknowledgement after dispatch leaves the outcome unknown.
 {
   const { result } = await trial({ action: { ok: false, code: "native-timeout", mutationAttempted: true, outcomeUnknown: true } });

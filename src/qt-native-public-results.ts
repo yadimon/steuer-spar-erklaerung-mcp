@@ -82,9 +82,9 @@ export class ResultTracking {
       throw new QtNativeTransportError("Speicherstatus ist vor dem Öffnen der Werte-Info nicht nachgewiesen.", "precondition-failed");
     }
     if (read.budget() <= CLOSE_RESERVE_MS + 500) throw new QtNativeTransportError("Zeitbudget für die Werte-Info fehlt.", "timeout");
-    await openResultWindow(read, main);
     let window: QtProcessWindow | undefined;
     try {
+      await openResultWindow(read, main);
       const deadline = performance.now() + Math.min(read.budget() - CLOSE_RESERVE_MS, READ_MS);
       while (!(window = await currentWindow(read))) {
         if (performance.now() >= deadline) {
@@ -98,11 +98,16 @@ export class ResultTracking {
       read.actionStarted = false;
       return new ResultTracking(read, window, true, rows);
     } catch (error) {
-      // A failed baseline leaves no window of ours behind, or says that it may.
+      const known = error instanceof QtNativeTransportError;
+      // Only a refusal before the press leaves nothing of ours open.
+      if (!window && !read.actionStarted && known && !error.outcomeUnknown) throw error;
+      // Otherwise the window may be open: it is closed again, or the outcome is reported unknown.
       const { closed } = window ? await new ResultTracking(read, window, true, []).close() : { closed: false };
-      if (!closed) throw error instanceof QtNativeTransportError ? new QtNativeTransportError(error.message, error.kind, true) : error;
+      const kind = read.signal?.aborted ? "aborted" : known ? error.kind : "native-contract";
+      const message = error instanceof Error ? error.message : "Die Werte-Info konnte nicht sicher geöffnet werden.";
+      if (!closed) throw new QtNativeTransportError(message, kind, true);
       read.actionStarted = false;
-      throw error instanceof QtNativeTransportError ? new QtNativeTransportError(error.message, error.kind) : error;
+      throw new QtNativeTransportError(message, kind);
     }
   }
 

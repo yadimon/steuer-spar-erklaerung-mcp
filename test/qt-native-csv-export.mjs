@@ -40,7 +40,7 @@ const inventory = (listed, untitled = []) => ({ windows: [main, ...listed], unti
   visibleWindowCount: 1 + listed.length + untitled.length, productWindowCount: 1 + listed.length + untitled.length });
 
 async function trial({ before = [], states = [closed, { ...opened, entries: [other, entry] }], after = [inventory([exportWindow])],
-  dialog = [page(dialogNodes, exportWindow.hwnd)], extensions = { menuTrigger: true, csvExport: true }, args = {} } = {}) {
+  dialog = [page(dialogNodes, exportWindow.hwnd)], extensions = { menuTrigger: true, csvExport: true }, args = {}, budget = 8000 } = {}) {
   const calls = [], writes = [];
   const reads = { window_inventory: [inventory(before), ...after], menu_state: [...states], accessibility_snapshot: [page([save]), ...dialog] };
   const client = {
@@ -58,7 +58,7 @@ async function trial({ before = [], states = [closed, { ...opened, entries: [oth
         menuProtocol: 1, action: op, menuId: datei.menuId, rid: datei.rid, ...(op === "menu_trigger" && { entry, deferred: true }) } };
     },
   };
-  const result = await tryQtNativeCsvExport(args, { qtNativeClient: client }, 8000, undefined, profile);
+  const result = await tryQtNativeCsvExport(args, { qtNativeClient: client }, budget, undefined, profile);
   return { calls, writes, result };
 }
 
@@ -97,6 +97,8 @@ for (const [options, expected] of [
   [{ before: [], states: [{ ...closed, foregroundReady: false }] }, ["window_context", "window_inventory", "menu_state"]],
   [{ states: [{ ...closed, menus: [{ ...datei, on: false }] }] }, ["window_context", "window_inventory", "menu_state"]],
   [{ states: [opened] }, ["window_context", "window_inventory", "menu_state"]],
+  // Too little budget for opening, triggering and the dialog wait: nothing opens.
+  [{ budget: 5000 }, ["window_context", "window_inventory", "menu_state", "accessibility_snapshot"]],
 ]) {
   const { calls, writes, result } = await trial(options);
   assert.equal(result, undefined);

@@ -119,6 +119,8 @@ export async function tryQtNativeCsvExport(
     const { own } = splitWindowScope((await read.snapshot()).nodes);
     const dirty = findContainerNode(own, ".MainToolBar.tb_sichern", "Button")?.on;
     if (typeof dirty !== "boolean") return undefined;
+    // Decline while nothing is open: opening, triggering and the dialog wait share one budget.
+    if (read.budget() <= OPEN_WAIT_MS + 2500) return undefined;
     const menu = menus[0]!;
     const { after, entries } = await session.entries(menu, false);
     session.cleanupRequired = true;
@@ -130,7 +132,6 @@ export async function tryQtNativeCsvExport(
       requireMenu(matches.length === 1, "ambiguous", "CSV-Exporteintrag ist nicht eindeutig. Nichts angeklickt.");
       requireMenu(false, "precondition-failed", "CSV-Exporteintrag ist nicht eindeutig identifiziert und aktiv.");
     }
-    requireMenu(read.budget() > OPEN_WAIT_MS + 500, "timeout", "Zeitbudget für Export und Rücklesung zu klein.");
     triggered = true;
     await session.trigger(menu, after, matches[0]!, dirty);
     // The posted command opens an application-modal dialog, so the menu state

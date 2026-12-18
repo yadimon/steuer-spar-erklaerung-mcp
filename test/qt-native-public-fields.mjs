@@ -82,7 +82,7 @@ function withDetails(page) {
   return { ...page, nodes, stats: { ...page.stats, n: nodes.length } };
 }
 function fixture(pages, { actions = [ack, ack, ack, ack], desk = { desktop: "Synthetic" }, ticks = [], windowTitle = title,
-  values = [], open = false, peers = [] } = {}) {
+  values = [], open = false, peers = [], detailsAck = ack } = {}) {
   const writes = [], workers = [], requests = [];
   const main = { ...binding, title: windowTitle, ...rect, class: "Qt692QWindowIcon", hung: false, minimized: false, order: 0 };
   const shown = () => [main, ...(open ? [werte] : []), ...peers];
@@ -109,7 +109,7 @@ function fixture(pages, { actions = [ack, ack, ack, ack], desk = { desktop: "Syn
       assert.equal(op, "accessibility_action");
       if (args.aid === details) {
         open = true;
-        return ack(args);
+        return detailsAck(args);
       }
       return actions.shift()(args);
     },
@@ -314,6 +314,13 @@ try {
     "auxiliary_close"]);
   assert.equal(opened.isOpen(), false);
   assert.deepEqual(opened.workers, []);
+  // A press receipt for another button leaves the Werte-Info possibly open: never "unchanged".
+  const misnamed = fixture([clean, withDetails(clean)], { desk: {}, detailsAck: args => ack({ ...args, rid: "42.42.4.91" }) });
+  const misnamedResult = await misnamed.run("tracked_set_value", visible);
+  assert.deepEqual([misnamedResult.ok, misnamedResult.kind, misnamedResult.outcomeUnknown, misnamedResult.resultingState],
+    [false, "native-contract", true, "unknown"], JSON.stringify(misnamedResult));
+  assert.deepEqual(misnamed.writes.map(w => w.aid), [details]);
+  assert.deepEqual(misnamed.workers, []);
   const noButton = fixture([clean, clean], { desk: {} });
   const unopened = await noButton.run("tracked_set_value", visible);
   assert.equal(unopened.kind, "precondition-failed");

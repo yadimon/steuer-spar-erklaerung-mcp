@@ -32097,6 +32097,7 @@ async function tryQtNativeCsvExport(args, dependencies, budget, signal, profile)
     const { own: own2 } = splitWindowScope((await read.snapshot()).nodes);
     const dirty = findContainerNode(own2, ".MainToolBar.tb_sichern", "Button")?.on;
     if (typeof dirty !== "boolean") return void 0;
+    if (read.budget() <= OPEN_WAIT_MS + 2500) return void 0;
     const menu2 = menus[0];
     const { after, entries } = await session.entries(menu2, false);
     session.cleanupRequired = true;
@@ -32108,7 +32109,6 @@ async function tryQtNativeCsvExport(args, dependencies, budget, signal, profile)
       requireMenu(matches.length === 1, "ambiguous", "CSV-Exporteintrag ist nicht eindeutig. Nichts angeklickt.");
       requireMenu(false, "precondition-failed", "CSV-Exporteintrag ist nicht eindeutig identifiziert und aktiv.");
     }
-    requireMenu(read.budget() > OPEN_WAIT_MS + 500, "timeout", "Zeitbudget für Export und Rücklesung zu klein.");
     triggered = true;
     await session.trigger(menu2, after, matches[0], dirty);
     const until = performance.now() + OPEN_WAIT_MS;
@@ -32257,7 +32257,7 @@ async function tryQtNativeCsvExportAnswer(args, dependencies, budget, signal, pr
     if (reply.result.ok !== true) throw new QtNativeTransportError(
       String(reply.result.error ?? "Die Dialogantwort wurde abgelehnt."),
       String(reply.result.code ?? "native-action"),
-      reply.result.mutationAttempted === true
+      reply.result.mutationAttempted === true || reply.result.outcomeUnknown === true
     );
     dispatched = true;
     const deadline = performance.now() + Number(waitMs);
@@ -35831,9 +35831,9 @@ var init_qt_native_public_results = __esm({
           throw new QtNativeTransportError("Speicherstatus ist vor dem Öffnen der Werte-Info nicht nachgewiesen.", "precondition-failed");
         }
         if (read.budget() <= CLOSE_RESERVE_MS + 500) throw new QtNativeTransportError("Zeitbudget für die Werte-Info fehlt.", "timeout");
-        await openResultWindow(read, main2);
         let window;
         try {
+          await openResultWindow(read, main2);
           const deadline = performance.now() + Math.min(read.budget() - CLOSE_RESERVE_MS, READ_MS);
           while (!(window = await currentWindow(read))) {
             if (performance.now() >= deadline) {
@@ -35846,10 +35846,14 @@ var init_qt_native_public_results = __esm({
           read.actionStarted = false;
           return new _ResultTracking(read, window, true, rows2);
         } catch (error62) {
+          const known2 = error62 instanceof QtNativeTransportError;
+          if (!window && !read.actionStarted && known2 && !error62.outcomeUnknown) throw error62;
           const { closed } = window ? await new _ResultTracking(read, window, true, []).close() : { closed: false };
-          if (!closed) throw error62 instanceof QtNativeTransportError ? new QtNativeTransportError(error62.message, error62.kind, true) : error62;
+          const kind = read.signal?.aborted ? "aborted" : known2 ? error62.kind : "native-contract";
+          const message = error62 instanceof Error ? error62.message : "Die Werte-Info konnte nicht sicher geöffnet werden.";
+          if (!closed) throw new QtNativeTransportError(message, kind, true);
           read.actionStarted = false;
-          throw error62 instanceof QtNativeTransportError ? new QtNativeTransportError(error62.message, error62.kind) : error62;
+          throw new QtNativeTransportError(message, kind);
         }
       }
       /** Read once after a confirmed forward commit; the new rows become the next step's baseline. */

@@ -100,7 +100,7 @@ export async function tryQtNativeCsvExportAnswer(
     // A refusal before dispatch changed nothing; the worker may still answer.
     if (reply.result.ok !== true && reply.result.mutationAttempted === false && reply.result.outcomeUnknown === false) return undefined;
     if (reply.result.ok !== true) throw new QtNativeTransportError(String(reply.result.error ?? "Die Dialogantwort wurde abgelehnt."),
-      String(reply.result.code ?? "native-action"), reply.result.mutationAttempted === true);
+      String(reply.result.code ?? "native-action"), reply.result.mutationAttempted === true || reply.result.outcomeUnknown === true);
     dispatched = true;
     // Same bound as the worker: the answered window closes within waitMs.
     const deadline = performance.now() + Number(waitMs);
