@@ -7,6 +7,7 @@ import { type ExecutionTelemetry, sanitizeWorkerPerformance } from "./execution-
 import { SSE_CAPABILITIES } from "./capabilities.js";
 import { CaseFileParserFallbackError, listCaseFiles, readCaseFileInfo } from "./case-file.js";
 import { executeCheckerOpen } from "./checker-executor.js";
+import { executeReceiptBulkUpsertComposite } from "./receipt-bulk-upsert.js";
 import {
   executeFillFieldsPlan,
   executeReceiptManagerBulkPlan,
@@ -335,6 +336,9 @@ export function createApiExecutor(
           worker, finish, native: qt.fillFields,
           executionError,
         });
+      }
+      if (operation === "receipt_manager_bulk_upsert" && qt.enabled) {
+        return redactPaths(await executeReceiptBulkUpsertComposite(args, timeoutMs, signal, executeOperation));
       }
       if (operation === "receipt_manager_bulk_upsert") {
         const configured = configuredArgs(operation, args, config);

@@ -24168,6 +24168,375 @@ var init_checker_executor = __esm({
   }
 });
 
+// src/receipt-bulk-upsert.ts
+function rowTitle(row) {
+  if (Object.hasOwn(row, "primaryText")) return String(row.primaryText ?? "");
+  const cells = Array.isArray(row.cells) ? row.cells : [];
+  const named = cells.find((cell) => String(cell?.name ?? ""));
+  return named ? String(named.name) : "";
+}
+function isoDate(value) {
+  const text5 = String(value ?? "").trim();
+  const german = /^(\d{2})\.(\d{2})\.(\d{4})$/u.exec(text5);
+  return german ? `${german[3]}-${german[2]}-${german[1]}` : text5;
+}
+function canonicalAmount(value) {
+  let text5 = String(value ?? "").trim().replace(/\s+/gu, "");
+  if (text5.includes(",")) text5 = text5.replaceAll(".", "").replace(",", ".");
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/u.test(text5)) return text5;
+  return Number(text5).toFixed(2);
+}
+function identityMatches(values3, identity5) {
+  if (!values3 || String(values3.title ?? "") !== identity5.exactTitle) return false;
+  if (identity5.documentNumber !== void 0) return String(values3.documentNumber ?? "") === identity5.documentNumber;
+  return isoDate(values3.date) === identity5.date && canonicalAmount(values3.amount) === canonicalAmount(identity5.amount);
+}
+function rows(list) {
+  return Array.isArray(list.rows) ? list.rows : [];
+}
+function listComplete(list) {
+  return list.ok === true && list.rowsComplete === true;
+}
+async function executeReceiptBulkUpsertComposite(args, timeoutMs, signal, execute) {
+  const items = args.items;
+  const waitMs = typeof args.waitMs === "number" ? args.waitMs : 3500;
+  const common2 = args.hwnd === void 0 ? {} : { hwnd: args.hwnd };
+  const started = performance.now();
+  const internalTimings = [];
+  let immediateReadbackCount = 0;
+  let fullUiReadbackCount = 0;
+  const remaining = () => timeoutMs === void 0 ? void 0 : Math.max(1, Math.floor(timeoutMs - (performance.now() - started)));
+  const step = async (operation, input2) => {
+    const watch = performance.now();
+    let result;
+    try {
+      result = await execute(operation, { ...input2, ...common2 }, remaining(), signal);
+    } catch (error62) {
+      result = { ok: false, kind: "bad-args", error: error62 instanceof Error ? error62.message : String(error62) };
+    }
+    internalTimings.push({ index: internalTimings.length, operation, ms: Math.round(performance.now() - watch) });
+    return result;
+  };
+  const performanceBlock = () => ({
+    workerProcessCount: 0,
+    internalOperationCount: internalTimings.length,
+    immediateReadbackCount,
+    fullUiReadbackCount,
+    affectedItemReadbackCount: 0,
+    foregroundRaiseCount: 0,
+    sseActionMs: internalTimings.reduce((sum, entry2) => sum + entry2.ms, 0),
+    internalTimings,
+    planMs: Math.round(performance.now() - started),
+    composition: "public-operations"
+  });
+  const skippedFrom = (first) => items.slice(first).map((item3, offset) => ({
+    index: first + offset,
+    resourceRef: item3.resourceRef,
+    identity: item3.identity,
+    status: "skipped"
+  }));
+  const initialList = await step("receipt_manager_list", {});
+  immediateReadbackCount++;
+  if (!listComplete(initialList)) {
+    return {
+      ok: false,
+      kind: initialList.kind ? String(initialList.kind) : "precondition-failed",
+      error: "Beleg-Bulk konnte die vollstaendige Ausgangsliste nicht lesen.",
+      schemaVersion: 1,
+      planKind: "receipt-manager-bulk-upsert",
+      requestedCount: items.length,
+      completedCount: 0,
+      completed: [],
+      failedIndex: 0,
+      failedAction: { index: 0, stage: "initial-list", result: initialList },
+      skipped: skippedFrom(0),
+      rollback: { mode: "best-effort", attempted: false, ok: null, entries: [] },
+      cleanupRequired: false,
+      finalReadback: initialList,
+      finalReadbackVerified: false,
+      resultingState: "unknown",
+      verified: false,
+      performance: performanceBlock()
+    };
+  }
+  let currentList = initialList;
+  const completed = [];
+  let failedIndex = null;
+  let failedAction = null;
+  let failureCleanupRequired = false;
+  const fail15 = (index, stage, result, cleanup = false, resourceRef) => {
+    failedIndex = index;
+    failedAction = { index, stage, ...resourceRef === void 0 ? {} : { resourceRef }, result };
+    failureCleanupRequired = cleanup;
+  };
+  for (let index = 0; index < items.length; index++) {
+    const item3 = items[index];
+    const candidates = rows(currentList).filter((row2) => rowTitle(row2) === item3.identity.exactTitle);
+    const matches = [];
+    for (const row2 of candidates) {
+      if (!String(row2.rowRid ?? "") || !SHA2562.test(String(row2.rowFingerprint ?? "").toUpperCase())) {
+        fail15(index, "identity-binding", { ok: false, kind: "stale", error: "Titel-Treffer besitzt keine frische Zeilenbindung." });
+        break;
+      }
+      const read = await step("receipt_manager_read", {
+        rowRid: String(row2.rowRid),
+        rowFingerprint: String(row2.rowFingerprint),
+        expectedListFingerprint: String(currentList.listFingerprint),
+        waitMs
+      });
+      immediateReadbackCount++;
+      if (read.ok !== true || !read.values) {
+        fail15(index, "identity-read", read);
+        break;
+      }
+      if (identityMatches(read.values, item3.identity)) matches.push({ row: row2, read });
+    }
+    if (failedAction) break;
+    if (matches.length > 1) {
+      fail15(index, "identity-ambiguous", {
+        ok: false,
+        kind: "ambiguous",
+        error: `${matches.length} Belege passen exakt zur fachlichen Identitaet; force ist gesperrt.`
+      });
+      break;
+    }
+    let action = "imported";
+    let imported = null;
+    let boundRow;
+    let bound;
+    if (matches.length === 1) {
+      const existing = matches[0];
+      const onExisting = item3.onExisting ?? "update";
+      if (onExisting === "error") {
+        fail15(index, "existing", { ok: false, kind: "already-exists", error: "Der fachlich identische Beleg ist bereits vorhanden." });
+        break;
+      }
+      if (onExisting === "skip") {
+        completed.push({
+          ok: true,
+          index,
+          action: "skipped",
+          resourceRef: item3.resourceRef,
+          identity: item3.identity,
+          row: existing.row,
+          verified: true
+        });
+        if (index < items.length - 1) {
+          currentList = await step("receipt_manager_list", {});
+          immediateReadbackCount++;
+          if (!listComplete(currentList)) {
+            fail15(index, "list-between-items", currentList);
+            break;
+          }
+        }
+        continue;
+      }
+      action = "updated";
+      const readRow = existing.read.row;
+      boundRow = readRow && String(readRow.rowRid ?? "") ? readRow : existing.row;
+      bound = { listFingerprint: String(existing.read.listFingerprint), detailFingerprint: String(existing.read.detailFingerprint) };
+    } else {
+      imported = await step("receipt_manager_import", {
+        resourceRef: item3.resourceRef,
+        expectedHash: item3.expectedHash,
+        expectedListFingerprint: String(currentList.listFingerprint),
+        expectedCountBefore: Number(currentList.count),
+        acknowledgeImport: true,
+        waitMs
+      });
+      immediateReadbackCount++;
+      if (imported.ok !== true || !imported.importedRow || !String(imported.detailFingerprint ?? "")) {
+        fail15(index, "import", imported, imported.cleanupRequired === void 0 ? true : imported.cleanupRequired === true, item3.resourceRef);
+        break;
+      }
+      const importedRow = imported.importedRow;
+      const read = await step("receipt_manager_read", {
+        rowRid: String(importedRow.rowRid),
+        rowFingerprint: String(importedRow.rowFingerprint),
+        expectedListFingerprint: String(imported.listFingerprintAfter),
+        waitMs
+      });
+      immediateReadbackCount++;
+      if (read.ok !== true || !read.detailFingerprint) {
+        fail15(index, "import-read", read, true, item3.resourceRef);
+        break;
+      }
+      const readRow = read.row;
+      boundRow = readRow && String(readRow.rowRid ?? "") ? readRow : importedRow;
+      bound = { listFingerprint: String(read.listFingerprint), detailFingerprint: String(read.detailFingerprint) };
+    }
+    const updated = await step("receipt_manager_update", {
+      rowRid: String(boundRow.rowRid),
+      rowFingerprint: String(boundRow.rowFingerprint),
+      expectedListFingerprint: bound.listFingerprint,
+      expectedDetailFingerprint: bound.detailFingerprint,
+      values: item3.values,
+      acknowledgeUpdate: true,
+      waitMs
+    });
+    immediateReadbackCount++;
+    if (updated.ok !== true || !updated.rowAfter) {
+      fail15(index, "update", updated, action === "imported" || updated.cleanupRequired === true, item3.resourceRef);
+      break;
+    }
+    let row = updated.rowAfter;
+    let classification = null;
+    if (item3.classification) {
+      classification = await step("receipt_manager_classify", {
+        rowRid: String(row.rowRid),
+        rowFingerprint: String(row.rowFingerprint),
+        expectedListFingerprint: String(updated.listFingerprintAfter),
+        expectedDetailFingerprint: String(updated.detailFingerprintAfter),
+        values: item3.classification,
+        acknowledgeClassification: true,
+        waitMs
+      });
+      immediateReadbackCount++;
+      if (classification.ok !== true || !classification.rowAfter) {
+        fail15(index, "classify", classification, true, item3.resourceRef);
+        break;
+      }
+      row = classification.rowAfter;
+    }
+    completed.push({
+      ok: true,
+      index,
+      action,
+      resourceRef: item3.resourceRef,
+      sha256: item3.expectedHash.toUpperCase(),
+      identity: item3.identity,
+      import: imported,
+      update: updated,
+      classification,
+      row,
+      verified: true
+    });
+    if (index < items.length - 1) {
+      currentList = await step("receipt_manager_list", {});
+      immediateReadbackCount++;
+      if (!listComplete(currentList)) {
+        fail15(index, "list-between-items", currentList);
+        break;
+      }
+    }
+  }
+  const skipped = failedIndex === null ? [] : skippedFrom(failedIndex + 1);
+  const rollbackEntries = [];
+  let rollbackOk = true;
+  if (failedIndex !== null) {
+    for (const entry2 of [...completed].reverse()) {
+      if (entry2.action === "skipped") continue;
+      if (entry2.action !== "imported") {
+        rollbackOk = false;
+        rollbackEntries.push({
+          index: entry2.index,
+          action: entry2.action,
+          attempted: false,
+          ok: false,
+          reason: "Ein bereits vorhandener Beleg hat keinen katalogisierten planweiten Reverse-Upsert; Zustand bleibt im Abschlussreadback sichtbar."
+        });
+        continue;
+      }
+      const list = await step("receipt_manager_list", {});
+      const bound = rows(list).filter((row) => String(row.rowRid) === String(entry2.row.rowRid));
+      if (!listComplete(list) || bound.length !== 1) {
+        rollbackOk = false;
+        rollbackEntries.push({
+          index: entry2.index,
+          action: "imported",
+          attempted: false,
+          ok: false,
+          reason: "Importierte Zeile ist fuer den best-effort Rollback nicht mehr eindeutig gebunden.",
+          list
+        });
+        continue;
+      }
+      const deleted = await step("receipt_manager_delete", {
+        rowRid: String(bound[0].rowRid),
+        rowFingerprint: String(bound[0].rowFingerprint),
+        expectedListFingerprint: String(list.listFingerprint),
+        expectedCountBefore: Number(list.count),
+        acknowledgeDelete: true,
+        waitMs
+      });
+      const ok2 = deleted.ok === true && deleted.verified === true;
+      if (!ok2) rollbackOk = false;
+      rollbackEntries.push({ index: entry2.index, action: "imported", attempted: true, ok: ok2, result: deleted });
+    }
+  }
+  const finalList = await step("receipt_manager_list", {});
+  fullUiReadbackCount++;
+  const affected = [];
+  let finalVerified = listComplete(finalList);
+  if (finalVerified && failedIndex === null) {
+    for (const entry2 of completed) {
+      const item3 = items[entry2.index];
+      let found = rows(finalList).filter((row) => String(row.rowRid) === String(entry2.row.rowRid));
+      if (found.length !== 1) {
+        const title = item3.values.title !== void 0 ? String(item3.values.title) : item3.identity.exactTitle;
+        const documentNumber = item3.values.documentNumber !== void 0 ? String(item3.values.documentNumber) : item3.identity.documentNumber ?? "";
+        found = rows(finalList).filter((row) => rowTitle(row) === title && (!documentNumber || String(row.documentNumber ?? "") === documentNumber));
+      }
+      const expected = String(entry2.row.contentFingerprint ?? "").toUpperCase();
+      const actual = found.length === 1 ? String(found[0].contentFingerprint ?? "").toUpperCase() : "";
+      const verified = found.length === 1 && SHA2562.test(expected) && actual === expected;
+      if (!verified) finalVerified = false;
+      affected.push({
+        index: entry2.index,
+        action: entry2.action,
+        verified,
+        row: found.length === 1 ? found[0] : null,
+        expectedContentFingerprint: expected,
+        actualContentFingerprint: actual
+      });
+    }
+  }
+  const initialCount = Number(initialList.count);
+  const resultingState = !finalVerified ? "unknown" : failedIndex === null ? "completed-verified" : !completed.length && !failureCleanupRequired && Number(finalList.count) === initialCount ? "unchanged" : rollbackOk && rollbackEntries.length > 0 && rollbackEntries.every((entry2) => entry2.ok === true) && Number(finalList.count) === initialCount ? "rolled-back-verified" : "partially-mutated-verified";
+  const ok = failedIndex === null && finalVerified;
+  const failure10 = failedAction;
+  return {
+    ok,
+    ...ok ? {} : {
+      kind: resultingState === "unknown" ? "state-unknown" : failure10?.result.kind ? String(failure10.result.kind) : "partial-failure",
+      error: resultingState === "unknown" ? "Beleg-Bulk oder Abschlussreadback ist unklar; vor einem Retry zuerst separat lesen." : `Beleg-Bulk stoppte bei Eintrag ${Number(failedIndex) + 1} in Phase '${failure10?.stage}'.`
+    },
+    schemaVersion: 1,
+    planKind: "receipt-manager-bulk-upsert",
+    pid: finalList.pid,
+    hwnd: finalList.hwnd,
+    mainHwnd: finalList.mainHwnd,
+    managerHwnd: finalList.managerHwnd,
+    requestedCount: items.length,
+    completedCount: completed.length,
+    completed,
+    items: completed,
+    failedIndex,
+    failedAction: failure10,
+    failure: failure10,
+    skipped,
+    rollback: {
+      mode: "best-effort",
+      attempted: rollbackEntries.length > 0,
+      ok: rollbackEntries.length ? rollbackOk : null,
+      entries: rollbackEntries
+    },
+    cleanupRequired: failureCleanupRequired || resultingState === "partially-mutated-verified" || resultingState === "unknown",
+    finalReadback: { list: finalList, affected, stabilizationList: null, verified: finalVerified },
+    finalReadbackVerified: finalVerified,
+    resultingState,
+    verified: resultingState !== "unknown",
+    performance: performanceBlock()
+  };
+}
+var SHA2562;
+var init_receipt_bulk_upsert = __esm({
+  "src/receipt-bulk-upsert.ts"() {
+    "use strict";
+    SHA2562 = /^[A-F0-9]{64}$/u;
+  }
+});
+
 // src/executor-errors.ts
 function operationError(error62, kind = "operation") {
   return { ok: false, kind, error: error62 };
@@ -28035,11 +28404,11 @@ function withResourceIdentity3(result, refs) {
 }
 function csvManifest(hashes) {
   const quote = (value) => `"${value.replaceAll('"', '""')}"`;
-  const rows = [
+  const rows2 = [
     `${quote("file")},${quote("sha256")}`,
     ...hashes.map((entry2) => `${quote(entry2.file)},${quote(entry2.sha256)}`)
   ];
-  return Buffer.concat([Buffer.from([239, 187, 191]), Buffer.from(`${rows.join("\r\n")}\r
+  return Buffer.concat([Buffer.from([239, 187, 191]), Buffer.from(`${rows2.join("\r\n")}\r
 `, "utf8")]);
 }
 async function handleContainsExactBytes(handle, expected) {
@@ -28635,9 +29004,9 @@ async function caseInventory(directory, profile) {
   }
   return { names, byLowerName, collision };
 }
-async function writeVerifiedManifest(destination, rows, writeManifest) {
+async function writeVerifiedManifest(destination, rows2, writeManifest) {
   const path3 = join11(destination, "pruefsummen.csv");
-  const content = csvManifest(rows);
+  const content = csvManifest(rows2);
   const sha2562 = createHash11("sha256").update(content).digest("hex").toUpperCase();
   const handle = await open8(path3, "wx+");
   const identity5 = await handle.stat({ bigint: true });
@@ -29697,7 +30066,7 @@ function resultDetailsFromNodes(nodes, stats, windowKnownOpen = false, modelRows
   }
   const groups = /* @__PURE__ */ new Map();
   for (const node2 of data2) groups.set(node2.y, [...groups.get(node2.y) ?? [], node2]);
-  const rows = [], malformed = [], invariantErrors = [];
+  const rows2 = [], malformed = [], invariantErrors = [];
   let invariantChecked = 0;
   const values3 = modelRows2 ?? [...groups.keys()].sort((a, b) => a - b).flatMap((y) => {
     const cells = [...groups.get(y)].sort((a, b) => a.x - b.x).map((cell) => cell.name);
@@ -29715,7 +30084,7 @@ function resultDetailsFromNodes(nodes, stats, windowKnownOpen = false, modelRows
       festgehalten: cells[2],
       differenz: cells[3]
     };
-    rows.push(row);
+    rows2.push(row);
     const actual = comparableDecimalText(row.aktuell), held = comparableDecimalText(row.festgehalten);
     const difference = comparableDecimalText(row.differenz);
     if (actual !== null && held !== null && difference !== null) {
@@ -29723,14 +30092,14 @@ function resultDetailsFromNodes(nodes, stats, windowKnownOpen = false, modelRows
       if (Math.abs(comparisonInvariantResidual(actual, held, difference)) > 0.011) invariantErrors.push({ ...row });
     }
   }
-  const complete = rows.length > 0 && !malformed.length && !unpositioned.length && headers2.length === 4 && !scrollIncomplete && !invariantErrors.length && !stats.truncated && !stats.cyc && !stats.err && !stats.depthLimited && !stats.valErr && !stats.scrollErr;
-  const fingerprintBody = powershellCompactJson(rows.length === 1 ? rows[0] : rows);
+  const complete = rows2.length > 0 && !malformed.length && !unpositioned.length && headers2.length === 4 && !scrollIncomplete && !invariantErrors.length && !stats.truncated && !stats.cyc && !stats.err && !stats.depthLimited && !stats.valErr && !stats.scrollErr;
+  const fingerprintBody = powershellCompactJson(rows2.length === 1 ? rows2[0] : rows2);
   return {
-    verfuegbar: rows.length > 0,
+    verfuegbar: rows2.length > 0,
     fensterOffen: windowOpen,
-    anzahl: rows.length,
+    anzahl: rows2.length,
     vollstaendig: complete,
-    zeilen: rows,
+    zeilen: rows2,
     unvollstaendigeZeilen: malformed,
     nichtPositionierteZellenAnzahl: unpositioned.length,
     uiaKopfzeilen: headers2,
@@ -29738,7 +30107,7 @@ function resultDetailsFromNodes(nodes, stats, windowKnownOpen = false, modelRows
     vergleichsInvariantGeprueft: invariantChecked,
     vergleichsInvariantFehler: invariantErrors,
     vertikalUnvollstaendig: scrollIncomplete,
-    fingerprint: rows.length ? textSha256(fingerprintBody) : null,
+    fingerprint: rows2.length ? textSha256(fingerprintBody) : null,
     hinweis: "Aktuell ist der gegenwaertige Wert; festgehalten ist der Vergleichsstand; Differenz ist die Wirkung gegen diesen Stand."
   };
 }
@@ -30822,7 +31191,7 @@ function receiptList(nodes, policy3, proof2) {
   if (proof2.complete && (new Set(visibleCells.map((node2) => node2.rid)).size !== visibleCells.length || visibleCells.some((node2) => modelCells.get(node2.rid) !== node2.name)))
     return { error: fail5("native-contract", "The visible receipt cells contradict the complete model.") };
   const byRid = new Map(visibleCells.map((node2) => [node2.rid, node2]));
-  const rows = proof2.rows.map((row, offset) => {
+  const rows2 = proof2.rows.map((row, offset) => {
     const cells = row.names.map((name2, column) => {
       const rid5 = row.rids[column], node2 = byRid.get(rid5);
       return {
@@ -30854,17 +31223,17 @@ function receiptList(nodes, policy3, proof2) {
       selected: cells.some((cell) => cell.selected === true)
     };
   });
-  const listFingerprint = receiptFingerprint({ count, rows: rows.map((row) => row.rowFingerprint) });
+  const listFingerprint = receiptFingerprint({ count, rows: rows2.map((row) => row.rowFingerprint) });
   return {
     count,
     countSource: "info-label",
     countText,
     headers: headers2,
-    rows,
-    draftCount: rows.filter((row) => row.draft).length,
+    rows: rows2,
+    draftCount: rows2.filter((row) => row.draft).length,
     listFingerprint,
-    rowsComplete: proof2.complete && proof2.hiddenRows.length === 0 && rows.length === count,
-    gridProjectionError: !proof2.complete ? proof2.incompleteReason : proof2.hiddenRows.length ? "Receipt rows are explicitly hidden." : rows.length !== count ? "The receipt count differs from the complete model." : null
+    rowsComplete: proof2.complete && proof2.hiddenRows.length === 0 && rows2.length === count,
+    gridProjectionError: !proof2.complete ? proof2.incompleteReason : proof2.hiddenRows.length ? "Receipt rows are explicitly hidden." : rows2.length !== count ? "The receipt count differs from the complete model." : null
   };
 }
 function receiptDetailFields(nodes) {
@@ -31452,19 +31821,19 @@ function readPositionInventory(nodes, stats, heading2, allowedHeadings = POSITIO
   if (names.size !== edits.length || deleteNames.size !== deletes.length || deletes.some((row) => !names.has(row.label))) {
     return fail15("Positionsnamen oder Zeilenaktionen sind nicht eindeutig und vollstaendig zugeordnet.");
   }
-  const rows = [];
+  const rows2 = [];
   for (const row of edits) {
     const amounts = texts.filter((node2) => node2.on && Math.abs(node2.y - row.node.y) < 10 && /^-?(?:[0-9]{1,3}(?:\.[0-9]{3})*|[0-9]+),[0-9]{2}$/u.test(node2.name));
     if (amounts.length !== 1) return fail15("Eine Positionssumme fehlt oder ist mehrdeutig; kein vollstaendiges Inventar.");
-    rows.push({ name: row.label, net: amounts[0].name });
+    rows2.push({ name: row.label, net: amounts[0].name });
   }
   const empty2 = texts.filter((node2) => node2.on && node2.name === "Sie haben noch keine Angaben erfasst");
-  const createCaption = rows.length ? "Weitere Position erfassen" : "Position erfassen";
+  const createCaption = rows2.length ? "Weitere Position erfassen" : "Position erfassen";
   const commands2 = links2.filter((node2) => node2.on && ["Position erfassen", "Weitere Position erfassen"].includes(node2.name));
-  if (empty2.length !== (rows.length ? 0 : 1) || commands2.length !== 1 || commands2[0].name !== createCaption) {
+  if (empty2.length !== (rows2.length ? 0 : 1) || commands2.length !== 1 || commands2[0].name !== createCaption) {
     return fail15("Positionsinventar und Erfassungsbefehl sind nicht vollstaendig geladen und eindeutig gebunden.");
   }
-  return { ok: true, rows, createCaption };
+  return { ok: true, rows: rows2, createCaption };
 }
 var POSITION_OVERVIEW_HEADINGS;
 var init_position_inventory = __esm({
@@ -31646,10 +32015,10 @@ async function executeQtNativeReadPage(client, args, timeoutMs, signal, profile)
 }
 function qtNativePageLines(nodes, minX, maxX) {
   const keep = /* @__PURE__ */ new Set(["Text", "DataItem", "Edit", "CheckBox", "Header", "RadioButton", "Button", "Hyperlink", "ComboBox"]);
-  const rows = nodes.filter((node2) => (node2.name || node2.val?.trim()) && node2.x >= minX && node2.x <= maxX && keep.has(node2.type)).sort(byPosition2);
+  const rows2 = nodes.filter((node2) => (node2.name || node2.val?.trim()) && node2.x >= minX && node2.x <= maxX && keep.has(node2.type)).sort(byPosition2);
   const lines = [];
   let anchor2;
-  for (const node2 of rows) {
+  for (const node2 of rows2) {
     const overlap = anchor2 ? Math.min(node2.y + node2.h, anchor2.y + anchor2.h) - Math.max(node2.y, anchor2.y) : 0;
     if (!anchor2 || Math.abs(node2.y - anchor2.y) > 12 && overlap <= Math.max(1, Math.min(node2.h, anchor2.h)) / 2) {
       anchor2 = node2;
@@ -32150,8 +32519,8 @@ async function detail(read, operation, args, steps) {
   }
   if (!page2.complete && !read.actionStarted) return;
   requireChecker(page2.complete, "checker-incomplete", "Die Meldungsliste ist unvollständig.");
-  const rows = page2.messages.filter((m) => m.text === name2);
-  if (!rows.length && operation === "checker_open") {
+  const rows2 = page2.messages.filter((m) => m.text === name2);
+  if (!rows2.length && operation === "checker_open") {
     const end3 = await checkerContext(read, args);
     requireChecker(JSON.stringify(context) === JSON.stringify(end3), "interference", "Die Fensterbindung hat sich geändert.");
     return {
@@ -32164,8 +32533,8 @@ async function detail(read, operation, args, steps) {
       resultingState: "checker-active"
     };
   }
-  requireChecker(rows.length === 1, rows.length ? "ambiguous" : "precondition-failed", "Keine eindeutige Meldung im Prüfer.");
-  const expanded = rows[0].aufgeklappt;
+  requireChecker(rows2.length === 1, rows2.length ? "ambiguous" : "precondition-failed", "Keine eindeutige Meldung im Prüfer.");
+  const expanded = rows2[0].aufgeklappt;
   requireChecker(expanded || operation === "checker_open", "precondition-failed", "Die Detailkarte ist nicht aufgeklappt.");
   requireChecker(expanded || !destructive(name2), "blocked", "Diese Meldung ist für den Prüferaufruf gesperrt.");
   const before = await inspectCard(read, page2, name2, context, true);
@@ -32954,10 +33323,10 @@ function table(nodes) {
   for (const node2 of nodes.filter((n) => n.type === "Header" && n.name && n.w > 0).sort((a, b) => a.x - b.x)) {
     if (!headers2.length || node2.x - headers2.at(-1).x > 8) headers2.push(node2);
   }
-  const rows = [];
+  const rows2 = [];
   let y = 0, row;
   const flush = () => {
-    if (row?.some((value) => value.trim() && value !== "0,00")) rows.push(row);
+    if (row?.some((value) => value.trim() && value !== "0,00")) rows2.push(row);
   };
   for (const cell of nodes.filter((n) => n.type === "DataItem" && n.w > 0).sort(byPosition)) {
     if (!row || Math.abs(cell.y - y) > 10) {
@@ -32976,7 +33345,7 @@ function table(nodes) {
     row[best] = cell.name;
   }
   flush();
-  return rows.length ? { kopf: headers2.map((n) => n.name), zeilen: rows } : null;
+  return rows2.length ? { kopf: headers2.map((n) => n.name), zeilen: rows2 } : null;
 }
 function collectPage(nr, nodes, excluded, rect3, profile) {
   const { minX, maxX } = contentBounds(nodes, rect3);
@@ -35197,12 +35566,12 @@ function normalizeTable(raw, maxRows) {
   const failure10 = tableValidationFailure(raw, maxRows);
   if (failure10) return failure10;
   const columns = Array.from({ length: raw.columns }, (_, index) => index).filter((index) => !raw.hiddenColumns.includes(index));
-  const rows = raw.values.map((cells, modelRowIndex) => ({ modelRowIndex, cells: columns.map((index) => cells[index]) })).filter((row) => !raw.hiddenRows.includes(row.modelRowIndex)).filter((row) => row.cells.some((cell) => {
+  const rows2 = raw.values.map((cells, modelRowIndex) => ({ modelRowIndex, cells: columns.map((index) => cells[index]) })).filter((row) => !raw.hiddenRows.includes(row.modelRowIndex)).filter((row) => row.cells.some((cell) => {
     const value = text3(cell.display);
     return value.trim() && value !== "0,00" && value !== "0";
   }));
-  const limitReached = rows.length > maxRows || raw.readRows < raw.rows;
-  const included = rows.slice(0, maxRows);
+  const limitReached = rows2.length > maxRows || raw.readRows < raw.rows;
+  const included = rows2.slice(0, maxRows);
   const rowDetails = included.map((row, rowIndex) => {
     const cells = row.cells.map((cell, column) => {
       if ((cell.flags & 16) !== 0 || cell.checkState !== null) {
@@ -35613,14 +35982,14 @@ var init_qt_native_catalog = __esm({
         let selected = false;
         const parsed = external_exports.array(navigation).max(current2 ? 24 : 4096).safeParse(result.items);
         check3(parsed.success);
-        const rows = parsed.data;
-        for (const { depth, ...row } of rows) {
+        const rows2 = parsed.data;
+        for (const { depth, ...row } of rows2) {
           const status = row.status;
           check3(!!status === includeStatus && (!status?.hasData || status.hasDataInBranch));
           check3(depth <= path3.length + 1 && !(row.selected && selected));
           selected ||= row.selected;
           if (current2) {
-            check3(depth === path3.length + 1 && row.name && row.selected === (depth === rows.length));
+            check3(depth === path3.length + 1 && row.name && row.selected === (depth === rows2.length));
             if (row.selected) check3(typeof result.visible === "boolean");
           }
           path3.length = depth - 1;
@@ -35676,19 +36045,19 @@ function pageFields(own2, bounds, textMinX) {
 function pageTable(own2) {
   const heads = own2.filter((node2) => node2.type === "Header" && node2.name && node2.w > 0).sort((a, b) => a.x - b.x);
   const cells = own2.filter((node2) => node2.type === "DataItem" && node2.w > 0).sort(byPosition);
-  const rows = [];
+  const rows2 = [];
   for (const cell of cells) {
-    const current2 = rows.at(-1);
-    if (!current2 || Math.abs(cell.y - current2.y) > 10) rows.push({ y: cell.y, zellen: [] });
-    rows.at(-1).zellen.push({ x: cell.x, text: cell.name, rid: cell.rid });
+    const current2 = rows2.at(-1);
+    if (!current2 || Math.abs(cell.y - current2.y) > 10) rows2.push({ y: cell.y, zellen: [] });
+    rows2.at(-1).zellen.push({ x: cell.x, text: cell.name, rid: cell.rid });
   }
-  const free = rows.filter((row) => !row.zellen.some((cell) => cell.text && cell.text !== "0,00" && cell.text !== "0"));
-  if (!heads.length && !rows.length) return null;
+  const free = rows2.filter((row) => !row.zellen.some((cell) => cell.text && cell.text !== "0,00" && cell.text !== "0"));
+  if (!heads.length && !rows2.length) return null;
   return {
     kopf: heads.map((head) => head.name),
     // The worker pipes each row's cell array through ForEach-Object, which unrolls it: 'zeilen' is one flat list of cell texts.
-    zeilen: rows.flatMap((row) => row.zellen.map((cell) => cell.text)),
-    sichtbareZeilen: rows.length,
+    zeilen: rows2.flatMap((row) => row.zellen.map((cell) => cell.text)),
+    sichtbareZeilen: rows2.length,
     ersteFreieZeile: free.length ? free[0].zellen.map((cell) => ({ x: cell.x, rid: cell.rid })) : null,
     hinweis: TABLE_HINT
   };
@@ -35909,9 +36278,9 @@ async function executeQtNativeReceiptManagerRead(client, args, timeoutMs, signal
     let detail2 = before;
     let fields2 = receiptDetailFields(detail2.nodes);
     let editable = receiptEditableValues(detail2.nodes, policy3);
-    let identityMatches = editable.complete && detailIdentityMatches(editable.values, rowBefore, policy3) && listBefore.listFingerprint === expectedListFingerprint;
+    let identityMatches2 = editable.complete && detailIdentityMatches(editable.values, rowBefore, policy3) && listBefore.listFingerprint === expectedListFingerprint;
     let rowVisibilityAttempts = 0;
-    if (!identityMatches) {
+    if (!identityMatches2) {
       const targets = rowBefore.cells.filter((cell) => cell.rid === rowBefore.rowRid && cell.name);
       if (targets.length !== 1) return fail5("stale", `${targets.length} exact native receipt cells found; no action was dispatched.`);
       const target2 = before.nodes.filter((node2) => node2.rid === targets[0].rid && node2.aid.endsWith(policy3.list.tableAutomationIdSuffix) && node2.name === targets[0].name && node2.type === "DataItem");
@@ -35938,8 +36307,8 @@ async function executeQtNativeReceiptManagerRead(client, args, timeoutMs, signal
         nativeDurationMs += detail2.nativeDurationMs;
         fields2 = receiptDetailFields(detail2.nodes);
         editable = receiptEditableValues(detail2.nodes, policy3);
-        identityMatches = editable.complete && detailIdentityMatches(editable.values, rowBefore, policy3);
-        if (fields2.length && identityMatches && exactDetailClose(detail2.nodes, policy3).length === 1) break;
+        identityMatches2 = editable.complete && detailIdentityMatches(editable.values, rowBefore, policy3);
+        if (fields2.length && identityMatches2 && exactDetailClose(detail2.nodes, policy3).length === 1) break;
       } while (performance.now() < openDeadline && remaining() > 0);
     }
     const detailFingerprint = editable.complete ? detailBindingFingerprint(editable.values) : null;
@@ -35986,7 +36355,7 @@ async function executeQtNativeReceiptManagerRead(client, args, timeoutMs, signal
     const layoutRestored = Boolean(listAfter && sameReceiptListLayout(listBefore, listAfter));
     const dialogFreeAfter = Boolean(restored && restored.windowEnabled && !restored.modalBlocked && detailClosed);
     const dirtyStateUnchanged = dirtyAfter.dirty === dirtyBefore.dirty;
-    const verified = Boolean(fields2.length && detailFingerprint && editable.complete && identityMatches && semanticListUnchanged && windowSetUnchanged && dialogFreeAfter && dirtyStateUnchanged && closeBinding);
+    const verified = Boolean(fields2.length && detailFingerprint && editable.complete && identityMatches2 && semanticListUnchanged && windowSetUnchanged && dialogFreeAfter && dirtyStateUnchanged && closeBinding);
     const common2 = {
       backend: "qt",
       pid: client.binding.pid,
@@ -36005,7 +36374,7 @@ async function executeQtNativeReceiptManagerRead(client, args, timeoutMs, signal
       rowAfter: exactRowsAfter.length === 1 ? exactRowsAfter[0] : null,
       targetSemanticRebound: semanticRowsAfter.length === 1,
       semanticRowAfter: semanticRowsAfter.length === 1 ? semanticRowsAfter[0] : null,
-      detailIdentityMatchesTarget: identityMatches,
+      detailIdentityMatchesTarget: identityMatches2,
       dialogFreeAfter,
       windowSetFingerprintBefore: windowSetBefore.fingerprint,
       windowSetFingerprintAfter: windowSetAfter.fingerprint,
@@ -36027,7 +36396,7 @@ async function executeQtNativeReceiptManagerRead(client, args, timeoutMs, signal
       ...!layoutRestored ? ["list-layout-drift"] : [],
       ...!detailClosed ? ["detail-not-closed"] : [],
       ...!fields2.length ? ["detail-fields-missing"] : [],
-      ...!identityMatches ? ["detail-identity-mismatch"] : [],
+      ...!identityMatches2 ? ["detail-identity-mismatch"] : [],
       ...!semanticListUnchanged ? ["semantic-list-drift"] : [],
       ...!windowSetUnchanged ? ["window-set-drift"] : [],
       ...!dialogFreeAfter ? ["blocking-dialog"] : [],
@@ -36285,9 +36654,9 @@ async function executeQtNativeReceiptManagerUpdate(client, input2, timeoutMs, si
   if ("error" in listBefore) return listBefore.error;
   if (!listBefore.rowsComplete) return fail5("native-incomplete", "Receipt update requires the complete counted receipt list.");
   if (listBefore.listFingerprint !== args.expectedListFingerprint.toUpperCase()) return fail5("stale", "Receipt list fingerprint changed; no action dispatched.");
-  const rows = listBefore.rows.filter((row) => row.rowRid === args.rowRid && row.rowFingerprint === args.rowFingerprint.toUpperCase());
-  if (rows.length !== 1) return fail5("stale", "The exact bound receipt row changed; no action dispatched.");
-  const rowBefore = rows[0];
+  const rows2 = listBefore.rows.filter((row) => row.rowRid === args.rowRid && row.rowFingerprint === args.rowFingerprint.toUpperCase());
+  if (rows2.length !== 1) return fail5("stale", "The exact bound receipt row changed; no action dispatched.");
+  const rowBefore = rows2[0];
   const dirtyBefore = await receiptDirtyState(client, args.hwnd, policy3.title, budget(), signal);
   if (dirtyBefore.error) return dirtyBefore.error;
   nativeDurationMs += dirtyBefore.durationMs;
@@ -37169,9 +37538,9 @@ function modelRows(snapshot2) {
   return proof2.rows.map((row) => order.map((column) => row.names[column]));
 }
 function resultDetailsFromGrid(snapshot2) {
-  const rows = modelRows(snapshot2);
-  const result = resultDetailsFromNodes(snapshot2.nodes, snapshot2.stats, true, rows);
-  if (!rows) {
+  const rows2 = modelRows(snapshot2);
+  const result = resultDetailsFromNodes(snapshot2.nodes, snapshot2.stats, true, rows2);
+  if (!rows2) {
     result.vollstaendig = false;
     result.vertikalUnvollstaendig = (snapshot2.tableProof?.rowCount ?? 0) > result.anzahl;
   }
@@ -37588,15 +37957,15 @@ function qtNativeTableProjection(nodes) {
     return best;
   };
   const cells = nodes.filter((node2) => psEquals(node2.type, "DataItem") && node2.w > 0).sort(byPosition);
-  const rows = [];
+  const rows2 = [];
   const rowDetails = [];
   let current2 = null;
   let semantics = [];
   let anchorY = -9999;
   const close2 = () => {
     if (current2 === null) return;
-    rowDetails.push(qtNativeTableRowDetails(rows.length, semantics));
-    rows.push(current2);
+    rowDetails.push(qtNativeTableRowDetails(rows2.length, semantics));
+    rows2.push(current2);
   };
   for (const cell of cells) {
     if (current2 === null || Math.abs(cell.y - anchorY) > ROW_BAND_PX) {
@@ -37619,8 +37988,8 @@ function qtNativeTableProjection(nodes) {
   return {
     headers: headers2.map((header) => header.name),
     // The worker casts every slot with [string]: an unobserved cell is '' here while typedValues keeps null.
-    rows: rows.map((row) => row.map((value) => value === null ? "" : value)),
-    rowCount: rows.length,
+    rows: rows2.map((row) => row.map((value) => value === null ? "" : value)),
+    rowCount: rows2.length,
     rowDetails
   };
 }
@@ -38596,9 +38965,9 @@ var init_qt_native_classification_session = __esm({
         if (!list.rowsComplete || list.listFingerprint !== this.args.expectedListFingerprint.toUpperCase())
           this.error("The complete receipt list differs from its fresh binding.", "stale");
         this.listBefore = list;
-        const rows = list.rows.filter((row) => row.rowRid === this.args.rowRid && row.rowFingerprint === this.args.rowFingerprint.toUpperCase());
-        if (rows.length !== 1) this.error("The exact receipt row is not unique.", "stale");
-        this.row = rows[0];
+        const rows2 = list.rows.filter((row) => row.rowRid === this.args.rowRid && row.rowFingerprint === this.args.rowFingerprint.toUpperCase());
+        if (rows2.length !== 1) this.error("The exact receipt row is not unique.", "stale");
+        this.row = rows2[0];
         if (!this.listIdentity(list)) this.error("The target's title/document identity is ambiguous.", "stale");
         this.windowsBefore = await receiptWindowSet(this.client, this.budget(), this.signal);
         if (this.windowsBefore.error) this.error(String(this.windowsBefore.error.error), String(this.windowsBefore.error.kind));
@@ -39351,12 +39720,12 @@ function requireEvidence(value) {
 async function readQtValidation(read, args) {
   const { result, heading: heading2 } = await readFormEvidence(read, args, "validation_preview");
   const data2 = evidence2.parse(result);
-  const { preview: { rows, reason }, fields: fields2 } = data2;
-  requireEvidence(reason === null === rows.length > 0 && rows.every(({ text: text5 }) => text5.trim() && !text5.includes("\0") && Buffer.from(text5).toString() === text5) && rows.reduce((sum, row) => sum + Buffer.byteLength(row.text), 0) <= 64 * 1024);
+  const { preview: { rows: rows2, reason }, fields: fields2 } = data2;
+  requireEvidence(reason === null === rows2.length > 0 && rows2.every(({ text: text5 }) => text5.trim() && !text5.includes("\0") && Buffer.from(text5).toString() === text5) && rows2.reduce((sum, row) => sum + Buffer.byteLength(row.text), 0) <= 64 * 1024);
   requireEvidence(Buffer.byteLength(JSON.stringify(fields2)) <= 128 * 1024);
-  const none = rows.length === 1 && rows[0]?.depth === 0 && rows[0].text === noHints;
+  const none = rows2.length === 1 && rows2[0]?.depth === 0 && rows2[0].text === noHints;
   const messages = [], details = [], ancestors = [];
-  for (const { depth, text: text5 } of rows) {
+  for (const { depth, text: text5 } of rows2) {
     if (none) break;
     requireEvidence(text5 !== noHints && depth <= ancestors.length);
     if (!depth) {
@@ -40278,7 +40647,7 @@ function importArguments(args, policy3) {
   const listFingerprint = typeof args.expectedListFingerprint === "string" ? args.expectedListFingerprint.toUpperCase() : "";
   const countBefore = args.expectedCountBefore === void 0 ? 0 : Number(args.expectedCountBefore);
   const waitMs = args.waitMs === void 0 ? 3500 : Number(args.waitMs);
-  if (!path3 || !SHA2562.test(hash5) || !SHA2562.test(listFingerprint))
+  if (!path3 || !SHA2563.test(hash5) || !SHA2563.test(listFingerprint))
     return { error: fail5("bad-args", "expectedPath, expectedHash und expectedListFingerprint sind Pflicht.") };
   if (!Number.isSafeInteger(countBefore) || countBefore < 0 || countBefore > 1e5 || !Number.isSafeInteger(waitMs) || waitMs < 500 || waitMs > 1e4)
     return { error: fail5("bad-args", "expectedCountBefore oder waitMs liegt ausserhalb des erlaubten Bereichs.") };
@@ -40452,12 +40821,16 @@ async function tryQtNativeReceiptImport(args, dependencies, timeoutMs, signal, p
     };
     let dialogCancelled = false;
     if (dialogOpen) {
-      dialogCancelled = await run3.change("file_dialog_open", {
+      const posted = await run3.change("file_dialog_open", {
         expectedTitle: policy3.importDialog.title,
         expectedOwnerTitle: policy3.title,
         expectedOwnerHwnd: dialogOpen.owner,
         cancel: true
       }).then((reply) => reply.result.cancelPosted === true, () => false);
+      dialogCancelled = posted && await run3.until(2e3, async () => {
+        const windows = await run3.inventory();
+        return windows.some((window) => window.class === policy3.importDialog.class) ? void 0 : true;
+      }).catch(() => void 0) === true;
     }
     return {
       ok: false,
@@ -40477,7 +40850,7 @@ async function tryQtNativeReceiptImport(args, dependencies, timeoutMs, signal, p
     };
   }
 }
-var control, importPolicySchema, SHA2562, TRANSITIONAL, fileHash, visible, single, ImportRun;
+var control, importPolicySchema, SHA2563, TRANSITIONAL, BUSY, fileHash, visible, single, ImportRun;
 var init_qt_native_receipt_import = __esm({
   "src/qt-native-receipt-import.ts"() {
     "use strict";
@@ -40503,8 +40876,9 @@ var init_qt_native_receipt_import = __esm({
         supportedExtensions: external_exports.array(external_exports.string().min(2)).min(1)
       }).passthrough()
     }).passthrough());
-    SHA2562 = /^[A-F0-9]{64}$/u;
+    SHA2563 = /^[A-F0-9]{64}$/u;
     TRANSITIONAL = /* @__PURE__ */ new Set(["state-unknown", "profile-contract", "native-incomplete", "window-obstructed", "precondition-failed"]);
+    BUSY = /* @__PURE__ */ new Set(["GUI_QUEUE_TIMEOUT", "GUI_PREPARATION_CANCELLED"]);
     fileHash = (path3) => createHash16("sha256").update(readFileSync2(path3)).digest("hex").toUpperCase();
     visible = (node2) => node2.w > 0 && node2.h > 0;
     single = (nodes, suffix) => {
@@ -40605,7 +40979,7 @@ var init_qt_native_receipt_import = __esm({
           try {
             value = await probe2();
           } catch (error62) {
-            if (!(error62 instanceof QtNativeTransportError) || !TRANSITIONAL.has(error62.kind)) throw error62;
+            if (!(error62 instanceof QtNativeTransportError) || !(TRANSITIONAL.has(error62.kind) || BUSY.has(error62.kind) && !error62.outcomeUnknown)) throw error62;
             this.transitionalError = error62.message;
           }
           if (value !== void 0 || performance.now() >= deadline) return value;
@@ -41425,9 +41799,9 @@ function checkAppend(before, after, entry2, total) {
 }
 async function tryProfiledAdd(operation, args, catalog, dependencies, remaining, signal) {
   if (!catalog || !isProfiledTable(args, catalog)) return;
-  const rows = operation === "table_add" ? [{ werte: args.werte }] : args.zeilen;
+  const rows2 = operation === "table_add" ? [{ werte: args.werte }] : args.zeilen;
   const plans = [];
-  for (const row of rows) {
+  for (const row of rows2) {
     const next = plan(row.werte);
     if (!next) return;
     plans.push(next);
@@ -41978,7 +42352,7 @@ function createQtNativeRouting(config2, profile, dependencies, finish) {
     return { timeoutMs };
   }
   const fillFields = enabled2 ? (actions, budget, signal) => measure(() => tryQtNativeFillFields(actions, dependencies, budget, signal, profile)) : void 0;
-  return { direct, profiled, isProfiled, fillFields };
+  return { enabled: enabled2, direct, profiled, isProfiled, fillFields };
 }
 var profiles;
 var init_qt_native_routing = __esm({
@@ -42051,9 +42425,9 @@ async function executeNativeSteppedCursor(client, phase, args, initial2, before,
   const fingerprint = tableCursorModelFingerprint(before), transactionNonce = randomUUID4();
   const visibleRows = Array.from({ length: before.rows }, (_, row) => row).filter((row) => !before.hiddenRows.includes(row));
   if (targetRow !== void 0 && !visibleRows.includes(targetRow)) rejectProof("native-seek-target-row");
-  const rows = targetRow === void 0 ? visibleRows : visibleRows.slice(0, visibleRows.indexOf(targetRow) + 1);
+  const rows2 = targetRow === void 0 ? visibleRows : visibleRows.slice(0, visibleRows.indexOf(targetRow) + 1);
   const policy3 = numberPolicy(before, initial2);
-  if (!rows.length || before.hiddenColumns.includes(0) || !/^Nr\.?$/u.test(String(before.headers[0])) || before.rows > 1e3 || before.values.some((row) => (row[0].flags & 33) !== 33 || (row[0].flags & 16) !== 0 || row[0].checkState !== null || row[0].display !== null && typeof row[0].display !== "string" || row[0].edit !== null && typeof row[0].edit !== "string")) {
+  if (!rows2.length || before.hiddenColumns.includes(0) || !/^Nr\.?$/u.test(String(before.headers[0])) || before.rows > 1e3 || before.values.some((row) => (row[0].flags & 33) !== 33 || (row[0].flags & 16) !== 0 || row[0].checkState !== null || row[0].display !== null && typeof row[0].display !== "string" || row[0].edit !== null && typeof row[0].edit !== "string")) {
     rejectProof("native-step-number-model");
   }
   const numberModel = before.values.map((row) => ({ display: row[0].display, edit: row[0].edit, flags: row[0].flags }));
@@ -42124,14 +42498,14 @@ async function executeNativeSteppedCursor(client, phase, args, initial2, before,
     cleanupRequired = false;
     let model = await verifyModel();
     model = await focusOnce(model);
-    for (let sequence = 0; sequence <= rows.length; sequence++) {
+    for (let sequence = 0; sequence <= rows2.length; sequence++) {
       if (remaining() < 1500) rejectProof("native-step-deadline-reserve");
       const parent = heldLease;
       if (spent.has(parent.nonce)) rejectProof("native-step-lease-replay");
       const focus = nativeFocusBinding(model, binding, true);
       if (focus.currentIndex[1] !== 0) rejectProof("native-step-number-current-column");
       const key = sequence === 0 ? "home" : "down", stepNonce = randomUUID4();
-      const expectedRow = sequence === 0 ? rows[0] : rows[sequence];
+      const expectedRow = sequence === 0 ? rows2[0] : rows2[sequence];
       if (expectedRow === void 0) rejectProof("native-step-row-budget");
       currentPhase = `native-step-${key}`;
       spent.add(parent.nonce);
@@ -42174,7 +42548,7 @@ async function executeNativeSteppedCursor(client, phase, args, initial2, before,
       model = await verifyModel();
       const current2 = nativeFocusBinding(model, binding, true);
       if (current2.currentIndex[0] !== checkpoint.row || current2.currentIndex[1] !== checkpoint.column) rejectProof("native-step-model-current-index");
-      if (checkpoint.row === rows.at(-1)) {
+      if (checkpoint.row === rows2.at(-1)) {
         if (!checkpoint.rowFullyContained) rejectProof(targetRow === void 0 ? "native-step-last-row-clipped" : "native-seek-target-row-clipped");
         final = model;
         const lastCheckpoint = await phase("checkpoint", binding);
@@ -43567,10 +43941,10 @@ async function executeTableAddSeek(original, args, readArgs, worker, dependencie
     if (gridBudget < TABLE_WRITE_MINIMUM_BUDGET_MS || signal?.aborted) return deadline("append-deadline-reserve");
     const { werte, comboExpectedBefore: _combo, ...binding } = args;
     const appended = await worker("table_add_rows", { ...binding, zeilen: [{ werte }] }, gridBudget, signal);
-    const rows = Array.isArray(appended.zeilen) ? appended.zeilen : [];
-    const cells = rows[0]?.zellen;
+    const rows2 = Array.isArray(appended.zeilen) ? appended.zeilen : [];
+    const cells = rows2[0]?.zellen;
     if (appended.ok !== true) return appended;
-    if (appended.completedCount !== 1 || rows.length !== 1 || !Array.isArray(cells)) {
+    if (appended.completedCount !== 1 || rows2.length !== 1 || !Array.isArray(cells)) {
       return {
         ...appended,
         ok: false,
@@ -43851,6 +44225,9 @@ function createApiExecutor(config2, rawWorker, dependencies = {}) {
           executionError
         });
       }
+      if (operation === "receipt_manager_bulk_upsert" && qt.enabled) {
+        return redactPaths(await executeReceiptBulkUpsertComposite(args, timeoutMs, signal, executeOperation));
+      }
       if (operation === "receipt_manager_bulk_upsert") {
         const configured2 = configuredArgs(operation, args, config2);
         return await executeReceiptManagerBulkPlan(args, configured2, timeoutMs, signal, {
@@ -44025,6 +44402,7 @@ var init_api_executor = __esm({
     init_capabilities();
     init_case_file();
     init_checker_executor();
+    init_receipt_bulk_upsert();
     init_bulk_plan_executor();
     init_case_create_executor();
     init_executor_errors();

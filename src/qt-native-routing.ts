@@ -158,5 +158,5 @@ export function createQtNativeRouting(
   }
   const fillFields = enabled ? (actions: readonly { id: string; args: Record<string, unknown> }[], budget: number, signal?: AbortSignal) =>
     measure(() => tryQtNativeFillFields(actions, dependencies, budget, signal, profile)) : undefined;
-  return { direct, profiled, isProfiled, fillFields };
+  return { enabled, direct, profiled, isProfiled, fillFields };
 }

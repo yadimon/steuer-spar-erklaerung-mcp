@@ -689,8 +689,7 @@ Zielidentität, allen übrigen Zeilen, Belegzähler, Fenstermenge und Dirty-Stat
 Unbekannte Ausgänge werden nicht wiederholt. Ein Rollback schreibt ausschließlich
 eindeutig eigene, weiterhin unveränderte Zielwerte zurück und prüft den Abschluss.
 Ohne beweisbaren Abschluss meldet die API `cleanupRequired`. Die interaktive
-Belegfreigabe und die Profilgrenzen gelten auch für diesen Pfad. Ein innerhalb
-des Worker-Batchs ausgeführtes Upsert verwendet weiterhin dessen bestehenden Pfad.
+Belegfreigabe und die Profilgrenzen gelten auch für diesen Pfad.
 
 `receipt_manager_import` prüft Endung, PDF-Kopf und SHA-256 der Quelldatei sowie
 Liste, Zähler, Entwurfsfreiheit, Fenstermenge und Dirty-State, bevor es etwas
@@ -707,6 +706,16 @@ zwei Beobachtungen. Scheitert der Ablauf bei offenem Dialog, bricht die Brücke
 genau diesen Dialog ab; der Entwurf wird gemeldet und nie automatisch erneut
 angelegt. Der Weg braucht weder Vordergrund noch physische Eingabe und
 funktioniert auch auf dem versteckten Desktop.
+
+Mit Qt-Backend setzt die API `receipt_manager_bulk_upsert` aus den öffentlichen
+Einzeloperationen Liste, Lesen, Import, Update und Klassifikation zusammen,
+statt den Worker-Plan zu starten. Jeder Schritt trägt dabei seine eigenen
+Bindungen und Prüfungen. Nach einem Import liest der Plan den neuen Entwurf
+einmal, damit das Update genau den vom Einzelread gemeldeten Detail-Fingerabdruck
+bindet. Identitätsprüfung, Abbruch beim ersten unklaren Eintrag, Rücknahme
+importierter Entwürfe über `receipt_manager_delete` und der abschließende
+Listenvergleich folgen dem bisherigen Plan. Ohne Qt-Backend bleibt der
+Worker-Plan zuständig.
 
 `receipt_manager_link` bindet Zielseite, Start- und Footertext sowie die vollständige
 Belegliste ohne Entwürfe. Jede binäre Checkboxänderung prüft im GUI-Thread das

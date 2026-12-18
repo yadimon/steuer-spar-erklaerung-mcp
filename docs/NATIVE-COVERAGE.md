@@ -1,28 +1,28 @@
 # Native-Abdeckung je API-Operation
 
 Von den **103 API-Operationen** können **55** im normalen Betrieb mindestens
-eine Variante über die Qt-DLL ausführen. Sieben weitere Qt-Pfade sind internen
+eine Variante über die Qt-DLL ausführen. Acht weitere Qt-Pfade sind internen
 Belegtests vorbehalten. Für **10 weitere** Operationen gibt es einen externen
-Windows-Helfer. Das ergibt 72 verschiedene Operationen mit einem nativen Pfad,
+Windows-Helfer. Das ergibt 73 verschiedene Operationen mit einem nativen Pfad,
 davon 65 im normalen Betrieb. Teilabdeckung zählt mit. Wie oft Aufrufe ohne
 Worker auskommen, lässt sich daraus nicht ableiten.
 
 | Kennzahl | Anzahl |
 | --- | ---: |
 | API-Operationen | 103 |
-| Mit optionalem Qt-DLL-Pfad, einschließlich 7 interner Testpfade | 62 |
+| Mit optionalem Qt-DLL-Pfad, einschließlich 8 interner Testpfade | 63 |
 | Davon im [Qt-Executor](../src/qt-native-executor.ts) registriert | 33 |
-| Davon weitere [profilierte Operationen und Kompositionen](../src/qt-native-routing.ts) | 29 |
-| Ohne Qt-DLL-Pfad | 41 |
+| Davon weitere [profilierte Operationen und Kompositionen](../src/qt-native-routing.ts) | 30 |
+| Ohne Qt-DLL-Pfad | 40 |
 | Davon mit eigenem Win32-Pfad, teilweise mit COM-UIA | 10 |
-| Davon ohne eigenen nativen Pfad | 31 |
+| Davon ohne eigenen nativen Pfad | 30 |
 | Funktional live belegt, unabhängig vom Backend | 97 |
 | Live nur auf dem Fehlerpfad belegt | 6 |
 | Live ungetestet | 0 |
 
 Jede Operation im [API-Katalog](../src/api-contract.ts) zählt einmal.
-Von den 29 Pfaden außerhalb des Qt-Executors sind vier UStVA-Kompositionen
-und vier profilierte Zeilenschreiboperationen. Die Backend-Auswahl trifft
+Von den 30 Pfaden außerhalb des Qt-Executors sind vier UStVA-Kompositionen,
+eine Beleg-Komposition und vier profilierte Zeilenschreiboperationen. Die Backend-Auswahl trifft
 der [API-Executor](../src/api-executor.ts). `dialog_list` zählt bei Qt, obwohl
 für eine leere Dialogliste auch Win32 ausreicht. `health` und `window_restore`
 zählen beim Windows-Helfer. Die vorgelagerte Prüfung einer bestehenden
@@ -130,7 +130,7 @@ und Transportquittungen sind gemeinsame Infrastruktur.
 | `read_page` | Seite und Navigation | **Qt optional** | funktional belegt |
 | `read_table` | Seite und Navigation | **Qt optional** | funktional belegt |
 | `receipt_manager_action` | Belege | **Qt optional** (interne Testfreigabe) | funktional belegt |
-| `receipt_manager_bulk_upsert` | Belege | Nicht umgestellt | funktional belegt |
+| `receipt_manager_bulk_upsert` | Belege | **Qt optional** (interne Testfreigabe) | funktional belegt |
 | `receipt_manager_classification_options` | Belege | **Qt optional** (interne Testfreigabe) | funktional belegt |
 | `receipt_manager_classify` | Belege | **Qt optional** (interne Testfreigabe) | funktional belegt |
 | `receipt_manager_delete` | Belege | Nicht umgestellt | funktional belegt |
@@ -294,7 +294,7 @@ und Transportquittungen sind gemeinsame Infrastruktur.
 ### Belege und weitere Abläufe
 
 Im normalen Betrieb ist für den BelegManager ausschließlich
-`receipt_manager_list` freigegeben. Die sieben weiteren implementierten
+`receipt_manager_list` freigegeben. Die acht weiteren implementierten
 Qt-Pfade benötigen eine [interne interaktive Testfreigabe](../src/receipt-interaction-policy.ts).
 Die Liste bleibt an das exakte nichtmodale Werkzeugfenster gebunden.
 Die Detailansicht bindet sieben profilierte Werte in einem gemeinsamen

@@ -671,6 +671,8 @@ auf einen ansonsten exakten Detailread bei Bedarf ein weiterer reiner
 Listenread im selben Prozess. Nur ein vollständiges, hashgleiches semantisches
 Zeilen-Multiset hebt diesen Zwischenzustand auf; der öffentliche Einzelread
 bleibt unverändert fail-closed.
+Mit Qt-Backend entfällt dieser Workerplan: Die API setzt denselben Ablauf aus
+den öffentlichen Einzeloperationen zusammen ([NATIVE-QT.md](NATIVE-QT.md)).
 
 Ein Plan spart wiederholte Workerstarts, indem er mehrere fachlich gebundene
 Schritte im selben isolierten Prozess ausführt. Er hebt weder Dialog- noch
