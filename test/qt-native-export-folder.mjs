@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadProductProfile } from "../dist/product-profiles.js";
+import { QtNativeAcknowledgmentError } from "../dist/qt-native-client.js";
 import { EXPORT_FOLDER_TITLE, tryQtNativeExportFolder } from "../dist/qt-native-export-folder.js";
 
 const profile = loadProductProfile("2025");
@@ -19,7 +20,7 @@ writeFileSync(join(filled, "a.csv"), "x");
 
 async function trial({ args = { expectedDialogTitle: EXPORT_FOLDER_TITLE, expectedPath: empty, waitMs: 300 },
   before = [exportWindow, folderDialog], after = [inventory([exportWindow])], exportFolder = true,
-  reply = { ok: true, mutationAttempted: true, dialogHwnd: folderDialog.hwnd, pathShown: true, openPosted: true } } = {}) {
+  reply = { ok: true, mutationAttempted: true, dialogHwnd: folderDialog.hwnd, pathShown: true, openPosted: true }, lost = false } = {}) {
   const calls = [], writes = [];
   const reads = [inventory(before), ...after];
   const client = {
@@ -30,6 +31,7 @@ async function trial({ args = { expectedDialogTitle: EXPORT_FOLDER_TITLE, expect
     },
     async requestAcknowledged(op, input) {
       calls.push(op); writes.push(input);
+      if (lost) throw new QtNativeAcknowledgmentError("Lost", "native-mutation-receipt", { ok: true, mutationAttempted: true });
       return { receiptAcknowledged: true, durationMs: 1, result: { controllerBound: true, outcomeUnknown: false, ...reply } };
     },
   };
@@ -70,6 +72,12 @@ try {
   {
     const { result } = await trial({ reply: { ok: true, mutationAttempted: true, dialogHwnd: folderDialog.hwnd, pathShown: true, openPosted: false } });
     assert.deepEqual([result.ok, result.kind, result.outcomeUnknown, result.resultingState], [false, "native-contract", true, "unknown"]);
+  }
+  // A refusal after the path was written, or a lost receipt, is unknown and never handed to the worker.
+  for (const options of [{ reply: { ok: false, code: "postcondition-failed", mutationAttempted: true } }, { lost: true }]) {
+    const { calls, result } = await trial(options);
+    assert.deepEqual(calls, ["window_inventory", "file_dialog_open"]);
+    assert.deepEqual([result.ok, result.outcomeUnknown, result.resultingState, result.mutationAttempted], [false, true, "unknown", true]);
   }
 } finally {
   rmSync(empty, { recursive: true, force: true });
