@@ -34850,7 +34850,7 @@ function publicFieldProfile(operation, args, profile) {
   if (profile.id !== "2025" || args.contains) return;
   const toggle = operation === "toggle";
   const aid = typeof args.aid === "string" ? args.aid : "";
-  if (!toggle && (args.trackResults === true || !empty(args.sumChecks) || !empty(args.resultLabels) || args.valueKind !== void 0 && args.valueKind !== "text" || typeof args.expectedCasePath !== "string" || typeof args.expectedCaseHash !== "string")) return;
+  if (!toggle && (!empty(args.sumChecks) || !empty(args.resultLabels) || args.valueKind !== void 0 && args.valueKind !== "text" || typeof args.expectedCasePath !== "string" || typeof args.expectedCaseHash !== "string")) return;
   const candidates = [];
   for (const [pageId, page2] of Object.entries(profile.pageObjectsCatalog.pages)) {
     if (args.pageId === void 0 ? page2.heading !== args.expectedPage : pageId !== args.pageId) continue;
@@ -34925,7 +34925,7 @@ function otherFields(observation2, spec) {
   ensure(Array.isArray(fields2), "native-incomplete", "Der Katalogzustand ist unvollständig.");
   return JSON.stringify(fields2.filter((field2) => field2.fieldId !== spec.fieldId).map((field2) => [field2.fieldId, field2.present, field2.value, field2.enabled, field2.readOnly]));
 }
-function evidence(spec, before, after, wanted, expected, pid7) {
+function evidence(spec, before, after, wanted, expected, pid7, tracked) {
   const changed = before.value !== wanted;
   const inputGuard = {
     aktiv: before.guard.tick !== null,
@@ -34981,11 +34981,11 @@ function evidence(spec, before, after, wanted, expected, pid7) {
       formatAware: false
     },
     summen: [],
-    ergebnisDiff: [],
-    ergebnisVerfolgt: false,
-    ergebnisVollstaendig: true,
-    ergebnisZeilenVorher: 0,
-    ergebnisZeilenNachher: 0,
+    ergebnisDiff: tracked?.diff ?? [],
+    ergebnisVerfolgt: !!tracked,
+    ergebnisVollstaendig: tracked?.complete ?? true,
+    ergebnisZeilenVorher: tracked?.rowsBefore ?? 0,
+    ergebnisZeilenNachher: tracked?.rowsAfter ?? 0,
     ungespeichert: after.dirty,
     commit: changed ? "qt-editing-finished" : "noop-already-target",
     commitDetails: { aid: after.node.aid, rid: after.node.rid, physicalInputUsed: false, foregroundLeaseUsed: false }
@@ -35033,9 +35033,10 @@ async function executeFieldStep(read, spec, reverse = false) {
     };
   }
   const after = await apply(read, spec, before, wanted, reverse);
-  const proof2 = evidence(spec, before, after, wanted, expected, read.client.binding.pid);
   const change = before.value !== wanted;
-  if (after.value === wanted && after.value === expected && (reverse || !change || after.dirty)) {
+  const tracked = read.tracking && !reverse ? await read.tracking.after(change) : void 0;
+  const proof2 = evidence(spec, before, after, wanted, expected, read.client.binding.pid, tracked);
+  if (after.value === wanted && after.value === expected && (reverse || !change || after.dirty) && (tracked?.complete ?? true)) {
     return { ...proof2, ok: true, verified: true };
   }
   let restored = after;
@@ -35220,6 +35221,266 @@ var init_qt_native_public_bulk = __esm({
   }
 });
 
+// src/qt-native-extra-result.ts
+import { setTimeout as delay13 } from "node:timers/promises";
+function modelRows(snapshot2) {
+  const table3 = findContainerNode(snapshot2.nodes, TABLE, "Table");
+  const proof2 = snapshot2.tableProof;
+  if (!table3 || !proof2?.complete || !proof2.rowCount) return void 0;
+  if (proof2.tableRid !== table3.rid || proof2.tableAid !== table3.aid || proof2.hiddenRows.length || proof2.columnCount - proof2.hiddenColumns.length !== 4) {
+    throw new QtNativeTransportError("Die Werte-Info entspricht nicht dem gebundenen Tabellenmodell.", "native-incomplete");
+  }
+  const positions = /* @__PURE__ */ new Map();
+  for (const row of proof2.rows) {
+    row.rids.forEach((rid5, column) => positions.set(rid5, { row: row.row, column }));
+  }
+  const visible2 = /* @__PURE__ */ new Map();
+  const cells = containerDescendants(snapshot2.nodes, TABLE, "DataItem", "Table");
+  for (const cell of cells) {
+    if (cell.w <= 0 || cell.h <= 0) continue;
+    const pos = positions.get(cell.rid);
+    if (!pos || proof2.hiddenColumns.includes(pos.column) || proof2.rows[pos.row].names[pos.column] !== cell.name) {
+      throw new QtNativeTransportError("Eine sichtbare Zelle widerspricht dem Werte-Info-Modell.", "native-incomplete");
+    }
+    const columns = visible2.get(pos.row) ?? [];
+    columns.push(pos.column);
+    visible2.set(pos.row, columns);
+  }
+  const order = [...visible2.values()].find((columns) => columns.length === 4);
+  if (!order) return void 0;
+  for (const columns of visible2.values()) {
+    if (columns.some((column, i) => i > 0 && order.indexOf(column) <= order.indexOf(columns[i - 1]))) {
+      throw new QtNativeTransportError("Die Spaltenfolge der Werte-Info ist nicht eindeutig.", "native-incomplete");
+    }
+  }
+  return proof2.rows.map((row) => order.map((column) => row.names[column]));
+}
+function resultDetailsFromGrid(snapshot2) {
+  const rows2 = modelRows(snapshot2);
+  const result = resultDetailsFromNodes(snapshot2.nodes, snapshot2.stats, true, rows2);
+  if (!rows2) {
+    result.vollstaendig = false;
+    result.vertikalUnvollstaendig = (snapshot2.tableProof?.rowCount ?? 0) > result.anzahl;
+  }
+  return result;
+}
+async function currentWindow(read) {
+  const { owned } = await read.windows();
+  const windows = owned.filter((window2) => psEquals(window2.title, WERTE_INFO_TITLE));
+  if (windows.length > 1) throw new QtNativeTransportError("Die Werte-Info ist nicht eindeutig.", "ambiguous");
+  const window = windows[0];
+  if (window && (window.minimized || window.hung || window.title !== WERTE_INFO_TITLE)) {
+    throw new QtNativeTransportError("Die Werte-Info ist nicht erreichbar.", "window-obstructed");
+  }
+  return window;
+}
+async function openResultWindow(read, snapshot2) {
+  const targets = snapshot2.nodes.filter((node2) => node2.type === "Button" && node2.aid.endsWith(".hoverBtnMehrDetails"));
+  const button = targets[0];
+  if (targets.length !== 1 || !button?.on || !button.w || !button.h || transmissionName(button.name)) {
+    throw new QtNativeTransportError("Der Mehr-Details-Schalter der Ergebnisanzeige ist nicht eindeutig erreichbar.", "precondition-failed");
+  }
+  const result = await read.change("accessibility_action", {
+    expectedRootHwnd: snapshot2.hwnd,
+    action: "press",
+    rid: button.rid,
+    aid: button.aid,
+    expectedName: button.name
+  });
+  if (result.rid !== button.rid || result.aid !== button.aid || result.action !== "press" || result.name !== button.name) {
+    throw new QtNativeTransportError("Die Quittung bezeichnet einen anderen Mehr-Details-Schalter.", "native-contract");
+  }
+}
+var VALUE_TABLE_SUFFIX, TABLE, catalogEntry, executeQtNativeResultDetails;
+var init_qt_native_extra_result = __esm({
+  "src/qt-native-extra-result.ts"() {
+    "use strict";
+    init_zod();
+    init_qt_native_client();
+    init_qt_native_extra_common();
+    init_qt_native_projections();
+    VALUE_TABLE_SUFFIX = "obj_Wertetabelle";
+    TABLE = VALUE_TABLE_SUFFIX;
+    catalogEntry = external_exports.object({ title: external_exports.literal(WERTE_INFO_TITLE), role: external_exports.literal("nonmodal-result-window") });
+    executeQtNativeResultDetails = pageReader(async (read, args) => {
+      if (!catalogEntry.safeParse(read.profile.pageObjectsCatalog.windows.resultComparison).success) {
+        throw new QtNativeTransportError("Das Fenster der Werte-Info fehlt im Produktprofil.", "invalid-catalog");
+      }
+      let window = await currentWindow(read);
+      const geoeffnet = !window;
+      if (!window && args.openIfNeeded === false) {
+        throw new QtNativeTransportError(
+          "Werte-Info ist nicht offen. openIfNeeded=true verwenden oder rechts unten Mehr Details aufklappen.",
+          "precondition-failed"
+        );
+      }
+      const before = await read.snapshot();
+      const dirty = dirtyState(before.nodes);
+      if (!window) {
+        if (dirty === null) throw new QtNativeTransportError("Speicherstatus ist vor dem Öffnen nicht nachgewiesen.", "precondition-failed");
+        await openResultWindow(read, before);
+      }
+      const deadline = performance.now() + Math.min(read.budget(), 8e3);
+      let snapshot2;
+      let details;
+      do {
+        if (!window) window = await currentWindow(read);
+        if (window) {
+          snapshot2 = await read.snapshot(window.title, TABLE);
+          if (snapshot2.hwnd !== window.hwnd) throw new QtNativeTransportError("Die Werte-Info hat das Fenster gewechselt.", "stale-window");
+          details = resultDetailsFromGrid(snapshot2);
+          if (!geoeffnet || details.vollstaendig || details.vergleichsInvariantFehler.length) break;
+        }
+        await delay13(Math.min(50, read.budget()), void 0, { signal: read.signal });
+      } while (performance.now() < deadline);
+      if (!window || !snapshot2 || !details || geoeffnet && !details.verfuegbar) {
+        throw new QtNativeTransportError("Die Werte-Info wurde nicht mit einer gebundenen Vergleichstabelle geöffnet.", "postcondition-failed");
+      }
+      if (geoeffnet && dirtyState((await read.snapshot()).nodes) !== dirty) {
+        throw new QtNativeTransportError("Der Speicherstatus hat sich beim Öffnen verändert.", "postcondition-failed");
+      }
+      const {
+        uiaKopfzeilen,
+        zeilen,
+        anzahl,
+        vollstaendig,
+        fingerprint,
+        unvollstaendigeZeilen,
+        nichtPositionierteZellenAnzahl,
+        kopfVollstaendig,
+        vergleichsInvariantGeprueft,
+        vergleichsInvariantFehler,
+        vertikalUnvollstaendig
+      } = details;
+      return {
+        ok: true,
+        geoeffnet,
+        fenster: { hwnd: window.hwnd, title: window.title, w: snapshot2.windowRect.w, h: snapshot2.windowRect.h },
+        spalten: {
+          beobachteterWert: "Beobachteter Wert",
+          aktuell: "Aktuell",
+          festgehalten: "Festgehaltener Vergleichswert",
+          differenz: "Differenz",
+          uiaKopfzeilen
+        },
+        zeilen,
+        anzahl,
+        vollstaendig,
+        fingerprint,
+        unvollstaendigeZeilen,
+        nichtPositionierteZellenAnzahl,
+        kopfVollstaendig,
+        vergleichsInvariantGeprueft,
+        vergleichsInvariantFehler,
+        vertikalUnvollstaendig,
+        hinweis: "Festgehalten ist der Vergleichsstand der Was-waere-wenn-Ansicht; Differenz zeigt Aktuell minus Vergleichsstand."
+      };
+    });
+  }
+});
+
+// src/qt-native-public-results.ts
+import { setTimeout as delay14 } from "node:timers/promises";
+async function readRows(read, window, stable) {
+  const deadline = performance.now() + Math.min(read.budget(), READ_MS);
+  let previous;
+  for (; ; ) {
+    const snapshot2 = await read.snapshot(window.title, VALUE_TABLE_SUFFIX);
+    if (snapshot2.hwnd !== window.hwnd) throw new QtNativeTransportError("Die Werte-Info hat das Fenster gewechselt.", "stale-window");
+    const details = resultDetailsFromGrid(snapshot2);
+    if (details.vollstaendig && (!stable || details.fingerprint === previous)) return details.zeilen;
+    previous = details.vollstaendig ? details.fingerprint : void 0;
+    if (performance.now() >= deadline) return void 0;
+    await delay14(Math.min(details.vollstaendig ? 100 : 400, read.budget()), void 0, { signal: read.signal });
+  }
+}
+function diffResultRows(before, after) {
+  const current2 = (rows2) => new Map(rows2.filter((row) => row.beobachteterWert).map((row) => [row.beobachteterWert, row.aktuell]));
+  const was = current2(before), now = current2(after);
+  return [.../* @__PURE__ */ new Set([...was.keys(), ...now.keys()])].sort((a, b) => a.localeCompare(b, "de")).filter((name2) => was.get(name2) !== now.get(name2)).map((name2) => ({ name: name2, vorher: was.get(name2) ?? null, nachher: now.get(name2) ?? null }));
+}
+var SETTLE_MS, READ_MS, ResultTracking;
+var init_qt_native_public_results = __esm({
+  "src/qt-native-public-results.ts"() {
+    "use strict";
+    init_qt_native_auxiliary();
+    init_qt_native_client();
+    init_qt_native_extra_result();
+    init_qt_native_projections();
+    SETTLE_MS = 500;
+    READ_MS = 8e3;
+    ResultTracking = class _ResultTracking {
+      constructor(read, window, opened, rows2) {
+        this.read = read;
+        this.window = window;
+        this.opened = opened;
+        this.rows = rows2;
+      }
+      read;
+      window;
+      opened;
+      rows;
+      static async start(read) {
+        let window = await currentWindow(read);
+        const opened = !window;
+        if (!window) {
+          const main2 = await read.snapshot();
+          if (dirtyState(main2.nodes) === null) {
+            throw new QtNativeTransportError("Speicherstatus ist vor dem Öffnen der Werte-Info nicht nachgewiesen.", "precondition-failed");
+          }
+          await openResultWindow(read, main2);
+          const deadline = performance.now() + Math.min(read.budget(), READ_MS);
+          while (!(window = await currentWindow(read))) {
+            if (performance.now() >= deadline) {
+              throw new QtNativeTransportError("Die Werte-Info ist nach dem Öffnen nicht erschienen.", "postcondition-failed", true);
+            }
+            await delay14(Math.min(50, read.budget()), void 0, { signal: read.signal });
+          }
+        }
+        const rows2 = await readRows(read, window, opened);
+        const tracking = new _ResultTracking(read, window, opened, rows2 ?? []);
+        read.actionStarted = false;
+        if (!rows2) {
+          const closed = await tracking.close();
+          throw new QtNativeTransportError("Der Ergebnisstand vor der Änderung war nicht vollständig lesbar.", "precondition-failed", !closed);
+        }
+        return tracking;
+      }
+      /** Read once after a confirmed forward commit; the new rows become the next step's baseline. */
+      async after(changed) {
+        const before = this.rows;
+        if (!changed) return { complete: true, diff: [], rowsBefore: before.length, rowsAfter: before.length };
+        await delay14(SETTLE_MS, void 0, { signal: this.read.signal });
+        const rows2 = await readRows(this.read, this.window, false);
+        if (rows2) this.rows = rows2;
+        return { complete: !!rows2, diff: rows2 ? diffResultRows(before, rows2) : [], rowsBefore: before.length, rowsAfter: rows2?.length ?? 0 };
+      }
+      /** Like Close-TrackedResultWindow: true when nothing of ours remains open. Never throws. */
+      async close() {
+        if (!this.opened) return true;
+        try {
+          const result = await tryQtNativeAuxiliary(
+            "window_close",
+            {
+              pid: this.window.pid,
+              hwnd: this.window.hwnd,
+              titleFingerprint: textSha256(this.window.title),
+              waitMs: 2e3
+            },
+            { qtNativeClient: this.read.client },
+            this.read.budget(),
+            this.read.signal,
+            this.read.profile
+          );
+          return result?.ok === true && result.closed === true;
+        } catch {
+          return false;
+        }
+      }
+    };
+  }
+});
+
 // src/qt-native-public-session.ts
 function resolveTarget(spec, snapshot2) {
   const { args, relativeAid, type } = spec;
@@ -35258,6 +35519,8 @@ var init_qt_native_public_session = __esm({
     init_qt_native_ustva_case();
     FieldSession = class extends PageRead {
       immediateReadbacks = 0;
+      /** Present on a visible desktop unless the caller disabled result comparison. */
+      tracking;
       initial;
       heading;
       epoch;
@@ -35375,8 +35638,17 @@ async function openSession(spec, dependencies, budget, signal, profile) {
   const started = performance.now();
   const client = dependencies.qtNativeClient ?? await dependencies.qtNativeClientFor?.(spec.args, budget, signal);
   if (!client) return;
-  if (spec.type === "Edit" && !client.binding.desktop && spec.args.trackResults !== false) return;
-  return new FieldSession(client, profile, budget - (performance.now() - started), signal);
+  const session = new FieldSession(client, profile, budget - (performance.now() - started), signal);
+  if (spec.type === "Edit" && (spec.args.trackResults ?? !client.binding.desktop) === true) {
+    session.tracking = await ResultTracking.start(session);
+  }
+  return session;
+}
+async function closeTracking(read, result) {
+  if (!read.tracking) return result;
+  const ergebnisFensterGeschlossen = await read.tracking.close();
+  const completed = Array.isArray(result.completed) ? result.completed.map((item3) => ({ ...item3, result: { ...item3.result, ergebnisFensterGeschlossen } })) : void 0;
+  return { ...result, ergebnisFensterGeschlossen, ...completed ? { completed } : {} };
 }
 async function tryQtNativeField(operation, args, dependencies, budget, signal, profile) {
   const spec = publicFieldProfile(operation, args, profile);
@@ -35386,7 +35658,8 @@ async function tryQtNativeField(operation, args, dependencies, budget, signal, p
   try {
     read = await openSession(spec, dependencies, budget, signal, profile);
     if (!read) return;
-    return { ...await executeFieldStep(read, spec), nativeDurationMs: read.nativeDurationMs };
+    const result = await executeFieldStep(read, spec).catch((error62) => failedField(error62, read));
+    return { ...await closeTracking(read, result), nativeDurationMs: read.nativeDurationMs };
   } catch (error62) {
     return failedField(error62, read);
   }
@@ -35435,7 +35708,7 @@ async function tryQtNativeFillFields(actions, dependencies, budget, signal, prof
     return executeFieldPlan(fields2, void 0, started, failedField(error62));
   }
   if (!read) return;
-  return executeFieldPlan(fields2, read, started);
+  return closeTracking(read, await executeFieldPlan(fields2, read, started));
 }
 var invalidInput;
 var init_qt_native_public_fields = __esm({
@@ -35443,6 +35716,7 @@ var init_qt_native_public_fields = __esm({
     "use strict";
     init_qt_native_public_bulk();
     init_qt_native_public_profile();
+    init_qt_native_public_results();
     init_qt_native_public_session();
     init_qt_native_public_step();
     invalidInput = () => ({
@@ -35708,7 +35982,7 @@ async function readQtNativeCompleteTable(client, args, timeoutMs, signal) {
     ...args.sumLabel ? { sumLabel: args.sumLabel } : {},
     ...args.sumOccurrence ? { sumOccurrence: args.sumOccurrence } : {}
   }, timeoutMs, signal);
-  const raw = TABLE.parse(read.result);
+  const raw = TABLE2.parse(read.result);
   if (tableValidationFailure(raw, 1e3) || !raw.complete || raw.canFetchMore || raw.readRows !== raw.rows) {
     throw new Error("Cursor proof requires a complete, unfiltered native model.");
   }
@@ -35724,13 +35998,13 @@ async function executeQtNativeTableRead(client, args, timeoutMs = 5e3, signal) {
       ...args.sumOccurrence ? { sumOccurrence: args.sumOccurrence } : {}
     }, timeoutMs, signal);
     if (!read.result.ok) return { ...read.result, kind: String(read.result.code ?? "native-read"), backend: "qt" };
-    return { ...normalizeTable(TABLE.parse(read.result), maxRows), nativeDurationMs: read.durationMs };
+    return { ...normalizeTable(TABLE2.parse(read.result), maxRows), nativeDurationMs: read.durationMs };
   } catch (error62) {
     if (error62 instanceof QtNativeTransportError) return { ...fail8(error62.kind, error62.message), outcomeUnknown: error62.outcomeUnknown };
     return fail8("native-contract", error62 instanceof Error ? error62.message : "Invalid native table response.");
   }
 }
-var SCALAR, CELL, QT_TABLE_FOCUS_BINDING, TABLE, text3, fail8;
+var SCALAR, CELL, QT_TABLE_FOCUS_BINDING, TABLE2, text3, fail8;
 var init_qt_native_tables = __esm({
   "src/qt-native-tables.ts"() {
     "use strict";
@@ -35747,7 +36021,7 @@ var init_qt_native_tables = __esm({
       selectedIndexes: external_exports.array(external_exports.tuple([external_exports.number().int().nonnegative(), external_exports.number().int().nonnegative()])).max(1e5),
       modelFingerprint: external_exports.string().regex(/^[a-f0-9]{64}$/u)
     }).strict();
-    TABLE = external_exports.object({
+    TABLE2 = external_exports.object({
       ok: external_exports.literal(true),
       controllerBound: external_exports.literal(true),
       windowEnabled: external_exports.boolean(),
@@ -36212,7 +36486,7 @@ var init_qt_native_ustva = __esm({
 });
 
 // src/qt-native-receipt-read.ts
-import { setTimeout as delay13 } from "node:timers/promises";
+import { setTimeout as delay15 } from "node:timers/promises";
 async function executeQtNativeReceiptManagerRead(client, args, timeoutMs, signal, profile) {
   const parsedPolicy = receiptPolicySchema.safeParse(profile?.pageObjectsCatalog.windows.receiptManager);
   if (!parsedPolicy.success) return fail5("invalid-catalog", "The active profile has no complete receipt-manager detail policy.");
@@ -36323,7 +36597,7 @@ async function executeQtNativeReceiptManagerRead(client, args, timeoutMs, signal
       }
       const openDeadline = Math.min(started + timeoutMs, performance.now() + waitMs);
       do {
-        await delay13(Math.min(100, Math.max(1, openDeadline - performance.now())));
+        await delay15(Math.min(100, Math.max(1, openDeadline - performance.now())));
         detail2 = await receiptDetailSnapshot(client, policy3, budget(), signal);
         nativeDurationMs += detail2.nativeDurationMs;
         fields2 = receiptDetailFields(detail2.nodes);
@@ -36343,7 +36617,7 @@ async function executeQtNativeReceiptManagerRead(client, args, timeoutMs, signal
       if (closed.reply.result.ok === true) {
         const restoreDeadline = Math.min(started + timeoutMs, performance.now() + waitMs);
         do {
-          await delay13(Math.min(100, Math.max(1, restoreDeadline - performance.now())));
+          await delay15(Math.min(100, Math.max(1, restoreDeadline - performance.now())));
           restored = await receiptDetailSnapshot(client, policy3, budget(), signal);
           nativeDurationMs += restored.nativeDurationMs;
           const candidate = receiptList(restored.nodes, policy3, restored.tableProof);
@@ -36517,7 +36791,7 @@ var init_qt_native_receipt_update_values = __esm({
 });
 
 // src/qt-native-receipt-update.ts
-import { setTimeout as delay14 } from "node:timers/promises";
+import { setTimeout as delay16 } from "node:timers/promises";
 function readableFieldNode(detail2, policy3, field2) {
   const node2 = receiptReadableFieldNode(detail2.nodes, policy3.controls.editableFields[field2]);
   if (!node2) throw new ReceiptUpdateError(`The exact readable receipt field '${field2}' is not unique.`, "stale");
@@ -36648,7 +36922,7 @@ async function executeQtNativeReceiptManagerUpdate(client, input2, timeoutMs, si
     const deadline = Math.min(started + timeoutMs, performance.now() + waitMs);
     let detail2 = await detailRead();
     while (!predicate(detail2) && performance.now() < deadline) {
-      await delay14(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal });
+      await delay16(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal });
       detail2 = await detailRead();
     }
     return detail2;
@@ -36663,7 +36937,7 @@ async function executeQtNativeReceiptManagerUpdate(client, input2, timeoutMs, si
     do {
       restored = await detailRead();
       if (exactDetailClose(restored.nodes, policy3).length === 0) return restored;
-      await delay14(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal });
+      await delay16(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal });
     } while (performance.now() < deadline);
     throw new ReceiptUpdateError("Receipt detail did not close within its bound.");
   };
@@ -36791,7 +37065,7 @@ async function executeQtNativeReceiptManagerUpdate(client, input2, timeoutMs, si
       return list.rowsComplete && list.count === listBefore.count && sameReceiptListLayout(listBefore, list) && identity6.identityProjectionComplete && identity6.row !== null && otherRowsEqual(listBefore, rowBefore, list, identity6.row);
     };
     while (("error" in listAfter || !listReady(listAfter) || receiptDetailFields(restored.nodes).length > 0) && performance.now() < deadline) {
-      await delay14(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal });
+      await delay16(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal });
       restored = await detailRead();
       listAfter = receiptList(restored.nodes, policy3, restored.tableProof);
     }
@@ -36922,7 +37196,7 @@ var init_qt_native_receipt_update = __esm({
 });
 
 // src/qt-native-receipt-link.ts
-import { setTimeout as delay15 } from "node:timers/promises";
+import { setTimeout as delay17 } from "node:timers/promises";
 async function executeQtNativeReceiptManagerLink(client, input2, timeoutMs, signal, profile) {
   const parsed = SSE_API_RECEIPT_MANAGER_LINK_SCHEMA.safeParse(input2);
   if (!parsed.success) return fail5("bad-args", parsed.error.message);
@@ -37068,7 +37342,7 @@ async function executeQtNativeReceiptManagerLink(client, input2, timeoutMs, sign
       }
       if (value !== null) return value;
       if (performance.now() >= deadline) break;
-      await delay15(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal });
+      await delay17(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal });
     } while (performance.now() < deadline);
     throw new ReceiptLinkError(message, "postcondition-failed", unknownOnFailure);
   };
@@ -37334,7 +37608,7 @@ var init_qt_native_receipt_link = __esm({
 });
 
 // src/qt-native-receipt-action.ts
-import { setTimeout as delay16 } from "node:timers/promises";
+import { setTimeout as delay18 } from "node:timers/promises";
 async function executeQtNativeReceiptManagerAction(client, args, timeoutMs, signal, profile) {
   const parsedPolicy = receiptPolicySchema.safeParse(profile?.pageObjectsCatalog.windows.receiptManager);
   if (!parsedPolicy.success) return fail5("invalid-catalog", "The active profile has no complete receipt-manager action policy.");
@@ -37429,7 +37703,7 @@ async function executeQtNativeReceiptManagerAction(client, args, timeoutMs, sign
           true
         );
       }
-      await delay16(Math.min(100, Math.max(1, postconditionDeadline - performance.now())));
+      await delay18(Math.min(100, Math.max(1, postconditionDeadline - performance.now())));
       after = await receiptToolSnapshot(client, parsedPolicy.data, budget(), signal, false);
       stateAfter = receiptState(after.nodes, after.hwnd, parsedPolicy.data);
       if (!stateAfter.error && stateAfter.state === action.toState) break;
@@ -37521,164 +37795,6 @@ var init_qt_native_receipt_action = __esm({
     "use strict";
     init_qt_native_client();
     init_qt_native_receipts();
-  }
-});
-
-// src/qt-native-extra-result.ts
-import { setTimeout as delay17 } from "node:timers/promises";
-function modelRows(snapshot2) {
-  const table3 = findContainerNode(snapshot2.nodes, TABLE2, "Table");
-  const proof2 = snapshot2.tableProof;
-  if (!table3 || !proof2?.complete || !proof2.rowCount) return void 0;
-  if (proof2.tableRid !== table3.rid || proof2.tableAid !== table3.aid || proof2.hiddenRows.length || proof2.columnCount - proof2.hiddenColumns.length !== 4) {
-    throw new QtNativeTransportError("Die Werte-Info entspricht nicht dem gebundenen Tabellenmodell.", "native-incomplete");
-  }
-  const positions = /* @__PURE__ */ new Map();
-  for (const row of proof2.rows) {
-    row.rids.forEach((rid5, column) => positions.set(rid5, { row: row.row, column }));
-  }
-  const visible2 = /* @__PURE__ */ new Map();
-  const cells = containerDescendants(snapshot2.nodes, TABLE2, "DataItem", "Table");
-  for (const cell of cells) {
-    if (cell.w <= 0 || cell.h <= 0) continue;
-    const pos = positions.get(cell.rid);
-    if (!pos || proof2.hiddenColumns.includes(pos.column) || proof2.rows[pos.row].names[pos.column] !== cell.name) {
-      throw new QtNativeTransportError("Eine sichtbare Zelle widerspricht dem Werte-Info-Modell.", "native-incomplete");
-    }
-    const columns = visible2.get(pos.row) ?? [];
-    columns.push(pos.column);
-    visible2.set(pos.row, columns);
-  }
-  const order = [...visible2.values()].find((columns) => columns.length === 4);
-  if (!order) return void 0;
-  for (const columns of visible2.values()) {
-    if (columns.some((column, i) => i > 0 && order.indexOf(column) <= order.indexOf(columns[i - 1]))) {
-      throw new QtNativeTransportError("Die Spaltenfolge der Werte-Info ist nicht eindeutig.", "native-incomplete");
-    }
-  }
-  return proof2.rows.map((row) => order.map((column) => row.names[column]));
-}
-function resultDetailsFromGrid(snapshot2) {
-  const rows2 = modelRows(snapshot2);
-  const result = resultDetailsFromNodes(snapshot2.nodes, snapshot2.stats, true, rows2);
-  if (!rows2) {
-    result.vollstaendig = false;
-    result.vertikalUnvollstaendig = (snapshot2.tableProof?.rowCount ?? 0) > result.anzahl;
-  }
-  return result;
-}
-async function currentWindow(read) {
-  const { owned } = await read.windows();
-  const windows = owned.filter((window2) => psEquals(window2.title, WERTE_INFO_TITLE));
-  if (windows.length > 1) throw new QtNativeTransportError("Die Werte-Info ist nicht eindeutig.", "ambiguous");
-  const window = windows[0];
-  if (window && (window.minimized || window.hung || window.title !== WERTE_INFO_TITLE)) {
-    throw new QtNativeTransportError("Die Werte-Info ist nicht erreichbar.", "window-obstructed");
-  }
-  return window;
-}
-async function openResultWindow(read, snapshot2) {
-  const targets = snapshot2.nodes.filter((node2) => node2.type === "Button" && node2.aid.endsWith(".hoverBtnMehrDetails"));
-  const button = targets[0];
-  if (targets.length !== 1 || !button?.on || !button.w || !button.h || transmissionName(button.name)) {
-    throw new QtNativeTransportError("Der Mehr-Details-Schalter der Ergebnisanzeige ist nicht eindeutig erreichbar.", "precondition-failed");
-  }
-  const result = await read.change("accessibility_action", {
-    expectedRootHwnd: snapshot2.hwnd,
-    action: "press",
-    rid: button.rid,
-    aid: button.aid,
-    expectedName: button.name
-  });
-  if (result.rid !== button.rid || result.aid !== button.aid || result.action !== "press" || result.name !== button.name) {
-    throw new QtNativeTransportError("Die Quittung bezeichnet einen anderen Mehr-Details-Schalter.", "native-contract");
-  }
-}
-var VALUE_TABLE_SUFFIX, TABLE2, catalogEntry, executeQtNativeResultDetails;
-var init_qt_native_extra_result = __esm({
-  "src/qt-native-extra-result.ts"() {
-    "use strict";
-    init_zod();
-    init_qt_native_client();
-    init_qt_native_extra_common();
-    init_qt_native_projections();
-    VALUE_TABLE_SUFFIX = "obj_Wertetabelle";
-    TABLE2 = VALUE_TABLE_SUFFIX;
-    catalogEntry = external_exports.object({ title: external_exports.literal(WERTE_INFO_TITLE), role: external_exports.literal("nonmodal-result-window") });
-    executeQtNativeResultDetails = pageReader(async (read, args) => {
-      if (!catalogEntry.safeParse(read.profile.pageObjectsCatalog.windows.resultComparison).success) {
-        throw new QtNativeTransportError("Das Fenster der Werte-Info fehlt im Produktprofil.", "invalid-catalog");
-      }
-      let window = await currentWindow(read);
-      const geoeffnet = !window;
-      if (!window && args.openIfNeeded === false) {
-        throw new QtNativeTransportError(
-          "Werte-Info ist nicht offen. openIfNeeded=true verwenden oder rechts unten Mehr Details aufklappen.",
-          "precondition-failed"
-        );
-      }
-      const before = await read.snapshot();
-      const dirty = dirtyState(before.nodes);
-      if (!window) {
-        if (dirty === null) throw new QtNativeTransportError("Speicherstatus ist vor dem Öffnen nicht nachgewiesen.", "precondition-failed");
-        await openResultWindow(read, before);
-      }
-      const deadline = performance.now() + Math.min(read.budget(), 8e3);
-      let snapshot2;
-      let details;
-      do {
-        if (!window) window = await currentWindow(read);
-        if (window) {
-          snapshot2 = await read.snapshot(window.title, TABLE2);
-          if (snapshot2.hwnd !== window.hwnd) throw new QtNativeTransportError("Die Werte-Info hat das Fenster gewechselt.", "stale-window");
-          details = resultDetailsFromGrid(snapshot2);
-          if (!geoeffnet || details.vollstaendig || details.vergleichsInvariantFehler.length) break;
-        }
-        await delay17(Math.min(50, read.budget()), void 0, { signal: read.signal });
-      } while (performance.now() < deadline);
-      if (!window || !snapshot2 || !details || geoeffnet && !details.verfuegbar) {
-        throw new QtNativeTransportError("Die Werte-Info wurde nicht mit einer gebundenen Vergleichstabelle geöffnet.", "postcondition-failed");
-      }
-      if (geoeffnet && dirtyState((await read.snapshot()).nodes) !== dirty) {
-        throw new QtNativeTransportError("Der Speicherstatus hat sich beim Öffnen verändert.", "postcondition-failed");
-      }
-      const {
-        uiaKopfzeilen,
-        zeilen,
-        anzahl,
-        vollstaendig,
-        fingerprint,
-        unvollstaendigeZeilen,
-        nichtPositionierteZellenAnzahl,
-        kopfVollstaendig,
-        vergleichsInvariantGeprueft,
-        vergleichsInvariantFehler,
-        vertikalUnvollstaendig
-      } = details;
-      return {
-        ok: true,
-        geoeffnet,
-        fenster: { hwnd: window.hwnd, title: window.title, w: snapshot2.windowRect.w, h: snapshot2.windowRect.h },
-        spalten: {
-          beobachteterWert: "Beobachteter Wert",
-          aktuell: "Aktuell",
-          festgehalten: "Festgehaltener Vergleichswert",
-          differenz: "Differenz",
-          uiaKopfzeilen
-        },
-        zeilen,
-        anzahl,
-        vollstaendig,
-        fingerprint,
-        unvollstaendigeZeilen,
-        nichtPositionierteZellenAnzahl,
-        kopfVollstaendig,
-        vergleichsInvariantGeprueft,
-        vergleichsInvariantFehler,
-        vertikalUnvollstaendig,
-        hinweis: "Festgehalten ist der Vergleichsstand der Was-waere-wenn-Ansicht; Differenz zeigt Aktuell minus Vergleichsstand."
-      };
-    });
   }
 });
 
@@ -38314,7 +38430,7 @@ var init_qt_native_goto_projection = __esm({
 });
 
 // src/qt-native-goto.ts
-import { setTimeout as delay18 } from "node:timers/promises";
+import { setTimeout as delay19 } from "node:timers/promises";
 async function executeQtNativeGoto(client, input2, timeoutMs, signal, profile) {
   const parsed = SSE_API_GOTO_SCHEMA.safeParse(input2);
   if (!parsed.success || !profile) return { ok: false, backend: "qt", kind: "bad-args", error: parsed.success ? "goto requires a product profile." : parsed.error.message };
@@ -38343,7 +38459,7 @@ async function executeQtNativeGoto(client, input2, timeoutMs, signal, profile) {
     return remaining;
   };
   const wait = async (deadline) => {
-    await delay18(Math.max(1, Math.min(25, deadline - performance.now(), budget())), void 0, { signal });
+    await delay19(Math.max(1, Math.min(25, deadline - performance.now(), budget())), void 0, { signal });
   };
   const read = async () => {
     const snapshot2 = await readQtNativeSnapshot(client, { hwnd: args.hwnd, maxNodes: 5e3 }, budget(), signal);
@@ -38847,7 +38963,7 @@ var init_qt_native_classification_projection = __esm({
 });
 
 // src/qt-native-classification-session.ts
-import { setTimeout as delay19 } from "node:timers/promises";
+import { setTimeout as delay20 } from "node:timers/promises";
 var ReceiptClassificationSession;
 var init_qt_native_classification_session = __esm({
   "src/qt-native-classification-session.ts"() {
@@ -39003,7 +39119,7 @@ var init_qt_native_classification_session = __esm({
           do {
             detail2 = await this.detailRead();
             if (this.boundDetail(detail2)) break;
-            await delay19(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal: this.signal });
+            await delay20(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal: this.signal });
           } while (performance.now() < deadline);
         }
         const selected = receiptList(detail2.nodes, this.policy, detail2.tableProof);
@@ -39024,7 +39140,7 @@ var init_qt_native_classification_session = __esm({
             return window;
           }
           if (!wanted && !window && !inventory2.windows.some((window2) => window2.hwnd === hwnd4)) return null;
-          await delay19(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal: this.signal });
+          await delay20(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal: this.signal });
         } while (performance.now() < deadline);
         this.error("The classification window did not reach its required presence state.", "postcondition-failed", this.modal?.closeStarted === true);
       }
@@ -39135,7 +39251,7 @@ var init_qt_native_classification_session = __esm({
             break;
           }
           if (!save || performance.now() >= deadline) this.error("The exact dialog completion button did not become enabled.", "button-not-ready");
-          await delay19(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal: this.signal });
+          await delay20(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal: this.signal });
         }
         modal.closeStarted = true;
         await this.action(snapshot2.hwnd, policy3.title, button, "press");
@@ -39151,7 +39267,7 @@ var init_qt_native_classification_session = __esm({
         do {
           detail2 = await this.detailRead();
           if (exactDetailClose(detail2.nodes, this.policy).length === 0) break;
-          await delay19(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal: this.signal });
+          await delay20(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal: this.signal });
         } while (performance.now() < deadline);
         const list = receiptList(detail2.nodes, this.policy, detail2.tableProof);
         const windows = await receiptWindowSet(this.client, this.budget(), this.signal);
@@ -40012,7 +40128,7 @@ var init_qt_native_extra_scroll = __esm({
 });
 
 // src/qt-native-extra.ts
-import { setTimeout as delay20 } from "node:timers/promises";
+import { setTimeout as delay21 } from "node:timers/promises";
 async function checkerBar(read) {
   const { own: own2 } = splitWindowScope((await read.snapshot()).nodes);
   const trees = own2.filter((node2) => node2.type === "Tree" && node2.aid.endsWith(CHECKER_TREE_SUFFIX));
@@ -40098,7 +40214,7 @@ var init_qt_native_extra = __esm({
       const deadline = performance.now() + (wait || 900);
       let after;
       do {
-        await delay20(Math.min(wait || 50, read.budget()), void 0, { signal: read.signal });
+        await delay21(Math.min(wait || 50, read.budget()), void 0, { signal: read.signal });
         after = await checkerBar(read);
       } while (!wait && (after.tree || after.title) && after.heading === headingBefore && after.dirty === dirtyBefore && performance.now() < deadline);
       const { heading: headingAfter, dirty: dirtyAfter } = after;
@@ -40463,7 +40579,7 @@ var init_qt_native_executor = __esm({
 });
 
 // src/qt-native-save.ts
-import { setTimeout as delay21 } from "node:timers/promises";
+import { setTimeout as delay22 } from "node:timers/promises";
 function ensure2(condition, message, kind = "precondition-failed") {
   if (!condition) throw new QtNativeTransportError(message, kind);
 }
@@ -40582,7 +40698,7 @@ async function tryQtNativeSave(args, dependencies, timeoutMs, signal, profile) {
       if (observed.button.on) disabledAt = void 0;
       else if (disabledAt === void 0) disabledAt = now;
       else if (now - disabledAt >= 150) break;
-      await delay21(Math.min(disabledAt === void 0 ? 50 : 150, deadline - now, budget()), void 0, { signal });
+      await delay22(Math.min(disabledAt === void 0 ? 50 : 150, deadline - now, budget()), void 0, { signal });
     }
     const after = await disk();
     ensure2(
@@ -40638,7 +40754,7 @@ var init_qt_native_save = __esm({
 });
 
 // src/qt-native-receipt-run.ts
-import { setTimeout as delay22 } from "node:timers/promises";
+import { setTimeout as delay23 } from "node:timers/promises";
 var SHA2563, TRANSITIONAL, BUSY, visible, single, ReceiptRun;
 var init_qt_native_receipt_run = __esm({
   "src/qt-native-receipt-run.ts"() {
@@ -40754,7 +40870,7 @@ var init_qt_native_receipt_run = __esm({
             this.transitionalError = error62.message;
           }
           if (value !== void 0 || performance.now() >= deadline) return value;
-          await delay22(Math.min(100, Math.max(1, deadline - performance.now())), void 0, { signal: this.signal });
+          await delay23(Math.min(100, Math.max(1, deadline - performance.now())), void 0, { signal: this.signal });
         }
       }
     };
@@ -41273,7 +41389,7 @@ var init_qt_native_receipt_delete = __esm({
 });
 
 // src/qt-native-ustva-direct.ts
-import { setTimeout as delay23 } from "node:timers/promises";
+import { setTimeout as delay24 } from "node:timers/promises";
 function requireProof3(value, message, kind = "precondition-failed") {
   if (!value) throw new QtNativeTransportError(message, kind);
 }
@@ -41426,7 +41542,7 @@ async function executeQtNativeUstvaStep(step, args, dependencies, timeoutMs, sig
     const deadline = performance.now() + Math.min(navigation2 ? 3e3 : 500, read.budget());
     let after = await observe7(read, identity5.title);
     while (change && after.fingerprint === before.fingerprint && after.heading === request.page && (navigation2 || !after.dirty) && performance.now() < deadline && read.budget() > 50) {
-      await delay23(20, void 0, { signal });
+      await delay24(20, void 0, { signal });
       after = await observe7(read, identity5.title);
     }
     const current2 = await verifyQtCaseBinding(client, args, read.budget(), signal, profile);
@@ -41767,7 +41883,7 @@ var init_table_write_budget = __esm({
 });
 
 // src/table-profiled-row.ts
-import { setTimeout as delay24 } from "node:timers/promises";
+import { setTimeout as delay25 } from "node:timers/promises";
 function singleEdit(values3) {
   if (!Array.isArray(values3) || values3.length > headers.length || values3.filter((value) => value !== null).length !== 1) return;
   const description = values3[2], amount2 = values3[3];
@@ -41892,7 +42008,7 @@ async function tryProfiledRowMutation(operation, args, catalog, dependencies, re
       for (const wait of [15, 30, 55, 90, 150, 250, 400, 600, 800]) {
         if (after.rows !== before.rows || after.cursorFocusBinding?.modelFingerprint !== binding.modelFingerprint || after.cursorFocusBinding?.modelId !== binding.modelId || after.summary !== before.summary) break;
         if (remaining() <= wait) break;
-        await delay24(wait, void 0, { signal });
+        await delay25(wait, void 0, { signal });
         after = await readQtNativeCompleteTable(client, nativeArgs, remaining(), signal);
       }
     }

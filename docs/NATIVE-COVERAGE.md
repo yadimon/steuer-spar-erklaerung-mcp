@@ -266,8 +266,9 @@ und Transportquittungen sind gemeinsame Infrastruktur.
   Modellposition und angezeigter Text stimmen. `set_value` ist auf die globale
   Suche mit aktueller Runtime-ID begrenzt.
 - Im Produktprofil 2025 ändert `toggle` katalogisierte binäre Kontrollkästchen.
-  `tracked_set_value` unterstützt ausgewählte Textfelder ohne Summen- oder
-  Ergebnisvergleich und ein Betragsfeld in der Anzeigeform von SSE. `fill_fields` setzt einen vollständig unterstützten Plan
+  `tracked_set_value` unterstützt ausgewählte Textfelder ohne Summenvergleich
+  und ein Betragsfeld in der Anzeigeform von SSE. Den Ergebnisvergleich liest
+  es selbst aus der Werte-Info. `fill_fields` setzt einen vollständig unterstützten Plan
   auf derselben Seite voraus. Die API teilt ihn nicht zwischen Qt und Worker auf.
 - Die [UStVA-Kompositionen](../src/ustva-executor.ts) nutzen für den Zeitraum
   `combo_select` und für Kennzeichen, Beträge und Abschnittswechsel

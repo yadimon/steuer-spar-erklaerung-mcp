@@ -58,7 +58,7 @@ export function publicFieldProfile(operation: FieldOperation, args: Args, profil
   if (profile.id !== "2025" || args.contains) return;
   const toggle = operation === "toggle";
   const aid = typeof args.aid === "string" ? args.aid : "";
-  if (!toggle && (args.trackResults === true || !empty(args.sumChecks) || !empty(args.resultLabels)
+  if (!toggle && (!empty(args.sumChecks) || !empty(args.resultLabels)
     || (args.valueKind !== undefined && args.valueKind !== "text")
     || typeof args.expectedCasePath !== "string" || typeof args.expectedCaseHash !== "string")) return;
   const candidates: FieldSpec[] = [];

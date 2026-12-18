@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { createApiExecutor } from "../dist/api-executor.js";
 import { loadProductProfile } from "../dist/product-profiles.js";
 import { QtNativeAcknowledgmentError } from "../dist/qt-native-client.js";
+import { WERTE_INFO_TITLE } from "../dist/qt-native-projections.js";
 
 const root = mkdtempSync(join(tmpdir(), "qt-fields-"));
 const file = join(root, "synthetic.GewErfass2026");
@@ -50,21 +51,65 @@ function ack({ action, aid, rid, expectedName, checked, value }) {
     action, aid, rid, name: expectedName, checked, value, plainLineEdit: true } };
 }
 function lost(args) { throw new QtNativeAcknowledgmentError("Lost", "native-mutation-receipt", ack(args).result); }
-function fixture(pages, { actions = [ack, ack, ack, ack], desk = { desktop: "Synthetic" }, ticks = [], windowTitle = title } = {}) {
-  const writes = [], workers = [];
+const werte = { hwnd: 84, pid: 44, title: WERTE_INFO_TITLE, class: "Qt692QWindowIcon", x: 0, y: 0, w: 600, h: 400,
+  hung: false, minimized: false, order: 1 };
+const resultCells = ["Beobachteter Wert", "Aktuell", "Festgehalten", "Differenz"];
+/** One Werte-Info read: a complete model of rows [name, current, held, difference]. */
+function results(...rows) {
+  const nodes = [{ i: 0, p: -1, d: 0, rid: "42.800", aid: "werte.obj_Wertetabelle", name: "", type: "Table",
+    x: 10, y: 40, w: 500, h: 300, on: true, val: null, ro: null, selected: null, checked: null, scroll: null },
+  ...resultCells.map((name, i) => ({ ...nodesBase(i + 1, "Header", name), x: 20 + i * 120, y: 45 })),
+  // The first model row is on screen; its cells carry the model's exact runtime IDs.
+  ...rows[0].map((name, i) => ({ ...nodesBase(i + 5, "DataItem", name), rid: `42.${901 + i}`, x: 20 + i * 120, y: 70 }))];
+  return { ok: true, controllerBound: true, scope: "qt-accessibility-content", hwnd: werte.hwnd, windowRect: rect,
+    windowEnabled: true, modalBlocked: false, exactMatches: {}, nodes,
+    tableProof: { tableAid: nodes[0].aid, tableRid: nodes[0].rid, rowCount: rows.length, columnCount: 5, complete: true,
+      canFetchMore: false, incompleteReason: null, headers: ["Intern", ...resultCells], hiddenColumns: [0], hiddenRows: [],
+      rows: rows.map((cells, row) => ({ row, rids: cells.concat("x").map((_, i) => `42.${900 + row * 10 + i}`), names: ["Intern", ...cells] })) },
+    stats: { n: nodes.length, err: 0, cyc: 0, cycleRid: "", cycleName: "", truncated: false, depthLimited: false,
+      valErr: 0, scrollErr: 0, source: "qt", fallbackReason: "", snapshotMs: 1 } };
+}
+function nodesBase(i, type, name) {
+  return { i, p: 0, d: 1, rid: "42." + (800 + i), aid: "werte.item", name, type, x: 0, y: 0, w: 100, h: 20, on: true,
+    val: null, ro: null, selected: null, checked: null, scroll: null };
+}
+const details = "window.TaxResultsWidgetSSE.hoverBtnMehrDetails";
+/** The main page with the result panel's "Mehr Details" button that opens the Werte-Info. */
+function withDetails(page) {
+  const nodes = [...page.nodes, { ...page.nodes[0], i: page.nodes.length, rid: "42.42.4.90", aid: details, name: "Mehr Details",
+    type: "Button", x: 1100, y: 700 }];
+  return { ...page, nodes, stats: { ...page.stats, n: nodes.length } };
+}
+function fixture(pages, { actions = [ack, ack, ack, ack], desk = { desktop: "Synthetic" }, ticks = [], windowTitle = title,
+  values = [], open = false } = {}) {
+  const writes = [], workers = [], requests = [];
+  const main = { ...binding, title: windowTitle, ...rect, class: "Qt692QWindowIcon", hung: false, minimized: false, order: 0 };
+  const shown = () => open ? [main, werte] : [main];
+  const auxiliary = () => ({ ok: true, controllerBound: true, auxiliaryProtocol: 1, targetHwnd: werte.hwnd, eligible: open, exists: open });
   const responses = {
     window_context: () => ({ ok: true, unique: true, boundMain: true, title: windowTitle, inputTick: ticks.shift() ?? 123,
       windows: [binding], exactLaunchCase: true, windowCaseMatch: null }),
-    window_inventory: () => ({ ok: true, windows: [{ ...binding, title: windowTitle, ...rect, class: "Qt692QWindowIcon",
-      hung: false, minimized: false, order: 0 }], untitledWindows: [], visibleWindowCount: 1, productWindowCount: 1 }),
-    accessibility_snapshot: () => pages.shift(),
+    window_inventory: () => ({ ok: true, windows: shown(), untitledWindows: [],
+      visibleWindowCount: shown().length, productWindowCount: shown().length }),
+    accessibility_snapshot: params => params?.toolTitle === WERTE_INFO_TITLE ? values.shift() : pages.shift(),
+    auxiliary_state: auxiliary,
   };
   const client = {
     binding: { ...binding, ...desk },
-    async request(op) { return { result: responses[op](), durationMs: 1 }; },
+    async request(op, params) { requests.push(op); return { result: responses[op](params), durationMs: 1 }; },
     async requestAcknowledged(op, args) {
       writes.push(args);
+      if (op === "auxiliary_close") {
+        assert.deepEqual(args.windows, shown());
+        open = false;
+        return { receiptAcknowledged: true, durationMs: 1, result: { ...auxiliary(), exists: true, eligible: true,
+          controllerBound: true, accepted: true, mutationAttempted: true } };
+      }
       assert.equal(op, "accessibility_action");
+      if (args.aid === details) {
+        open = true;
+        return ack(args);
+      }
       return actions.shift()(args);
     },
   };
@@ -72,7 +117,7 @@ function fixture(pages, { actions = [ack, ack, ack, ack], desk = { desktop: "Syn
     configPath: join(root, "config.json"), caseDir: root, workspaceDir: root,
     resultDir: root, backupsDir: root, documentsDir: root,
   }, async op => { workers.push(op); return { ok: false, kind: "worker-route" }; }, { qtNativeClient: client });
-  return { run, writes, workers };
+  return { run, writes, workers, requests, isOpen: () => open };
 }
 
 const estFile = join(root, "synthetic.ESt2025");
@@ -230,13 +275,45 @@ try {
   assert.deepEqual(invalid.workers, []);
   assert.deepEqual(invalid.writes, []);
   const other = fixture([], { desk: {} });
-  await other.run("tracked_set_value", { ...single, trackResults: true });
-  await other.run("fill_fields", bulk);
   await other.run("fill_fields", { ...bulk, trackResults: false, fields: [name, { ...given, fieldId: "gruendungsdatum" }] });
   await other.run("toggle", { ...checkbox, aid: ".MainToolBar.tb_pruefer" });
   await other.run("toggle", { ...checkbox, aid: ".MainToolBar.tb_faden" });
-  assert.deepEqual(other.workers, ["tracked_set_value", "bulk_action", "bulk_action", "toggle", "toggle"]);
+  assert.deepEqual(other.workers, ["bulk_action", "toggle", "toggle"]);
   assert.deepEqual(other.writes, []);
+  // Result comparison reads the Werte-Info before and 500 ms after each forward commit, like the worker.
+  const before = results(["Abgabe", "12,00", "10,00", "2,00"], ["Betrag", "4", "3", "1"]);
+  const after = results(["Abgabe", "14,00", "10,00", "4,00"], ["Betrag", "4", "3", "1"]);
+  const visible = { ...linked, pageId, ...name };
+  for (const [desk, args] of [[{}, visible], [{ desktop: "Synthetic" }, { ...visible, trackResults: true }]]) {
+    const seen = fixture([clean, one], { desk, open: true, values: [before, after] });
+    const result = await seen.run("tracked_set_value", args);
+    assert.equal(result.verified, true, JSON.stringify(result));
+    assert.equal(result.ergebnisVerfolgt, true);
+    assert.equal(result.ergebnisVollstaendig, true);
+    assert.deepEqual(result.ergebnisDiff, [{ name: "Abgabe", vorher: "12,00", nachher: "14,00" }]);
+    assert.deepEqual([result.ergebnisZeilenVorher, result.ergebnisZeilenNachher], [2, 2]);
+    assert.equal(result.ergebnisFensterGeschlossen, true);
+    assert.equal(seen.isOpen(), true);
+    assert.deepEqual(seen.writes.map(w => w.value), ["Muster"]);
+    assert.deepEqual(seen.workers, []);
+  }
+  const opened = fixture([withDetails(clean), clean, one, one, two, two], { desk: {}, values: [before, before, after, after] });
+  const plan = await opened.run("fill_fields", bulk);
+  assert.equal(plan.resultingState, "completed-verified", JSON.stringify(plan));
+  assert.deepEqual(plan.completed.map(item => item.result.ergebnisDiff.length), [1, 0]);
+  assert.deepEqual(plan.completed.map(item => item.result.ergebnisFensterGeschlossen), [true, true]);
+  assert.equal(plan.ergebnisFensterGeschlossen, true);
+  assert.deepEqual(opened.writes.map(w => w.action ?? "auxiliary_close"), ["press", "replace-edit-text", "replace-edit-text",
+    "auxiliary_close"]);
+  assert.equal(opened.isOpen(), false);
+  assert.deepEqual(opened.workers, []);
+  const noButton = fixture([clean], { desk: {} });
+  const unopened = await noButton.run("tracked_set_value", visible);
+  assert.equal(unopened.kind, "precondition-failed");
+  assert.equal(unopened.mutationStarted, false);
+  assert.equal(unopened.resultingState, "unchanged");
+  assert.deepEqual(noButton.writes, []);
+  assert.deepEqual(noButton.workers, []);
   // Proven currency edits keep SSE's own display form; other input stays with the worker.
   for (const value of ["18,00", "1.234,00"]) {
     const currency = fixture([fee("16,00", false), fee(value), fee(value)], { windowTitle: estTitle });

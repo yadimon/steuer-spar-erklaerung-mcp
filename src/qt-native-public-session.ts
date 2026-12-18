@@ -4,6 +4,7 @@ import { PageRead, type PageSnapshot } from "./qt-native-extra-common.js";
 import { executeQtNativeKnownPageState, qtNativeHeading, qtNativeKnownHeading } from "./qt-native-pages.js";
 import { dirtyState, isSystemOverlay, textSha256, transmissionName } from "./qt-native-projections.js";
 import { ensure, type FieldSpec } from "./qt-native-public-profile.js";
+import type { ResultTracking } from "./qt-native-public-results.js";
 import type { QtSnapshotNode } from "./qt-native-snapshot.js";
 import { verifyQtCaseBinding } from "./qt-native-ustva-case.js";
 
@@ -37,6 +38,8 @@ function resolveTarget(spec: FieldSpec, snapshot: PageSnapshot) {
 /** Every forward and reverse step shares the original window and user-input proofs. */
 export class FieldSession extends PageRead {
   immediateReadbacks = 0;
+  /** Present on a visible desktop unless the caller disabled result comparison. */
+  tracking?: ResultTracking;
   private initial?: Guard;
   private heading?: string;
   private epoch: unknown;

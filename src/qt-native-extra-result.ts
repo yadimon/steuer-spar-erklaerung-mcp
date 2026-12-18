@@ -56,7 +56,7 @@ export function resultDetailsFromGrid(snapshot: PageSnapshot) {
   return result;
 }
 
-async function currentWindow(read: PageRead) {
+export async function currentWindow(read: PageRead) {
   const { owned } = await read.windows();
   const windows = owned.filter(window => psEquals(window.title, WERTE_INFO_TITLE));
   if (windows.length > 1) throw new QtNativeTransportError("Die Werte-Info ist nicht eindeutig.", "ambiguous");
@@ -67,7 +67,7 @@ async function currentWindow(read: PageRead) {
   return window;
 }
 
-async function openResultWindow(read: PageRead, snapshot: PageSnapshot) {
+export async function openResultWindow(read: PageRead, snapshot: PageSnapshot) {
   const targets = snapshot.nodes.filter(node => node.type === "Button" && node.aid.endsWith(".hoverBtnMehrDetails"));
   const button = targets[0];
   if (targets.length !== 1 || !button?.on || !button.w || !button.h || transmissionName(button.name)) {

@@ -781,16 +781,23 @@ Ergebnisvergleich oder Seitensummen vorsehen.
 
 Als Betragsfeld ist `kontofuehrungsgebuehren_pauschal` unter
 `est.sonstige_werbungskosten_fahrten` freigegeben. Es hat keine Seitensummen.
-Der Ergebnisvergleich des Katalogs entfällt hier wie beim Worker, solange
-`trackResults` nicht verlangt wird. Qt schreibt nur, wenn `value` und
+Qt schreibt nur, wenn `value` und
 `expectedAfter` übereinstimmen und schon der Anzeigeform von SSE entsprechen,
 etwa `18,00` oder `1.234,00`. SSE würde jede andere Eingabe beim Übernehmen
 umformatieren. Solche Eingaben bleiben deshalb beim Worker.
 
-Auf dem sichtbaren Desktop muss `trackResults: false` bei den Textfeldern
-ausdrücklich gesetzt sein. Auf dem isolierten Desktop gilt dies auch als
-Standard. Angeforderte Ergebnis- oder Summenvergleiche und andere Feldprofile
-bleiben beim Worker. Unzulässiger Text in einem erkannten Profil wird abgelehnt.
+Wie beim Worker verfolgt ein Schreiben auf dem sichtbaren Desktop
+standardmäßig die Werte-Info. Auf dem isolierten Desktop geschieht das nur mit
+`trackResults: true`. Die [Qt-Verfolgung](../src/qt-native-public-results.ts)
+öffnet die Werte-Info über „Mehr Details“, falls sie noch nicht offen ist. Ein
+frisch geöffnetes Fenster muss zweimal gleich und vollständig gelesen werden.
+Nach jedem geänderten Wert liest sie die Tabelle nach 500 ms erneut. `ergebnisDiff`
+nennt die Zeilen, deren Spalte „Aktuell“ sich geändert hat. Eine unvollständige
+Lesung gilt als verfehlte Nachbedingung und nimmt den eigenen Wert zurück.
+Ein Fenster, das die Verfolgung selbst geöffnet hat, schließt sie am Ende über
+den Qt-Weg von `window_close`. `fill_fields` hält es über den ganzen Plan offen.
+Rücknahmeschritte werden wie beim Worker nicht verfolgt. `resultLabels`,
+Summenvergleiche und andere Feldprofile bleiben beim Worker. Unzulässiger Text in einem erkannten Profil wird abgelehnt.
 Die API prüft vor jeder Änderung den Vorwert und anschließend den Zielwert
 und Speicherstatus. Ein bereits erreichter Zielwert wird ohne Eingriff geprüft.
 Öffnet das Textfeld beim Einfügen eine eigene Vervollständigungsliste, darf
