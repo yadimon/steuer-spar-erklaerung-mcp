@@ -62,11 +62,20 @@ function dismissed(geschlossen: number, systemOverlaysIgnoriert: number, verblei
   return { ok: true, geschlossen, systemOverlaysIgnoriert, verbleibend, stehenGelassen: [], note: null };
 }
 
+/** Beside an exactly addressed other tool, only SSE's unchanged passive tips window may stay open. */
+function passiveTips(window: QtProcessWindow, profile: ProductProfile) {
+  return policy(window, profile)?.windowId === "taxTips";
+}
+
 async function run(read: PageRead, exact: boolean, args: Readonly<Record<string, unknown>>) {
   const before = await inventory(read);
   const scope = inspect(before, read.client);
-  if (!scope || scope.others.length > 1 || (!exact && args.hwnd === undefined && before.productWindowCount !== before.visibleWindowCount)) return;
-  const target = scope.others[0];
+  if (!scope || (!exact && args.hwnd === undefined && before.productWindowCount !== before.visibleWindowCount)) return;
+  const addressed = exact ? scope.others.filter(w => w.hwnd === args.hwnd) : scope.others;
+  const passive = scope.others.filter(w => !addressed.includes(w));
+  if (addressed.length > 1 || passive.length > 1 || passive.some(w => !passiveTips(w, read.profile))
+    || (passive.length && (!addressed.length || passiveTips(addressed[0]!, read.profile)))) return;
+  const target = addressed[0];
   if (!target) return exact ? undefined : dismissed(0, scope.overlays, before.visibleWindowCount);
   const rule = policy(target, read.profile);
   if (!rule || (!exact && rule.windowId === "receiptManager")
@@ -96,7 +105,7 @@ async function run(read: PageRead, exact: boolean, args: Readonly<Record<string,
   const end = inspect(after, read.client);
   const peers = (value: Inventory) => [...value.windows.map(w => [w.hwnd, w.class, w.title] as const),
     ...value.untitledWindows.map(w => [w.hwnd, w.class, ""] as const)].filter(([id]) => id !== hwnd);
-  if (!end || end.others.length || after.visibleWindowCount !== before.visibleWindowCount - 1
+  if (!end || end.others.length !== passive.length || after.visibleWindowCount !== before.visibleWindowCount - 1
     || JSON.stringify(peers(before)) !== JSON.stringify(peers(after)))
     throw new QtNativeTransportError("Weitere Fenster haben sich beim Schließen geändert.", "postcondition-failed", true);
   return exact ? { ok: true, pid, hwnd, titleFingerprint, ...rule, closed: true, onlyTargetRemoved: true, verified: true }

@@ -31,7 +31,16 @@ static Json qtAuxiliary(QWidget *root, const Json &request, bool close) {
         return (cls.rfind("UAC ", 0) == 0 || cls.rfind("UAC_", 0) == 0) && window.at("w") <= 80 && window.at("h") <= 80;
     };
     for (const auto &other : inventory.at("untitledWindows")) if (!overlay(other)) return refused();
-    bool foundMain = false, foundTarget = false;
+    // SSE keeps its passive tips window open beside a case. Closing another
+    // tool leaves it untouched; the caller proves it unchanged afterwards.
+    const auto passiveTips = [&](const Json &window) {
+        const auto peer = reinterpret_cast<HWND>(window.at("hwnd").get<std::uint64_t>());
+        return !tips && window.at("title") == "Steuer-Spar-Tipps" && window.at("class").get<std::string>().rfind("Qt", 0) == 0
+            && window.at("w") > 0 && window.at("h") > 0 && window.at("w") <= 850 && window.at("h") <= 650
+            && GetWindow(peer, GW_OWNER) == reinterpret_cast<HWND>(config.window)
+            && GetWindowThreadProcessId(peer, nullptr) == GetCurrentThreadId();
+    };
+    bool foundMain = false, foundTarget = false, foundTips = false;
     for (const auto &window : inventory.at("windows")) {
         if (window.at("hwnd") == config.window) foundMain = true;
         else if (window.at("hwnd") == id) {
@@ -39,7 +48,8 @@ static Json qtAuxiliary(QWidget *root, const Json &request, bool close) {
                 || window.at("w") <= 0 || window.at("h") <= 0 || window.at("w") > (tips ? 850 : manager ? 16384 : 900)
                 || window.at("h") > (tips ? 650 : manager ? 16384 : 700)) return refused();
             foundTarget = true;
-        } else if (!overlay(window)) return refused();
+        } else if (passiveTips(window) && !foundTips) foundTips = true;
+        else if (!overlay(window)) return refused();
     }
     if (!close) state["mainOwner"] = GetWindow(handle, GW_OWNER) == reinterpret_cast<HWND>(config.window);
     if (!foundMain || !foundTarget || GetWindow(handle, GW_OWNER) != reinterpret_cast<HWND>(config.window)

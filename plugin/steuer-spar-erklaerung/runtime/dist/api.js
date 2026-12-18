@@ -34752,11 +34752,17 @@ async function probe(read, targetHwnd, args) {
 function dismissed(geschlossen, systemOverlaysIgnoriert, verbleibend) {
   return { ok: true, geschlossen, systemOverlaysIgnoriert, verbleibend, stehenGelassen: [], note: null };
 }
+function passiveTips(window, profile) {
+  return policy(window, profile)?.windowId === "taxTips";
+}
 async function run2(read, exact, args) {
   const before = await inventory(read);
   const scope = inspect(before, read.client);
-  if (!scope || scope.others.length > 1 || !exact && args.hwnd === void 0 && before.productWindowCount !== before.visibleWindowCount) return;
-  const target2 = scope.others[0];
+  if (!scope || !exact && args.hwnd === void 0 && before.productWindowCount !== before.visibleWindowCount) return;
+  const addressed = exact ? scope.others.filter((w) => w.hwnd === args.hwnd) : scope.others;
+  const passive = scope.others.filter((w) => !addressed.includes(w));
+  if (addressed.length > 1 || passive.length > 1 || passive.some((w) => !passiveTips(w, read.profile)) || passive.length && (!addressed.length || passiveTips(addressed[0], read.profile))) return;
+  const target2 = addressed[0];
   if (!target2) return exact ? void 0 : dismissed(0, scope.overlays, before.visibleWindowCount);
   const rule = policy(target2, read.profile);
   if (!rule || !exact && rule.windowId === "receiptManager" || exact && (args.pid !== target2.pid || args.hwnd !== target2.hwnd)) return;
@@ -34785,7 +34791,7 @@ async function run2(read, exact, args) {
     ...value.windows.map((w) => [w.hwnd, w.class, w.title]),
     ...value.untitledWindows.map((w) => [w.hwnd, w.class, ""])
   ].filter(([id3]) => id3 !== hwnd4);
-  if (!end2 || end2.others.length || after.visibleWindowCount !== before.visibleWindowCount - 1 || JSON.stringify(peers2(before)) !== JSON.stringify(peers2(after)))
+  if (!end2 || end2.others.length !== passive.length || after.visibleWindowCount !== before.visibleWindowCount - 1 || JSON.stringify(peers2(before)) !== JSON.stringify(peers2(after)))
     throw new QtNativeTransportError("Weitere Fenster haben sich beim Schließen geändert.", "postcondition-failed", true);
   return exact ? { ok: true, pid: pid7, hwnd: hwnd4, titleFingerprint, ...rule, closed: true, onlyTargetRemoved: true, verified: true } : dismissed(1, scope.overlays, after.visibleWindowCount);
 }

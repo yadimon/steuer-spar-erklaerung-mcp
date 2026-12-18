@@ -89,3 +89,31 @@ assert.equal(await tryQtNativeAuxiliary("dismiss", idle, { qtNativeClientFor: ma
   3000, undefined, profile), undefined);
 assert.equal(await tryQtNativeAuxiliary("window_close", managerTarget,
   { qtNativeClientFor: managerClient(inventory(main, { ...manager, class: "Qt692QWindowToolSaveBits" })) }, 3000, undefined, profile), undefined);
+
+// A visible case keeps SSE's passive tips window open. Closing the exact
+// manager leaves it in place; any other peer, or a changed tips window, does not qualify.
+const tips = { ...main, hwnd: 126, order: 2, title: TIPS_TITLE, class: "Qt692QWindow", w: 479, h: 333 };
+const peerClient = (windows, ...script) => async () => ({ binding: main,
+  request(command) { const [expected, result] = script.shift(); assert.equal(command, expected);
+    return { result: { ok: true, controllerBound: true, ...result }, durationMs: 1 }; },
+  requestAcknowledged(command, input) { assert.equal(command, "auxiliary_close"); assert.deepEqual(input.windows, windows);
+    const [expected, result] = script.shift(); assert.equal(command, expected);
+    return { result: { ok: true, controllerBound: true, ...result }, durationMs: 1, receiptAcknowledged: true }; } });
+const beside = [main, manager, tips];
+const besideTips = await tryQtNativeAuxiliary("window_close", managerTarget,
+  { qtNativeClientFor: peerClient(beside, inventory(...beside), state, accepted, gone, inventory(main, tips)) }, 3000, undefined, profile);
+assert.equal(besideTips.closed, true);
+assert.equal(besideTips.onlyTargetRemoved, true);
+const movedTips = await tryQtNativeAuxiliary("window_close", managerTarget,
+  { qtNativeClientFor: peerClient(beside, inventory(...beside), state, accepted, gone, inventory(main, { ...tips, title: "Andere Tipps" })) },
+  3000, undefined, profile);
+assert.equal(movedTips.kind, "postcondition-failed");
+assert.equal(movedTips.outcomeUnknown, true);
+for (const windows of [[main, manager, tips, { ...tips, hwnd: 168 }], [main, manager, { ...tips, title: "ELSTER" }]]) {
+  assert.equal(await tryQtNativeAuxiliary("window_close", managerTarget, { qtNativeClientFor: peerClient(windows, inventory(...windows)) },
+    3000, undefined, profile), undefined);
+}
+assert.equal(await tryQtNativeAuxiliary("window_close", { pid: 99, hwnd: tips.hwnd, titleFingerprint: textSha256(TIPS_TITLE) },
+  { qtNativeClientFor: peerClient(beside, inventory(...beside)) }, 3000, undefined, profile), undefined);
+assert.equal(await tryQtNativeAuxiliary("dismiss", idle, { qtNativeClientFor: peerClient(beside, inventory(...beside)) },
+  3000, undefined, profile), undefined);

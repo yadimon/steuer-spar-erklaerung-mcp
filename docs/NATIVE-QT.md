@@ -865,7 +865,10 @@ das einzige modale Fenster, das die Brücke schließt, und nur, wenn er selbst
 das aktive modale Fenster ist. `dismiss` lässt den BelegManager stehen.
 `window_close` bindet PID und Fensterhandle sowie Titel oder Titelfingerabdruck.
 `dismiss` kann auch bestätigen, dass kein Nebenfenster offen ist.
-Mehrere Nebenfenster und andere Dialogtypen bleiben beim Worker.
+Schließt `window_close` den BelegManager oder die Werte-Info, darf daneben
+genau ein passives Fenster „Steuer-Spar-Tipps“ desselben Hauptfensters offen
+sein. Es bleibt stehen und muss danach unverändert vorhanden sein.
+Weitere Nebenfenster und andere Dialogtypen bleiben beim Worker.
 Nach dem Schließen muss das ursprüngliche Fensterhandle verschwunden sein.
 Alle anderen Fenster müssen unverändert nachweisbar bleiben.
 
