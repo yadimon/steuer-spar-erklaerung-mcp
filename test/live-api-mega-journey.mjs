@@ -221,7 +221,8 @@ async function call(operation, args = {}, timeoutMs = 300_000, label = operation
       physicalInputUsed: typeof result.physicalInputUsed === "boolean" ? result.physicalInputUsed : null,
     },
   });
-  assert.equal(result.ok, true, `${operation} meldete ${result.kind ?? "failure"}: ${result.error ?? "ohne Fehlertext"}`);
+  assert.equal(result.ok, true,
+    `${operation} meldete ${result.kind ?? "failure"}: ${result.error ?? "ohne Fehlertext"} (Probe: ${result.lastProbeError ?? "-"})`);
   return { result, timing: operationRecords.at(-1) };
 }
 
