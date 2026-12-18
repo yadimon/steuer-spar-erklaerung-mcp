@@ -2,10 +2,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <initializer_list>
 
 // A young product process delays its exit until a download begun at startup gives up.
 // Its own abort flag ends that wait. The flag is found by code shape, never by a fixed address:
-// exactly one wait loop must read it and exactly one setter must write it.
+// exactly one wait loop must read it, exactly one setter must write it, and no other
+// instruction of the program may address it.
 namespace exitWait {
 struct Span { const std::uint8_t *data = nullptr; std::size_t size = 0; };
 static constexpr int ANY = -1;
@@ -25,6 +27,19 @@ static const std::uint8_t *target(const std::uint8_t *field, std::size_t tail) {
     std::memcpy(&displacement, field, sizeof(displacement));
     return field + sizeof(displacement) + tail + displacement;
 }
+// Every instruction that addresses the flag relative to its own end, with or without an immediate operand.
+static int references(Span code, const std::uint8_t *flag) {
+    const auto wanted = reinterpret_cast<std::uintptr_t>(flag);
+    int count = 0;
+    for (std::size_t i = 0; i + sizeof(std::int32_t) <= code.size; ++i) {
+        std::int32_t displacement = 0;
+        std::memcpy(&displacement, code.data + i, sizeof(displacement));
+        const auto end = reinterpret_cast<std::uintptr_t>(code.data + i) + sizeof(displacement)
+            + static_cast<std::uintptr_t>(static_cast<std::intptr_t>(displacement));
+        for (const std::uintptr_t immediate : {0u, 1u, 2u, 4u}) if (end + immediate == wanted) ++count;
+    }
+    return count;
+}
 static const std::uint8_t *locate(Span code, Span data) {
     const std::uint8_t *flag = nullptr;
     int loops = 0, setters = 0;
@@ -35,6 +50,7 @@ static const std::uint8_t *locate(Span code, Span data) {
     if (loops != 1 || flag < data.data || flag >= data.data + data.size) return nullptr;
     for (std::size_t i = 0; i + sizeof(SETTER) / sizeof(int) <= code.size; ++i)
         if (matches(code.data + i, SETTER) && target(code.data + i + 2, 1) == flag) ++setters;
-    return setters == 1 ? flag : nullptr;
+    // The loop and the setter are the only two; any further reader or writer makes the flag's meaning unknown.
+    return setters == 1 && references(code, flag) == 2 ? flag : nullptr;
 }
 }

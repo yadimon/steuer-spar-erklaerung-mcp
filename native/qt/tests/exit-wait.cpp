@@ -35,8 +35,15 @@ int main() {
 
         auto atEnd = exact;
         std::fill(atEnd.begin(), atEnd.begin() + CODE, std::uint8_t{0xCC});
-        loop(atEnd, CODE - 36, FLAG); setter(atEnd, 0, FLAG);
-        require(found(atEnd) == atEnd.data() + FLAG, "Shapes touching both code borders must be read");
+        // Another flag byte: the loop's own "mov ecx,50" would otherwise count as a reference from this position.
+        loop(atEnd, CODE - 36, CODE + 10); setter(atEnd, 0, CODE + 10);
+        require(found(atEnd) == atEnd.data() + CODE + 10, "Shapes touching both code borders must be read");
+
+        // An operand that happens to equal the flag's distance is indistinguishable from a reference and declines.
+        auto coincidence = exact;
+        std::fill(coincidence.begin(), coincidence.begin() + CODE, std::uint8_t{0xCC});
+        loop(coincidence, CODE - 36, FLAG); setter(coincidence, 0, FLAG);
+        require(!found(coincidence), "A coincidental operand counts as a further reference");
 
         auto twoLoops = exact; loop(twoLoops, 200, FLAG);
         require(!found(twoLoops), "Two wait loops are ambiguous");
@@ -46,6 +53,14 @@ int main() {
 
         auto twoSetters = exact; setter(twoSetters, 300, FLAG);
         require(!found(twoSetters), "Two setters are ambiguous");
+
+        // cmp byte ptr [flag],0 elsewhere: another reader, so setting the flag could change more than the wait.
+        auto otherReader = exact; place(otherReader, 300, 2, 1, FLAG, {0x80, 0x3D, 0, 0, 0, 0, 0x00});
+        require(!found(otherReader), "A further instruction that reads the flag is rejected");
+
+        // mov dword ptr [flag],imm32 elsewhere: another writer.
+        auto otherWriter = exact; place(otherWriter, 300, 2, 4, FLAG, {0xC7, 0x05, 0, 0, 0, 0, 0x00, 0x00, 0x00, 0x00});
+        require(!found(otherWriter), "A further instruction that writes the flag is rejected");
 
         std::vector<std::uint8_t> outside(CODE + DATA, 0xCC);
         loop(outside, 100, CODE - 8); setter(outside, 20, CODE - 8);

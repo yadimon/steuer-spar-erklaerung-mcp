@@ -549,7 +549,7 @@ const actualCallBoundary = runInNewContext(
     } },
 );
 let expectedPrimaryError;
-try { assert.equal(false, true, `table_update meldete failure: ${nativeFailure.error}`); }
+try { assert.equal(false, true, `table_update meldete failure: ${nativeFailure.error} (Probe: -)`); }
 catch (error) { expectedPrimaryError = error; }
 await assert.rejects(actualCallBoundary.call("table_update"), error =>
   error.message === expectedPrimaryError.message && error.code === expectedPrimaryError.code);

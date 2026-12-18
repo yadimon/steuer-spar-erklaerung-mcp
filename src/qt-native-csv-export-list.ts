@@ -47,8 +47,9 @@ function exportScope(inventory: Inventory, client: QtNativeClient, bound: boolea
       && auxiliaryWindowKind(window, profile) !== "steuer-tipps")) return undefined;
   return { main: main[0]!, exported: exports[0]!, notice: notices[0] };
 }
-const same = (left: Inventory, right: Inventory) => JSON.stringify([left.windows, left.untitledWindows, left.visibleWindowCount])
-  === JSON.stringify([right.windows, right.untitledWindows, right.visibleWindowCount]);
+const counted = (inventory: Inventory) => JSON.stringify([inventory.windows, inventory.untitledWindows, inventory.visibleWindowCount,
+  inventory.productWindowCount]);
+const same = (left: Inventory, right: Inventory) => counted(left) === counted(right);
 
 /**
  * sse_dialog_list while the CSV export dialog is open, alone or under its
@@ -91,7 +92,8 @@ export async function tryQtNativeCsvExportDialogList(
     let notice: ReturnType<typeof noticeDescriptor>;
     if (scope.notice) {
       const noticeTree = await tree(scope.notice);
-      if (!noticeTree?.windowEnabled || noticeTree.modalBlocked || noticeTree.activeModalHwnd !== scope.notice.hwnd) return undefined;
+      if (!noticeTree?.windowEnabled || noticeTree.modalBlocked || noticeTree.activeModalHwnd !== scope.notice.hwnd
+        || exportTree.activeModalHwnd !== scope.notice.hwnd) return undefined;
       notice = noticeDescriptor(scope.notice, noticeTree.nodes);
       if (!notice) return undefined;
     } else if (!exportTree.windowEnabled || exportTree.modalBlocked || exportTree.activeModalHwnd !== scope.exported.hwnd) return undefined;

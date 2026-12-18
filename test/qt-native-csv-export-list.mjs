@@ -113,7 +113,12 @@ for (const [options, expected] of [
   [{ before: inventory([success, exportWindow, main]),
     pages: { ...underNotice, [CSV_EXPORT_SUCCESS_TITLE]: page(successNodes, success.hwnd, 98) } },
     ["window_inventory", "accessibility_snapshot", "accessibility_snapshot"]],
+  // The export dialog itself must name the notice as the active modal window.
+  [{ before: inventory([success, exportWindow, main]), pages: { ...underNotice, [TITLE]: page(exportNodes, exportWindow.hwnd, 98) } },
+    ["window_inventory", "accessibility_snapshot", "accessibility_snapshot"]],
   [{ after: inventory([success, exportWindow, main]) }, ["window_inventory", "accessibility_snapshot", "window_inventory"]],
+  // A further product window that appears during the read changes what the list would have to explain.
+  [{ after: inventory([exportWindow, main], [], 1) }, ["window_inventory", "accessibility_snapshot", "window_inventory"]],
 ]) {
   const { calls, result } = await trial(options);
   assert.equal(result, undefined);

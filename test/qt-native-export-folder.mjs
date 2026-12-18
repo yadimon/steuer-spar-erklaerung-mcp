@@ -18,9 +18,15 @@ const empty = mkdtempSync(join(tmpdir(), "sse-folder-"));
 const filled = mkdtempSync(join(tmpdir(), "sse-folder-"));
 writeFileSync(join(filled, "a.csv"), "x");
 
+const lostReceipt = async () => {
+  throw new QtNativeAcknowledgmentError("Lost", "native-mutation-receipt", { ok: true, mutationAttempted: true });
+};
+
 async function trial({ args = { expectedDialogTitle: EXPORT_FOLDER_TITLE, expectedPath: empty, waitMs: 300 },
   before = [exportWindow, folderDialog], after = [inventory([exportWindow])], exportFolder = true,
-  reply = { ok: true, mutationAttempted: true, dialogHwnd: folderDialog.hwnd, pathShown: true, openPosted: true }, lost = false } = {}) {
+  reply = { ok: true, mutationAttempted: true, dialogHwnd: folderDialog.hwnd, pathShown: true, openPosted: true },
+  receipt = async result => ({ receiptAcknowledged: true, durationMs: 1, result: { controllerBound: true, outcomeUnknown: false, ...result } }),
+} = {}) {
   const calls = [], writes = [];
   const reads = [inventory(before), ...after];
   const client = {
@@ -31,8 +37,7 @@ async function trial({ args = { expectedDialogTitle: EXPORT_FOLDER_TITLE, expect
     },
     async requestAcknowledged(op, input) {
       calls.push(op); writes.push(input);
-      if (lost) throw new QtNativeAcknowledgmentError("Lost", "native-mutation-receipt", { ok: true, mutationAttempted: true });
-      return { receiptAcknowledged: true, durationMs: 1, result: { controllerBound: true, outcomeUnknown: false, ...reply } };
+      return receipt(reply);
     },
   };
   const result = await tryQtNativeExportFolder(args, { qtNativeClient: client }, 8000, undefined, profile);
@@ -74,7 +79,7 @@ try {
     assert.deepEqual([result.ok, result.kind, result.outcomeUnknown, result.resultingState], [false, "native-contract", true, "unknown"]);
   }
   // A refusal after the path was written, or a lost receipt, is unknown and never handed to the worker.
-  for (const options of [{ reply: { ok: false, code: "postcondition-failed", mutationAttempted: true } }, { lost: true }]) {
+  for (const options of [{ reply: { ok: false, code: "postcondition-failed", mutationAttempted: true } }, { receipt: lostReceipt }]) {
     const { calls, result } = await trial(options);
     assert.deepEqual(calls, ["window_inventory", "file_dialog_open"]);
     assert.deepEqual([result.ok, result.outcomeUnknown, result.resultingState, result.mutationAttempted], [false, true, "unknown", true]);

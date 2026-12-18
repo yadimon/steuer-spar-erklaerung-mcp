@@ -174,6 +174,8 @@ static Json nativeVisibleClose(const Json &request) {
                 if (std::none_of(open.begin(), open.end(), added)) { settle.reset(); continue; }
                 if (stopExited(process.value)) break;
                 const auto dialog = std::find_if(open.begin(), open.end(), added);
+                // An answered question may stay visible for a moment beside its re-enabled main window.
+                if (dialog != open.end() && answered.count(stopHwnd(*dialog))) { settle.reset(); continue; }
                 const bool blocked = !IsWindowEnabled(hwnd), ready = dialog != open.end() && IsWindowEnabled(stopHwnd(*dialog));
                 if (!settle.admit({{"windows", open}, {"mainBlocked", blocked}, {"dialogReady", ready}})) { pause = 30; continue; }
                 // The product also asks to save changed settings while its save button is off; discard covers both questions.
@@ -181,7 +183,6 @@ static Json nativeVisibleClose(const Json &request) {
                     || std::find(open.begin(), open.end(), *main) == open.end()
                     || IsWindowEnabled(hwnd) || GetWindow(stopHwnd(*dialog), GW_OWNER) != hwnd || !IsWindowEnabled(stopHwnd(*dialog)))
                     throw DiscoveryError("dialog-open", "A new window requires a fresh sse_dialog_list reading");
-                if (answered.count(stopHwnd(*dialog))) continue;
                 if (answered.size() >= 3) throw DiscoveryError("dialog-open", "Save question limit reached");
                 uia.deadline = std::min(limit, StopClock::now() + std::chrono::seconds(4));
                 const auto initial = uia.tree(stopHwnd(*dialog));

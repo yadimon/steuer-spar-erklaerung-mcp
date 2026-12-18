@@ -32260,7 +32260,7 @@ async function tryQtNativeCsvExportDialogList(args, dependencies, budget, signal
     let notice;
     if (scope.notice) {
       const noticeTree = await tree2(scope.notice);
-      if (!noticeTree?.windowEnabled || noticeTree.modalBlocked || noticeTree.activeModalHwnd !== scope.notice.hwnd) return void 0;
+      if (!noticeTree?.windowEnabled || noticeTree.modalBlocked || noticeTree.activeModalHwnd !== scope.notice.hwnd || exportTree.activeModalHwnd !== scope.notice.hwnd) return void 0;
       notice = noticeDescriptor(scope.notice, noticeTree.nodes);
       if (!notice) return void 0;
     } else if (!exportTree.windowEnabled || exportTree.modalBlocked || exportTree.activeModalHwnd !== scope.exported.hwnd) return void 0;
@@ -32291,7 +32291,7 @@ async function tryQtNativeCsvExportDialogList(args, dependencies, budget, signal
     throw error62;
   }
 }
-var CSV_EXPORT_SUCCESS_TITLE, normalized5, canonical2, QT_READ, UNREAD, frame, same2;
+var CSV_EXPORT_SUCCESS_TITLE, normalized5, canonical2, QT_READ, UNREAD, frame, counted, same2;
 var init_qt_native_csv_export_list = __esm({
   "src/qt-native-csv-export-list.ts"() {
     "use strict";
@@ -32327,7 +32327,13 @@ var init_qt_native_csv_export_list = __esm({
       msaaError: null
     };
     frame = ({ hwnd: hwnd4, pid: pid7, class: cls, x, y, w, h, minimized }, title, kind) => ({ hwnd: hwnd4, pid: pid7, cls, title, kind, x, y, w, h, minimiert: minimized });
-    same2 = (left, right) => JSON.stringify([left.windows, left.untitledWindows, left.visibleWindowCount]) === JSON.stringify([right.windows, right.untitledWindows, right.visibleWindowCount]);
+    counted = (inventory2) => JSON.stringify([
+      inventory2.windows,
+      inventory2.untitledWindows,
+      inventory2.visibleWindowCount,
+      inventory2.productWindowCount
+    ]);
+    same2 = (left, right) => counted(left) === counted(right);
   }
 });
 
