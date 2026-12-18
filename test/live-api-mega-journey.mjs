@@ -1213,6 +1213,10 @@ try {
       (result) => {
         assert.equal(result.resultingState, "completed-verified");
         assert.equal(result.finalReadbackVerified, true);
+        // A visible write compares the Werte-Info by default and leaves no comparison window of its own open.
+        const step = result.completed[0].result;
+        assert.deepEqual([step.ergebnisVerfolgt, step.ergebnisVollstaendig, step.ergebnisFensterGeschlossen], [true, true, true]);
+        assert(Array.isArray(step.ergebnisDiff));
       },
       { pageId, hwnd: currentHwnd },
       (result) => {
