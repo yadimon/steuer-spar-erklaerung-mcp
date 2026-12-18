@@ -102,7 +102,7 @@ und Transportquittungen sind gemeinsame Infrastruktur.
 | `desktop_start` | Programm und Fenster | **Win32 optional** | funktional belegt |
 | `desktop_status` | Programm und Fenster | **Win32 optional** | funktional belegt |
 | `desktop_stop` | Programm und Fenster | **Win32/UIA optional** | funktional belegt |
-| `dialog_answer` | Felder und Bedienung | **Qt optional** (nur „Jetzt ignorieren“ bei geprüfter Warnung) | funktional belegt |
+| `dialog_answer` | Felder und Bedienung | **Qt optional** („Jetzt ignorieren“ bei geprüfter Warnung, „Schließen“/„OK“ im CSV-Export) | funktional belegt |
 | `dialog_list` | Felder und Bedienung | **Qt optional** (profilierte Warnung) oder **Win32 optional** (dialogfrei) | funktional belegt |
 | `dismiss` | Felder und Bedienung | **Qt optional** (kein oder ein profiliertes Nebenfenster) | funktional belegt |
 | `export_csv` | Dateien und API | **Qt optional** (gebundener Menüeintrag, Dialog mit Worker-Fingerprint) | funktional belegt |
@@ -218,8 +218,12 @@ und Transportquittungen sind gemeinsame Infrastruktur.
   `dialog_list` und `warning_popup_read` Qt und die externe UIA-Prüfung
   kombinieren. Die standardmäßige Windows-OCR liefert den Fingerabdruck
   des Textes. `ocr: false` beschränkt die Lesung auf Titel und Aktionen.
-  `dialog_answer` darf ausschließlich „Jetzt ignorieren“ nach erneuter
+  `dialog_answer` darf hier ausschließlich „Jetzt ignorieren“ nach erneuter
   Prüfung von Fenster, Struktur, Inhalt und Schaltfläche auslösen.
+- Im CSV-Export schließt `dialog_answer` über Qt den Exportdialog
+  („Schließen“) und bestätigt die Erfolgsmeldung („OK“), wenn der
+  Fingerprint des Workers frisch zum Qt-Baum passt. Der Exportlink bietet
+  keine zugängliche Aktion und bleibt beim Worker.
 - `accessibility_probe` prüft Schaltflächen und Menüeinträge per Runtime-ID
   gegen eine unabhängige UIA-Lesung. Zusätzliche Selektoren, MSAA und
   angeforderte RawView-Unterbäume mit Kindern erfordern den Worker.

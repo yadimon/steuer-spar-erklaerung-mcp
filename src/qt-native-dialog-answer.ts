@@ -2,13 +2,16 @@ import type { WorkerResult } from "./api-contract.js";
 import type { ProductProfile } from "./product-profiles.js";
 import type { QtNativeExecutorDependencies } from "./qt-native-executor.js";
 import { tryQtNativeWarning } from "./qt-native-warning.js";
+import { tryQtNativeCsvExportAnswer } from "./qt-native-csv-export-answer.js";
 
-/** Recovery, export, update, case-bound and affirmative answers keep the
- * existing worker policies. Only a dual-bound passive warning can enter. */
+/** Recovery, update, case-bound and affirmative answers keep the existing
+ * worker policies. A dual-bound passive warning and the fingerprint-bound
+ * CSV export dialogs can enter. */
 export async function tryQtNativeDialogAnswer(
   args: Readonly<Record<string, unknown>>, dependencies: QtNativeExecutorDependencies, budget: number,
   signal: AbortSignal | undefined, profile: ProductProfile,
 ): Promise<WorkerResult | undefined> {
+  if (args.button !== "Jetzt ignorieren") return tryQtNativeCsvExportAnswer(args, dependencies, budget, signal, profile);
   if (profile.status !== "supported" || profile.operationAccess !== "full" || profile.id !== "2025"
     || args.button !== "Jetzt ignorieren" || !Number.isSafeInteger(args.hwnd)
     || Object.keys(args).some(key => !["hwnd", "fingerprint", "bodyFingerprint", "button", "waitMs"].includes(key))

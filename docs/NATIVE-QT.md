@@ -881,6 +881,19 @@ Brücke ohne `csvExportTriggerProtocol` lassen den Aufruf vor dem Öffnen des
 Menüs beim Worker. Erscheint der Dialog, lässt sich aber nicht exakt so
 beschreiben, meldet die API ihn als offen und beantwortet nichts.
 
+Die [Exportantwort](../src/qt-native-csv-export-answer.ts) beantwortet
+„Schließen“ im Exportdialog und „OK“ in der Meldung „Export erfolgreich
+durchgeführt!“ ohne Mausklick. Der übergebene Fingerprint muss frisch dem
+entsprechen, den der Worker für den Qt-Baum bildet: der
+Zwei-Punkt-Beschreibung des Exportdialogs oder der vierteiligen
+Dialogbeschreibung der Meldung. Der Dialog muss das aktive modale Fenster
+sein. Danach muss er innerhalb von `waitMs` aus dem vollständigen
+Fensterinventar verschwinden. Ein danach neu erschienenes Fenster beschreibt
+Qt nicht; die Antwort meldet es zur frischen Lesung. Der Exportlink
+„Klicken Sie hier, um Ihre Daten zu exportieren“ bietet in Qt keine
+zugängliche Aktion. Er bleibt deshalb beim Worker, ebenso jede Antwort, die
+die Brücke vor dem Auslösen ablehnt.
+
 Die [Menübrücke](../native/qt/bridge-menu.h) prüft Qt-Menü, Popup-Fenster
 und gegebenenfalls Schatten zusammen. Sie sendet keine Tasten und holt SSE
 nicht in den Vordergrund. Auf dem interaktiven Desktop muss das Hauptfenster
@@ -925,8 +938,8 @@ prüft die Struktur und das Bild erneut und bildet `bodyFingerprint` als
 SHA-256 des erkannten UTF-8-Textes. Nur `includeImage: true` gibt das Bild
 zurück. Leerer OCR-Text genügt nicht.
 
-`dialog_answer` unterstützt über Qt nur „Jetzt ignorieren“ für diese
-Prüfungswarnung im Vollprofil 2025. HWND und beide Fingerabdrücke müssen
+`dialog_answer` unterstützt über Qt neben dem CSV-Export nur „Jetzt
+ignorieren“ für diese Prüfungswarnung im Vollprofil 2025. HWND und beide Fingerabdrücke müssen
 frisch passen. Ein Übermittlungsbezug sperrt die Aktion. Vor dem einmaligen
 Klick prüft die Brücke die aktive modale Bindung, die genaue Schaltfläche,
 den Eingabestand, Baum und Bild. Anschließend prüft sie das Verschwinden

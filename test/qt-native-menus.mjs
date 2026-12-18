@@ -4,6 +4,7 @@ import { MenuSession } from "../dist/qt-native-menu-session.js";
 import { tryQtNativeMenu } from "../dist/qt-native-menus.js";
 import "./qt-native-menu-trigger.mjs";
 import "./qt-native-csv-export.mjs";
+import "./qt-native-csv-export-answer.mjs";
 
 const profile = loadProductProfile("2025");
 const title = "SteuerSparErklärung 2025";

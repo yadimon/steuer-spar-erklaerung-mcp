@@ -46,6 +46,11 @@ export interface CsvExportDialog {
  * dialog_answer accepts it. Anything else is no descriptor.
  */
 export function csvExportDescriptor(window: QtProcessWindow, nodes: readonly QtSnapshotNode[]): CsvExportDialog | undefined {
+  return csvExportProbe(window, nodes)?.dialog;
+}
+
+/** The descriptor and the two Qt buttons under the worker's probe points. */
+export function csvExportProbe(window: QtProcessWindow, nodes: readonly QtSnapshotNode[]) {
   if (!isCsvExportTitle(window.title) || !/^Qt/u.test(window.class) || window.minimized
     || window.w <= 400 || window.w > 850 || window.h <= 250 || window.h > 650) return undefined;
   const hits: QtSnapshotNode[] = [];
@@ -62,8 +67,9 @@ export function csvExportDescriptor(window: QtProcessWindow, nodes: readonly QtS
     type: "Button", source: "qt-accessibility", path: null, x: node.x, y: node.y, w: node.w, h: node.h }));
   const decisions = buttons.map(button => `${button.name}=${button.enabled ? 1 : 0}`)
     .sort((left, right) => left.localeCompare(right, "de", { sensitivity: "accent" }));
-  return { hwnd: window.hwnd, pid: window.pid, cls: window.class, title: window.title, kind: "qt-dialog", buttons, texts: [],
-    fingerprint: textSha256([normalized(window.title), decisions.join("|"), "", ""].join("\0")) };
+  const dialog: CsvExportDialog = { hwnd: window.hwnd, pid: window.pid, cls: window.class, title: window.title, kind: "qt-dialog",
+    buttons, texts: [], fingerprint: textSha256([normalized(window.title), decisions.join("|"), "", ""].join("\0")) };
+  return { dialog, nodes: hits };
 }
 
 function existingCsvCount(dir: unknown): number {
