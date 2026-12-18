@@ -34564,7 +34564,9 @@ var init_ustva = __esm({
 import { setTimeout as delay10 } from "node:timers/promises";
 function route(args, profile) {
   const { expectedPageBefore: from, expectedPageAfter: to } = args;
-  if (profile.id !== "2025" || typeof args.aid !== "string" || typeof from !== "string" || typeof to !== "string" || !from || !to || args.rid || args.name || args.contains || args.acknowledgeDestructive || args.pattern && args.pattern !== "invoke" || args.type && args.type !== "Button" || transmissionName(from) || transmissionName(to)) return;
+  if (profile.id !== "2025" || typeof from !== "string" || typeof to !== "string" || !from || !to || from === to || args.rid || args.contains || args.acknowledgeDestructive || args.pattern && args.pattern !== "invoke" || args.type && args.type !== "Button" || transmissionName(from) || transmissionName(to)) return;
+  if (args.name === BACK && args.aid === void 0) return { aid: null, from, to, destination: null };
+  if (typeof args.aid !== "string" || args.name) return;
   const aid = args.aid.startsWith(".") ? args.aid : "." + args.aid;
   const pages = profile.pageObjectsCatalog.pages;
   const link2 = links.find((item3) => item3.aid === aid);
@@ -34604,7 +34606,7 @@ async function tryQtNativePageButton(args, dependencies, budget, signal, profile
     const identity5 = await verifyQtCaseBinding(client, args, read.budget(), signal, profile);
     read.nativeDurationMs += identity5.nativeDurationMs;
     const { title } = identity5;
-    if (link2.destination ? !/\.GewErfass2026$/iu.test(title) : !/\.(?:Gew2025|GewErfass2026)$/iu.test(title)) return;
+    if (link2.aid && (link2.destination ? !/\.GewErfass2026$/iu.test(title) : !/\.(?:Gew2025|GewErfass2026)$/iu.test(title))) return;
     const before = await observe6(read, title);
     const pages = profile.pageObjectsCatalog.pages;
     requireProof2(
@@ -34612,7 +34614,9 @@ async function tryQtNativePageButton(args, dependencies, budget, signal, profile
       "precondition-failed",
       "Die erwartete Ausgangsseite ist nicht aktiv."
     );
-    const matches = before.nodes.filter((n) => n.aid.endsWith(link2.aid));
+    const { aid } = link2;
+    const matches = before.nodes.filter((n) => aid ? n.aid.endsWith(aid) : n.type === "Button" && n.name === BACK && n.on && n.w > 0 && n.h > 0);
+    if (!aid && matches.length !== 1) return;
     const button = matches[0];
     requireProof2(button && matches.length === 1, matches.length ? "ambiguous" : "not-found", "Navigationsziel nicht eindeutig.");
     requireProof2(button.type === "Button" && button.on && button.w > 0 && button.h > 0 && ![button.name, button.aid].some((value) => transmissionName(value) || destructiveAction(value)) && (!link2.destination || ["Bearbeiten", "Erfassen"].includes(button.name)), "blocked", "Schaltfläche ist nicht freigegeben.");
@@ -34692,7 +34696,7 @@ async function tryQtNativePageButton(args, dependencies, budget, signal, profile
     };
   }
 }
-var company, links;
+var company, links, BACK;
 var init_qt_native_navigation_buttons = __esm({
   "src/qt-native-navigation-buttons.ts"() {
     "use strict";
@@ -34708,6 +34712,7 @@ var init_qt_native_navigation_buttons = __esm({
       { aid: ".AngabenUnternehmen.Steuerarten.Button", page: "gew_erfass.themenfilter_umsatzsteuer" },
       { aid: ".AngabenUnternehmen.GotosFAundMitwirk.AngabenFA.Button", page: "gew_erfass.steuernummer_finanzamt" }
     ];
+    BACK = "Zurück";
   }
 });
 

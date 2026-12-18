@@ -824,8 +824,12 @@ Voraussetzungen sind die genaue AutomationId aus dem
 [Navigationsprofil](../src/qt-native-navigation-buttons.ts), die passende
 Fallart und beide Seitenüberschriften. Der Aufruf prüft die tatsächliche
 Zielseite und den unveränderten Speicherzustand. Nach einem ausgelösten
-Qt-Befehl gibt es keinen Mausklick zur Wiederholung. Andere Aufrufe wie
-Radioauswahl, Baumerweiterung oder die freie Textsuche bleiben beim Worker.
+Qt-Befehl gibt es keinen Mausklick zur Wiederholung. Für `name: "Zurück"`
+ohne AutomationId genügen beide verschiedenen Seitenüberschriften in jeder
+Fallart. Die Seite muss genau eine aktive, sichtbare Schaltfläche „Zurück“
+zeigen, sonst entscheidet der Worker vor jeder Aktion. „Zurück“ folgt dem
+Seitenverlauf der Sitzung. Andere Aufrufe wie Radioauswahl, Baumerweiterung
+oder die freie Textsuche bleiben beim Worker.
 
 ## Menüs und Nebenfenster
 

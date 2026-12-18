@@ -171,6 +171,30 @@ for (const input of [
   assert.deepEqual(unsupported.workers, ["click"]);
 }
 
+// "Zurück" follows the session's page history. Both headings bind it; any document type may use it.
+const back = { aid: "main.ClientFrameSSE.NaviButtons.btn_zurueck", name: "Zurück" };
+const backRequest = { hwnd: 42, name: "Zurück", expectedPageBefore: vat.heading, expectedPageAfter: master.heading, waitMs: 1200 };
+const onVat = (...buttons) => snapshot(vat.heading, buttons, { header: vat.headingAutomationIdRelative });
+for (const windowTitle of [title, title.replace("synthetic.GewErfass2026", "synthetic.ESt2025")]) {
+  const returned = await run(backRequest, [onVat(back), snapshot(master.heading, [])], { windowTitle });
+  assert.equal(returned.result.ok, true, JSON.stringify(returned.result));
+  assert.equal(returned.result.ueberschriftNachher, master.heading);
+  assert.deepEqual(returned.writes.map(w => [w.action, w.aid, w.expectedName, w.expectedPage]), [["press", back.aid, "Zurück", vat.heading]]);
+  assert.deepEqual(returned.workers, []);
+}
+for (const [input, tree] of [[backRequest, onVat(back, { ...back, aid: "main.Other.btn_zurueck" })], [backRequest, onVat()],
+  [backRequest, onVat({ ...back, on: false })], [{ ...backRequest, expectedPageAfter: vat.heading }, onVat(back)],
+  [{ ...backRequest, aid: back.aid }, onVat(back)], [{ ...backRequest, name: "Weiter" }, onVat(back)]]) {
+  const declined = await run(input, [tree, snapshot(master.heading, [])]);
+  assert.deepEqual(declined.writes, []);
+  assert.deepEqual(declined.workers, ["click"]);
+}
+const elsewhere = await run(backRequest, [onVat(back), snapshot("Andere Zielseite", [])]);
+assert.equal(elsewhere.result.kind, "postcondition-failed");
+assert.equal(elsewhere.result.outcomeUnknown, true);
+assert.equal(elsewhere.writes.length, 1);
+assert.deepEqual(elsewhere.workers, []);
+
 const refused = await run(request, [before], { action: () => ({ durationMs: 1, receiptAcknowledged: false,
   result: { ok: false, code: "stale", mutationAttempted: false, outcomeUnknown: false } }) });
 assert.equal(refused.result.kind, "stale");

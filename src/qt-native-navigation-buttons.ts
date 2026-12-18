@@ -17,13 +17,18 @@ const links = [
   { aid: ".AngabenUnternehmen.GotosFAundMitwirk.AngabenFA.Button", page: "gew_erfass.steuernummer_finanzamt" },
 ];
 
+/** SSE's "Zurück" returns to the previously shown page of the session, so only both bound headings authorize it. */
+const BACK = "Zurück";
+
 /** Navigation only. A free button, a text selector or a partial route cannot authorize a press. */
 function route(args: Args, profile: ProductProfile) {
   const { expectedPageBefore: from, expectedPageAfter: to } = args;
-  if (profile.id !== "2025" || typeof args.aid !== "string" || typeof from !== "string" || typeof to !== "string"
-    || !from || !to || args.rid || args.name || args.contains || args.acknowledgeDestructive
+  if (profile.id !== "2025" || typeof from !== "string" || typeof to !== "string"
+    || !from || !to || from === to || args.rid || args.contains || args.acknowledgeDestructive
     || (args.pattern && args.pattern !== "invoke") || (args.type && args.type !== "Button")
     || transmissionName(from) || transmissionName(to)) return;
+  if (args.name === BACK && args.aid === undefined) return { aid: null, from, to, destination: null };
+  if (typeof args.aid !== "string" || args.name) return;
   const aid = args.aid.startsWith(".") ? args.aid : "." + args.aid;
   const pages = profile.pageObjectsCatalog.pages;
   const link = links.find(item => item.aid === aid);
@@ -64,12 +69,15 @@ export async function tryQtNativePageButton(
     const identity = await verifyQtCaseBinding(client, args, read.budget(), signal, profile);
     read.nativeDurationMs += identity.nativeDurationMs;
     const { title } = identity;
-    if (link.destination ? !/\.GewErfass2026$/iu.test(title) : !/\.(?:Gew2025|GewErfass2026)$/iu.test(title)) return;
+    if (link.aid && (link.destination ? !/\.GewErfass2026$/iu.test(title) : !/\.(?:Gew2025|GewErfass2026)$/iu.test(title))) return;
     const before = await observe(read, title);
     const pages = profile.pageObjectsCatalog.pages;
     requireProof(before.heading === link.from && (!link.destination || qtNativeKnownHeading(before.nodes, profile, pages[company]!) === link.from),
       "precondition-failed", "Die erwartete Ausgangsseite ist nicht aktiv.");
-    const matches = before.nodes.filter(n => n.aid.endsWith(link.aid));
+    const { aid } = link;
+    const matches = before.nodes.filter(n => aid ? n.aid.endsWith(aid) : n.type === "Button" && n.name === BACK && n.on && n.w > 0 && n.h > 0);
+    // The worker may still resolve a hidden or repeated "Zurück". Nothing has been dispatched here.
+    if (!aid && matches.length !== 1) return;
     const button = matches[0];
     requireProof(button && matches.length === 1, matches.length ? "ambiguous" : "not-found", "Navigationsziel nicht eindeutig.");
     requireProof(button.type === "Button" && button.on && button.w > 0 && button.h > 0
