@@ -16,6 +16,7 @@ import { tryQtNativeCheckerRun } from "./qt-native-checker-run.js";
 import { tryQtNativeCheckerReset } from "./qt-native-checker-reset.js";
 import { tryQtNativeWarning } from "./qt-native-warning.js";
 import { tryQtNativeMenu } from "./qt-native-menus.js";
+import { tryQtNativeCsvExport } from "./qt-native-csv-export.js";
 import { tryQtNativePageButton } from "./qt-native-navigation-buttons.js";
 import { tryQtNativeAuxiliary } from "./qt-native-auxiliary.js";
 import { tryQtNativeField, tryQtNativeFillFields } from "./qt-native-public-fields.js";
@@ -37,6 +38,9 @@ type ProfiledOperation = typeof profiles[number];
 function isProfiled(operation: SseApiOperation): operation is ProfiledOperation {
   return profiles.some(value => value === operation);
 }
+
+type WorkerCall = (operation: SseApiOperation, args: Record<string, unknown>, timeoutMs: number | undefined,
+  signal?: AbortSignal) => Promise<WorkerResult>;
 
 /** Only validated public arguments reach these routes. A result, including a refusal, is always terminal. */
 export function createQtNativeRouting(
@@ -160,5 +164,19 @@ export function createQtNativeRouting(
   }
   const fillFields = enabled ? (actions: readonly { id: string; args: Record<string, unknown> }[], budget: number, signal?: AbortSignal) =>
     measure(() => tryQtNativeFillFields(actions, dependencies, budget, signal, profile)) : undefined;
-  return { enabled, direct, profiled, isProfiled, fillFields };
+  // Runs inside the executor's export folder lifecycle. A declined Qt export
+  // leaves the worker only the remaining request budget.
+  // Every other operation receives the worker's own promise, without added scheduling steps.
+  function viaWorker(operation: SseApiOperation, args: Record<string, unknown>, timeoutMs: number | undefined,
+    signal: AbortSignal | undefined, worker: WorkerCall): Promise<WorkerResult> {
+    return operation === "export_csv" && enabled ? csvExport(args, timeoutMs, signal, worker) : worker(operation, args, timeoutMs, signal);
+  }
+  async function csvExport(args: Record<string, unknown>, timeoutMs: number | undefined, signal: AbortSignal | undefined,
+    worker: WorkerCall): Promise<WorkerResult> {
+    const operation = "export_csv", start = performance.now();
+    const native = await measure(() => tryQtNativeCsvExport(args, dependencies, timeoutMs ?? DEFAULT_OPERATION_TIMEOUT_MS, signal, profile));
+    return native ?? worker(operation, args, timeoutMs === undefined ? undefined
+      : Math.max(1, Math.floor(timeoutMs - (performance.now() - start))), signal);
+  }
+  return { enabled, direct, profiled, isProfiled, fillFields, viaWorker };
 }

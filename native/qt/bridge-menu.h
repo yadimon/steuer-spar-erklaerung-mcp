@@ -74,6 +74,14 @@ static bool menuContext(QWidget *root, const Json &request) {
 
 // Only the visible menu's direct, real QAccessible items have actionable IDs.
 // Inactive submenus and shortcuts embedded in QAction::text() are not entries.
+static const char *const kCsvExportLabel = "Export für das Finanzamt (CSV-Dateien)";
+static bool profiledLabel(const std::string &label) {
+    return label == "Werte-Info Strg+F8" || label == "Steuerprüfer" || label == "BelegManager" || label == kCsvExportLabel;
+}
+// The CSV export is the only profiled command outside Extras.
+static QString profiledHeader(const std::string &label) {
+    return label == kCsvExportLabel ? QStringLiteral("Datei") : QStringLiteral("Extras");
+}
 static bool profiledExtra(QAction *command, const std::string &label) {
     if (!command || command->thread() != QThread::currentThread() || command->isSeparator() || command->menu()
         || !command->isVisible() || !command->isEnabled() || menuTransmission(command->objectName())
@@ -81,7 +89,8 @@ static bool profiledExtra(QAction *command, const std::string &label) {
     const auto text = command->text().remove('&').section('\t', 0, 0).trimmed();
     return (label == "Werte-Info Strg+F8" && text == QStringLiteral("Werte-Info"))
         || (label == "Steuerprüfer" && text == QStringLiteral("Steuerprüfer"))
-        || (label == "BelegManager" && text == QStringLiteral("BelegManager"));
+        || (label == "BelegManager" && text == QStringLiteral("BelegManager"))
+        || (label == kCsvExportLabel && text == QString::fromUtf8(kCsvExportLabel));
 }
 static Json menuEntries(QPointer<QMenu> menu, std::uint64_t hwnd, int limit, QPointer<QAction> *chosen = nullptr,
                         const std::string &targetRid = {}) {
@@ -109,7 +118,7 @@ static Json menuEntries(QPointer<QMenu> menu, std::uint64_t hwnd, int limit, QPo
         bytes += name.size() + rid.size();
         if (!seen.insert(rid).second || bytes > 512 * 1024) throw std::runtime_error("Invalid popup item identity or size");
         Json entry = {{"name", name}, {"on", !state.disabled}, {"rid", rid}};
-        if (!state.disabled && (name == "Werte-Info Strg+F8" || name == "Steuerprüfer" || name == "BelegManager")) {
+        if (!state.disabled && profiledLabel(name)) {
             const auto rect = item->rect();
             auto *action = rect.isEmpty() ? nullptr : menu->actionAt(menu->mapFromGlobal(rect.center()));
             if (profiledExtra(action, name) && menu->actions().count(action) == 1) {
@@ -222,7 +231,7 @@ static Json qtMenu(QWidget *root, const Json &request, const std::string &op) {
         return noMutationError("stale", "The exact open or closed menu was not found");
     if (opening && (menuTransmission(action->text()) || menuTransmission(selected->title())))
         return noMutationError("blocked", "Transmission menus must remain closed");
-    // Only the two profiled nonmodal tools can be activated. The QAction must
+    // Only the profiled tools and the CSV export can be activated. The QAction must
     // be the exact same object under the accessible row in this live popup.
     QPointer<QAction> command;
     std::string label;
@@ -238,7 +247,7 @@ static Json qtMenu(QWidget *root, const Json &request, const std::string &op) {
         const auto entries = menuEntries(selected, popup, 600, &command, expected.at("rid").get<std::string>());
         label = expected.at("name").get<std::string>();
         const auto header = selected->title().remove('&');
-        if (header != QStringLiteral("Extras") || !command || !profiledExtra(command, label)
+        if (header != profiledHeader(label) || !command || !profiledExtra(command, label)
             || std::count(entries.begin(), entries.end(), expected) != 1
             || std::count_if(entries.begin(), entries.end(), [&](const Json &entry) { return entry.at("name") == label; }) != 1
             || !main || !bar || !action || !dirtyMatches())
@@ -263,9 +272,10 @@ static Json qtMenu(QWidget *root, const Json &request, const std::string &op) {
             || !dirtyMatches() || objectId(command) != request.at("entry").at("commandId"))
             throw std::runtime_error("Menu command changed while closing the popup");
         result["entry"] = request.at("entry");
-        if (label == "BelegManager") {
-            // SSE builds the receipt manager inside the triggered slot and can
-            // stay there beyond the GUI request bound. Post the trigger so this
+        if (label == "BelegManager" || label == kCsvExportLabel) {
+            // SSE builds the receipt manager and the modal CSV export dialog
+            // inside the triggered slot and can stay there beyond the GUI
+            // request bound. Post the trigger so this
             // receipt returns first. The posted event outlives this lease by
             // design, so it re-checks the action and that no modal or popup
             // appeared meanwhile; otherwise it does nothing. The caller proves

@@ -866,6 +866,21 @@ BelegManagers lesen darf. Eine Leseanfrage, die vor ihrer Ausführung
 abgebrochen wurde, weil SSE den BelegManager noch aufbaut, wird bis zum Ende
 von `waitMs` wiederholt.
 
+`export_csv` öffnet über den [Qt-Export](../src/qt-native-csv-export.ts) das
+Menü „Datei“ und löst darin genau den gebundenen Eintrag „Export für das
+Finanzamt (CSV-Dateien)“ aus. Auch der Exportdialog ist anwendungsmodal; die
+Brücke stellt den Befehl deshalb ebenso in die Ereigniswarteschlange. Danach
+kann der Menüzustand nicht mehr gelesen werden. Das vollständige
+Fensterinventar belegt deshalb, dass das Popup geschlossen und genau ein
+Exportdialog erschienen ist. Die API beschreibt den Dialog wie der Worker:
+Sie nimmt die Qt-Schaltflächen unter denselben zwei relativen Prüfpunkten und
+bildet daraus denselben Entscheidungs-Fingerprint. `dialog_answer` des
+Workers erkennt den Dialog dadurch unverändert. Andere Nebenfenster als
+Steuer-Spar-Tipps und Werte-Info, ein bereits offener Exportdialog oder eine
+Brücke ohne `csvExportTriggerProtocol` lassen den Aufruf vor dem Öffnen des
+Menüs beim Worker. Erscheint der Dialog, lässt sich aber nicht exakt so
+beschreiben, meldet die API ihn als offen und beantwortet nichts.
+
 Die [Menübrücke](../native/qt/bridge-menu.h) prüft Qt-Menü, Popup-Fenster
 und gegebenenfalls Schatten zusammen. Sie sendet keine Tasten und holt SSE
 nicht in den Vordergrund. Auf dem interaktiven Desktop muss das Hauptfenster

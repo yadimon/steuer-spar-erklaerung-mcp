@@ -460,7 +460,7 @@ export function createApiExecutor(
       const workerStartedAt = performance.now();
       let result: WorkerResult | undefined;
       try {
-        result = await worker(operation, configured.args, timeoutMs, signal);
+        result = await qt.viaWorker(operation, configured.args, timeoutMs, signal, worker);
       } finally {
         if (createdExportDirectory && result?.ok !== true) {
           try {

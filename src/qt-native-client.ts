@@ -31,7 +31,8 @@ interface PendingRequest {
  * Callers must establish the binding with the verified native loader first.
  */
 export class QtNativeClient {
-  private extensions = Object.freeze({ checkerCard: false, menuTrigger: false } as { checkerCard: boolean; menuTrigger: boolean });
+  private extensions = Object.freeze({ checkerCard: false, menuTrigger: false, csvExport: false } as
+    { checkerCard: boolean; menuTrigger: boolean; csvExport: boolean });
   get extensionsAvailable() { return this.extensions; }
 
   private nextId = 0;
@@ -108,7 +109,8 @@ export class QtNativeClient {
       }
       // Only a verified handshake opts a bridge into new mutations.
       const offered = result.capabilities as Record<string, unknown> | undefined;
-      this.extensions = Object.freeze({ checkerCard: offered?.checkerCardProtocol === 1, menuTrigger: offered?.menuTriggerProtocol === 1 });
+      this.extensions = Object.freeze({ checkerCard: offered?.checkerCardProtocol === 1, menuTrigger: offered?.menuTriggerProtocol === 1,
+        csvExport: offered?.menuTriggerProtocol === 1 && offered?.csvExportTriggerProtocol === 1 });
       return this;
     } catch (error) {
       this.close();
