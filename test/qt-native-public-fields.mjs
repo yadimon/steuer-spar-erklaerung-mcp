@@ -50,12 +50,12 @@ function ack({ action, aid, rid, expectedName, checked, value }) {
     action, aid, rid, name: expectedName, checked, value, plainLineEdit: true } };
 }
 function lost(args) { throw new QtNativeAcknowledgmentError("Lost", "native-mutation-receipt", ack(args).result); }
-function fixture(pages, { actions = [ack, ack, ack, ack], desk = { desktop: "Synthetic" }, ticks = [] } = {}) {
+function fixture(pages, { actions = [ack, ack, ack, ack], desk = { desktop: "Synthetic" }, ticks = [], windowTitle = title } = {}) {
   const writes = [], workers = [];
   const responses = {
-    window_context: () => ({ ok: true, unique: true, boundMain: true, title, inputTick: ticks.shift() ?? 123,
+    window_context: () => ({ ok: true, unique: true, boundMain: true, title: windowTitle, inputTick: ticks.shift() ?? 123,
       windows: [binding], exactLaunchCase: true, windowCaseMatch: null }),
-    window_inventory: () => ({ ok: true, windows: [{ ...binding, title, ...rect, class: "Qt692QWindowIcon",
+    window_inventory: () => ({ ok: true, windows: [{ ...binding, title: windowTitle, ...rect, class: "Qt692QWindowIcon",
       hung: false, minimized: false, order: 0 }], untitledWindows: [], visibleWindowCount: 1, productWindowCount: 1 }),
     accessibility_snapshot: () => pages.shift(),
   };
@@ -75,7 +75,13 @@ function fixture(pages, { actions = [ack, ack, ack, ack], desk = { desktop: "Syn
   return { run, writes, workers };
 }
 
+const estFile = join(root, "synthetic.ESt2025");
+const estTitle = "SteuerSparErklärung 2025 - " + estFile;
+const fees = "est.sonstige_werbungskosten_fahrten", feeId = "kontofuehrungsgebuehren_pauschal";
+const feeBinding = { ...binding, expectedCaseRef: "cases:synthetic.ESt2025", expectedCaseHash: hash, pageId: fees };
+const fee = (val, dirty = true) => snapshot({ page: fees, dirty, extraValues: { [feeId]: val } });
 writeFileSync(file, content, { flag: "wx" });
+writeFileSync(estFile, content, { flag: "wx" });
 try {
   const toggle = fixture([off, on]);
   const changed = await toggle.run("toggle", checkbox);
@@ -231,7 +237,27 @@ try {
   await other.run("toggle", { ...checkbox, aid: ".MainToolBar.tb_faden" });
   assert.deepEqual(other.workers, ["tracked_set_value", "bulk_action", "bulk_action", "toggle", "toggle"]);
   assert.deepEqual(other.writes, []);
+  // Proven currency edits keep SSE's own display form; other input stays with the worker.
+  for (const value of ["18,00", "1.234,00"]) {
+    const currency = fixture([fee("16,00", false), fee(value), fee(value)], { windowTitle: estTitle });
+    const written = await currency.run("fill_fields", { ...feeBinding,
+      fields: [{ fieldId: feeId, expectedBefore: "16,00", value, expectedAfter: value }] });
+    assert.equal(written.resultingState, "completed-verified", JSON.stringify(written));
+    assert.equal(written.completed[0].result.valueKind, "currency");
+    assert.deepEqual(currency.writes.map(w => [w.action, w.requirePlainLineEdit, w.expectedValue, w.value]),
+      [["replace-edit-text", true, "16,00", value]]);
+    assert.deepEqual(currency.workers, []);
+  }
+  const reformatted = fixture([], { windowTitle: estTitle });
+  for (const [value, expectedAfter] of [["18", "18,00"], ["1234,00", "1.234,00"], ["18,0", "18,0"], ["-18,00", "-18,00"]]) {
+    await reformatted.run("fill_fields", { ...feeBinding, fields: [{ fieldId: feeId, expectedBefore: "16,00", value, expectedAfter }] });
+  }
+  await reformatted.run("fill_fields", { ...feeBinding, pageId: "est.private_kranken_pflegeversicherung",
+    fields: [{ fieldId: "erstattungen", expectedBefore: "", value: "18,00", expectedAfter: "18,00" }] });
+  assert.deepEqual(reformatted.workers, Array(5).fill("bulk_action"));
+  assert.deepEqual(reformatted.writes, []);
 } finally {
+  unlinkSync(estFile);
   unlinkSync(file);
   rmdirSync(root);
 }

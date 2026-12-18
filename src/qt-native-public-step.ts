@@ -27,7 +27,7 @@ function evidence(spec: FieldSpec, before: Observation, after: Observation, want
   };
   return {
     ...common, fensterGuard: windowGuard, seite: after.heading, pageId: spec.pageId, fieldId: spec.fieldId,
-    valueKind: "text", bindung: "qt-case-hash", pid, epochVorher: before.state?.epoch, epochNachher: after.state?.epoch,
+    valueKind: spec.valueKind, bindung: "qt-case-hash", pid, epochVorher: before.state?.epoch, epochNachher: after.state?.epoch,
     feld: { vorher: before.value, vorherRaw: before.value, vorherAnzeige: before.value, angefordert: wanted,
       nachher: after.value, nachherRaw: after.value, nachherAnzeige: after.value, erwartet: expected,
       ok: after.value === expected, formatAware: false },

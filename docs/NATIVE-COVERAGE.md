@@ -157,7 +157,7 @@ und Transportquittungen sind gemeinsame Infrastruktur.
 | `table_update` | Tabellen | **Qt optional** (profilierte Felder) | funktional belegt |
 | `tax_knowledge_search` | Prüfen und Steuerwissen | Nicht umgestellt | funktional belegt |
 | `toggle` | Felder und Bedienung | **Qt optional** (profilierte binäre Kontrollkästchen) | funktional belegt |
-| `tracked_set_value` | Felder und Bedienung | **Qt optional** (profilierte Textfelder ohne Summen- oder Ergebnisvergleich) | funktional belegt |
+| `tracked_set_value` | Felder und Bedienung | **Qt optional** (profilierte Text- und Betragsfelder ohne Summenvergleich) | funktional belegt |
 | `tree_scroll` | Seite und Navigation | **Qt optional** | funktional belegt |
 | `tree_top` | Seite und Navigation | **Qt optional** | funktional belegt |
 | `ui_state` | Seite und Navigation | **Qt optional** | funktional belegt |
@@ -267,7 +267,7 @@ und Transportquittungen sind gemeinsame Infrastruktur.
   Suche mit aktueller Runtime-ID begrenzt.
 - Im Produktprofil 2025 ändert `toggle` katalogisierte binäre Kontrollkästchen.
   `tracked_set_value` unterstützt ausgewählte Textfelder ohne Summen- oder
-  Ergebnisvergleich. `fill_fields` setzt einen vollständig unterstützten Plan
+  Ergebnisvergleich und ein Betragsfeld in der Anzeigeform von SSE. `fill_fields` setzt einen vollständig unterstützten Plan
   auf derselben Seite voraus. Die API teilt ihn nicht zwischen Qt und Worker auf.
 - Die [UStVA-Kompositionen](../src/ustva-executor.ts) nutzen für den Zeitraum
   `combo_select` und für Kennzeichen, Beträge und Abschnittswechsel

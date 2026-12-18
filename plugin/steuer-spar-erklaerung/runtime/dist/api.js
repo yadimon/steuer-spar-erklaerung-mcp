@@ -34837,6 +34837,9 @@ function ensure(value, kind, message) {
 function validFieldInput({ type, args }) {
   return type === "CheckBox" || [args.expectedBefore, args.value, args.expectedAfter].every(literal2);
 }
+function currencyInput(args) {
+  return typeof args.value === "string" && args.value === args.expectedAfter && currencyLiteral.test(args.value);
+}
 function publicFieldProfile(operation, args, profile) {
   if (profile.id !== "2025" || args.contains) return;
   const toggle = operation === "toggle";
@@ -34850,11 +34853,19 @@ function publicFieldProfile(operation, args, profile) {
       if (args.fieldId !== void 0 && args.fieldId !== fieldId) continue;
       const parsed = fieldSchema.safeParse(raw);
       if (!parsed.success) continue;
-      const { controlType: type, automationIdRelative: relativeAid, automationIdSuffix: suffix, valueKind, writeTool } = parsed.data;
-      if (toggle ? type !== "CheckBox" || valueKind !== "boolean" || writeTool !== "sse_toggle" : type !== "Edit" || valueKind !== "text" || writeTool || !textFields.get(pageId)?.includes(fieldId)) continue;
+      const {
+        controlType: type,
+        automationIdRelative: relativeAid,
+        automationIdSuffix: suffix,
+        valueKind,
+        writeTool,
+        verification
+      } = parsed.data;
+      const currency = valueKind === "currency" && currencyFields.get(pageId)?.includes(fieldId) === true;
+      if (toggle ? type !== "CheckBox" || valueKind !== "boolean" || writeTool !== "sse_toggle" || verification.resultComparison : type !== "Edit" || writeTool || !(currency || valueKind === "text" && !verification.resultComparison && textFields.get(pageId)?.includes(fieldId)) || currency && !currencyInput(args)) continue;
       if (!relativeAid.endsWith(suffix) || transmissionName(relativeAid)) continue;
       if (args.pageId === void 0 && aid !== suffix && !aid.endsWith(relativeAid)) continue;
-      candidates.push({ args, pageId, fieldId, type, relativeAid });
+      candidates.push({ args, pageId, fieldId, type, relativeAid, valueKind });
     }
   }
   if (candidates.length === 1) return candidates[0];
@@ -34865,7 +34876,7 @@ function publicFieldProfile(operation, args, profile) {
   ));
   return matching.length === 1 ? matching[0] : void 0;
 }
-var textFields, fieldSchema, empty, literal2;
+var textFields, currencyFields, currencyLiteral, fieldSchema, empty, literal2;
 var init_qt_native_public_profile = __esm({
   "src/qt-native-public-profile.ts"() {
     "use strict";
@@ -34884,12 +34895,16 @@ var init_qt_native_public_profile = __esm({
       ["gew.anlagevermoegen_wirtschaftsgut", ["belegnummer"]],
       ["gew_erfass.anlagevermoegen_wirtschaftsgut", ["belegnummer"]]
     ]);
+    currencyFields = /* @__PURE__ */ new Map([
+      ["est.sonstige_werbungskosten_fahrten", ["kontofuehrungsgebuehren_pauschal"]]
+    ]);
+    currencyLiteral = /^(0|[1-9]\d{0,2}(\.\d{3})*),\d{2}$/u;
     fieldSchema = external_exports.object({
       controlType: external_exports.enum(["Edit", "CheckBox"]),
-      valueKind: external_exports.enum(["text", "boolean"]),
+      valueKind: external_exports.enum(["text", "boolean", "currency"]),
       automationIdRelative: external_exports.string().startsWith(".").min(2),
       automationIdSuffix: external_exports.string().startsWith(".").min(2),
-      verification: external_exports.object({ fieldReadback: external_exports.literal(true), resultComparison: external_exports.literal(false), pageTotals: external_exports.array(external_exports.never()).length(0) }),
+      verification: external_exports.object({ fieldReadback: external_exports.literal(true), resultComparison: external_exports.boolean(), pageTotals: external_exports.array(external_exports.never()).length(0) }),
       writeTool: external_exports.string().optional()
     });
     empty = (value) => value === void 0 || Array.isArray(value) && value.length === 0;
@@ -34942,7 +34957,7 @@ function evidence(spec, before, after, wanted, expected, pid7) {
     seite: after.heading,
     pageId: spec.pageId,
     fieldId: spec.fieldId,
-    valueKind: "text",
+    valueKind: spec.valueKind,
     bindung: "qt-case-hash",
     pid: pid7,
     epochVorher: before.state?.epoch,

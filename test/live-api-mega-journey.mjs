@@ -1196,6 +1196,11 @@ try {
     const temporaryValue = originalValue === "17,00" ? "18,00" : "17,00";
     const correctedValue = ["19,00", "20,00"].find((value) => value !== originalValue && value !== temporaryValue);
     assert(correctedValue, "Kein eindeutiger synthetischer Korrekturwert verfuegbar.");
+    // The field cycle binds the exact unsaved ESt copy, as every case-changing call should.
+    const estCaseBinding = {
+      expectedCaseRef: fixtures.est.targetRef,
+      expectedCaseHash: (await read("case_hash", { ref: fixtures.est.targetRef })).sha256,
+    };
     let afterWrite;
     await mutateAndRead(
       "known-field-write",
@@ -1203,6 +1208,7 @@ try {
         pageId,
         fields: [{ fieldId, expectedBefore: originalValue, value: temporaryValue, expectedAfter: temporaryValue }],
         expectedEpoch: fieldState.epoch, stopOnError: true, rollback: "best-effort", finalReadback: true, hwnd: currentHwnd,
+        ...estCaseBinding,
       },
       (result) => {
         assert.equal(result.resultingState, "completed-verified");
@@ -1221,6 +1227,7 @@ try {
         pageId,
         fields: [{ fieldId, expectedBefore: temporaryValue, value: correctedValue, expectedAfter: correctedValue }],
         expectedEpoch: afterWrite.epoch, stopOnError: true, rollback: "best-effort", finalReadback: true, hwnd: currentHwnd,
+        ...estCaseBinding,
       },
       (result) => assert.equal(result.finalReadbackVerified, true),
       { pageId, hwnd: currentHwnd },
@@ -1235,6 +1242,7 @@ try {
         pageId,
         fields: [{ fieldId, expectedBefore: correctedValue, value: originalValue, expectedAfter: originalValue }],
         expectedEpoch: afterCorrection.epoch, stopOnError: true, rollback: "best-effort", finalReadback: true, hwnd: currentHwnd,
+        ...estCaseBinding,
       },
       (result) => assert.equal(result.finalReadbackVerified, true),
       { pageId, hwnd: currentHwnd },

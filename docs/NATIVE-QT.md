@@ -779,6 +779,14 @@ Auf der Wirtschaftsgutseite von `Gew` und `GewErfass` ist es `belegnummer`.
 Für beide Operationen muss der Katalog das Rücklesen des Feldes ohne
 Ergebnisvergleich oder Seitensummen vorsehen.
 
+Als Betragsfeld ist `kontofuehrungsgebuehren_pauschal` unter
+`est.sonstige_werbungskosten_fahrten` freigegeben. Es hat keine Seitensummen.
+Der Ergebnisvergleich des Katalogs entfällt hier wie beim Worker, solange
+`trackResults` nicht verlangt wird. Qt schreibt nur, wenn `value` und
+`expectedAfter` übereinstimmen und schon der Anzeigeform von SSE entsprechen,
+etwa `18,00` oder `1.234,00`. SSE würde jede andere Eingabe beim Übernehmen
+umformatieren. Solche Eingaben bleiben deshalb beim Worker.
+
 Auf dem sichtbaren Desktop muss `trackResults: false` bei den Textfeldern
 ausdrücklich gesetzt sein. Auf dem isolierten Desktop gilt dies auch als
 Standard. Angeforderte Ergebnis- oder Summenvergleiche und andere Feldprofile
