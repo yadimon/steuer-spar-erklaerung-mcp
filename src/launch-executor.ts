@@ -12,6 +12,10 @@ export const MINIMUM_LAUNCH_TIMEOUT_MS = 30_000;
 const MAXIMUM_LAUNCH_TIMEOUT_MS = 300_000;
 const LAUNCH_PROBE_HANDOVER_ALLOWANCE_MS = 1_000;
 const MAXIMUM_LAUNCH_PROBE_HANDOVER_RETRIES = 3;
+// Date.now() advances from a coarse sample of the system clock and can trail the kernel's
+// process creation time by one timer tick. The start window is widened by that tick, so a
+// process created just before the receipt arrived is not taken for a foreign one.
+const WALL_CLOCK_TICK_MS = 16;
 
 /**
  * SteuerSparErklaerung haengt nach einem unsauberen Ende `(Wiederhergestellt)`
@@ -115,7 +119,7 @@ export async function executeLaunchOperation(
     };
   }
 
-  const startedBeforeMs = Date.now();
+  const startedBeforeMs = Date.now() + WALL_CLOCK_TICK_MS;
   const pid = Number(started.pid);
   if (!Number.isInteger(pid) || pid <= 0) {
     return {

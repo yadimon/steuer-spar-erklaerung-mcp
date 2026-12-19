@@ -319,6 +319,8 @@ weiterhin fehlende Markierung. Die Quittung enthält PID und Erstellungszeit.
 
 Die Probe kann auch einen vom Worker gestarteten Prozess prüfen. Sie bindet
 Programm, Startzeitfenster, PID und bei nativem Start die exakte Erstellungszeit.
+Das Startzeitfenster endet einen Zeitgebertakt nach der Startquittung, weil die
+Uhr der Laufzeitumgebung der Systemuhr um bis zu einen Takt nachlaufen kann.
 Drei stabile Beobachtungen und ein abschließender Vergleich der Fensterliste
 sichern die Bereitschaft. Bei unklaren Fenstern kann der Worker innerhalb der
 Restfrist die UIA-/MSAA-Prüfung übernehmen. Die Übergabe betrifft nur die

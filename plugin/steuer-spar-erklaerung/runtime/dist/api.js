@@ -25514,7 +25514,7 @@ async function executeLaunchOperation(args, timeoutMs, signal, worker, nativePro
       effectiveTimeoutMs: launchBudgetMs
     };
   }
-  const startedBeforeMs = Date.now();
+  const startedBeforeMs = Date.now() + WALL_CLOCK_TICK_MS;
   const pid7 = Number(started.pid);
   if (!Number.isInteger(pid7) || pid7 <= 0) {
     return {
@@ -25710,7 +25710,7 @@ async function executeLaunchOperation(args, timeoutMs, signal, worker, nativePro
 function waitForNextProbe() {
   return new Promise((resolve19) => setTimeout(resolve19, 250));
 }
-var MINIMUM_LAUNCH_TIMEOUT_MS, MAXIMUM_LAUNCH_TIMEOUT_MS, LAUNCH_PROBE_HANDOVER_ALLOWANCE_MS, MAXIMUM_LAUNCH_PROBE_HANDOVER_RETRIES, RECOVERED_STATE_TITLE, MIN_MAIN_WINDOW_WIDTH, PRESERVED_LAUNCH_NOTICE;
+var MINIMUM_LAUNCH_TIMEOUT_MS, MAXIMUM_LAUNCH_TIMEOUT_MS, LAUNCH_PROBE_HANDOVER_ALLOWANCE_MS, MAXIMUM_LAUNCH_PROBE_HANDOVER_RETRIES, WALL_CLOCK_TICK_MS, RECOVERED_STATE_TITLE, MIN_MAIN_WINDOW_WIDTH, PRESERVED_LAUNCH_NOTICE;
 var init_launch_executor = __esm({
   "src/launch-executor.ts"() {
     "use strict";
@@ -25720,6 +25720,7 @@ var init_launch_executor = __esm({
     MAXIMUM_LAUNCH_TIMEOUT_MS = 3e5;
     LAUNCH_PROBE_HANDOVER_ALLOWANCE_MS = 1e3;
     MAXIMUM_LAUNCH_PROBE_HANDOVER_RETRIES = 3;
+    WALL_CLOCK_TICK_MS = 16;
     RECOVERED_STATE_TITLE = /\(Wiederhergestellt\)/iu;
     MIN_MAIN_WINDOW_WIDTH = 900;
     PRESERVED_LAUNCH_NOTICE = "Ein moeglicherweise gestarteter SSE-Prozess wird nicht automatisch geschlossen oder verworfen. Vor weiteren Aktionen PID, Fenster und einen moeglichen Wiederherstellungszustand frisch lesen; den Start nicht wiederholen.";

@@ -178,14 +178,19 @@ const start = { ok: true, launched: true, pid, product };
 {
   const calls = [];
   const controller = new AbortController();
+  const clock = {};
   const result = await executeLaunchOperation({ file: "synthetic" }, 30000, controller.signal,
-    async operation => { calls.push(operation); return start; },
+    async operation => { calls.push(operation); clock.beforeStart = Date.now(); return start; },
     async (input, budget, signal) => {
       calls.push("native");
       assert.equal(input.pid, pid);
       assert.equal(input.product, product);
       assert.equal(input.hasCase, true);
-      assert(input.startedAfterMs <= input.startedBeforeMs);
+      assert(input.startedAfterMs <= clock.beforeStart);
+      // The process creation time comes from the kernel clock, which can be one timer tick
+      // ahead of Date.now(): the window must still contain a process created at the very end.
+      assert(input.startedBeforeMs >= clock.beforeStart + 16);
+      assert(input.startedBeforeMs <= Date.now() + 16);
       assert.equal(input.budgetMs + 1000, budget);
       assert.equal(signal, controller.signal);
       return ready;
