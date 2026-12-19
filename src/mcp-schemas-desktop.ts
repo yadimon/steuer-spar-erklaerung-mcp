@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   SSE_START_MODE,
   CASE_PAGE_PATH,
+  CASE_SEARCH_TEXT,
   CASE_REF,
   BACKUP_REF,
   RESULT_REF,
@@ -33,6 +34,9 @@ export const SSE_MCP_DESKTOP_SCHEMAS = {
   "sse_case_outline": z.object({
     under: CASE_PAGE_PATH.optional().describe("Nur diese Seite und ihre Unterseiten, als Pfad aus einer frueheren Gliederung"),
     withData: z.boolean().optional().describe("true: nur Seiten, die laut Programm Daten enthalten"),
+    text: CASE_SEARCH_TEXT.optional().describe(
+      "Nur Seiten, auf denen dieser Text steht: in einer Beschriftung oder in einem eingetragenen Wert. Gross-/Kleinschreibung ist egal",
+    ),
     hwnd: WINDOW_HANDLE.optional(),
   }).strict(),
   "sse_case_read": z.object({

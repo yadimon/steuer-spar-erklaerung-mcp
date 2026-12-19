@@ -470,6 +470,18 @@ hängt, `withData:
 true` auf Seiten mit Daten. `count` zählt die gelieferten Seiten. Seiten, die
 das Programm wegen anderer Angaben gerade nicht anbietet, fehlen.
 
+`text` lässt das Programm selbst im ganzen Fall suchen und begrenzt die
+Antwort auf die Seiten, auf denen der Text steht: in einer Beschriftung oder
+in einem eingetragenen Wert, auch einem ungespeicherten. So lässt sich
+klären, wo ein Name, ein Betrag oder ein Begriff im Fall vorkommt, ohne jede
+Seite zu lesen. Gesucht wird die Zeichenfolge wörtlich, ohne Rücksicht auf
+Groß- und Kleinschreibung; Beträge stehen in der Schreibweise des Programms,
+etwa `1.234,56`. Zulässig ist eine Zeile von 2 bis 100 Zeichen aus dem
+Zeichensatz des Programms (Windows-1252). Übermittlungsbereiche zählen nie
+als Treffer. Die Filter lassen sich kombinieren; ohne Treffer ist `count`
+gleich `0`. Die Suche durchläuft jede Seite des Falls und dauert deshalb
+länger als die reine Gliederung.
+
 `case_read` liest eine bis zwanzig Seiten über ihre Pfade. Jede Eingabeseite
 enthält:
 

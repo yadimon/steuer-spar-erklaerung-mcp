@@ -1,6 +1,7 @@
 /**
  * Fallmodell am echten Programm: Gliederung, Lesen ohne Hinspringen, eine
- * ungespeicherte Tabellenzeile, die Rueckgaengig-Liste und die Pruefhinweise.
+ * ungespeicherte Tabellenzeile, die Textsuche, die Rueckgaengig-Liste und die
+ * Pruefhinweise.
  *
  * Die Reise haelt jede Aussage des Modells gegen einen unabhaengigen Leseweg:
  * die offene Seite, die sichtbare Tabelle, die Ueberschrift des Fensters und
@@ -122,6 +123,18 @@ try {
   assert.deepEqual(candidates.pages.map(page => page.path), topLevel.map(page => page.path));
   const away = candidates.pages.find(page => page.caption === page.navigationPath[0] && page.fields.some(field => field.value));
   assert(away, "Der Musterfall braucht eine ausgefuellte Formularseite auf oberster Ebene.");
+  // The program's own search finds a value where the model shows it, and nothing for a text no case contains.
+  const known = away.fields.find(field => typeof field.value === "string" && /^\S[^\p{Cc}]{6,60}\S$/u.test(field.value));
+  assert(known, "Die zweite Seite traegt einen laengeren Textwert.");
+  const located = await call("case_outline", { hwnd, text: known.value });
+  assert.deepEqual([located.backend, located.total, located.pages.length], ["qt", outline.total, located.count]);
+  assert(located.pages.some(page => page.path === away.path), "Die Suche nennt die Seite, auf der der Wert steht.");
+  assert(located.count < outline.total, "Die Suche grenzt die Gliederung ein.");
+  assert.deepEqual(located.pages.map(page => page.gesperrt), located.pages.map(() => false), "Uebermittlungsbereiche bleiben der Suche verschlossen.");
+  assert.deepEqual(located.pages, outline.pages.filter(page => located.pages.some(found => found.path === page.path)),
+    "Treffer sind Seiten der Gliederung in deren Reihenfolge.");
+  const absent = await call("case_outline", { hwnd, text: `kein-treffer-${token}` });
+  assert.deepEqual([absent.total, absent.count, absent.pages], [outline.total, 0, []]);
   const afterReads = await call("ui_state", { hwnd });
   assert.deepEqual([afterReads.heading, afterReads.ungespeichert], [startHeading, false],
     "Lesen aus dem Modell blaettert nicht und veraendert den Fall nicht.");
@@ -142,6 +155,11 @@ try {
   };
   const openTable = await modelTable();
   assert.deepEqual(openTable.columns.map(column => column.caption), grid.kopf);
+  // A text that will be typed into the table below is on no page yet.
+  const ADDED_TEXT = `Suchprobe ${token.slice(0, 8)}`;
+  const textColumn = grid.kopf.find(column => column !== amountColumn);
+  assert(textColumn, "Die Tabelle hat neben dem Betrag eine weitere Spalte.");
+  assert.equal((await call("case_outline", { hwnd, text: ADDED_TEXT })).count, 0);
   const gridText = grid.zeilen.map(row => row.map(String));
   const shownAsText = openTable.columns.map((_, index) => typeof openTable.rows[0].values[index] === "string");
   assert.deepEqual(openTable.rows.map(row => textCells(row.values)), gridText.map(row => row.filter((_, index) => shownAsText[index])));
@@ -169,7 +187,7 @@ try {
   assert.deepEqual([byPath.erreicht, byPath.ueberschrift, byPath.schritte, byPath.physicalInputUsed], [true, tableHeading, 1, false]);
   assert.equal((await call("case_outline", { hwnd, under: tablePath })).current, tablePath);
   const added = await call("table_add", {
-    expectedPage: tableHeading, werte: grid.kopf.map(column => ({ [amountColumn]: ADDED_AMOUNT })[column] ?? ""),
+    expectedPage: tableHeading, werte: grid.kopf.map(column => ({ [amountColumn]: ADDED_AMOUNT, [textColumn]: ADDED_TEXT })[column] ?? ""),
     sumLabel, sumOccurrence, expectedBefore: grid.summe,
     expectedAfter: formatCents(parseCents(grid.summe) + parseCents(ADDED_AMOUNT)), hwnd,
   });
@@ -179,6 +197,8 @@ try {
   assert.equal(grown.rows.length, openTable.rows.length + 1);
   assert.deepEqual(grown.rows.slice(0, -1), openTable.rows, "Die bestehenden Zeilen bleiben unveraendert.");
   assert.equal(grown.rows.at(-1).values[grown.columns.findIndex(column => column.caption === amountColumn)], ADDED_AMOUNT);
+  // The search finds the unsaved text on exactly the page that holds it, without going there.
+  assert.deepEqual((await call("case_outline", { hwnd, text: ADDED_TEXT })).pages.map(page => page.path), [tablePath]);
   const afterWrite = await call("ui_state", { hwnd });
   assert.deepEqual([afterWrite.heading, afterWrite.ungespeichert], [away.caption, true]);
   // The program's undo list names the new row: its page and the cell that was written.
@@ -257,5 +277,5 @@ try {
 }
 assert.deepEqual([primaryFailure, ...finalFailures].filter(Boolean).map(error => error.message), [],
   "Die Reise durch das Fallmodell ist gescheitert.");
-process.stdout.write("Fallmodell: Gliederung, Lesen ohne Hinspringen, ungespeicherte Zeile, Rueckgaengig-Liste, Pruefhinweise und " +
+process.stdout.write("Fallmodell: Gliederung, Lesen ohne Hinspringen, ungespeicherte Zeile, Textsuche, Rueckgaengig-Liste, Pruefhinweise und " +
   `jede freie Seite ueber ihren Pfad bestanden (${calls} API-Aufrufe).\n`);

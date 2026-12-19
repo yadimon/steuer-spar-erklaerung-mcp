@@ -30,6 +30,11 @@ function children(node: Node, key = "children"): Node[] {
   return value;
 }
 export const isCasePagePath = (value: unknown): value is string => typeof value === "string" && PATH.test(value);
+// The program keeps its texts in Windows-1252; a character outside that set occurs in no case.
+const SEARCHABLE = new Set(new TextDecoder("windows-1252").decode(Uint8Array.from({ length: 256 }, (_, byte) => byte)));
+/** One line of 2 to 100 characters the program's own search can find; it takes the text literally. */
+export const isCaseSearchText = (value: unknown): value is string => typeof value === "string" && value.length <= 100
+  && /^[^\s\p{Cc}][^\p{Cc}]*[^\s\p{Cc}]$/u.test(value) && [...value].every(character => SEARCHABLE.has(character));
 
 export interface CaseOutlinePage {
   path: string; caption: string; navigationPath: string[]; kind: string; content: string;

@@ -88,7 +88,7 @@ und Transportquittungen sind gemeinsame Infrastruktur.
 | `case_checker` | Seite und Navigation | **Nur Qt** (Prüfhinweise mit Zielen aus dem Datenmodell, ohne Prüferfenster) | funktional belegt (eigene Qt-Reise) |
 | `case_create` | Programm und Fenster | **Qt optional** (Assistentenschritte, Speicherdialog und neue Datei ohne Mausklick) | funktional belegt |
 | `case_hash` | Dateien und API | Nicht umgestellt | funktional belegt |
-| `case_outline` | Seite und Navigation | **Nur Qt** (Gliederung des Falls aus dem Datenmodell des Programms) | funktional belegt (eigene Qt-Reise) |
+| `case_outline` | Seite und Navigation | **Nur Qt** (Gliederung des Falls aus dem Datenmodell des Programms, auf Wunsch gefiltert über dessen Textsuche) | funktional belegt (eigene Qt-Reise) |
 | `case_read` | Seite und Navigation | **Nur Qt** (Felder, Tabellen, Verweise und Warnungen benannter Seiten ohne Navigation) | funktional belegt (eigene Qt-Reise) |
 | `center_cases` | Programm und Fenster | Nicht umgestellt | funktional belegt |
 | `center_refresh` | Programm und Fenster | Nicht umgestellt | funktional belegt |

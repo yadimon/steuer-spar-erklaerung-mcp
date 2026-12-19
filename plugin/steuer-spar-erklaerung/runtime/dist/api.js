@@ -21345,7 +21345,7 @@ var init_execution_telemetry = __esm({
 });
 
 // src/operation-schema-primitives.ts
-var SSE_START_MODES, SSE_CLICK_PATTERNS, SSE_API_CLICK_PATTERNS, SSE_DIALOG_BUTTONS, SSE_START_MODE, WINDOWS_DEVICE_SEGMENT, RESOURCE_PATH, PRODUCT_LETTER_NAME, PRODUCT_LETTER_FILENAME, PRODUCT_LETTER_REF, RESOURCE_REF, CASE_REF, CASE_COPY_TARGET_REF, RESULT_REF, WORKSPACE_REF, TEXT_WRITE_REF, BACKUP_REF, BARE_RESOURCE_REF, VERIFY_SOURCE_REF, SHA256, SSE_OPERATION_LIMITS, WINDOW_HANDLE, PROCESS_ID, UI_WAIT_MS, UI_OCCURRENCE, UI_COORDINATE, CASE_PAGE_PATH, GOTO_MAX_STEPS, TABLE_MAX_ROWS, SNAPSHOT_MAX_NODES, USTVA_PERIOD_KEY;
+var SSE_START_MODES, SSE_CLICK_PATTERNS, SSE_API_CLICK_PATTERNS, SSE_DIALOG_BUTTONS, SSE_START_MODE, WINDOWS_DEVICE_SEGMENT, RESOURCE_PATH, PRODUCT_LETTER_NAME, PRODUCT_LETTER_FILENAME, PRODUCT_LETTER_REF, RESOURCE_REF, CASE_REF, CASE_COPY_TARGET_REF, RESULT_REF, WORKSPACE_REF, TEXT_WRITE_REF, BACKUP_REF, BARE_RESOURCE_REF, VERIFY_SOURCE_REF, SHA256, SSE_OPERATION_LIMITS, WINDOW_HANDLE, PROCESS_ID, UI_WAIT_MS, UI_OCCURRENCE, UI_COORDINATE, CASE_PAGE_PATH, CASE_SEARCH_TEXT, GOTO_MAX_STEPS, TABLE_MAX_ROWS, SNAPSHOT_MAX_NODES, USTVA_PERIOD_KEY;
 var init_operation_schema_primitives = __esm({
   "src/operation-schema-primitives.ts"() {
     "use strict";
@@ -21447,6 +21447,7 @@ var init_operation_schema_primitives = __esm({
     UI_OCCURRENCE = external_exports.number().int("Vorkommen muss eine ganze Zahl sein.").min(1).max(SSE_OPERATION_LIMITS.occurrence).describe("1-basierte Position bei mehreren gleich benannten Treffern");
     UI_COORDINATE = external_exports.number().int("Koordinate muss eine ganze Zahl sein.").min(-SSE_OPERATION_LIMITS.coordinateAbsolute).max(SSE_OPERATION_LIMITS.coordinateAbsolute).describe("Absolute virtuelle Windows-Bildschirmkoordinate");
     CASE_PAGE_PATH = external_exports.string().max(512).regex(/^(?:@\([01]\))?\/\.[\x21-\x7e]{1,506}$/u, "Seitenpfad des Fallmodells erwartet");
+    CASE_SEARCH_TEXT = external_exports.string().min(2).max(100).regex(/^[^\s\p{Cc}][^\p{Cc}]*[^\s\p{Cc}]$/u, "Eine Zeile ohne Steuerzeichen und ohne Rand-Leerraum erwartet");
     GOTO_MAX_STEPS = external_exports.number().int("maxSteps muss eine ganze Zahl sein.").min(1).max(SSE_OPERATION_LIMITS.gotoSteps).describe("Harte Obergrenze der Navigationsschritte");
     TABLE_MAX_ROWS = external_exports.number().int("maxRows muss eine ganze Zahl sein.").min(1).max(SSE_OPERATION_LIMITS.tableRows).describe("Harte Obergrenze der zu lesenden Tabellenzeilen");
     SNAPSHOT_MAX_NODES = external_exports.number().int("maxNodes muss eine ganze Zahl sein.").min(1).max(SSE_OPERATION_LIMITS.snapshotNodes).describe("Harte Obergrenze der UIA-Knoten im Snapshot");
@@ -21550,6 +21551,9 @@ var init_mcp_schemas_desktop = __esm({
       "sse_case_outline": external_exports.object({
         under: CASE_PAGE_PATH.optional().describe("Nur diese Seite und ihre Unterseiten, als Pfad aus einer frueheren Gliederung"),
         withData: external_exports.boolean().optional().describe("true: nur Seiten, die laut Programm Daten enthalten"),
+        text: CASE_SEARCH_TEXT.optional().describe(
+          "Nur Seiten, auf denen dieser Text steht: in einer Beschriftung oder in einem eingetragenen Wert. Gross-/Kleinschreibung ist egal"
+        ),
         hwnd: WINDOW_HANDLE.optional()
       }).strict(),
       "sse_case_read": external_exports.object({
@@ -29522,7 +29526,8 @@ var init_qt_native_client = __esm({
         exportLink: false,
         caseModel: false,
         caseGoto: false,
-        caseInsight: false
+        caseInsight: false,
+        caseText: false
       });
       get extensionsAvailable() {
         return this.extensions;
@@ -29612,7 +29617,8 @@ var init_qt_native_client = __esm({
             exportLink: offered?.webLinkProtocol === 1 && offered?.exportLinkProtocol === 1,
             caseModel: offered?.caseModelProtocol === 1,
             caseGoto: offered?.caseModelProtocol === 1 && offered?.caseGotoProtocol === 1,
-            caseInsight: offered?.caseModelProtocol === 1 && offered?.caseInsightProtocol === 1
+            caseInsight: offered?.caseModelProtocol === 1 && offered?.caseInsightProtocol === 1,
+            caseText: offered?.caseModelProtocol === 1 && offered?.caseTextProtocol === 1
           });
           return this;
         } catch (error62) {
@@ -37957,7 +37963,7 @@ function projectCasePage(content) {
   visit2(content, "", 0);
   return { content: "dialog", caption: text5(content, "caption").trim(), dialog: text5(content, "name"), fields: fields2, tables, links: links2, warnings };
 }
-var CaseModelShapeError, PATH, KINDS, CONTENTS, INPUTS, isNode, text5, isCasePagePath, writable;
+var CaseModelShapeError, PATH, KINDS, CONTENTS, INPUTS, isNode, text5, isCasePagePath, SEARCHABLE, isCaseSearchText, writable;
 var init_case_model_projection = __esm({
   "src/case-model-projection.ts"() {
     "use strict";
@@ -37983,6 +37989,8 @@ var init_case_model_projection = __esm({
       return value ?? "";
     };
     isCasePagePath = (value) => typeof value === "string" && PATH.test(value);
+    SEARCHABLE = new Set(new TextDecoder("windows-1252").decode(Uint8Array.from({ length: 256 }, (_, byte) => byte)));
+    isCaseSearchText = (value) => typeof value === "string" && value.length <= 100 && /^[^\s\p{Cc}][^\p{Cc}]*[^\s\p{Cc}]$/u.test(value) && [...value].every((character) => SEARCHABLE.has(character));
     writable = (node2) => node2.is_writable === true && node2.is_readonly !== true && node2.is_disabled !== true;
   }
 });
@@ -37991,16 +37999,16 @@ var init_case_model_projection = __esm({
 function check3(valid2) {
   if (!valid2) throw new QtNativeTransportError("Die Antwort des Fallmodells ist unvollständig.", "native-contract");
 }
-async function readCaseModel(read, args, paths) {
+async function readCaseModel(read, args, paths, text7) {
   const { client, signal } = read;
-  if (!client.extensionsAvailable.caseModel) {
+  if (!client.extensionsAvailable.caseModel || text7 !== void 0 && !client.extensionsAvailable.caseText) {
     throw new QtNativeTransportError("Die geladene Qt-Brücke liest das Fallmodell nicht.", "native-unsupported");
   }
   const context = await verifyQtCaseBinding(client, args, read.budget(), signal, read.profile);
   const { pid: pid7, hwnd: hwnd4 } = client.binding;
   const { result, durationMs } = await client.request(
     "case_model",
-    { expectedRootHwnd: hwnd4, expectedPid: pid7, title: context.title, outline: true, paths },
+    { expectedRootHwnd: hwnd4, expectedPid: pid7, title: context.title, outline: true, paths, ...text7 !== void 0 && { text: text7 } },
     read.budget(),
     signal
   );
@@ -38013,7 +38021,10 @@ async function readCaseModel(read, args, paths) {
   }
   check3(result.controllerBound === true && result.mutationAttempted === false && result.caseModelProtocol === 1 && result.pid === pid7 && result.hwnd === hwnd4 && Array.isArray(result.pages) && result.pages.length === paths.length);
   try {
-    return { outline: projectCaseOutline(result.outline), pages: result.pages, title: context.title };
+    const outline = projectCaseOutline(result.outline);
+    const matches = text7 === void 0 ? void 0 : result.matches;
+    check3(text7 === void 0 || Array.isArray(matches) && new Set(matches).size === matches.length && matches.every((path3) => outline.pages.some((page2) => page2.path === path3)));
+    return { outline, pages: result.pages, title: context.title, matches };
   } catch (error62) {
     if (error62 instanceof CaseModelShapeError) throw new QtNativeTransportError(error62.message, "native-contract");
     throw error62;
@@ -38032,18 +38043,18 @@ var init_qt_native_case_model = __esm({
     caseBranchLocked = (navigationPath) => navigationPath.some(transmissionName);
     locked = caseBranchLocked;
     executeQtNativeCaseOutline = pageReader(async (read, args) => {
-      const { under, withData } = args;
-      if (under !== void 0 && !isCasePagePath(under) || withData !== void 0 && typeof withData !== "boolean") {
-        throw new QtNativeTransportError("case_outline erwartet einen Seitenpfad des Fallmodells und einen Wahrheitswert.", "bad-args");
+      const { under, withData, text: text7 } = args;
+      if (under !== void 0 && !isCasePagePath(under) || withData !== void 0 && typeof withData !== "boolean" || text7 !== void 0 && !isCaseSearchText(text7)) {
+        throw new QtNativeTransportError("case_outline erwartet einen Seitenpfad des Fallmodells, einen Wahrheitswert und als Suchtext eine Zeile von 2 bis 100 Zeichen aus dem Zeichensatz des Programms (Windows-1252).", "bad-args");
       }
-      const { outline } = await readCaseModel(read, args, []);
+      const { outline, matches } = await readCaseModel(read, args, [], text7);
       if (under !== void 0 && !outline.pages.some((page2) => page2.path === under)) {
         throw new QtNativeTransportError("Der Teilbaum '" + under + "' ist im geöffneten Fall nicht verfügbar.", "not-found");
       }
       const first = under === void 0 ? 0 : outline.pages.findIndex((page2) => page2.path === under);
       const depth = under === void 0 ? 0 : outline.pages[first].navigationPath.length;
       const after = outline.pages.findIndex((page2, index) => index > first && page2.navigationPath.length <= depth);
-      const pages = outline.pages.slice(first, under === void 0 || after < 0 ? void 0 : after).filter((page2) => withData !== true || page2.hasData === true).map((page2) => ({ ...page2, gesperrt: locked(page2.navigationPath) }));
+      const pages = outline.pages.slice(first, under === void 0 || after < 0 ? void 0 : after).filter((page2) => withData !== true || page2.hasData === true).map((page2) => ({ ...page2, gesperrt: locked(page2.navigationPath) })).filter((page2) => matches === void 0 || matches.includes(page2.path) && !page2.gesperrt);
       return { ok: true, modelVersion: outline.modelVersion, current: outline.current, total: outline.pages.length, count: pages.length, pages };
     });
     executeQtNativeCaseRead = pageReader(async (read, args) => {

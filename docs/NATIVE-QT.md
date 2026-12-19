@@ -738,6 +738,13 @@ offen nennt und die Überschrift im Fenster der Überschrift der Seite im
 Modell entspricht: der eigenen Überschrift des Seiteninhalts, sonst dem Namen
 im Navigationsbaum.
 
+Der Filter `text` von `case_outline` fragt die Suchfunktion des Modells
+Seite für Seite in der Reihenfolge der Gliederung. Der Suchtext wird vorher
+in den Zeichensatz des Programms übertragen; lässt sich ein Zeichen dort
+nicht darstellen, lehnt die Brücke ab, statt ein ähnliches Zeichen zu
+suchen. Die Antwort nennt nur Seitenpfade. Der Executor verlangt, dass jeder
+Treffer eine Seite der Gliederung ist, und lässt Übermittlungsbereiche weg.
+
 `case_checker` und `case_changes` lesen über dasselbe Modellelement zwei
 Objekte der Sitzung: das Prüfermodell und den Rückgängig-Stapel. Die Brücke
 erreicht beide über exportierte Zugriffsfunktionen und lässt sich ihren
@@ -759,7 +766,9 @@ Executor sowie [Prüfhinweise und Rückgängig-Liste](../test/qt-native-case-ins
 Die Live-Reise
 `npm run test:live-case-model` vergleicht das Modell am offiziellen Musterfall
 mit der geöffneten Seite und der sichtbaren Tabelle und öffnet jede freie
-Seite des Falls einmal über ihren Pfad. Sie hält außerdem die Hinweise des
+Seite des Falls einmal über ihren Pfad. Die Textsuche muss einen Wert der
+zweiten Seite und einen ungespeicherten Zellentext genau auf dessen Seite
+finden. Sie hält außerdem die Hinweise des
 Modells gegen das Prüferfenster des Programms und die Rückgängig-Liste gegen
 eine neu angelegte Tabellenzeile.
 

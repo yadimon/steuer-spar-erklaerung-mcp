@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { CaseModelShapeError, isCasePagePath, projectCaseOutline, projectCasePage } from "../dist/case-model-projection.js";
+import { CaseModelShapeError, isCasePagePath, isCaseSearchText, projectCaseOutline, projectCasePage } from "../dist/case-model-projection.js";
+import { parseApiOperationArgs } from "../dist/operation-catalog.js";
 import { loadProductProfile } from "../dist/product-profiles.js";
 import { executeQtNativeCaseOutline, executeQtNativeCaseRead } from "../dist/qt-native-case-model.js";
 
@@ -76,7 +77,8 @@ const filter = { $schema: "./filter_items.schema.json", version: "1.1", caption:
   filter_items: [{ caption: "Vehicles", path: "/.tdlCars", is_active: true, is_assigned: false, is_deactivatable: true }] };
 const contents = { "/.tdlFirm": dialog, "/.tdlCars": guide, "/.tdlTopics": filter, "/.tdlSend.tdlBase": dialog, "/.tdlSend": dialog };
 
-async function trial(run, args, { model = outline, extensions = { caseModel: true }, reply = {}, pages = contents } = {}) {
+async function trial(run, args, { model = outline, extensions = { caseModel: true, caseText: true }, reply = {}, pages = contents,
+  matches = [] } = {}) {
   const calls = [];
   const client = {
     binding, extensionsAvailable: extensions,
@@ -84,7 +86,7 @@ async function trial(run, args, { model = outline, extensions = { caseModel: tru
       calls.push([op, params]);
       const found = (params.paths ?? []).map(path => ({ path, found: path in pages, ...(path in pages && { content: pages[path] }) }));
       const responses = { window_context, case_model: { ok: true, controllerBound: true, mutationAttempted: false, caseModelProtocol: 1,
-        ...binding, outline: model, pages: found, ...reply } };
+        ...binding, outline: model, pages: found, ...("text" in params && { matches }), ...reply } };
       return { result: structuredClone(responses[op]), durationMs: 1 };
     },
   };
@@ -188,6 +190,32 @@ assert.deepEqual(await refusedOutline({}, { reply: { mutationAttempted: true } }
 assert.deepEqual(await refusedOutline({}, { reply: { caseModelProtocol: 2 } }), [false, "native-contract", false, 2]);
 assert.deepEqual(await refusedOutline({}, { reply: { pid: 8 } }), [false, "native-contract", false, 2]);
 assert.deepEqual(await refusedOutline({}, { model: { ...outline, node_type: "NODE" } }), [false, "native-contract", false, 2]);
+
+// case_outline with a text: the program's own search names the pages; a transmission area stays closed to it.
+assert.deepEqual(["ab", "Gebühren", "€ 5", "»x«"].map(isCaseSearchText), [true, true, true, true]);
+assert.deepEqual(["a", " ab", "ab ", "a\nb", "\u0000ab", "ab\u007f", "\u0081x", "x".repeat(101), "Ω-Wert", "😀x", 7, undefined]
+  .map(isCaseSearchText), Array(12).fill(false));
+const hits = ["/.tdlFirm", "/.tdlCars.(1)", "/.tdlCars.(1).tdlCost", "/.tdlSend.tdlBase"];
+const sought = await trial(executeQtNativeCaseOutline, { text: "Estate car" }, { matches: hits });
+assert.deepEqual(sought.calls[1][1], { expectedRootHwnd: 42, expectedPid: 7, title, outline: true, paths: [], text: "Estate car" });
+assert.deepEqual([sought.result.total, sought.result.count, sought.result.pages.map(entry => entry.path)],
+  [12, 3, ["/.tdlFirm", "/.tdlCars.(1)", "/.tdlCars.(1).tdlCost"]]);
+const narrowed = await trial(executeQtNativeCaseOutline, { text: "Estate car", under: "/.tdlCars", withData: true }, { matches: hits });
+assert.deepEqual(narrowed.result.pages.map(entry => entry.path), ["/.tdlCars.(1)"]);
+const nowhere = await trial(executeQtNativeCaseOutline, { text: "nowhere" });
+assert.deepEqual([nowhere.result.ok, nowhere.result.total, nowhere.result.count, nowhere.result.pages], [true, 12, 0, []]);
+assert.equal("text" in whole.calls[1][1], false);
+for (const text of ["a", " ab", "a\nb", "Ω-Wert", 7]) assert.deepEqual(await refusedOutline({ text }), [false, "bad-args", false, 0]);
+assert.deepEqual(await refusedOutline({ text: "car" }, { extensions: { caseModel: true, caseText: false } }),
+  [false, "native-unsupported", false, 0]);
+assert.equal((await trial(executeQtNativeCaseOutline, {}, { extensions: { caseModel: true, caseText: false } })).result.ok, true);
+assert.deepEqual(await refusedOutline({ text: "car" }, { reply: { matches: undefined } }), [false, "native-contract", false, 2]);
+assert.deepEqual(await refusedOutline({ text: "car" }, { matches: ["/.tdlGone"] }), [false, "native-contract", false, 2]);
+assert.deepEqual(await refusedOutline({ text: "car" }, { matches: ["/.tdlFirm", "/.tdlFirm"] }), [false, "native-contract", false, 2]);
+assert.deepEqual(parseApiOperationArgs("case_outline", { text: "Estate car" }), { text: "Estate car" });
+for (const text of ["a", " ab", "a\nb", "\u0000ab", "ab\u007f", "x".repeat(101)]) {
+  assert.throws(() => parseApiOperationArgs("case_outline", { text }));
+}
 
 // case_read: named pages in request order, each with its place in the case.
 const some = await trial(executeQtNativeCaseRead, { paths: ["/.tdlCars", "/.tdlFirm", "/.tdlTopics"] });

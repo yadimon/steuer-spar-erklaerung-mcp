@@ -18,13 +18,13 @@
     },
     {
       "path": "dist/api.js",
-      "sha256": "250706bf1bb967656f2f46ae7ed8dc36d671bf526f1c74f8b373329659f00de5",
-      "size": 2365352
+      "sha256": "dd53676aeb335e0cf4b2e9b88ba08077d6f3893f818b636466e45b380f6ceebe",
+      "size": 2366857
     },
     {
       "path": "dist/mcp.js",
-      "sha256": "00bdec7ce43fbc18cbc4c3c2543f89fc0ea73f54cbef5527a7d84c5fcac05438",
-      "size": 1840210
+      "sha256": "01e2b81c962918f7bdca8dfca47ca303c4fea999d8aeefb25e13e89cb29eed56",
+      "size": 1840829
     },
     {
       "path": "powershell/akad-parser.ps1",

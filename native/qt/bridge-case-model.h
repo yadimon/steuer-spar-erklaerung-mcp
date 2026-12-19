@@ -3,7 +3,8 @@
 #include <new>
 
 // The case as the vendor model describes it: the whole navigation outline and
-// the content of named pages, read without opening any of them, the one
+// the content of named pages, read without opening any of them, the pages
+// that contain a text according to the program's own search, the one
 // page change the program's own interface performs, and what the session's
 // checker and undo stack currently hold. The loader pins Dm; every read is an
 // exported accessor that computes nothing. Never keep a node or expose a
@@ -13,6 +14,7 @@ using ByValue = void *(*)(const void *, void *);
 using Find = const void *(*)(const void *, const void *, const std::string *);
 using ByValueAs = void *(*)(const void *, void *, int);
 using Flag = bool (*)(const void *);
+using Has = bool (*)(const void *, const std::string *);
 using Trigger = bool (*)(void *, const void *, bool);
 using Release = void (*)(void *);
 static bool faulted = false;
@@ -37,6 +39,25 @@ static bool guarded(ByValueAs call, const void *self, void *storage, int format)
 static bool guarded(Flag call, const void *self, bool *value) {
     __try { *value = call(self); return true; }
     __except (faultOnly(GetExceptionCode())) { return false; }
+}
+static bool guarded(Has call, const void *self, const std::string *text, bool *value) {
+    __try { *value = call(self, text); return true; }
+    __except (faultOnly(GetExceptionCode())) { return false; }
+}
+// The vendor model keeps its texts in Windows-1252. A text with a character
+// outside that set cannot occur in the model and is not searched for; neither
+// is one with a control character.
+static bool vendorText(const std::string &utf8, std::string *out) {
+    const auto wide = QString::fromUtf8(utf8.data(), static_cast<qsizetype>(utf8.size()));
+    if (wide.isEmpty() || wide.toUtf8().toStdString() != utf8) return false;
+    for (const QChar unit : wide) if (unit.category() == QChar::Other_Control) return false;
+    BOOL replaced = FALSE;
+    const auto *units = reinterpret_cast<const wchar_t *>(wide.utf16());
+    const int size = WideCharToMultiByte(1252, WC_NO_BEST_FIT_CHARS, units, static_cast<int>(wide.size()), nullptr, 0, nullptr, &replaced);
+    if (size <= 0 || replaced) return false;
+    out->resize(static_cast<std::size_t>(size));
+    return WideCharToMultiByte(1252, WC_NO_BEST_FIT_CHARS, units, static_cast<int>(wide.size()), out->data(), size, nullptr, &replaced) == size
+        && !replaced;
 }
 // The first word of a vendor object names its class.
 static bool classOf(const void *object, const void **table) {
@@ -126,6 +147,31 @@ class CaseModel {
         return value;
     }
 
+    // The program's own text search, asked page by page in the order of the
+    // outline: it looks at captions and at values, and changes nothing.
+    Json matches(const void *navigation, const void *top, const Json &tree, const std::string &text) const {
+        const auto contains = method<casemodel::Has>("?findText@DMNavigationModelElement@DMNavigation@@QEBA_N"
+            "AEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@@Z");
+        std::string needle;
+        if (!casemodel::vendorText(text, &needle)) throw std::runtime_error("The search text is not in the model's character set");
+        Json found = Json::array();
+        std::vector<const Json *> open{&tree};
+        while (!open.empty()) {
+            const Json &entry = *open.back();
+            open.pop_back();
+            if (const auto children = entry.find("children"); children != entry.end())
+                for (auto child = children->rbegin(); child != children->rend(); ++child) open.push_back(&*child);
+            const auto path = entry.at("path").get<std::string>();
+            const void *node = nullptr;
+            bool hit = false;
+            if (!casemodel::validPath(path)) continue;
+            if (!casemodel::guarded(find, navigation, top, &path, &node)) throw casemodel::Fault("The vendor model faulted while resolving a path");
+            if (node && !casemodel::guarded(contains, node, &needle, &hit)) throw casemodel::Fault("The vendor model faulted while searching a page");
+            if (hit) found.push_back(path);
+        }
+        return found;
+    }
+
 public:
     // The messages the program's checker holds for this case and the steps its
     // undo stack lists. The checker is read the way the program's own window
@@ -202,6 +248,7 @@ public:
             pages.push_back({{"path", path}, {"found", true}, {"content", std::move(value)}});
         }
         out["pages"] = std::move(pages);
+        if (request.contains("text")) out["matches"] = matches(navigation, top, out.at("outline"), request.at("text").get<std::string>());
         return out;
     }
 
@@ -253,6 +300,11 @@ static Json caseModel(QWidget *root, const Json &request, CaseModelRequest kind)
         if (!request.at("outline").is_boolean() || !paths.is_array() || paths.size() > 64) return refuse("bad-args", "Invalid case model request");
         for (const auto &path : paths)
             if (!path.is_string() || !casemodel::validPath(path.get<std::string>())) return refuse("bad-args", "Invalid page path");
+        if (const auto text = request.find("text"); text != request.end()) {
+            std::string needle;
+            if (!text->is_string() || text->get<std::string>().size() > 300 || !request.at("outline").get<bool>()
+                || !casemodel::vendorText(text->get<std::string>(), &needle)) return refuse("bad-args", "Invalid search text");
+        }
     }
     const auto views = root->findChildren<QTreeView *>(QStringLiteral("NavWidgetSSE"));
     auto *model = views.size() == 1 ? views.front()->model() : nullptr;

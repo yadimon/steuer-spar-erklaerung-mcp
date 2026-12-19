@@ -1,4 +1,4 @@
-import { CaseModelShapeError, isCasePagePath, projectCaseOutline, projectCasePage } from "./case-model-projection.js";
+import { CaseModelShapeError, isCasePagePath, isCaseSearchText, projectCaseOutline, projectCasePage } from "./case-model-projection.js";
 import { QtNativeTransportError } from "./qt-native-client.js";
 import { pageReader, type PageRead } from "./qt-native-extra-common.js";
 import { transmissionName } from "./qt-native-projections.js";
@@ -18,15 +18,16 @@ const locked = caseBranchLocked;
  * The program's own data model is read inside its process; nothing is opened,
  * selected or scrolled, so the visible page stays where the person left it.
  */
-export async function readCaseModel(read: PageRead, args: Readonly<Record<string, unknown>>, paths: readonly string[]) {
+export async function readCaseModel(read: PageRead, args: Readonly<Record<string, unknown>>, paths: readonly string[], text?: string) {
   const { client, signal } = read;
-  if (!client.extensionsAvailable.caseModel) {
+  if (!client.extensionsAvailable.caseModel || (text !== undefined && !client.extensionsAvailable.caseText)) {
     throw new QtNativeTransportError("Die geladene Qt-Brücke liest das Fallmodell nicht.", "native-unsupported");
   }
   const context = await verifyQtCaseBinding(client, args, read.budget(), signal, read.profile);
   const { pid, hwnd } = client.binding;
   const { result, durationMs } = await client.request("case_model",
-    { expectedRootHwnd: hwnd, expectedPid: pid, title: context.title, outline: true, paths }, read.budget(), signal);
+    { expectedRootHwnd: hwnd, expectedPid: pid, title: context.title, outline: true, paths, ...(text !== undefined && { text }) },
+    read.budget(), signal);
   read.nativeDurationMs += context.nativeDurationMs + durationMs;
   if (result.ok !== true) {
     throw new QtNativeTransportError(typeof result.error === "string" ? result.error : "Das Fallmodell konnte nicht gelesen werden.",
@@ -35,7 +36,12 @@ export async function readCaseModel(read: PageRead, args: Readonly<Record<string
   check(result.controllerBound === true && result.mutationAttempted === false && result.caseModelProtocol === 1
     && result.pid === pid && result.hwnd === hwnd && Array.isArray(result.pages) && result.pages.length === paths.length);
   try {
-    return { outline: projectCaseOutline(result.outline), pages: result.pages as unknown[], title: context.title };
+    const outline = projectCaseOutline(result.outline);
+    const matches = text === undefined ? undefined : result.matches;
+    // The program's search names pages of the same outline, each once.
+    check(text === undefined || (Array.isArray(matches) && new Set(matches).size === matches.length
+      && matches.every(path => outline.pages.some(page => page.path === path))));
+    return { outline, pages: result.pages as unknown[], title: context.title, matches: matches as string[] | undefined };
   } catch (error) {
     if (error instanceof CaseModelShapeError) throw new QtNativeTransportError(error.message, "native-contract");
     throw error;
@@ -43,11 +49,13 @@ export async function readCaseModel(read: PageRead, args: Readonly<Record<string
 }
 
 export const executeQtNativeCaseOutline = pageReader(async (read, args) => {
-  const { under, withData } = args;
-  if ((under !== undefined && !isCasePagePath(under)) || (withData !== undefined && typeof withData !== "boolean")) {
-    throw new QtNativeTransportError("case_outline erwartet einen Seitenpfad des Fallmodells und einen Wahrheitswert.", "bad-args");
+  const { under, withData, text } = args;
+  if ((under !== undefined && !isCasePagePath(under)) || (withData !== undefined && typeof withData !== "boolean")
+    || (text !== undefined && !isCaseSearchText(text))) {
+    throw new QtNativeTransportError("case_outline erwartet einen Seitenpfad des Fallmodells, einen Wahrheitswert und als Suchtext " +
+      "eine Zeile von 2 bis 100 Zeichen aus dem Zeichensatz des Programms (Windows-1252).", "bad-args");
   }
-  const { outline } = await readCaseModel(read, args, []);
+  const { outline, matches } = await readCaseModel(read, args, [], text);
   if (under !== undefined && !outline.pages.some(page => page.path === under)) {
     throw new QtNativeTransportError("Der Teilbaum '" + under + "' ist im geöffneten Fall nicht verfügbar.", "not-found");
   }
@@ -57,7 +65,9 @@ export const executeQtNativeCaseOutline = pageReader(async (read, args) => {
   const after = outline.pages.findIndex((page, index) => index > first && page.navigationPath.length <= depth);
   const pages = outline.pages.slice(first, under === undefined || after < 0 ? undefined : after)
     .filter(page => withData !== true || page.hasData === true)
-    .map(page => ({ ...page, gesperrt: locked(page.navigationPath) }));
+    .map(page => ({ ...page, gesperrt: locked(page.navigationPath) }))
+    // What a transmission area contains stays closed, to the search as to case_read.
+    .filter(page => matches === undefined || (matches.includes(page.path) && !page.gesperrt));
   return { ok: true, modelVersion: outline.modelVersion, current: outline.current, total: outline.pages.length, count: pages.length, pages };
 });
 
