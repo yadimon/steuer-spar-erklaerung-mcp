@@ -38,6 +38,8 @@ assert.equal(process.env.SSE_TEST_API_PREWARM, "1", "Der kanonische Lauf braucht
 assert.equal(process.env.SSE_MEGA_BELEGMANAGER_ISOLATED, "1",
   "Der kanonische Lauf braucht einen leeren, isolierten BelegManager-DataDir.");
 assert(!process.env.SSE_TEST_INTERACTIVE_RECEIPT_TOKEN, "Der API-Client darf den internen Receipt-Lease-Nonce nicht sehen.");
+assert(process.env.SSE_TEST_NATIVE_PACKAGE,
+  "Der kanonische Lauf braucht die native Testlaufzeit (SSE_TEST_NATIVE_PACKAGE): das Fallmodell gibt es nur mit dem Qt-Backend.");
 
 const fixtures = JSON.parse(process.env.SSE_MEGA_FIXTURES_JSON ?? "null");
 assert(fixtures?.gew && fixtures?.est, "Sanitisierte Gew-/ESt-Fixture-Identitaeten fehlen.");
@@ -656,6 +658,59 @@ try {
     }, (result) => assert.equal(result.node?.rid, probeNode.rid));
   });
 
+  // The whole case from the program's own model, without opening a page. One page is then opened by its
+  // model path and given a note; the next phase saves it together with the table row.
+  const caseNote = { path: "", text: `Mega-Notiz ${process.pid}\n\tBeleg nachreichen – 12,50 €` };
+  await phase("case-model", async () => {
+    const outline = await read("case_outline", { hwnd: currentHwnd }, (result) => {
+      assert.equal(result.backend, "qt");
+      assert.deepEqual([result.count, result.pages.length], [result.total, result.total]);
+      assert.equal(result.pages.filter((page) => page.path === result.current).length, 1, "Die offene Seite steht in der Gliederung.");
+      assert.deepEqual(result.pages.filter((page) => page.note), [], "Der Musterfall traegt keine Notizen.");
+      assert.equal(result.summary.notes, 0);
+      assert(result.summary.sections > 0);
+      assert(result.summary.visitedSections <= result.summary.sections);
+    });
+    const tablePage = outline.pages.find((page) => page.caption === tableProfile.heading);
+    assert(tablePage, "Die Gliederung nennt die profilierte Tabellenseite.");
+    const notePage = outline.pages.find((page) => page.navigationPath.length === 1 && page.kind === "page"
+      && page.content === "dialog" && !page.gesperrt && page.path !== outline.current);
+    assert(notePage, "Der Musterfall bietet eine freie Formularseite auf oberster Ebene.");
+    caseNote.path = notePage.path;
+    await read("case_read", { paths: [tablePage.path, notePage.path], hwnd: currentHwnd }, (result) => {
+      assert.deepEqual(result.pages.map((page) => page.path), [tablePage.path, notePage.path]);
+      assert.equal(result.current, outline.current, "Lesen aus dem Modell oeffnet keine Seite.");
+      assert(result.pages[0].tables.some((table) => table.columns.some((column) => column.caption === tableProfile.amountColumn)));
+      assert.deepEqual(result.pages.map((page) => "note" in page), [false, false]);
+    });
+    await read("case_checker", { hwnd: currentHwnd }, (result) => {
+      assert.equal(result.messages.length, result.count);
+      const ofType = (type) => result.messages.filter((message) => message.type === type).length;
+      assert.deepEqual([ofType("error"), ofType("warning"), ofType("info")],
+        [outline.summary.errors, outline.summary.warnings, outline.summary.infos]);
+    });
+    await read("case_changes", { hwnd: currentHwnd }, (result) => {
+      assert.deepEqual([result.canUndo, result.canRedo, result.count, result.changes], [false, false, 0, []]);
+    });
+    await mutateAndRead(
+      "case-goto-path",
+      { casePath: notePage.path, hwnd: currentHwnd },
+      (result) => assert.deepEqual([result.erreicht, result.schritte, result.physicalInputUsed], [true, 1, false]),
+      { under: notePage.path, hwnd: currentHwnd },
+      (result) => assert.equal(result.current, notePage.path),
+    );
+    await mutateAndRead(
+      "case-note-set",
+      { casePath: notePage.path, text: caseNote.text, hwnd: currentHwnd },
+      (result) => assert.deepEqual([result.changed, result.note, result.physicalInputUsed], [true, caseNote.text, false]),
+      { paths: [notePage.path], hwnd: currentHwnd },
+      (result) => assert.equal(result.pages[0].note, caseNote.text),
+    );
+    await read("case_outline", { withNote: true, hwnd: currentHwnd }, (result) => {
+      assert.deepEqual([result.pages.map((page) => page.path), result.summary.notes], [[notePage.path], 1]);
+    }, "case_outline:with-note");
+  });
+
   let gewHash;
   await phase("table-and-persistence", async () => {
     let tableStart;
@@ -797,6 +852,40 @@ try {
     );
     await mutateAndRead(
       "save-table-clean",
+      { caseRef: fixtures.gew.targetRef, expectedHashBefore: gewHash, hwnd: currentHwnd },
+      (result) => assert.equal(result.verified, true),
+      { ref: fixtures.gew.targetRef },
+      (result) => {
+        assert.notEqual(result.sha256, gewHash);
+        gewHash = result.sha256;
+      },
+    );
+  });
+
+  // The note was saved with the table row and survived the reopen; it is removed and the copy saved clean again.
+  await phase("case-note-persisted", async () => {
+    await read("case_outline", { withNote: true, hwnd: currentHwnd }, (result) => {
+      assert.deepEqual([result.pages.map((page) => page.path), result.summary.notes], [[caseNote.path], 1]);
+    }, "case_outline:persisted-note");
+    await read("case_read", { paths: [caseNote.path], hwnd: currentHwnd }, (result) => {
+      assert.equal(result.pages[0].note, caseNote.text);
+    }, "case_read:persisted-note");
+    await mutateAndRead(
+      "case-note-goto",
+      { casePath: caseNote.path, hwnd: currentHwnd },
+      (result) => assert.deepEqual([result.erreicht, result.physicalInputUsed], [true, false]),
+      { under: caseNote.path, hwnd: currentHwnd },
+      (result) => assert.equal(result.current, caseNote.path),
+    );
+    await mutateAndRead(
+      "case-note-clear",
+      { casePath: caseNote.path, text: "", hwnd: currentHwnd },
+      (result) => assert.deepEqual([result.changed, result.previous, "note" in result], [true, caseNote.text, false]),
+      { withNote: true, hwnd: currentHwnd },
+      (result) => assert.deepEqual([result.count, result.summary.notes], [0, 0]),
+    );
+    await mutateAndRead(
+      "save-note-clean",
       { caseRef: fixtures.gew.targetRef, expectedHashBefore: gewHash, hwnd: currentHwnd },
       (result) => assert.equal(result.verified, true),
       { ref: fixtures.gew.targetRef },

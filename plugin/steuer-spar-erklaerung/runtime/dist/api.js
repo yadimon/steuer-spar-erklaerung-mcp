@@ -84,6 +84,7 @@ var init_api_contract = __esm({
       "case_changes",
       "case_checker",
       "case_hash",
+      "case_note_set",
       "case_outline",
       "case_read",
       "center_cases",
@@ -21345,7 +21346,7 @@ var init_execution_telemetry = __esm({
 });
 
 // src/operation-schema-primitives.ts
-var SSE_START_MODES, SSE_CLICK_PATTERNS, SSE_API_CLICK_PATTERNS, SSE_DIALOG_BUTTONS, SSE_START_MODE, WINDOWS_DEVICE_SEGMENT, RESOURCE_PATH, PRODUCT_LETTER_NAME, PRODUCT_LETTER_FILENAME, PRODUCT_LETTER_REF, RESOURCE_REF, CASE_REF, CASE_COPY_TARGET_REF, RESULT_REF, WORKSPACE_REF, TEXT_WRITE_REF, BACKUP_REF, BARE_RESOURCE_REF, VERIFY_SOURCE_REF, SHA256, SSE_OPERATION_LIMITS, WINDOW_HANDLE, PROCESS_ID, UI_WAIT_MS, UI_OCCURRENCE, UI_COORDINATE, CASE_PAGE_PATH, CASE_SEARCH_TEXT, GOTO_MAX_STEPS, TABLE_MAX_ROWS, SNAPSHOT_MAX_NODES, USTVA_PERIOD_KEY;
+var SSE_START_MODES, SSE_CLICK_PATTERNS, SSE_API_CLICK_PATTERNS, SSE_DIALOG_BUTTONS, SSE_START_MODE, WINDOWS_DEVICE_SEGMENT, RESOURCE_PATH, PRODUCT_LETTER_NAME, PRODUCT_LETTER_FILENAME, PRODUCT_LETTER_REF, RESOURCE_REF, CASE_REF, CASE_COPY_TARGET_REF, RESULT_REF, WORKSPACE_REF, TEXT_WRITE_REF, BACKUP_REF, BARE_RESOURCE_REF, VERIFY_SOURCE_REF, SHA256, SSE_OPERATION_LIMITS, WINDOW_HANDLE, PROCESS_ID, UI_WAIT_MS, UI_OCCURRENCE, UI_COORDINATE, CASE_PAGE_PATH, CASE_SEARCH_TEXT, CASE_NOTE_TEXT, GOTO_MAX_STEPS, TABLE_MAX_ROWS, SNAPSHOT_MAX_NODES, USTVA_PERIOD_KEY;
 var init_operation_schema_primitives = __esm({
   "src/operation-schema-primitives.ts"() {
     "use strict";
@@ -21448,6 +21449,7 @@ var init_operation_schema_primitives = __esm({
     UI_COORDINATE = external_exports.number().int("Koordinate muss eine ganze Zahl sein.").min(-SSE_OPERATION_LIMITS.coordinateAbsolute).max(SSE_OPERATION_LIMITS.coordinateAbsolute).describe("Absolute virtuelle Windows-Bildschirmkoordinate");
     CASE_PAGE_PATH = external_exports.string().max(512).regex(/^(?:@\([01]\))?\/\.[\x21-\x7e]{1,506}$/u, "Seitenpfad des Fallmodells erwartet");
     CASE_SEARCH_TEXT = external_exports.string().min(2).max(100).regex(/^[^\s\p{Cc}][^\p{Cc}]*[^\s\p{Cc}]$/u, "Eine Zeile ohne Steuerzeichen und ohne Rand-Leerraum erwartet");
+    CASE_NOTE_TEXT = external_exports.string().max(4e3).regex(/^(?:[^\p{Cc}]|[\n\t])*$/u, "Text ohne Steuerzeichen ausser Zeilenvorschub und Tabulator erwartet");
     GOTO_MAX_STEPS = external_exports.number().int("maxSteps muss eine ganze Zahl sein.").min(1).max(SSE_OPERATION_LIMITS.gotoSteps).describe("Harte Obergrenze der Navigationsschritte");
     TABLE_MAX_ROWS = external_exports.number().int("maxRows muss eine ganze Zahl sein.").min(1).max(SSE_OPERATION_LIMITS.tableRows).describe("Harte Obergrenze der zu lesenden Tabellenzeilen");
     SNAPSHOT_MAX_NODES = external_exports.number().int("maxNodes muss eine ganze Zahl sein.").min(1).max(SSE_OPERATION_LIMITS.snapshotNodes).describe("Harte Obergrenze der UIA-Knoten im Snapshot");
@@ -21551,6 +21553,7 @@ var init_mcp_schemas_desktop = __esm({
       "sse_case_outline": external_exports.object({
         under: CASE_PAGE_PATH.optional().describe("Nur diese Seite und ihre Unterseiten, als Pfad aus einer frueheren Gliederung"),
         withData: external_exports.boolean().optional().describe("true: nur Seiten, die laut Programm Daten enthalten"),
+        withNote: external_exports.boolean().optional().describe("true: nur Seiten, die eine Notiz tragen"),
         text: CASE_SEARCH_TEXT.optional().describe(
           "Nur Seiten, auf denen dieser Text steht: in einer Beschriftung oder in einem eingetragenen Wert. Gross-/Kleinschreibung ist egal"
         ),
@@ -21562,6 +21565,11 @@ var init_mcp_schemas_desktop = __esm({
       }).strict(),
       "sse_case_checker": external_exports.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
       "sse_case_changes": external_exports.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
+      "sse_case_note_set": external_exports.object({
+        casePath: CASE_PAGE_PATH.describe("Pfad der offenen Seite aus sse_case_outline; eine andere Seite zuerst mit sse_goto und casePath oeffnen"),
+        text: CASE_NOTE_TEXT.describe("Neuer Notiztext im Zeichensatz des Programms (Windows-1252), Zeilen mit Zeilenvorschub; leer entfernt die Notiz"),
+        hwnd: WINDOW_HANDLE.optional()
+      }).strict(),
       "sse_positions": external_exports.object({
         aktion: external_exports.literal("list").optional().describe("Vorgabe und einzig zugelassene Aktion: 'list'"),
         hwnd: WINDOW_HANDLE.optional()
@@ -22947,6 +22955,7 @@ var init_operation_catalog = __esm({
       "sse_case_outline": "case_outline",
       "sse_case_read": "case_read",
       "sse_case_checker": "case_checker",
+      "sse_case_note_set": "case_note_set",
       "sse_case_changes": "case_changes",
       "sse_save": "save",
       "sse_file_dialog_select": "file_dialog_select",
@@ -23236,6 +23245,7 @@ var init_operation_traits = __esm({
       "position_create",
       "archive_cases",
       "case_create",
+      "case_note_set",
       "click",
       "click_point",
       "close",
@@ -23283,10 +23293,11 @@ var init_operation_traits = __esm({
       "menu_close",
       "window_close"
     ];
-    SSE_QT_ONLY_OPERATIONS = ["case_changes", "case_checker", "case_outline", "case_read"];
+    SSE_QT_ONLY_OPERATIONS = ["case_changes", "case_checker", "case_note_set", "case_outline", "case_read"];
     SSE_BUILD_DRIFT_BLOCKED_OPERATIONS = [
       "position_create",
       "case_create",
+      "case_note_set",
       "checker_run",
       "click",
       "click_point",
@@ -23535,6 +23546,11 @@ var init_capabilities = __esm({
         intent: "Ganzen Fall ueberblicken oder Seiten lesen, ohne sie zu oeffnen",
         operations: ["case_outline", "case_read", "case_checker", "case_changes"],
         rule: "Gliederung, Seiteninhalt, Pruefhinweise und Rueckgaengig-Liste kommen aus dem Datenmodell des Programms; nichts wird angeklickt. Zum Aendern die Seite mit goto und casePath oeffnen."
+      },
+      {
+        intent: "Notiz an einer Seite hinterlassen, lesen oder entfernen",
+        operations: ["case_outline", "case_read", "goto", "case_note_set"],
+        rule: "case_outline kennzeichnet Seiten mit Notiz (note, Filter withNote), case_read liefert den Text. Zum Schreiben die Seite mit goto und casePath oeffnen, dann case_note_set; ein leerer Text entfernt die Notiz. Die Aenderung gilt erst nach save als gespeichert."
       },
       {
         intent: "Unbekannte Controls entdecken",
@@ -29528,7 +29544,8 @@ var init_qt_native_client = __esm({
         caseGoto: false,
         caseInsight: false,
         caseText: false,
-        caseSummary: false
+        caseSummary: false,
+        caseNote: false
       });
       get extensionsAvailable() {
         return this.extensions;
@@ -29619,8 +29636,9 @@ var init_qt_native_client = __esm({
             caseModel: offered?.caseModelProtocol === 1,
             caseGoto: offered?.caseModelProtocol === 1 && offered?.caseGotoProtocol === 1,
             caseInsight: offered?.caseModelProtocol === 1 && offered?.caseInsightProtocol === 1,
-            caseText: offered?.caseModelProtocol === 1 && offered?.caseTextProtocol === 1,
-            caseSummary: offered?.caseModelProtocol === 1 && offered?.caseSummaryProtocol === 1
+            caseText: offered?.caseModelProtocol === 1 && offered?.caseTextProtocol === 2,
+            caseSummary: offered?.caseModelProtocol === 1 && offered?.caseSummaryProtocol === 1,
+            caseNote: offered?.caseModelProtocol === 1 && offered?.caseNoteProtocol === 1
           });
           return this;
         } catch (error62) {
@@ -37973,7 +37991,7 @@ function projectCasePage(content) {
   visit2(content, "", 0);
   return { content: "dialog", caption: text5(content, "caption").trim(), dialog: text5(content, "name"), fields: fields2, tables, links: links2, warnings };
 }
-var CaseModelShapeError, PATH, KINDS, CONTENTS, INPUTS, isNode, text5, isCasePagePath, SEARCHABLE, isCaseSearchText, COUNTERS, writable;
+var CaseModelShapeError, PATH, KINDS, CONTENTS, INPUTS, isNode, text5, isCasePagePath, SEARCHABLE, isCaseSearchText, isCaseNoteText, COUNTERS, writable;
 var init_case_model_projection = __esm({
   "src/case-model-projection.ts"() {
     "use strict";
@@ -38001,6 +38019,7 @@ var init_case_model_projection = __esm({
     isCasePagePath = (value) => typeof value === "string" && PATH.test(value);
     SEARCHABLE = new Set(new TextDecoder("windows-1252").decode(Uint8Array.from({ length: 256 }, (_, byte) => byte)));
     isCaseSearchText = (value) => typeof value === "string" && value.length <= 100 && /^[^\s\p{Cc}][^\p{Cc}]*[^\s\p{Cc}]$/u.test(value) && [...value].every((character) => SEARCHABLE.has(character));
+    isCaseNoteText = (value) => typeof value === "string" && value.length <= 4e3 && [...value].every((character) => character === "\n" || character === "	" || SEARCHABLE.has(character) && !new RegExp("\\p{Cc}", "u").test(character));
     COUNTERS = {
       sections: "NumberOfSections",
       visitedSections: "NumberOfVisitedSections",
@@ -38019,45 +38038,56 @@ var init_case_model_projection = __esm({
 function check3(valid2) {
   if (!valid2) throw new QtNativeTransportError("Die Antwort des Fallmodells ist unvollständig.", "native-contract");
 }
-async function readCaseModel(read, args, paths, { text: text7, summary: summary2 = false } = {}) {
+async function readCaseModel(read, args, paths, { text: text7, summary: summary2 = false, notes = false } = {}) {
   const { client, signal } = read;
   const offered = client.extensionsAvailable;
-  if (!offered.caseModel || text7 !== void 0 && !offered.caseText || summary2 && !offered.caseSummary) {
+  if (!offered.caseModel || text7 !== void 0 && !offered.caseText || summary2 && !offered.caseSummary || notes && !offered.caseNote) {
     throw new QtNativeTransportError("Die geladene Qt-Brücke liest das Fallmodell nicht.", "native-unsupported");
   }
   const context = await verifyQtCaseBinding(client, args, read.budget(), signal, read.profile);
   const { pid: pid7, hwnd: hwnd4 } = client.binding;
-  const { result, durationMs } = await client.request(
-    "case_model",
-    {
-      expectedRootHwnd: hwnd4,
-      expectedPid: pid7,
-      title: context.title,
-      outline: true,
-      paths,
-      ...text7 !== void 0 && { text: text7 },
-      ...summary2 && { summary: summary2 }
-    },
-    read.budget(),
-    signal
-  );
-  read.nativeDurationMs += context.nativeDurationMs + durationMs;
-  if (result.ok !== true) {
-    throw new QtNativeTransportError(
-      typeof result.error === "string" ? result.error : "Das Fallmodell konnte nicht gelesen werden.",
-      typeof result.code === "string" && /^[a-z-]{1,40}$/u.test(result.code) ? result.code : "native-incomplete"
+  read.nativeDurationMs += context.nativeDurationMs;
+  const ask = async (wanted, extra) => {
+    const { result: result2, durationMs } = await client.request(
+      "case_model",
+      { expectedRootHwnd: hwnd4, expectedPid: pid7, title: context.title, outline: true, paths: wanted, ...extra },
+      read.budget(),
+      signal
     );
-  }
-  check3(result.controllerBound === true && result.mutationAttempted === false && result.caseModelProtocol === 1 && result.pid === pid7 && result.hwnd === hwnd4 && Array.isArray(result.pages) && result.pages.length === paths.length);
+    read.nativeDurationMs += durationMs;
+    if (result2.ok !== true) {
+      throw new QtNativeTransportError(
+        typeof result2.error === "string" ? result2.error : "Das Fallmodell konnte nicht gelesen werden.",
+        typeof result2.code === "string" && /^[a-z-]{1,40}$/u.test(result2.code) ? result2.code : "native-incomplete"
+      );
+    }
+    check3(result2.controllerBound === true && result2.mutationAttempted === false && result2.caseModelProtocol === 1 && result2.pid === pid7 && result2.hwnd === hwnd4 && Array.isArray(result2.pages) && result2.pages.length === wanted.length);
+    return result2;
+  };
+  const result = await ask(paths, { ...text7 !== void 0 && { text: text7 }, ...summary2 && { summary: summary2 }, ...notes && { notes } });
   try {
     const outline = projectCaseOutline(result.outline);
-    const matches = text7 === void 0 ? void 0 : result.matches;
-    check3(text7 === void 0 || Array.isArray(matches) && new Set(matches).size === matches.length && matches.every((path3) => outline.pages.some((page2) => page2.path === path3)));
+    const named = (wanted, list) => {
+      check3(!wanted || Array.isArray(list) && new Set(list).size === list.length && list.every((path3) => outline.pages.some((page2) => page2.path === path3)));
+      return wanted ? list : void 0;
+    };
+    check3(text7 === void 0 || Array.isArray(result.matches));
+    const found = text7 === void 0 ? [] : [...result.matches];
+    for (let next = result.searchNext, from = 0; text7 !== void 0 && next !== void 0; ) {
+      check3(Number.isSafeInteger(next) && next > from);
+      from = next;
+      const more = await ask([], { text: text7, searchFrom: from });
+      const again = projectCaseOutline(more.outline);
+      check3(Array.isArray(more.matches) && again.current === outline.current && again.pages.length === outline.pages.length && again.pages.every((page2, index) => page2.path === outline.pages[index].path));
+      found.push(...more.matches);
+      next = more.searchNext;
+    }
     return {
       outline,
       pages: result.pages,
       title: context.title,
-      matches,
+      matches: named(text7 !== void 0, found),
+      noted: named(notes, result.notes),
       summary: summary2 ? projectCaseSummary(result.summary) : void 0
     };
   } catch (error62) {
@@ -38078,18 +38108,18 @@ var init_qt_native_case_model = __esm({
     caseBranchLocked = (navigationPath) => navigationPath.some(transmissionName);
     locked = caseBranchLocked;
     executeQtNativeCaseOutline = pageReader(async (read, args) => {
-      const { under, withData, text: text7 } = args;
-      if (under !== void 0 && !isCasePagePath(under) || withData !== void 0 && typeof withData !== "boolean" || text7 !== void 0 && !isCaseSearchText(text7)) {
-        throw new QtNativeTransportError("case_outline erwartet einen Seitenpfad des Fallmodells, einen Wahrheitswert und als Suchtext eine Zeile von 2 bis 100 Zeichen aus dem Zeichensatz des Programms (Windows-1252).", "bad-args");
+      const { under, withData, withNote, text: text7 } = args;
+      if (under !== void 0 && !isCasePagePath(under) || withData !== void 0 && typeof withData !== "boolean" || withNote !== void 0 && typeof withNote !== "boolean" || text7 !== void 0 && !isCaseSearchText(text7)) {
+        throw new QtNativeTransportError("case_outline erwartet einen Seitenpfad des Fallmodells, Wahrheitswerte und als Suchtext eine Zeile von 2 bis 100 Zeichen aus dem Zeichensatz des Programms (Windows-1252).", "bad-args");
       }
-      const { outline, matches, summary: summary2 } = await readCaseModel(read, args, [], { text: text7, summary: true });
+      const { outline, matches, summary: summary2, noted } = await readCaseModel(read, args, [], { text: text7, summary: true, notes: true });
       if (under !== void 0 && !outline.pages.some((page2) => page2.path === under)) {
         throw new QtNativeTransportError("Der Teilbaum '" + under + "' ist im geöffneten Fall nicht verfügbar.", "not-found");
       }
       const first = under === void 0 ? 0 : outline.pages.findIndex((page2) => page2.path === under);
       const depth = under === void 0 ? 0 : outline.pages[first].navigationPath.length;
       const after = outline.pages.findIndex((page2, index) => index > first && page2.navigationPath.length <= depth);
-      const pages = outline.pages.slice(first, under === void 0 || after < 0 ? void 0 : after).filter((page2) => withData !== true || page2.hasData === true).map((page2) => ({ ...page2, gesperrt: locked(page2.navigationPath) })).filter((page2) => matches === void 0 || matches.includes(page2.path) && !page2.gesperrt);
+      const pages = outline.pages.slice(first, under === void 0 || after < 0 ? void 0 : after).filter((page2) => withData !== true || page2.hasData === true).map((page2) => ({ ...page2, ...noted.includes(page2.path) && { note: true }, gesperrt: locked(page2.navigationPath) })).filter((page2) => withNote !== true || page2.note === true).filter((page2) => matches === void 0 || matches.includes(page2.path) && !page2.gesperrt);
       return {
         ok: true,
         modelVersion: outline.modelVersion,
@@ -38105,11 +38135,12 @@ var init_qt_native_case_model = __esm({
       if (!Array.isArray(paths) || paths.length < 1 || paths.length > 20 || !paths.every(isCasePagePath) || new Set(paths).size !== paths.length) {
         throw new QtNativeTransportError("case_read erwartet 1 bis 20 verschiedene Seitenpfade des Fallmodells.", "bad-args");
       }
-      const model = await readCaseModel(read, args, paths);
+      const model = await readCaseModel(read, args, paths, { notes: true });
       const pages = paths.map((path3, index) => {
         const known = model.outline.pages.find((page2) => page2.path === path3);
         const raw = model.pages[index];
-        check3(raw && raw.path === path3 && typeof raw.found === "boolean" && raw.found === (raw.content !== void 0));
+        check3(raw && raw.path === path3 && typeof raw.found === "boolean" && raw.found === (raw.content !== void 0) && (raw.note === void 0 || typeof raw.note === "string" && model.noted.includes(path3)));
+        const note = typeof raw.note === "string" ? { note: raw.note } : {};
         const place2 = known && { path: path3, navigationPath: known.navigationPath, kind: known.kind, ...known.person && { person: known.person } };
         if (!known || !raw.found) {
           throw new QtNativeTransportError("Die Seite '" + path3 + "' ist im geöffneten Fall nicht verfügbar.", "not-found");
@@ -38117,11 +38148,11 @@ var init_qt_native_case_model = __esm({
         if (locked(known.navigationPath)) {
           throw new QtNativeTransportError("Die Seite '" + path3 + "' gehört zu einem Übermittlungsbereich und bleibt gesperrt.", "blocked");
         }
-        if (known.content === "none") return { ...place2, content: "none" };
+        if (known.content === "none") return { ...place2, content: "none", ...note };
         try {
           const content = projectCasePage(raw.content);
           check3(content.content === known.content);
-          return { ...place2, ...content };
+          return { ...place2, ...content, ...note };
         } catch (error62) {
           if (error62 instanceof CaseModelShapeError) throw new QtNativeTransportError(error62.message, "native-contract");
           throw error62;
@@ -38299,6 +38330,104 @@ var init_qt_native_case_insight = __esm({
         redoCount: redo.length,
         redo: redo.map(marked)
       };
+    });
+  }
+});
+
+// src/qt-native-case-note.ts
+import { setTimeout as delay22 } from "node:timers/promises";
+async function noteState(read, target3) {
+  const { result, durationMs } = await read.client.request("case_note_state", target3, read.budget(), read.signal);
+  read.nativeDurationMs += durationMs;
+  if (result.ok !== true) {
+    throw new QtNativeTransportError(
+      typeof result.error === "string" ? result.error : "Die Notiz konnte nicht gelesen werden.",
+      typeof result.code === "string" && /^[a-z-]{1,40}$/u.test(result.code) ? result.code : "native-incomplete",
+      read.actionStarted
+    );
+  }
+  const { current: current2, possible, present, text: text7, window, shown } = result;
+  if (result.caseNoteProtocol !== 1 || result.mutationAttempted !== false || result.found !== true || typeof current2 !== "string" || typeof possible !== "boolean" || typeof present !== "boolean" || typeof text7 !== "string" || present !== (text7 !== "") || typeof window !== "boolean" || window !== (typeof shown === "string")) {
+    throw new QtNativeTransportError("Die Antwort zur Notiz ist unvollständig.", "native-contract", read.actionStarted);
+  }
+  return { current: current2, possible, present, text: text7, window, ...typeof shown === "string" && { shown } };
+}
+var WINDOW_MS, executeQtNativeCaseNoteSet;
+var init_qt_native_case_note = __esm({
+  "src/qt-native-case-note.ts"() {
+    "use strict";
+    init_case_model_projection();
+    init_qt_native_client();
+    init_qt_native_case_model();
+    init_qt_native_extra_common();
+    WINDOW_MS = 3e3;
+    executeQtNativeCaseNoteSet = pageReader(async (read, args) => {
+      const { casePath, text: text7, hwnd: hwnd4, ...other } = args;
+      if (!isCasePagePath(casePath) || !isCaseNoteText(text7) || Object.values(other).some((value) => value !== void 0)) {
+        throw new QtNativeTransportError("case_note_set erwartet den Seitenpfad der offenen Seite und einen Notiztext von höchstens 4000 Zeichen aus dem Zeichensatz des Programms (Windows-1252); Zeilen trennt ein Zeilenvorschub, ein leerer Text entfernt die Notiz.", "bad-args");
+      }
+      if (!read.client.extensionsAvailable.caseNote) {
+        throw new QtNativeTransportError("Die geladene Qt-Brücke schreibt keine Seitennotizen.", "native-unsupported");
+      }
+      const model = await readCaseModel(read, { hwnd: hwnd4 }, []);
+      const page2 = model.outline.pages.find((entry2) => entry2.path === casePath);
+      if (!page2) throw new QtNativeTransportError("Die Seite '" + casePath + "' ist im geöffneten Fall nicht verfügbar.", "not-found");
+      if (caseBranchLocked(page2.navigationPath)) {
+        throw new QtNativeTransportError("Die Seite '" + casePath + "' gehört zu einem Übermittlungsbereich und bleibt gesperrt.", "blocked");
+      }
+      if (model.outline.current !== casePath) {
+        throw new QtNativeTransportError(
+          "Eine Notiz gehört zur offenen Seite; zuerst goto mit casePath '" + casePath + "' aufrufen.",
+          "precondition-failed"
+        );
+      }
+      const { pid: pid7, hwnd: window } = read.client.binding;
+      const target3 = { expectedRootHwnd: window, expectedPid: pid7, title: model.title, path: casePath };
+      const before = await noteState(read, target3);
+      if (!before.possible) throw new QtNativeTransportError("Diese Seite kann keine Notiz tragen.", "blocked");
+      const previous = before.present ? { previous: before.text } : {};
+      const done = (changed) => ({
+        ok: true,
+        path: casePath,
+        changed,
+        ...text7 !== "" && { note: text7 },
+        ...changed && previous,
+        physicalInputUsed: false
+      });
+      if (before.text === text7) return done(false);
+      if (before.window) {
+        throw new QtNativeTransportError("Das Notizfenster des Programms ist offen; es kann ungesendeten Text des Menschen enthalten. Erst das Fenster schließen, dann erneut aufrufen.", "dialog-open");
+      }
+      await read.change("case_note", { ...target3, action: "show" });
+      try {
+        const deadline = performance.now() + Math.max(0, Math.min(WINDOW_MS, read.budget() - 1e3));
+        for (; ; ) {
+          const state = await noteState(read, target3);
+          if (state.window && state.shown === before.text && state.text === before.text && state.current === casePath) break;
+          if (performance.now() >= deadline) {
+            throw new QtNativeTransportError("Das Notizfenster zeigt die Notiz dieser Seite nicht. Kein zweiter Versuch.", "native-incomplete", true);
+          }
+          await delay22(25, void 0, { signal: read.signal }).catch(() => {
+            throw new QtNativeTransportError("Der Auftrag wurde abgebrochen, während das Notizfenster geöffnet wurde.", "aborted", true);
+          });
+        }
+        const written = await read.change("case_note", { ...target3, action: "write", text: text7 });
+        const closed = await read.change("case_note", { ...target3, action: "hide" });
+        if (written.dispatch !== "case-note-write" || written.text !== text7 || written.present !== (text7 !== "") || written.physicalInputUsed !== false) {
+          throw new QtNativeTransportError(
+            "Die Notiz wurde nicht bestätigt; das Fallmodell nennt einen anderen Stand. Kein zweiter Versuch.",
+            "native-contract",
+            true
+          );
+        }
+        if (closed.closed !== true) {
+          throw new QtNativeTransportError("Die Notiz steht im Fallmodell, aber das Notizfenster ließ sich nicht schließen.", "dialog-open", true);
+        }
+      } catch (error62) {
+        if (!(error62 instanceof QtNativeTransportError)) throw error62;
+        throw new QtNativeTransportError(error62.message + " Das Notizfenster des Programms kann noch offen sein; vor einem weiteren Aufruf mit case_read die Notiz der Seite prüfen und das Fenster schließen.", error62.kind, true);
+      }
+      return done(true);
     });
   }
 });
@@ -38592,7 +38721,7 @@ var init_qt_native_ustva = __esm({
 });
 
 // src/qt-native-receipt-read.ts
-import { setTimeout as delay22 } from "node:timers/promises";
+import { setTimeout as delay23 } from "node:timers/promises";
 async function executeQtNativeReceiptManagerRead(client, args, timeoutMs, signal, profile) {
   const parsedPolicy = receiptPolicySchema.safeParse(profile?.pageObjectsCatalog.windows.receiptManager);
   if (!parsedPolicy.success) return fail5("invalid-catalog", "The active profile has no complete receipt-manager detail policy.");
@@ -38703,7 +38832,7 @@ async function executeQtNativeReceiptManagerRead(client, args, timeoutMs, signal
       }
       const openDeadline = Math.min(started + timeoutMs, performance.now() + waitMs);
       do {
-        await delay22(Math.min(100, Math.max(1, openDeadline - performance.now())));
+        await delay23(Math.min(100, Math.max(1, openDeadline - performance.now())));
         detail2 = await receiptDetailSnapshot(client, policy3, budget(), signal);
         nativeDurationMs += detail2.nativeDurationMs;
         fields2 = receiptDetailFields(detail2.nodes);
@@ -38723,7 +38852,7 @@ async function executeQtNativeReceiptManagerRead(client, args, timeoutMs, signal
       if (closed.reply.result.ok === true) {
         const restoreDeadline = Math.min(started + timeoutMs, performance.now() + waitMs);
         do {
-          await delay22(Math.min(100, Math.max(1, restoreDeadline - performance.now())));
+          await delay23(Math.min(100, Math.max(1, restoreDeadline - performance.now())));
           restored = await receiptDetailSnapshot(client, policy3, budget(), signal);
           nativeDurationMs += restored.nativeDurationMs;
           const candidate = receiptList(restored.nodes, policy3, restored.tableProof);
@@ -38897,7 +39026,7 @@ var init_qt_native_receipt_update_values = __esm({
 });
 
 // src/qt-native-receipt-update.ts
-import { setTimeout as delay23 } from "node:timers/promises";
+import { setTimeout as delay24 } from "node:timers/promises";
 function readableFieldNode(detail2, policy3, field3) {
   const node2 = receiptReadableFieldNode(detail2.nodes, policy3.controls.editableFields[field3]);
   if (!node2) throw new ReceiptUpdateError(`The exact readable receipt field '${field3}' is not unique.`, "stale");
@@ -39028,7 +39157,7 @@ async function executeQtNativeReceiptManagerUpdate(client, input2, timeoutMs, si
     const deadline = Math.min(started + timeoutMs, performance.now() + waitMs);
     let detail2 = await detailRead();
     while (!predicate(detail2) && performance.now() < deadline) {
-      await delay23(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal });
+      await delay24(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal });
       detail2 = await detailRead();
     }
     return detail2;
@@ -39043,7 +39172,7 @@ async function executeQtNativeReceiptManagerUpdate(client, input2, timeoutMs, si
     do {
       restored = await detailRead();
       if (exactDetailClose(restored.nodes, policy3).length === 0) return restored;
-      await delay23(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal });
+      await delay24(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal });
     } while (performance.now() < deadline);
     throw new ReceiptUpdateError("Receipt detail did not close within its bound.");
   };
@@ -39171,7 +39300,7 @@ async function executeQtNativeReceiptManagerUpdate(client, input2, timeoutMs, si
       return list.rowsComplete && list.count === listBefore.count && sameReceiptListLayout(listBefore, list) && identity6.identityProjectionComplete && identity6.row !== null && otherRowsEqual(listBefore, rowBefore, list, identity6.row);
     };
     while (("error" in listAfter || !listReady(listAfter) || receiptDetailFields(restored.nodes).length > 0) && performance.now() < deadline) {
-      await delay23(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal });
+      await delay24(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal });
       restored = await detailRead();
       listAfter = receiptList(restored.nodes, policy3, restored.tableProof);
     }
@@ -39302,7 +39431,7 @@ var init_qt_native_receipt_update = __esm({
 });
 
 // src/qt-native-receipt-link.ts
-import { setTimeout as delay24 } from "node:timers/promises";
+import { setTimeout as delay25 } from "node:timers/promises";
 async function executeQtNativeReceiptManagerLink(client, input2, timeoutMs, signal, profile) {
   const parsed = SSE_API_RECEIPT_MANAGER_LINK_SCHEMA.safeParse(input2);
   if (!parsed.success) return fail5("bad-args", parsed.error.message);
@@ -39448,7 +39577,7 @@ async function executeQtNativeReceiptManagerLink(client, input2, timeoutMs, sign
       }
       if (value !== null) return value;
       if (performance.now() >= deadline) break;
-      await delay24(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal });
+      await delay25(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal });
     } while (performance.now() < deadline);
     throw new ReceiptLinkError(message, "postcondition-failed", unknownOnFailure);
   };
@@ -39714,7 +39843,7 @@ var init_qt_native_receipt_link = __esm({
 });
 
 // src/qt-native-receipt-action.ts
-import { setTimeout as delay25 } from "node:timers/promises";
+import { setTimeout as delay26 } from "node:timers/promises";
 async function executeQtNativeReceiptManagerAction(client, args, timeoutMs, signal, profile) {
   const parsedPolicy = receiptPolicySchema.safeParse(profile?.pageObjectsCatalog.windows.receiptManager);
   if (!parsedPolicy.success) return fail5("invalid-catalog", "The active profile has no complete receipt-manager action policy.");
@@ -39809,7 +39938,7 @@ async function executeQtNativeReceiptManagerAction(client, args, timeoutMs, sign
           true
         );
       }
-      await delay25(Math.min(100, Math.max(1, postconditionDeadline - performance.now())));
+      await delay26(Math.min(100, Math.max(1, postconditionDeadline - performance.now())));
       after = await receiptToolSnapshot(client, parsedPolicy.data, budget(), signal, false);
       stateAfter = receiptState(after.nodes, after.hwnd, parsedPolicy.data);
       if (!stateAfter.error && stateAfter.state === action.toState) break;
@@ -40347,7 +40476,7 @@ var init_qt_native_checker = __esm({
 });
 
 // src/qt-native-case-goto.ts
-import { setTimeout as delay26 } from "node:timers/promises";
+import { setTimeout as delay27 } from "node:timers/promises";
 async function validationWarnings(read) {
   const inventory2 = await readProcessWindowInventory(read.client, read.budget(), read.signal);
   read.nativeDurationMs += inventory2.durationMs;
@@ -40423,7 +40552,7 @@ var init_qt_native_case_goto = __esm({
           if (state.reached) return done(state.heading, 1);
           last = state.heading;
           if (performance.now() >= deadline) break;
-          await delay26(25, void 0, { signal: read.signal });
+          await delay27(25, void 0, { signal: read.signal });
         }
         throw new QtNativeTransportError(receipt5.accepted === true ? "Die Seite wurde nicht bestätigt; zuletzt sichtbar: '" + (last ?? "") + "'. Kein zweiter Versuch." : "Das Programm hat den Seitenwechsel abgelehnt. Kein zweiter Versuch.", "navigation-blocked", true);
       } catch (error62) {
@@ -40638,7 +40767,7 @@ var init_qt_native_goto_projection = __esm({
 });
 
 // src/qt-native-goto.ts
-import { setTimeout as delay27 } from "node:timers/promises";
+import { setTimeout as delay28 } from "node:timers/promises";
 async function executeQtNativeGoto(client, input2, timeoutMs, signal, profile) {
   if (input2.casePath !== void 0) return executeQtNativeCaseGoto(client, input2, timeoutMs, signal, profile);
   const parsed = SSE_API_GOTO_SCHEMA.safeParse(input2);
@@ -40668,7 +40797,7 @@ async function executeQtNativeGoto(client, input2, timeoutMs, signal, profile) {
     return remaining;
   };
   const wait = async (deadline) => {
-    await delay27(Math.max(1, Math.min(25, deadline - performance.now(), budget())), void 0, { signal });
+    await delay28(Math.max(1, Math.min(25, deadline - performance.now(), budget())), void 0, { signal });
   };
   const read = async () => {
     const snapshot2 = await readQtNativeSnapshot(client, { hwnd: args.hwnd, maxNodes: 5e3 }, budget(), signal);
@@ -41173,7 +41302,7 @@ var init_qt_native_classification_projection = __esm({
 });
 
 // src/qt-native-classification-session.ts
-import { setTimeout as delay28 } from "node:timers/promises";
+import { setTimeout as delay29 } from "node:timers/promises";
 var ReceiptClassificationSession;
 var init_qt_native_classification_session = __esm({
   "src/qt-native-classification-session.ts"() {
@@ -41329,7 +41458,7 @@ var init_qt_native_classification_session = __esm({
           do {
             detail2 = await this.detailRead();
             if (this.boundDetail(detail2)) break;
-            await delay28(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal: this.signal });
+            await delay29(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal: this.signal });
           } while (performance.now() < deadline);
         }
         const selected = receiptList(detail2.nodes, this.policy, detail2.tableProof);
@@ -41350,7 +41479,7 @@ var init_qt_native_classification_session = __esm({
             return window;
           }
           if (!wanted && !window && !inventory2.windows.some((window2) => window2.hwnd === hwnd4)) return null;
-          await delay28(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal: this.signal });
+          await delay29(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal: this.signal });
         } while (performance.now() < deadline);
         this.error("The classification window did not reach its required presence state.", "postcondition-failed", this.modal?.closeStarted === true);
       }
@@ -41461,7 +41590,7 @@ var init_qt_native_classification_session = __esm({
             break;
           }
           if (!save || performance.now() >= deadline) this.error("The exact dialog completion button did not become enabled.", "button-not-ready");
-          await delay28(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal: this.signal });
+          await delay29(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal: this.signal });
         }
         modal.closeStarted = true;
         await this.action(snapshot2.hwnd, policy3.title, button, "press");
@@ -41477,7 +41606,7 @@ var init_qt_native_classification_session = __esm({
         do {
           detail2 = await this.detailRead();
           if (exactDetailClose(detail2.nodes, this.policy).length === 0) break;
-          await delay28(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal: this.signal });
+          await delay29(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal: this.signal });
         } while (performance.now() < deadline);
         const list = receiptList(detail2.nodes, this.policy, detail2.tableProof);
         const windows = await receiptWindowSet(this.client, this.budget(), this.signal);
@@ -41936,6 +42065,12 @@ var init_result_utility_fields = __esm({
         count: OPTIONAL_NON_NEGATIVE_NUMBER,
         messages: OPTIONAL_ARRAY
       },
+      case_note_set: {
+        path: OPTIONAL_STRING,
+        changed: OPTIONAL_BOOLEAN,
+        note: OPTIONAL_STRING,
+        previous: OPTIONAL_STRING
+      },
       case_changes: {
         canUndo: OPTIONAL_BOOLEAN,
         canRedo: OPTIONAL_BOOLEAN,
@@ -42366,7 +42501,7 @@ var init_qt_native_extra_scroll = __esm({
 });
 
 // src/qt-native-extra.ts
-import { setTimeout as delay29 } from "node:timers/promises";
+import { setTimeout as delay30 } from "node:timers/promises";
 async function checkerBar(read) {
   const { own: own2 } = splitWindowScope((await read.snapshot()).nodes);
   const trees = own2.filter((node2) => node2.type === "Tree" && node2.aid.endsWith(CHECKER_TREE_SUFFIX));
@@ -42452,7 +42587,7 @@ var init_qt_native_extra = __esm({
       const deadline = performance.now() + (wait || 900);
       let after;
       do {
-        await delay29(Math.min(wait || 50, read.budget()), void 0, { signal: read.signal });
+        await delay30(Math.min(wait || 50, read.budget()), void 0, { signal: read.signal });
         after = await checkerBar(read);
       } while (!wait && (after.tree || after.title) && after.heading === headingBefore && after.dirty === dirtyBefore && performance.now() < deadline);
       const { heading: headingAfter, dirty: dirtyAfter } = after;
@@ -42736,7 +42871,7 @@ async function executeQtNativeOperation(operation, args, dependencies, timeoutMs
     const client = dependencies.qtNativeClient ?? await dependencies.qtNativeClientFor(args, timeoutMs, signal);
     const remaining = Math.floor(timeoutMs - (performance14.now() - started));
     if (remaining < 1) throw new QtNativeTransportError("Native operation deadline exceeded before dispatch.", "native-timeout");
-    const execute = operation === "goto" ? executeQtNativeGoto : operation === "known_page_state" ? executeQtNativeKnownPageState : operation === "page" ? internalUstvaPage ? executeQtNativeUstvaPage : executeQtNativePage : operation === "ui_state" ? executeQtNativeUiState : operation === "help" ? executeQtNativeHelp : operation === "case_outline" ? executeQtNativeCaseOutline : operation === "case_read" ? executeQtNativeCaseRead : operation === "case_checker" ? executeQtNativeCaseChecker : operation === "case_changes" ? executeQtNativeCaseChanges : operation === "read_table" ? executeQtNativeReadTable : operation === "checker_results" ? executeQtNativeCheckerResults : operation === "check" ? executeQtNativeCheck : operation === "checker_close" ? executeQtNativeCheckerClose : operation === "menu" ? executeQtNativeMenu : operation === "read_full" ? executeQtNativeReadFull : operation === "result_details" ? executeQtNativeResultDetails : operation === "scroll_page" ? executeQtNativeScrollPage : operation === "tree_top" ? executeQtNativeTreeTop : operation === "tree_scroll" ? executeQtNativeTreeScroll : operation === "combo_options" ? executeQtNativeComboOptions : operation === "combo_select" ? executeQtNativeComboSelect : operation === "set_value" ? executeQtNativeSetValue : operation === "positions" ? executeQtNativePositions : operation === "ustva_read" ? executeQtNativeUstvaRead : operation === "receipt_manager_action" ? executeQtNativeReceiptManagerAction : operation === "receipt_manager_read" ? executeQtNativeReceiptManagerRead : operation === "receipt_manager_update" ? executeQtNativeReceiptManagerUpdate : operation === "receipt_manager_link" ? executeQtNativeReceiptManagerLink : operation === "receipt_manager_classification_options" ? executeQtNativeClassificationOptions : operation === "receipt_manager_classify" ? executeQtNativeClassify : operation === "receipt_manager_list" ? executeQtNativeReceiptManagerList : operation === "read_page" ? args.form === true ? executeQtNativeFormState : executeQtNativeReadPage : operation === "subpages" ? executeQtNativeSubpages : operation === "find" ? args.scope ? executeQtNativeCatalog : executeQtNativeFind : operation === "snapshot" ? executeQtNativeSnapshot : operation === "table_read" ? executeQtNativeTableRead : typeof args.rid === "string" && args.rid.startsWith("42.") ? executeQtSnapshotGetValue : executeQtNativeGetValue;
+    const execute = operation === "goto" ? executeQtNativeGoto : operation === "known_page_state" ? executeQtNativeKnownPageState : operation === "page" ? internalUstvaPage ? executeQtNativeUstvaPage : executeQtNativePage : operation === "ui_state" ? executeQtNativeUiState : operation === "help" ? executeQtNativeHelp : operation === "case_outline" ? executeQtNativeCaseOutline : operation === "case_read" ? executeQtNativeCaseRead : operation === "case_checker" ? executeQtNativeCaseChecker : operation === "case_changes" ? executeQtNativeCaseChanges : operation === "case_note_set" ? executeQtNativeCaseNoteSet : operation === "read_table" ? executeQtNativeReadTable : operation === "checker_results" ? executeQtNativeCheckerResults : operation === "check" ? executeQtNativeCheck : operation === "checker_close" ? executeQtNativeCheckerClose : operation === "menu" ? executeQtNativeMenu : operation === "read_full" ? executeQtNativeReadFull : operation === "result_details" ? executeQtNativeResultDetails : operation === "scroll_page" ? executeQtNativeScrollPage : operation === "tree_top" ? executeQtNativeTreeTop : operation === "tree_scroll" ? executeQtNativeTreeScroll : operation === "combo_options" ? executeQtNativeComboOptions : operation === "combo_select" ? executeQtNativeComboSelect : operation === "set_value" ? executeQtNativeSetValue : operation === "positions" ? executeQtNativePositions : operation === "ustva_read" ? executeQtNativeUstvaRead : operation === "receipt_manager_action" ? executeQtNativeReceiptManagerAction : operation === "receipt_manager_read" ? executeQtNativeReceiptManagerRead : operation === "receipt_manager_update" ? executeQtNativeReceiptManagerUpdate : operation === "receipt_manager_link" ? executeQtNativeReceiptManagerLink : operation === "receipt_manager_classification_options" ? executeQtNativeClassificationOptions : operation === "receipt_manager_classify" ? executeQtNativeClassify : operation === "receipt_manager_list" ? executeQtNativeReceiptManagerList : operation === "read_page" ? args.form === true ? executeQtNativeFormState : executeQtNativeReadPage : operation === "subpages" ? executeQtNativeSubpages : operation === "find" ? args.scope ? executeQtNativeCatalog : executeQtNativeFind : operation === "snapshot" ? executeQtNativeSnapshot : operation === "table_read" ? executeQtNativeTableRead : typeof args.rid === "string" && args.rid.startsWith("42.") ? executeQtSnapshotGetValue : executeQtNativeGetValue;
     return await execute(client, args, remaining, signal, profile);
   } catch (error62) {
     return {
@@ -42761,6 +42896,7 @@ var init_qt_native_executor = __esm({
     init_qt_native_form_state();
     init_qt_native_case_model();
     init_qt_native_case_insight();
+    init_qt_native_case_note();
     init_qt_native_catalog();
     init_qt_native_find();
     init_qt_native_ustva();
@@ -42817,13 +42953,14 @@ var init_qt_native_executor = __esm({
       "case_outline",
       "case_read",
       "case_checker",
-      "case_changes"
+      "case_changes",
+      "case_note_set"
     ];
   }
 });
 
 // src/qt-native-save.ts
-import { setTimeout as delay30 } from "node:timers/promises";
+import { setTimeout as delay31 } from "node:timers/promises";
 function ensure2(condition, message, kind = "precondition-failed") {
   if (!condition) throw new QtNativeTransportError(message, kind);
 }
@@ -42942,7 +43079,7 @@ async function tryQtNativeSave(args, dependencies, timeoutMs, signal, profile) {
       if (observed.button.on) disabledAt = void 0;
       else if (disabledAt === void 0) disabledAt = now;
       else if (now - disabledAt >= 150) break;
-      await delay30(Math.min(disabledAt === void 0 ? 50 : 150, deadline - now, budget()), void 0, { signal });
+      await delay31(Math.min(disabledAt === void 0 ? 50 : 150, deadline - now, budget()), void 0, { signal });
     }
     const after = await disk();
     ensure2(
@@ -42998,7 +43135,7 @@ var init_qt_native_save = __esm({
 });
 
 // src/qt-native-receipt-run.ts
-import { setTimeout as delay31 } from "node:timers/promises";
+import { setTimeout as delay32 } from "node:timers/promises";
 var SHA2563, TRANSITIONAL, BUSY, visible2, single, ReceiptRun;
 var init_qt_native_receipt_run = __esm({
   "src/qt-native-receipt-run.ts"() {
@@ -43114,7 +43251,7 @@ var init_qt_native_receipt_run = __esm({
             this.transitionalError = error62.message;
           }
           if (value !== void 0 || performance.now() >= deadline) return value;
-          await delay31(Math.min(100, Math.max(1, deadline - performance.now())), void 0, { signal: this.signal });
+          await delay32(Math.min(100, Math.max(1, deadline - performance.now())), void 0, { signal: this.signal });
         }
       }
     };
@@ -43645,7 +43782,7 @@ var init_qt_native_receipt_delete = __esm({
 });
 
 // src/qt-native-ustva-direct.ts
-import { setTimeout as delay32 } from "node:timers/promises";
+import { setTimeout as delay33 } from "node:timers/promises";
 function requireProof3(value, message, kind = "precondition-failed") {
   if (!value) throw new QtNativeTransportError(message, kind);
 }
@@ -43798,7 +43935,7 @@ async function executeQtNativeUstvaStep(step, args, dependencies, timeoutMs, sig
     const deadline = performance.now() + Math.min(navigation2 ? 3e3 : 500, read.budget());
     let after = await observe7(read, identity5.title);
     while (change2 && after.fingerprint === before.fingerprint && after.heading === request.page && (navigation2 || !after.dirty) && performance.now() < deadline && read.budget() > 50) {
-      await delay32(20, void 0, { signal });
+      await delay33(20, void 0, { signal });
       after = await observe7(read, identity5.title);
     }
     const current2 = await verifyQtCaseBinding(client, args, read.budget(), signal, profile);
@@ -44139,7 +44276,7 @@ var init_table_write_budget = __esm({
 });
 
 // src/table-profiled-row.ts
-import { setTimeout as delay33 } from "node:timers/promises";
+import { setTimeout as delay34 } from "node:timers/promises";
 function singleEdit(values3) {
   if (!Array.isArray(values3) || values3.length > headers.length || values3.filter((value) => value !== null).length !== 1) return;
   const description = values3[2], amount2 = values3[3];
@@ -44264,7 +44401,7 @@ async function tryProfiledRowMutation(operation, args, catalog, dependencies, re
       for (const wait of [15, 30, 55, 90, 150, 250, 400, 600, 800]) {
         if (after.rows !== before.rows || after.cursorFocusBinding?.modelFingerprint !== binding.modelFingerprint || after.cursorFocusBinding?.modelId !== binding.modelId || after.summary !== before.summary) break;
         if (remaining() <= wait) break;
-        await delay33(wait, void 0, { signal });
+        await delay34(wait, void 0, { signal });
         after = await readQtNativeCompleteTable(client, nativeArgs, remaining(), signal);
       }
     }

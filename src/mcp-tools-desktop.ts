@@ -117,7 +117,7 @@ export function registerDesktopTools(registry: McpRegistry): void {
     title: "Gliederung des Falls lesen",
     description: "Liest die vollstaendige Gliederung des geoeffneten Falls aus dem Datenmodell des Programms: jede verfuegbare Seite mit " +
       "Pfad (fuer sse_case_read und als casePath fuer sse_goto), Titel, navigationPath, Art (page, list, entry, summary), " +
-      "Inhaltstyp und ob sie Daten enthaelt. " +
+      "Inhaltstyp, ob sie Daten enthaelt und ob sie eine Notiz traegt (note, Filter withNote). " +
       "Es wird nichts angeklickt oder aufgeklappt; die sichtbare Seite bleibt stehen. current nennt die gerade offene Seite. " +
       "summary nennt die Zaehler der Fortschrittsanzeige des Programms: Abschnitte und davon besuchte, Fehler, Warnungen und " +
       "Hinweise des Pruefers, Notizen, als unfertig Markiertes und Stellen mit Altdaten. " +
@@ -130,7 +130,7 @@ export function registerDesktopTools(registry: McpRegistry): void {
     title: "Seiten des Falls ohne Navigation lesen",
     description: "Liest 1 bis 20 Seiten des geoeffneten Falls direkt aus dem Datenmodell des Programms, ohne sie zu oeffnen: " +
       "Eingabefelder mit Beschriftung, Wert, Auswahlliste und Schreibbarkeit, Tabellen mit allen Zeilen, Verweise auf Unterseiten " +
-      "und Warnungen der Seite. Die Pfade stammen aus sse_case_outline. Die sichtbare Seite und der Fall bleiben unveraendert. " +
+      "und Warnungen der Seite, dazu die Notiz der Seite (note). Die Pfade stammen aus sse_case_outline. Die sichtbare Seite und der Fall bleiben unveraendert. " +
       "Nicht verfuegbare Seiten liefern not-found, Uebermittlungsbereiche blocked. Zum Aendern die Seite mit sse_goto und " +
       "casePath oeffnen und die Schreibwerkzeuge verwenden. Erfordert das Qt-Backend.",
   });
@@ -143,6 +143,17 @@ export function registerDesktopTools(registry: McpRegistry): void {
       "eine Programmfunktion (command). Das Prueferfenster wird nicht geoeffnet und keine Pruefung gestartet; die sichtbare " +
       "Seite und der Fall bleiben unveraendert. gesperrt=true kennzeichnet Ziele in Uebermittlungsbereichen. " +
       "Erfordert das Qt-Backend.",
+  });
+
+  registerApiTool("sse_case_note_set", {
+    title: "Notiz der offenen Seite setzen",
+    description: "Setzt, aendert oder entfernt die Notiz der gerade offenen Seite, so wie der Mensch es im Notizfenster des Programms " +
+      "tut, aber ohne Tastatur und Maus: Das Programm oeffnet sein Notizfenster, uebernimmt den Text in den Fall und schliesst das " +
+      "Fenster wieder. casePath muss die offene Seite nennen (sonst zuerst sse_goto mit casePath). Ein leerer Text entfernt die Notiz. " +
+      "Das Ergebnis nennt die Notiz laut Datenmodell (note), die vorige (previous) und changed; bei gleichem Text geschieht nichts. " +
+      "Ist das Notizfenster schon offen, wird nichts geschrieben (dialog-open), weil es ungesendeten Text enthalten kann. " +
+      "Der Fall gilt danach als geaendert; gespeichert wird erst mit sse_save. Notizen zeigt sse_case_outline (note, withNote), " +
+      "ihren Text sse_case_read. Seiten in Uebermittlungsbereichen bleiben gesperrt. Erfordert das Qt-Backend.",
   });
 
   registerApiTool("sse_case_changes", {

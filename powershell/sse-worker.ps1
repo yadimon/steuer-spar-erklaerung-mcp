@@ -13372,7 +13372,7 @@ $experimentalProfileVerificationOps = @(
 )
 $buildDriftBlockedOps = @(
   'position_create',
-  'case_create', 'checker_run', 'click', 'click_point', 'combo_select', 'dialog_answer',
+  'case_create', 'case_note_set', 'checker_run', 'click', 'click_point', 'combo_select', 'dialog_answer',
   'file_dialog_select', 'fill_fields', 'goto', 'menu_click', 'save', 'save_as', 'set_value',
   'receipt_manager_action', 'receipt_manager_bulk_upsert', 'receipt_manager_classification_options', 'receipt_manager_classify',
   'receipt_manager_delete', 'receipt_manager_import', 'receipt_manager_link', 'receipt_manager_read', 'receipt_manager_update',

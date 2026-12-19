@@ -3,6 +3,7 @@ import {
   SSE_START_MODE,
   CASE_PAGE_PATH,
   CASE_SEARCH_TEXT,
+  CASE_NOTE_TEXT,
   CASE_REF,
   BACKUP_REF,
   RESULT_REF,
@@ -34,6 +35,7 @@ export const SSE_MCP_DESKTOP_SCHEMAS = {
   "sse_case_outline": z.object({
     under: CASE_PAGE_PATH.optional().describe("Nur diese Seite und ihre Unterseiten, als Pfad aus einer frueheren Gliederung"),
     withData: z.boolean().optional().describe("true: nur Seiten, die laut Programm Daten enthalten"),
+    withNote: z.boolean().optional().describe("true: nur Seiten, die eine Notiz tragen"),
     text: CASE_SEARCH_TEXT.optional().describe(
       "Nur Seiten, auf denen dieser Text steht: in einer Beschriftung oder in einem eingetragenen Wert. Gross-/Kleinschreibung ist egal",
     ),
@@ -45,6 +47,11 @@ export const SSE_MCP_DESKTOP_SCHEMAS = {
   }).strict(),
   "sse_case_checker": z.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
   "sse_case_changes": z.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
+  "sse_case_note_set": z.object({
+    casePath: CASE_PAGE_PATH.describe("Pfad der offenen Seite aus sse_case_outline; eine andere Seite zuerst mit sse_goto und casePath oeffnen"),
+    text: CASE_NOTE_TEXT.describe("Neuer Notiztext im Zeichensatz des Programms (Windows-1252), Zeilen mit Zeilenvorschub; leer entfernt die Notiz"),
+    hwnd: WINDOW_HANDLE.optional(),
+  }).strict(),
   "sse_positions": z.object({
     aktion: z.literal("list").optional().describe("Vorgabe und einzig zugelassene Aktion: 'list'"),
     hwnd: WINDOW_HANDLE.optional(),

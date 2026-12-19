@@ -250,6 +250,12 @@ export const UTILITY_OPERATION_RESULT_FIELDS = {
     count: OPTIONAL_NON_NEGATIVE_NUMBER,
     messages: OPTIONAL_ARRAY,
   },
+  case_note_set: {
+    path: OPTIONAL_STRING,
+    changed: OPTIONAL_BOOLEAN,
+    note: OPTIONAL_STRING,
+    previous: OPTIONAL_STRING,
+  },
   case_changes: {
     canUndo: OPTIONAL_BOOLEAN,
     canRedo: OPTIONAL_BOOLEAN,

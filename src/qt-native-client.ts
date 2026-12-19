@@ -32,8 +32,10 @@ interface PendingRequest {
  */
 export class QtNativeClient {
   private extensions = Object.freeze({ checkerCard: false, menuTrigger: false, csvExport: false, exportFolder: false, saveAs: false,
-    webLink: false, exportLink: false, caseModel: false, caseGoto: false, caseInsight: false, caseText: false, caseSummary: false } as { checkerCard: boolean; menuTrigger: boolean; csvExport: boolean;
-    exportFolder: boolean; saveAs: boolean; webLink: boolean; exportLink: boolean; caseModel: boolean; caseGoto: boolean; caseInsight: boolean; caseText: boolean; caseSummary: boolean });
+    webLink: false, exportLink: false, caseModel: false, caseGoto: false, caseInsight: false, caseText: false, caseSummary: false,
+    caseNote: false } as { checkerCard: boolean; menuTrigger: boolean; csvExport: boolean; exportFolder: boolean; saveAs: boolean;
+    webLink: boolean; exportLink: boolean; caseModel: boolean; caseGoto: boolean; caseInsight: boolean; caseText: boolean;
+    caseSummary: boolean; caseNote: boolean });
   get extensionsAvailable() { return this.extensions; }
 
   private nextId = 0;
@@ -118,8 +120,9 @@ export class QtNativeClient {
         caseModel: offered?.caseModelProtocol === 1,
         caseGoto: offered?.caseModelProtocol === 1 && offered?.caseGotoProtocol === 1,
         caseInsight: offered?.caseModelProtocol === 1 && offered?.caseInsightProtocol === 1,
-        caseText: offered?.caseModelProtocol === 1 && offered?.caseTextProtocol === 1,
-        caseSummary: offered?.caseModelProtocol === 1 && offered?.caseSummaryProtocol === 1 });
+        caseText: offered?.caseModelProtocol === 1 && offered?.caseTextProtocol === 2,
+        caseSummary: offered?.caseModelProtocol === 1 && offered?.caseSummaryProtocol === 1,
+        caseNote: offered?.caseModelProtocol === 1 && offered?.caseNoteProtocol === 1 });
       return this;
     } catch (error) {
       this.close();

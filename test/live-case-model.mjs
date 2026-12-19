@@ -1,7 +1,7 @@
 /**
  * Fallmodell am echten Programm: Gliederung, Lesen ohne Hinspringen, eine
- * ungespeicherte Tabellenzeile, die Textsuche, die Rueckgaengig-Liste und die
- * Pruefhinweise.
+ * Seitennotiz, eine ungespeicherte Tabellenzeile, die Textsuche, die
+ * Rueckgaengig-Liste und die Pruefhinweise.
  *
  * Die Reise haelt jede Aussage des Modells gegen einen unabhaengigen Leseweg:
  * die offene Seite, die sichtbare Tabelle, die Ueberschrift des Fensters und
@@ -146,6 +146,46 @@ try {
   assert.deepEqual([afterReads.heading, afterReads.ungespeichert], [startHeading, false],
     "Lesen aus dem Modell blaettert nicht und veraendert den Fall nicht.");
 
+  // A page note: the program's own note window takes it without keyboard or mouse; the model shows it at once.
+  const NOTE = `Beleg nachreichen ${token.slice(0, 8)}\n\tzweite Zeile – „geprüft“ 12,50 €`;
+  const elsewhere = topLevel.find(page => page.path !== away.path);
+  assert.deepEqual([outline.pages.filter(page => page.note), summary.notes], [[], 0], "Der Musterfall traegt keine Notizen.");
+  // A note belongs to the open page; other pages, transmission areas and unknown pages are refused untouched.
+  await refused("case_note_set", { hwnd, casePath: away.path, text: NOTE }, "precondition-failed");
+  await call("goto", { hwnd, casePath: away.path });
+  await refused("case_note_set", { hwnd, casePath: elsewhere.path, text: NOTE }, "precondition-failed");
+  await refused("case_note_set", { hwnd, casePath: outline.pages.find(page => page.gesperrt).path, text: NOTE }, "blocked");
+  await refused("case_note_set", { hwnd, casePath: "/.tdlNoSuchPageInAnyCase", text: NOTE }, "not-found");
+  assert.equal((await call("case_outline", { hwnd, withNote: true })).count, 0, "Eine Ablehnung hinterlaesst keine Notiz.");
+  const noted = await call("case_note_set", { hwnd, casePath: away.path, text: NOTE });
+  assert.deepEqual([noted.backend, noted.path, noted.changed, noted.note, "previous" in noted, noted.physicalInputUsed],
+    ["qt", away.path, true, NOTE, false, false]);
+  const afterNote = await call("ui_state", { hwnd });
+  assert.deepEqual([afterNote.heading, afterNote.ungespeichert], [away.caption, true], "Die Notiz aendert den Fall, nicht die Seite.");
+  const marked = await call("case_outline", { hwnd, withNote: true });
+  assert.deepEqual([marked.total, marked.pages.map(page => [page.path, page.note]), marked.summary.notes], [outline.total, [[away.path, true]], 1]);
+  assert.deepEqual((await call("case_outline", { hwnd })).pages.filter(page => page.note).map(page => page.path), [away.path]);
+  const annotated = await call("case_read", { hwnd, paths: [away.path, elsewhere.path] });
+  assert.deepEqual(annotated.pages.map(page => page.note), [NOTE, undefined]);
+  assert.deepEqual(annotated.pages[0].fields, away.fields, "Die Notiz aendert die Felder der Seite nicht.");
+  // The same text again changes nothing; another text names the one it replaces.
+  const repeated = await call("case_note_set", { hwnd, casePath: away.path, text: NOTE });
+  assert.deepEqual([repeated.changed, repeated.note, "previous" in repeated], [false, NOTE, false]);
+  const revised = await call("case_note_set", { hwnd, casePath: away.path, text: "Erledigt" });
+  assert.deepEqual([revised.changed, revised.note, revised.previous], [true, "Erledigt", NOTE]);
+  // From another page the note is still read, and it does not follow the window there.
+  await call("goto", { hwnd, casePath: elsewhere.path });
+  assert.deepEqual((await call("case_read", { hwnd, paths: [away.path, elsewhere.path] })).pages.map(page => page.note), ["Erledigt", undefined]);
+  // An empty text removes the note again.
+  await call("goto", { hwnd, casePath: away.path });
+  const cleared = await call("case_note_set", { hwnd, casePath: away.path, text: "" });
+  assert.deepEqual([cleared.changed, "note" in cleared, cleared.previous], [true, false, "Erledigt"]);
+  const bare = await call("case_outline", { hwnd, withNote: true });
+  assert.deepEqual([bare.count, bare.pages, bare.summary.notes], [0, [], 0]);
+  assert.equal("note" in (await call("case_read", { hwnd, paths: [away.path] })).pages[0], false);
+  // Notes are no steps of the program's undo list.
+  assert.equal((await call("case_changes", { hwnd })).count, 0);
+
   // The open table page: the model and the visible grid show the same rows.
   assert.equal((await call("goto", { hwnd, name: tableHeading, useSearch: true, maxSteps: 200 })).erreicht, true);
   const tablePath = (await call("case_outline", { hwnd })).current;
@@ -206,8 +246,8 @@ try {
   assert.equal(grown.rows.at(-1).values[grown.columns.findIndex(column => column.caption === amountColumn)], ADDED_AMOUNT);
   // The search finds the unsaved text on exactly the page that holds it, without going there.
   assert.deepEqual((await call("case_outline", { hwnd, text: ADDED_TEXT })).pages.map(page => page.path), [tablePath]);
-  const afterWrite = await call("ui_state", { hwnd });
-  assert.deepEqual([afterWrite.heading, afterWrite.ungespeichert], [away.caption, true]);
+  // The note above already marked the case as changed; that the row was written is shown by the undo list below.
+  assert.equal((await call("ui_state", { hwnd })).heading, away.caption);
   // The program's undo list names the new row: its page and the cell that was written.
   const logged = await call("case_changes", { hwnd });
   assert.deepEqual([logged.canUndo, logged.canRedo, logged.redoCount, logged.changes.length], [true, false, 0, logged.count]);
@@ -288,5 +328,5 @@ try {
 }
 assert.deepEqual([primaryFailure, ...finalFailures].filter(Boolean).map(error => error.message), [],
   "Die Reise durch das Fallmodell ist gescheitert.");
-process.stdout.write("Fallmodell: Gliederung, Lesen ohne Hinspringen, ungespeicherte Zeile, Textsuche, Rueckgaengig-Liste, Pruefhinweise und " +
+process.stdout.write("Fallmodell: Gliederung, Lesen ohne Hinspringen, Seitennotiz, ungespeicherte Zeile, Textsuche, Rueckgaengig-Liste, Pruefhinweise und " +
   `jede freie Seite ueber ihren Pfad bestanden (${calls} API-Aufrufe).\n`);

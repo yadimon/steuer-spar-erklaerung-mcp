@@ -1830,6 +1830,16 @@
         "fields": {}
       }
     },
+    "case_note_set": {
+      "offline": {
+        "profiles": [],
+        "fields": {}
+      },
+      "live": {
+        "profiles": [],
+        "fields": {}
+      }
+    },
     "case_outline": {
       "offline": {
         "profiles": [],

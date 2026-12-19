@@ -76,6 +76,7 @@ var init_api_contract = __esm({
       "case_changes",
       "case_checker",
       "case_hash",
+      "case_note_set",
       "case_outline",
       "case_read",
       "center_cases",
@@ -20802,7 +20803,7 @@ var init_api_transport_failure = __esm({
 });
 
 // src/operation-schema-primitives.ts
-var SSE_START_MODES, SSE_CLICK_PATTERNS, SSE_API_CLICK_PATTERNS, SSE_DIALOG_BUTTONS, SSE_START_MODE, WINDOWS_DEVICE_SEGMENT, RESOURCE_PATH, PRODUCT_LETTER_NAME, PRODUCT_LETTER_FILENAME, PRODUCT_LETTER_REF, RESOURCE_REF, CASE_REF, CASE_COPY_TARGET_REF, RESULT_REF, WORKSPACE_REF, TEXT_WRITE_REF, BACKUP_REF, BARE_RESOURCE_REF, VERIFY_SOURCE_REF, SHA256, SSE_OPERATION_LIMITS, WINDOW_HANDLE, PROCESS_ID, UI_WAIT_MS, UI_OCCURRENCE, UI_COORDINATE, CASE_PAGE_PATH, CASE_SEARCH_TEXT, GOTO_MAX_STEPS, TABLE_MAX_ROWS, SNAPSHOT_MAX_NODES, USTVA_PERIOD_KEY;
+var SSE_START_MODES, SSE_CLICK_PATTERNS, SSE_API_CLICK_PATTERNS, SSE_DIALOG_BUTTONS, SSE_START_MODE, WINDOWS_DEVICE_SEGMENT, RESOURCE_PATH, PRODUCT_LETTER_NAME, PRODUCT_LETTER_FILENAME, PRODUCT_LETTER_REF, RESOURCE_REF, CASE_REF, CASE_COPY_TARGET_REF, RESULT_REF, WORKSPACE_REF, TEXT_WRITE_REF, BACKUP_REF, BARE_RESOURCE_REF, VERIFY_SOURCE_REF, SHA256, SSE_OPERATION_LIMITS, WINDOW_HANDLE, PROCESS_ID, UI_WAIT_MS, UI_OCCURRENCE, UI_COORDINATE, CASE_PAGE_PATH, CASE_SEARCH_TEXT, CASE_NOTE_TEXT, GOTO_MAX_STEPS, TABLE_MAX_ROWS, SNAPSHOT_MAX_NODES, USTVA_PERIOD_KEY;
 var init_operation_schema_primitives = __esm({
   "src/operation-schema-primitives.ts"() {
     "use strict";
@@ -20905,6 +20906,7 @@ var init_operation_schema_primitives = __esm({
     UI_COORDINATE = external_exports.number().int("Koordinate muss eine ganze Zahl sein.").min(-SSE_OPERATION_LIMITS.coordinateAbsolute).max(SSE_OPERATION_LIMITS.coordinateAbsolute).describe("Absolute virtuelle Windows-Bildschirmkoordinate");
     CASE_PAGE_PATH = external_exports.string().max(512).regex(/^(?:@\([01]\))?\/\.[\x21-\x7e]{1,506}$/u, "Seitenpfad des Fallmodells erwartet");
     CASE_SEARCH_TEXT = external_exports.string().min(2).max(100).regex(/^[^\s\p{Cc}][^\p{Cc}]*[^\s\p{Cc}]$/u, "Eine Zeile ohne Steuerzeichen und ohne Rand-Leerraum erwartet");
+    CASE_NOTE_TEXT = external_exports.string().max(4e3).regex(/^(?:[^\p{Cc}]|[\n\t])*$/u, "Text ohne Steuerzeichen ausser Zeilenvorschub und Tabulator erwartet");
     GOTO_MAX_STEPS = external_exports.number().int("maxSteps muss eine ganze Zahl sein.").min(1).max(SSE_OPERATION_LIMITS.gotoSteps).describe("Harte Obergrenze der Navigationsschritte");
     TABLE_MAX_ROWS = external_exports.number().int("maxRows muss eine ganze Zahl sein.").min(1).max(SSE_OPERATION_LIMITS.tableRows).describe("Harte Obergrenze der zu lesenden Tabellenzeilen");
     SNAPSHOT_MAX_NODES = external_exports.number().int("maxNodes muss eine ganze Zahl sein.").min(1).max(SSE_OPERATION_LIMITS.snapshotNodes).describe("Harte Obergrenze der UIA-Knoten im Snapshot");
@@ -21008,6 +21010,7 @@ var init_mcp_schemas_desktop = __esm({
       "sse_case_outline": external_exports.object({
         under: CASE_PAGE_PATH.optional().describe("Nur diese Seite und ihre Unterseiten, als Pfad aus einer frueheren Gliederung"),
         withData: external_exports.boolean().optional().describe("true: nur Seiten, die laut Programm Daten enthalten"),
+        withNote: external_exports.boolean().optional().describe("true: nur Seiten, die eine Notiz tragen"),
         text: CASE_SEARCH_TEXT.optional().describe(
           "Nur Seiten, auf denen dieser Text steht: in einer Beschriftung oder in einem eingetragenen Wert. Gross-/Kleinschreibung ist egal"
         ),
@@ -21019,6 +21022,11 @@ var init_mcp_schemas_desktop = __esm({
       }).strict(),
       "sse_case_checker": external_exports.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
       "sse_case_changes": external_exports.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
+      "sse_case_note_set": external_exports.object({
+        casePath: CASE_PAGE_PATH.describe("Pfad der offenen Seite aus sse_case_outline; eine andere Seite zuerst mit sse_goto und casePath oeffnen"),
+        text: CASE_NOTE_TEXT.describe("Neuer Notiztext im Zeichensatz des Programms (Windows-1252), Zeilen mit Zeilenvorschub; leer entfernt die Notiz"),
+        hwnd: WINDOW_HANDLE.optional()
+      }).strict(),
       "sse_positions": external_exports.object({
         aktion: external_exports.literal("list").optional().describe("Vorgabe und einzig zugelassene Aktion: 'list'"),
         hwnd: WINDOW_HANDLE.optional()
@@ -22399,6 +22407,7 @@ var init_operation_catalog = __esm({
       "sse_case_outline": "case_outline",
       "sse_case_read": "case_read",
       "sse_case_checker": "case_checker",
+      "sse_case_note_set": "case_note_set",
       "sse_case_changes": "case_changes",
       "sse_save": "save",
       "sse_file_dialog_select": "file_dialog_select",
@@ -23595,6 +23604,12 @@ var init_result_utility_fields = __esm({
         stateMessage: OPTIONAL_STRING,
         count: OPTIONAL_NON_NEGATIVE_NUMBER,
         messages: OPTIONAL_ARRAY
+      },
+      case_note_set: {
+        path: OPTIONAL_STRING,
+        changed: OPTIONAL_BOOLEAN,
+        note: OPTIONAL_STRING,
+        previous: OPTIONAL_STRING
       },
       case_changes: {
         canUndo: OPTIONAL_BOOLEAN,
@@ -43495,6 +43510,7 @@ var init_operation_traits = __esm({
       "position_create",
       "archive_cases",
       "case_create",
+      "case_note_set",
       "click",
       "click_point",
       "close",
@@ -44187,15 +44203,19 @@ function registerDesktopTools(registry2) {
   );
   registerApiTool("sse_case_outline", {
     title: "Gliederung des Falls lesen",
-    description: "Liest die vollstaendige Gliederung des geoeffneten Falls aus dem Datenmodell des Programms: jede verfuegbare Seite mit Pfad (fuer sse_case_read und als casePath fuer sse_goto), Titel, navigationPath, Art (page, list, entry, summary), Inhaltstyp und ob sie Daten enthaelt. Es wird nichts angeklickt oder aufgeklappt; die sichtbare Seite bleibt stehen. current nennt die gerade offene Seite. summary nennt die Zaehler der Fortschrittsanzeige des Programms: Abschnitte und davon besuchte, Fehler, Warnungen und Hinweise des Pruefers, Notizen, als unfertig Markiertes und Stellen mit Altdaten. Mit text sucht das Programm selbst im ganzen Fall und liefert nur die Seiten, auf denen der Text als Beschriftung oder eingetragener Wert steht, etwa ein Name oder ein Betrag in der Schreibweise des Programms (1.234,56). gesperrt=true kennzeichnet Uebermittlungsbereiche, die gesperrt bleiben. Erfordert das Qt-Backend."
+    description: "Liest die vollstaendige Gliederung des geoeffneten Falls aus dem Datenmodell des Programms: jede verfuegbare Seite mit Pfad (fuer sse_case_read und als casePath fuer sse_goto), Titel, navigationPath, Art (page, list, entry, summary), Inhaltstyp, ob sie Daten enthaelt und ob sie eine Notiz traegt (note, Filter withNote). Es wird nichts angeklickt oder aufgeklappt; die sichtbare Seite bleibt stehen. current nennt die gerade offene Seite. summary nennt die Zaehler der Fortschrittsanzeige des Programms: Abschnitte und davon besuchte, Fehler, Warnungen und Hinweise des Pruefers, Notizen, als unfertig Markiertes und Stellen mit Altdaten. Mit text sucht das Programm selbst im ganzen Fall und liefert nur die Seiten, auf denen der Text als Beschriftung oder eingetragener Wert steht, etwa ein Name oder ein Betrag in der Schreibweise des Programms (1.234,56). gesperrt=true kennzeichnet Uebermittlungsbereiche, die gesperrt bleiben. Erfordert das Qt-Backend."
   });
   registerApiTool("sse_case_read", {
     title: "Seiten des Falls ohne Navigation lesen",
-    description: "Liest 1 bis 20 Seiten des geoeffneten Falls direkt aus dem Datenmodell des Programms, ohne sie zu oeffnen: Eingabefelder mit Beschriftung, Wert, Auswahlliste und Schreibbarkeit, Tabellen mit allen Zeilen, Verweise auf Unterseiten und Warnungen der Seite. Die Pfade stammen aus sse_case_outline. Die sichtbare Seite und der Fall bleiben unveraendert. Nicht verfuegbare Seiten liefern not-found, Uebermittlungsbereiche blocked. Zum Aendern die Seite mit sse_goto und casePath oeffnen und die Schreibwerkzeuge verwenden. Erfordert das Qt-Backend."
+    description: "Liest 1 bis 20 Seiten des geoeffneten Falls direkt aus dem Datenmodell des Programms, ohne sie zu oeffnen: Eingabefelder mit Beschriftung, Wert, Auswahlliste und Schreibbarkeit, Tabellen mit allen Zeilen, Verweise auf Unterseiten und Warnungen der Seite, dazu die Notiz der Seite (note). Die Pfade stammen aus sse_case_outline. Die sichtbare Seite und der Fall bleiben unveraendert. Nicht verfuegbare Seiten liefern not-found, Uebermittlungsbereiche blocked. Zum Aendern die Seite mit sse_goto und casePath oeffnen und die Schreibwerkzeuge verwenden. Erfordert das Qt-Backend."
   });
   registerApiTool("sse_case_checker", {
     title: "Pruefhinweise des Falls lesen",
     description: "Liest die Hinweise, die der Steuerpruefer des Programms fuer den geoeffneten Fall bereithaelt, direkt aus dem Datenmodell: Warnungen und Tipps mit vollem Text, Art (warning, info), ob sie als gelesen gelten, und ihren Zielen. Ein Ziel nennt eine Seite (path als casePath fuer sse_goto oder fuer sse_case_read, mit navigationPath), ein Feld oder eine Programmfunktion (command). Das Prueferfenster wird nicht geoeffnet und keine Pruefung gestartet; die sichtbare Seite und der Fall bleiben unveraendert. gesperrt=true kennzeichnet Ziele in Uebermittlungsbereichen. Erfordert das Qt-Backend."
+  });
+  registerApiTool("sse_case_note_set", {
+    title: "Notiz der offenen Seite setzen",
+    description: "Setzt, aendert oder entfernt die Notiz der gerade offenen Seite, so wie der Mensch es im Notizfenster des Programms tut, aber ohne Tastatur und Maus: Das Programm oeffnet sein Notizfenster, uebernimmt den Text in den Fall und schliesst das Fenster wieder. casePath muss die offene Seite nennen (sonst zuerst sse_goto mit casePath). Ein leerer Text entfernt die Notiz. Das Ergebnis nennt die Notiz laut Datenmodell (note), die vorige (previous) und changed; bei gleichem Text geschieht nichts. Ist das Notizfenster schon offen, wird nichts geschrieben (dialog-open), weil es ungesendeten Text enthalten kann. Der Fall gilt danach als geaendert; gespeichert wird erst mit sse_save. Notizen zeigt sse_case_outline (note, withNote), ihren Text sse_case_read. Seiten in Uebermittlungsbereichen bleiben gesperrt. Erfordert das Qt-Backend."
   });
   registerApiTool("sse_case_changes", {
     title: "Rueckgaengig-Liste des Falls lesen",

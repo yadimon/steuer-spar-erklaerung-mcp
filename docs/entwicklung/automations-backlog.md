@@ -8,7 +8,7 @@ Nachweis. Vorhandene Mechanismen werden erweitert; ihre Bindungs- und
 
 ## Aktueller Umsetzungsstand
 
-Die [Native-Matrix](../NATIVE-COVERAGE.md) führt jede der 107 Operationen.
+Die [Native-Matrix](../NATIVE-COVERAGE.md) führt jede der 108 Operationen.
 Die dort als **Qt optional** markierten Operationen haben einen direkten
 Qt-Pfad für die jeweils aufgeführten Varianten. Die folgende Bilanz ergänzt die Aufgaben. Vorhandene
 Teilmechanismen erfüllen nicht automatisch deren gesamten Abnahmevertrag.
@@ -42,6 +42,11 @@ Diese vollständigen Abnahmen bleiben offen. Die vorhandenen Qt-Pfade für
 Felder, Tabellen und Speichern sind auf geprüfte Varianten begrenzt.
 Sechs Belegpfade benötigen eine interne Testfreigabe. Handlerzahl und
 Offline-Verträge ersetzen keinen vollständigen nativen Produktlauf.
+
+Weitere am Programm beobachtete, noch nicht angebundene Wege des Fallmodells
+(Dateizustand, Erläuterungen, Zustände je Seite, Markieren als fertig,
+einzelne Programmbefehle) führt
+[NATIVE-QT.md](../NATIVE-QT.md#bekannte-noch-nicht-angebundene-wege).
 
 ## Priorität 1: Tabellen und Belege
 

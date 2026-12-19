@@ -18,13 +18,13 @@
     },
     {
       "path": "dist/api.js",
-      "sha256": "77fddd1e60bc27713c738114dd819cf116298313d702b3cf7c8458e4ecb0bf7e",
-      "size": 2368078
+      "sha256": "cdb9591f83c2ae81c06cc69785483aa90ae180ff325588ac49b3b4e0c43687b2",
+      "size": 2377302
     },
     {
       "path": "dist/mcp.js",
-      "sha256": "45d034d12ca2431b4b335fd7c633fd2141e32be24be6fb9810a57c2a5a22a6b4",
-      "size": 1841063
+      "sha256": "6eceaed3ff4bd5d2822d7e30cca5259521b7e956807200303563ee83a4180b9c",
+      "size": 1843046
     },
     {
       "path": "powershell/akad-parser.ps1",
@@ -103,8 +103,8 @@
     },
     {
       "path": "powershell/sse-worker.ps1",
-      "sha256": "43d5826a3793e5a3cad5872bc9247d39bf82fa45b96c867caf9560859caf1590",
-      "size": 1723242
+      "sha256": "7f5ab7e32d61ca5edd65a3fa51e9b2be03d59a5bf14ef61db10d567d8ef4ba6d",
+      "size": 1723259
     },
     {
       "path": "powershell/structure-binding.ps1",

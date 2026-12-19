@@ -106,7 +106,7 @@ Arbeitskopie, Vorher-/Nachher-Readback und getrennte reale Evidenz.
 | `npm run test:live-income-positions` | Erzeugt einen eigenen Gewinn-Erfassungsfall und prüft vollständige Positionsinventare, Anlage, Ablehnungen und Save/Reopen; unterstütztes Produktprofil und freie sichtbare Sitzung nötig |
 | `npm run test:live-goto-search` | Prüft den ersten Suchsprung in drei frisch gestarteten Hersteller-Musterfallkopien, Rücksprünge und Prüfer-Konsistenz; Profil 2025, freie sichtbare Sitzung und eine geschlossene SSE nötig |
 | `npm run test:live-tax-knowledge` | Eigene kompatible Musterfallkopie, `SSE_KNOWLEDGE_SOURCE_FILE`, Testordner außerhalb des Repositorys und freie sichtbare Sitzung; Details unter [VERIFIKATION.md](docs/VERIFIKATION.md) |
-| `npm run perf:api-mega` | Opt-in Reise durch das installierte Produkt; dieselben Voraussetzungen für Sitzung und Wegwerfdaten wie bei Live-Tests |
+| `npm run perf:api-mega` | Opt-in Reise durch das installierte Produkt; dieselben Voraussetzungen für Sitzung und Wegwerfdaten wie bei Live-Tests, dazu die native Laufzeit über `SSE_TEST_NATIVE_PACKAGE` und `SSE_TEST_NATIVE_MANIFEST_SHA256` |
 | `npm run check` | Release-Gate mit vollständiger Offline-Suite, installierter Produktidentität und Paketprüfungen |
 
 Das Inventar beschreibt die Planung; es gibt keine zusätzliche Erlaubnis zur

@@ -92,7 +92,7 @@ for (const entry of MEGA_OPERATION_CATALOG) {
   assert(!byOperation.has(entry.operation), `${entry.operation}: doppelte Katalogzeile.`);
   byOperation.set(entry.operation, entry);
 }
-assert.equal(MEGA_OPERATION_CATALOG.length, 107, "Der aktuelle API-Katalog umfasst 107 Operationen.");
+assert.equal(MEGA_OPERATION_CATALOG.length, 108, "Der aktuelle API-Katalog umfasst 108 Operationen.");
 assert.deepEqual([...byOperation.keys()].sort(), [...SSE_API_OPERATIONS].sort(),
   "Jede aktuelle API-Operation braucht genau eine Mega-Klassifikation.");
 assert(MEGA_OPERATION_CATALOG.some((entry) => entry.classification !== "covered"),
@@ -102,15 +102,27 @@ assert.equal(byOperation.get("positions").subclassification, "dedicated-position
 const incomePositionSource = readFileSync("test/live-income-positions.mjs", "utf8");
 assert.match(incomePositionSource, /call\("positions"/u);
 assert.match(incomePositionSource, /call\("position_create"/u);
-for (const operation of ["case_outline", "case_read", "case_checker", "case_changes"]) {
-  assert.equal(byOperation.get(operation).classification, "safely-skipped-read-only");
-  assert.equal(byOperation.get(operation).subclassification, "qt-only-case-model");
+// The case model exists only with the Qt backend; the journey covers it and therefore demands the native runtime.
+for (const operation of ["case_outline", "case_read", "case_checker", "case_changes", "case_note_set"]) {
+  assert.equal(byOperation.get(operation).classification, "covered");
 }
+const megaJourneySource = readFileSync("test/live-api-mega-journey.mjs", "utf8");
+assert.match(megaJourneySource, /assert\(process\.env\.SSE_TEST_NATIVE_PACKAGE,/u, "The mega journey must demand the native runtime it proves.");
+assert.match(readFileSync("test/run-live-api-mega.mjs", "utf8"), /assert\(process\.env\.SSE_TEST_NATIVE_PACKAGE,/u,
+  "The mega runner must refuse to start without the native runtime.");
+const caseModelPhase = megaJourneySource.indexOf('await phase("case-model"');
+const persistedNotePhase = megaJourneySource.indexOf('await phase("case-note-persisted"');
+assert(megaJourneySource.indexOf('await phase("launch-and-reads"') < caseModelPhase
+  && caseModelPhase < megaJourneySource.indexOf('await phase("table-and-persistence"')
+  && megaJourneySource.indexOf('await phase("table-and-persistence"') < persistedNotePhase
+  && persistedNotePhase < megaJourneySource.indexOf('await phase("ustva"'),
+"The note is written before the saving phase and read back after the reopen.");
 const caseModelSource = readFileSync("test/live-case-model.mjs", "utf8");
 assert.match(caseModelSource, /call\("case_outline"/u);
 assert.match(caseModelSource, /call\("case_read"/u);
 assert.match(caseModelSource, /call\("case_checker"/u);
 assert.match(caseModelSource, /call\("case_changes"/u);
+assert.match(caseModelSource, /call\("case_note_set"/u);
 assert.match(caseModelSource, /call\("goto", \{ hwnd, casePath: page\.path \}\)/u, "The journey must open every offered page by its model path.");
 assert.match(caseModelSource, /SSE_TEST_NATIVE_PACKAGE/u, "The case-model journey must demand the native runtime it proves.");
 const liveSuiteSource = readFileSync("test/run-live-suite.mjs", "utf8");

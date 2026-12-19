@@ -518,7 +518,7 @@ produktfreie Testgrenzen; diese Regressionen ersetzen keine reale Abnahme.
 ## Live-Abdeckung
 
 Der maßgebliche Stand steht maschinenlesbar in `test/operation-coverage.json`;
-ein Vertragstest hält dieses Dokument dagegen. Dort stehen 101 der 107
+ein Vertragstest hält dieses Dokument dagegen. Dort stehen 102 der 108
 Operationen als live-funktional.
 
 Sechzehn Ledger-Einträge verwenden einen übernommenen separaten Nachweis statt
@@ -528,8 +528,9 @@ auf dem Fehlerpfad belegt. `receipt_manager_update` gehört dagegen zum regulär
 Live-Nachweis. Ein übernommener Eintrag beweist keinen erneuten Lauf auf dem
 aktuellen Quellstand.
 
-Vier weitere Einträge tragen den Nachweis `qt-nativ`: `case_outline`,
-`case_read`, `case_checker` und `case_changes` gibt es nur mit dem Qt-Backend. Die Live-Trace-Prüfung zählt Läufe
+Fünf weitere Einträge tragen den Nachweis `qt-nativ`: `case_outline`,
+`case_read`, `case_checker`, `case_changes` und `case_note_set` gibt es nur
+mit dem Qt-Backend. Die Live-Trace-Prüfung zählt Läufe
 mit dem Worker und kann sie deshalb nicht führen. Ihr Nachweis ist die eigene
 Reise `npm run test:live-case-model` gegen die Qt-Brücke. Sie liest die
 Gliederung des offiziellen Musterfalls, vergleicht Felder und Tabellenzeilen
@@ -544,6 +545,12 @@ Die Rückgängig-Liste ist vorher leer und nennt danach Seite und Zelle dieser
 Zeile. Die Prüfhinweise des Modells stimmen in Anzahl, Art und Titeln mit dem
 Prüferfenster des Programms überein, und ihre Seitenziele stehen in der
 Gliederung.
+Eine Notiz wird an der offenen Seite gesetzt, geändert und wieder entfernt.
+Gliederung, Notizzähler und `case_read` zeigen jeden Stand, auch von einer
+anderen Seite aus; der Fall gilt danach als geändert, die Rückgängig-Liste
+bleibt leer. Eine Notiz für eine nicht offene Seite, für einen
+Übermittlungsbereich oder für eine unbekannte Seite wird abgelehnt und
+hinterlässt nichts.
 Übermittlungsbereiche und unbekannte Seiten werden abgelehnt. Die Kopie wird
 nie gespeichert und bleibt byteidentisch. Der Ledger-Vertrag lässt diesen
 Nachweis nur für Operationen ohne Worker-Weg und nur als bestandene Reise zu.
@@ -559,7 +566,7 @@ weiterhin nur als Fehlerpfad. Die Einteilung stammt aus
 `test/operation-coverage-contract.mjs` und darf nicht als Erfolg jeder Mutation
 gelesen werden.
 
-Noch 6 der 107 Operationen sind nicht live-funktional belegt.
+Noch 6 der 108 Operationen sind nicht live-funktional belegt.
 Diese Bilanz bezieht sich auf den aggregierten Release-Snapshot und ersetzt
 keinen erneuten Nachweis pro Paketversion, Backend und API-/MCP-Zugang.
 
@@ -630,9 +637,9 @@ Mutationen. Ein fehlgeschlagener Lauf bleibt ein fehlgeschlagener Live-Nachweis.
 
 ## Native-Integration getrennt zählen
 
-Die [Native-Matrix](NATIVE-COVERAGE.md) führt die 107 Operationen getrennt
-vom historischen Live-Stand. 71 haben einen Qt-Pfad, davon 62 im normalen
-Betrieb und neun ausschließlich mit interner Testfreigabe. 37 sind im
+Die [Native-Matrix](NATIVE-COVERAGE.md) führt die 108 Operationen getrennt
+vom historischen Live-Stand. 72 haben einen Qt-Pfad, davon 63 im normalen
+Betrieb und neun ausschließlich mit interner Testfreigabe. 38 sind im
 Qt-Executor registriert, 34 weitere nutzen Qt für bestimmte Profile oder
 Abläufe. Zehn zusätzliche Operationen unterstützen den Windows-Helfer.
 `dialog_list` zählt trotz zweier nativer Varianten nur bei Qt.
@@ -820,12 +827,17 @@ aus und meldet die Gesamtzeit sowie die Zeit je Aufruf. Wer eine Änderung
 bewertet, misst davor und danach auf **derselben** Maschine, abwechselnd und
 mehrfach; eine einzelne Messung trägt keine Aussage.
 
-Für den optionalen nativen Modus müssen `SSE_TEST_NATIVE_PACKAGE` und
-`SSE_TEST_NATIVE_MANIFEST_SHA256` gemeinsam auf ein kompatibles, separat gebautes
+Die Reise braucht die native Laufzeit: `SSE_TEST_NATIVE_PACKAGE` und
+`SSE_TEST_NATIVE_MANIFEST_SHA256` müssen gemeinsam auf ein kompatibles, separat gebautes
 Paket zeigen. Der Bericht nennt den Ausführungsmodus und die Manifestidentität.
-Die Prüfung der interaktiven Sitzung verwendet dann den verifizierten
-Win32-Helfer ohne PowerShell-Kompilierung. Ohne diese beiden Einstellungen
-misst der Test den Worker-Pfad. Native Messungen ändern das Worker-Coverage-Ledger nicht.
+Die Prüfung der interaktiven Sitzung verwendet den verifizierten
+Win32-Helfer ohne PowerShell-Kompilierung. Ohne die beiden Einstellungen
+startet der Lauf nicht, denn die Reise umfasst das Fallmodell, das es nur mit
+dem Qt-Backend gibt: Sie liest Gliederung, Seiten, Prüfhinweise und
+Rückgängig-Liste aus dem Modell, öffnet eine Seite über ihren Pfad und
+hinterlässt dort eine Notiz. Die Notiz wird mit dem Fall gespeichert, nach dem
+Wiederöffnen aus dem Modell zurückgelesen und wieder entfernt.
+Native Messungen ändern das Worker-Coverage-Ledger nicht.
 Ein früherer Lauf zählt als Vergleichskandidat, wenn er erfolgreich war und
 Commit, Laufzeitartefakte, Ausführungsmodus und gegebenenfalls der native
 Manifest-Hash übereinstimmen. Ein fehlender oder ungültiger Rohbericht lässt
@@ -889,7 +901,7 @@ des Index-Dateihandles darf einen vorherigen Schreibfehler nicht verdecken.
 
 Die drei Nachweise sind getrennt zu bewerten: `test:live` prüft die installierte
 Anwendung über seine deklarierten Live-Schritte; `perf:api-mega` prüft eine
-zusammenhängende HTTP-Reise im ausdrücklich gewählten Backend; der produktfreie
+zusammenhängende HTTP-Reise mit der nativen Laufzeit; der produktfreie
 HTTP/MCP-Soak verwendet einen synthetischen Executor. Ein grüner Worker-Lauf
 oder Soak beweist keine vollständige native Qt-Reise. Ein abgebrochener
 Mega-Lauf mit erfolgreicher Bereinigung bleibt ein fehlgeschlagener Lauf und

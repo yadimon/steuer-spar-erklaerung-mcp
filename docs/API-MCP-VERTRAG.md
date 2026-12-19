@@ -216,6 +216,7 @@ Direktzugriff auf Steuerdaten.
 | Eine Seite oder Tabelle lesen | Seitenleser und `table_read` liefern strukturierte Daten mit dem jeweiligen Vollständigkeitsvertrag. |
 | Den ganzen Fall überblicken oder Seiten lesen, die nicht offen sind | `case_outline` und `case_read` lesen Gliederung und Seiteninhalt aus dem Datenmodell des Programms, ohne zu blättern. Nur mit Qt-Backend. |
 | Prüfhinweise des Falls lesen oder nachsehen, was in dieser Sitzung geändert wurde | `case_checker` und `case_changes` lesen die Hinweise des Steuerprüfers und die Rückgängig-Liste aus dem Datenmodell, ohne ein Fenster zu öffnen. Nur mit Qt-Backend. |
+| Eine Notiz an einer Seite hinterlassen, lesen oder entfernen | `case_outline` kennzeichnet Seiten mit Notiz, `case_read` liefert den Text, `case_note_set` schreibt oder entfernt die Notiz der offenen Seite ohne Tastatur und Maus. Nur mit Qt-Backend. |
 | Ein Feld kontrolliert ändern | `tracked_set_value`, über MCP `sse_change_field` oder kataloggebunden `sse_change_known_field`: Ziel und Seite binden, Vorwert lesen und prüfen, schreiben, Commit ausführen und zurücklesen. Je nach Auftrag kommen Summen- oder Ergebnisprüfungen hinzu. |
 | Mehrere Felder derselben Seite ändern | `fill_fields` führt eine begrenzte Folge katalogisierter Änderungen gemeinsam in einer gebundenen Qt-Sitzung oder einem Worker aus. |
 | Tabellenzeilen ändern | `table_add`, `table_update` und `table_delete` verwenden ihre eigenen Ziel-, Vorbedingungs- und Readback-Verträge. |
@@ -462,6 +463,7 @@ in der Reihenfolge des Navigationsbaums:
 | `content` | `dialog` (Eingabeseite), `guide` (Übersichts- oder Listenseite), `filter` (Themenauswahl) oder `none` (Knoten ohne eigene Seite). |
 | `hasData` | Bei Eingabeseiten: ob das Programm dort Daten führt. |
 | `person` | Bei personenbezogenen Seiten `A` oder `B`. |
+| `note` | `true`, wenn die Seite eine [Notiz](#seitennotizen) trägt; sonst fehlt das Feld. |
 | `gesperrt` | `true` für Übermittlungsbereiche. Sie bleiben für `case_read` und die Navigation gesperrt. |
 
 `summary` nennt die Zähler, aus denen das Programm seine eigene
@@ -475,7 +477,7 @@ Die Zähler gelten für den ganzen Fall, unabhängig von den Filtern.
 `current` nennt den Pfad der offenen Seite, `total` die Zahl aller Seiten.
 `under` begrenzt die Antwort auf eine Seite und alles, was im Baum darunter
 hängt, `withData:
-true` auf Seiten mit Daten. `count` zählt die gelieferten Seiten. Seiten, die
+true` auf Seiten mit Daten, `withNote: true` auf Seiten mit Notiz. `count` zählt die gelieferten Seiten. Seiten, die
 das Programm wegen anderer Angaben gerade nicht anbietet, fehlen.
 
 `text` lässt das Programm selbst im ganzen Fall suchen und begrenzt die
@@ -505,6 +507,9 @@ enthält:
   sichtbaren Ausschnitts. Die leere Zeile für die nächste Eingabe zählt nicht.
 - `links`: Schaltflächen, die zu einer anderen Seite führen, mit deren Pfad.
 - `warnings`: Hinweise, die das Programm an dieser Seite führt.
+
+Trägt eine Seite eine [Notiz](#seitennotizen), steht deren Text unabhängig
+von der Seitenart in `note`; sonst fehlt das Feld.
 
 Übersichtsseiten liefern `topic` und, wenn das Programm eine eigene
 Überschrift für sie führt, `caption`. Themenauswahlen liefern ihre `items`,
@@ -590,6 +595,48 @@ vollständiges Protokoll: Das Programm kann einen Fall als geändert führen,
 ohne dass ein Schritt in der Liste steht, etwa nach dem bloßen Öffnen
 mancher Seiten. Die Beschreibungen können eingegebene Werte enthalten. Keine
 der beiden Operationen nimmt etwas zurück.
+
+### Seitennotizen
+
+Das Programm kann an jeder Seite eine Notiz führen. `case_outline`
+kennzeichnet solche Seiten mit `note: true` und zählt sie in
+`summary.notes`, `case_read` liefert den Text in `note`. Beides gelingt, ohne
+die Seite zu öffnen.
+
+`case_note_set` (MCP: `sse_case_note_set`) setzt, ändert oder entfernt die
+Notiz der gerade offenen Seite. Die Operation gibt es nur mit Qt-Backend. Sie
+geht den Weg des Menschen, aber ohne Tastatur und Maus: Das Programm öffnet
+sein eigenes Notizfenster, übernimmt den Text in den Fall, und das Fenster
+wird wieder geschlossen. Für Eingaben des Menschen ist sie `free`.
+
+| Argument | Bedeutung |
+| --- | --- |
+| `casePath` | Pfad der offenen Seite aus `case_outline`. Eine andere Seite zuerst mit `goto` und `casePath` öffnen. |
+| `text` | Neuer Text mit höchstens 4000 Zeichen aus dem Zeichensatz des Programms (Windows-1252). Zeilen trennt ein Zeilenvorschub; Tabulatoren sind erlaubt, andere Steuerzeichen nicht. Ein leerer Text entfernt die Notiz. |
+| `hwnd` | Optional das gebundene Hauptfenster. |
+
+Die Antwort nennt `path`, `changed`, die Notiz laut Datenmodell in `note`
+(fehlt nach dem Entfernen) und bei einer Änderung die vorige in `previous`.
+Steht der gewünschte Text schon dort, geschieht nichts, und `changed` ist
+`false`. Als geschrieben gilt die Notiz erst, wenn das Datenmodell genau
+diesen Text zurückgibt.
+
+| Ablehnung | Bedeutung |
+| --- | --- |
+| `precondition-failed` | `casePath` nennt nicht die offene Seite. |
+| `not-found`, `blocked` | Der Fall bietet die Seite nicht an, sie gehört zu einem Übermittlungsbereich oder kann keine Notiz tragen. |
+| `dialog-open` | Das Notizfenster ist bereits offen. Es kann ungesendeten Text des Menschen enthalten und bleibt deshalb unberührt; nach dem Schließen erneut aufrufen. |
+| `window-obstructed` | Ein Dialog oder Menü des Programms liegt über dem Hauptfenster. |
+
+Jeder Schritt wird höchstens einmal ausgelöst. Bleibt nach dem ersten
+Schritt eine Bestätigung aus, meldet die Antwort `outcomeUnknown: true`; dann
+zuerst mit `case_read` nachsehen, welche Notiz die Seite trägt. Das
+Notizfenster des Programms kann dann noch offen sein; ein weiterer Aufruf
+meldet das mit `dialog-open`.
+
+Eine Notiz kennzeichnet den Fall als geändert. Gespeichert wird sie erst mit
+`save`; danach übersteht sie Schließen und Wiederöffnen. Notizen stehen nicht
+in der Rückgängig-Liste von `case_changes`. Der Text kann Falldaten enthalten.
 
 ## Tabellen ohne Fokuswechsel lesen
 
@@ -1302,9 +1349,9 @@ mehrdeutige Wahl gesperrt. API-stdio bleibt vollständig vom MCP-stdout getrennt
 - API-Fehlerfelder werden nicht durch eine Fehler-Allowlist abgeschnitten;
   MCP markiert sie mit `isError=true`.
 - Erfolgreiche Antworten bleiben als JSON-Text verfügbar. Einige Werkzeuge
-  erzeugen darin aus Kompatibilitätsgründen eine kompakte Projektion. Alle 109
+  erzeugen darin aus Kompatibilitätsgründen eine kompakte Projektion. Alle 110
   MCP-Werkzeuge veröffentlichen parallel ein vollständiges, redigiertes
-  `structuredContent` mit einem deklarierten `outputSchema`. Bei den 107
+  `structuredContent` mit einem deklarierten `outputSchema`. Bei den 108
   direkten Werkzeugen ist es das API-Ergebnis; `sse_preflight` besitzt einen
   eigenen PC-blinden Kompositionsvertrag. `sse_api_control` ergänzt den
   getrennten API-Lebenszyklusvertrag.
@@ -1321,7 +1368,7 @@ mehrdeutige Wahl gesperrt. API-stdio bleibt vollständig vom MCP-stdout getrennt
   `structuredContent`; die bereits als Bildinhalt übertragenen Base64-Bytes
   (`imageBase64`/`bildBase64`) werden dort nicht dupliziert.
 
-Alle 107 Operationen besitzen ein eigenes `Result_<operation>`-Schema der
+Alle 108 Operationen besitzen ein eigenes `Result_<operation>`-Schema der
 Ergebnisvertragsversion 1. Diese Schemata typisieren die stabile
 Transportfläche und ausgewählte fachliche Kernfelder, bleiben aber mit
 Zusatzfeldern vorwärtskompatibel. Sie sind deshalb ein versionierter

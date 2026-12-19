@@ -749,6 +749,12 @@ in den Zeichensatz des Programms übertragen; lässt sich ein Zeichen dort
 nicht darstellen, lehnt die Brücke ab, statt ein ähnliches Zeichen zu
 suchen. Die Antwort nennt nur Seitenpfade. Der Executor verlangt, dass jeder
 Treffer eine Seite der Gliederung ist, und lässt Übermittlungsbereiche weg.
+Ein ganzer Fall wird in mehreren Aufrufen durchsucht: Jeder hält die
+Oberfläche des Programms nur für einen begrenzten Abschnitt an und nennt den
+Eintrag der Gliederung, an dem der nächste fortsetzt. Der Executor verlangt,
+dass jeder Abschnitt weiterkommt, dass Gliederung und offene Seite zwischen
+den Abschnitten gleich bleiben und dass keine Seite zweimal genannt wird.
+Zähler und Notizmarken liest nur der erste Aufruf.
 
 `case_checker` und `case_changes` lesen über dasselbe Modellelement zwei
 Objekte der Sitzung: das Prüfermodell und den Rückgängig-Stapel. Die Brücke
@@ -764,10 +770,49 @@ zuerst die Gliederung und bindet jedes Ziel an eine Seite, die der Fall
 anbietet; die [Projektion](../src/case-insight-projection.ts) übernimmt nur
 benannte Felder und wandelt Absatzmarken in Klartext um.
 
+Seitennotizen liest die Brücke über drei weitere exportierte Funktionen des
+Modellelements: ob eine Seite eine Notiz tragen kann, ob sie eine trägt, und
+deren Text. `case_outline` erhält die Pfade aller Seiten mit Notiz,
+`case_read` den Text der gelesenen Seiten.
+
+`case_note_set` schreibt eine Notiz nicht am Modell vorbei. Ein direkter
+Schreibaufruf am Modellelement ändert zwar den Text, kennzeichnet den Fall
+aber nicht als geändert; die Notiz ginge beim Schließen ohne Rückfrage
+verloren. Die [Brücke](../native/qt/bridge-case-note.h) nutzt deshalb das
+Notizfenster des Programms. Sie hat drei einzeln quittierte Schritte:
+
+1. `show` ruft über den programmeigenen Befehlseingang den Befehl auf, mit
+   dem auch die Schaltfläche der Werkzeugleiste das Notizfenster öffnet. Der
+   Befehl läuft über die Warteschlange des Programms; das Fenster erscheint
+   kurz danach.
+2. `write` setzt den Text in das Eingabefeld des Fensters und ruft dessen
+   eigene Übernahmefunktion auf. Danach liest die Brücke die Notiz aus dem
+   Modell und gibt sie zurück.
+3. `hide` schließt das Fenster.
+
+Vor jedem Schritt prüft die Brücke Fenster, Prozess, Fenstertitel und
+Fallmodell, dass die genannte Seite die offene ist und eine Notiz tragen
+kann, und dass kein Dialog oder Menü über dem Hauptfenster liegt. `write`
+verlangt außerdem genau ein sichtbares Notizfenster der erwarteten Klasse mit
+genau einem Eingabefeld, dessen Text der Notiz des Modells entspricht. Der
+Befehl schaltet das Fenster um; `show` wird deshalb abgelehnt, wenn es schon
+offen ist. Der Text wird in den Zeichensatz des Programms (Windows-1252)
+gewandelt; was sich nicht verlustfrei wandeln lässt, lehnt die Brücke vor
+jeder Wirkung ab.
+
+Der [Executor](../src/qt-native-case-note.ts) liest Gliederung und
+Notizstand, lehnt gesperrte, unbekannte und nicht offene Seiten ab und lässt
+ein Notizfenster unberührt, das schon offen ist: Es kann ungesendeten Text
+des Menschen enthalten. Nach `show` wartet er, bis das Fenster die Notiz
+dieser Seite zeigt, und löst keinen Schritt zweimal aus. Das Fenster folgt
+der offenen Seite; deshalb bindet jeder Schritt die Seite neu.
+
 Die synthetischen Tests prüfen [Projektion, Filter, Sperren und
 Ablehnungen](../test/qt-native-case-model.mjs), den
 [Seitenwechsel](../test/qt-native-case-goto.mjs) über Schema, Routing und
-Executor sowie [Prüfhinweise und Rückgängig-Liste](../test/qt-native-case-insight.mjs).
+Executor, [Prüfhinweise und Rückgängig-Liste](../test/qt-native-case-insight.mjs)
+sowie das [Schreiben von Notizen](../test/qt-native-case-note.mjs) mit
+verspätetem Fenster, fremdem Fensterinhalt und abweichender Rückmeldung.
 Die Live-Reise
 `npm run test:live-case-model` vergleicht das Modell am offiziellen Musterfall
 mit der geöffneten Seite und der sichtbaren Tabelle und öffnet jede freie
@@ -775,7 +820,31 @@ Seite des Falls einmal über ihren Pfad. Die Textsuche muss einen Wert der
 zweiten Seite und einen ungespeicherten Zellentext genau auf dessen Seite
 finden. Sie hält außerdem die Hinweise des
 Modells gegen das Prüferfenster des Programms und die Rückgängig-Liste gegen
-eine neu angelegte Tabellenzeile.
+eine neu angelegte Tabellenzeile. Eine Notiz wird gesetzt, geändert, von
+einer anderen Seite aus gelesen und wieder entfernt. `npm run perf:api-mega`
+speichert zusätzlich eine Notiz mit dem Fall und liest sie nach dem
+Wiederöffnen aus dem Modell.
+
+#### Bekannte, noch nicht angebundene Wege
+
+Die Untersuchung des Fallmodells hat weitere Wege des Programms gezeigt, die
+ohne Tastatur und Maus auskämen. Sie sind am Programm beobachtet, aber nicht
+Teil der API. Vor einer Anbindung braucht jeder einen eigenen Vertrag,
+synthetische Gegenfälle und eine Live-Reise.
+
+| Weg | Beobachtet | Offen |
+| --- | --- | --- |
+| Zustand der Falldatei | Das Modell nennt, ob die Datei neu, importiert oder schreibgeschützt ist, und ihren Datenstand. | Nutzen gegenüber `ui_state` und `case_hash` klären; Vertrag und Reise fehlen. |
+| Versionen des Inhalts | Das Modell nennt die Version des Steuerinhalts und der eingebundenen Übermittlungsbibliothek. | Abgrenzung zu `product_info`; nur lesend sinnvoll. |
+| Erläuterungen je Seite | Neben der Notiz führt das Modell je Seite eine Erläuterung mit eigenem Text. | Lesen wäre wie bei Notizen möglich; ein Schreibweg ist nicht untersucht. |
+| Zustände je Seite | Besucht, als fertig oder unfertig markiert, Altdaten vorhanden. Die Gliederung liefert bisher nur die Summen in `summary`. | Projektion je Seite; die Suche im Navigationsbaum liest einen Teil davon schon über die Baumzeilen. |
+| Seite als fertig oder unfertig markieren | Das Programm führt dafür eigene Befehle für die offene Seite. | Wirkung auf den Fall, Rücknahme und Nachweis über das Modell sind nicht belegt. |
+| Befehlseingang des Programms | Über ihn lassen sich benannte Programmbefehle auslösen und ihre Verfügbarkeit abfragen. `case_note_set` nutzt genau einen davon. | Nur einzeln freigegebene Befehle mit eigenem Vertrag; kein freies Durchreichen. Befehle für Übermittlung, Versand und Druck bleiben ausgeschlossen. |
+| Prüfung nach einer Änderung | Die Prüfhinweise von `case_checker` sind der Stand, den das Programm gerade führt. | Ob und wann das Programm sie nach einer regelrelevanten Änderung selbst erneuert, ist nicht belegt. |
+
+Nicht verwendet werden die sitzungsweiten Variablen des Programms: Sie
+enthalten Lizenzangaben und gehören in keine Antwort. Die Variablen des
+Datenschemas lassen sich nicht stabil lesen.
 
 ## Interne Belegtransaktionen
 

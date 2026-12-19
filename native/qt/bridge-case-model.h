@@ -5,7 +5,7 @@
 // The case as the vendor model describes it: the whole navigation outline and
 // the content of named pages, read without opening any of them, the pages
 // that contain a text according to the program's own search, the counters
-// behind the program's progress display, the one
+// behind the program's progress display, the notes the user left on pages, the one
 // page change the program's own interface performs, and what the session's
 // checker and undo stack currently hold. The loader pins Dm; every read is an
 // exported accessor. Only the counters make the program compute: it counts
@@ -48,11 +48,15 @@ static bool guarded(Has call, const void *self, const std::string *text, bool *v
 }
 // The vendor model keeps its texts in Windows-1252. A text with a character
 // outside that set cannot occur in the model and is not searched for; neither
-// is one with a control character.
-static bool vendorText(const std::string &utf8, std::string *out) {
+// is one with a control character. A note may be empty and may have lines and
+// tabs; the program itself turns every other line end into a line feed.
+static bool vendorText(const std::string &utf8, std::string *out, bool note = false) {
     const auto wide = QString::fromUtf8(utf8.data(), static_cast<qsizetype>(utf8.size()));
-    if (wide.isEmpty() || wide.toUtf8().toStdString() != utf8) return false;
-    for (const QChar unit : wide) if (unit.category() == QChar::Other_Control) return false;
+    if (wide.toUtf8().toStdString() != utf8 || (wide.isEmpty() && !note)) return false;
+    for (const QChar unit : wide)
+        if (unit.category() == QChar::Other_Control && !(note && (unit == u'\n' || unit == u'\t'))) return false;
+    out->clear();
+    if (wide.isEmpty()) return true;
     BOOL replaced = FALSE;
     const auto *units = reinterpret_cast<const wchar_t *>(wide.utf16());
     const int size = WideCharToMultiByte(1252, WC_NO_BEST_FIT_CHARS, units, static_cast<int>(wide.size()), nullptr, 0, nullptr, &replaced);
@@ -60,6 +64,15 @@ static bool vendorText(const std::string &utf8, std::string *out) {
     out->resize(static_cast<std::size_t>(size));
     return WideCharToMultiByte(1252, WC_NO_BEST_FIT_CHARS, units, static_cast<int>(wide.size()), out->data(), size, nullptr, &replaced) == size
         && !replaced;
+}
+// A model text as UTF-8.
+static std::string readableText(const std::string &vendor) {
+    if (vendor.empty()) return {};
+    const int size = MultiByteToWideChar(1252, 0, vendor.data(), static_cast<int>(vendor.size()), nullptr, 0);
+    std::wstring wide(static_cast<std::size_t>(size > 0 ? size : 0), L'\0');
+    if (size <= 0 || MultiByteToWideChar(1252, 0, vendor.data(), static_cast<int>(vendor.size()), wide.data(), size) != size)
+        throw std::runtime_error("A model text is not readable");
+    return QString::fromWCharArray(wide.data(), size).toUtf8().toStdString();
 }
 // The first word of a vendor object names its class.
 static bool classOf(const void *object, const void **table) {
@@ -121,8 +134,11 @@ class CaseModel {
     // Both results are returned by value into caller storage and are released
     // here: the vendor and this bridge share one runtime library and heap.
     std::string text(const void *navigation) const {
+        return owned(outline, navigation, "The vendor model faulted while writing the outline");
+    }
+    static std::string owned(casemodel::ByValue call, const void *self, const char *fault) {
         alignas(std::string) unsigned char raw[sizeof(std::string)];
-        if (!casemodel::guarded(outline, navigation, raw)) throw casemodel::Fault("The vendor model faulted while writing the outline");
+        if (!casemodel::guarded(call, self, raw)) throw casemodel::Fault(fault);
         auto *made = std::launder(reinterpret_cast<std::string *>(raw));
         std::string copy;
         try { copy = *made; } catch (...) { made->~basic_string(); throw; }
@@ -180,31 +196,75 @@ class CaseModel {
     }
 
     // The program's own text search, asked page by page in the order of the
-    // outline: it looks at captions and at values, and changes nothing.
-    Json matches(const void *navigation, const void *top, const Json &tree, const std::string &text) const {
+    // outline: it looks at captions and at values, and changes nothing. A whole
+    // case takes about as long as the GUI thread may be held at once, so the
+    // search stops at `until` and says at which entry the next call continues.
+    Json matches(const void *navigation, const void *top, const Json &tree, const std::string &text, std::size_t from,
+                 Clock::time_point until, std::size_t *next) const {
         const auto contains = method<casemodel::Has>("?findText@DMNavigationModelElement@DMNavigation@@QEBA_N"
             "AEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@@Z");
         std::string needle;
         if (!casemodel::vendorText(text, &needle)) throw std::runtime_error("The search text is not in the model's character set");
+        return pagesWhere(navigation, top, tree, [&](const void *node) {
+            bool hit = false;
+            if (!casemodel::guarded(contains, node, &needle, &hit)) throw casemodel::Fault("The vendor model faulted while searching a page");
+            return hit;
+        }, from, &until, next);
+    }
+    // The pages of the outline, in its order, for which the model answers yes.
+    // Entries are counted as the outline lists them; `from` skips those a former
+    // call has asked, and past `until` the count of asked entries is left in `next`.
+    template <class Asked> Json pagesWhere(const void *navigation, const void *top, const Json &tree, Asked asked, std::size_t from = 0,
+                                           const Clock::time_point *until = nullptr, std::size_t *next = nullptr) const {
         Json found = Json::array();
         std::vector<const Json *> open{&tree};
+        std::size_t seen = 0;
         while (!open.empty()) {
             const Json &entry = *open.back();
             open.pop_back();
             if (const auto children = entry.find("children"); children != entry.end())
                 for (auto child = children->rbegin(); child != children->rend(); ++child) open.push_back(&*child);
+            if (seen++ < from) continue;
+            // At least one entry is asked per call, so every call moves on.
+            if (until && seen > from + 1 && Clock::now() >= *until) { *next = seen - 1; return found; }
             const auto path = entry.at("path").get<std::string>();
             const void *node = nullptr;
-            bool hit = false;
             if (!casemodel::validPath(path)) continue;
             if (!casemodel::guarded(find, navigation, top, &path, &node)) throw casemodel::Fault("The vendor model faulted while resolving a path");
-            if (node && !casemodel::guarded(contains, node, &needle, &hit)) throw casemodel::Fault("The vendor model faulted while searching a page");
-            if (hit) found.push_back(path);
+            if (node && asked(node)) found.push_back(path);
         }
         return found;
     }
 
+    // The note the user left on a page. Not every node can carry one.
+    struct Note { bool possible = false, present = false; std::string text; };
+    Note noteOf(const void *node, bool withText) const {
+        const auto possible = method<casemodel::Flag>("?isNotePossible@DMNavigationModelElement@DMNavigation@@QEBA_NXZ");
+        const auto has = method<casemodel::Flag>("?hasNote@DMNavigationModelElement@DMNavigation@@QEBA_NXZ");
+        const auto written = method<casemodel::ByValue>("?getNote@DMNavigationModelElement@DMNavigation@@QEBA"
+            "?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@XZ");
+        Note note;
+        if (!casemodel::guarded(possible, node, &note.possible) || !casemodel::guarded(has, node, &note.present))
+            throw casemodel::Fault("The vendor model faulted while asking for a note");
+        if (note.present && withText) note.text = casemodel::readableText(owned(written, node, "The vendor model faulted while reading a note"));
+        return note;
+    }
+
 public:
+    // The open page and the note of one page, for the operation on the note window.
+    Json noteState(const QModelIndex &first, const std::string &path) const {
+        const void *navigation = model(element(first));
+        const void *top = navigation ? root(navigation) : nullptr;
+        if (!top) throw std::runtime_error("The navigation model is missing");
+        Json out = {{"current", Json::parse(text(navigation)).at("selected")}, {"found", false}};
+        const void *node = nullptr;
+        if (!casemodel::guarded(find, navigation, top, &path, &node)) throw casemodel::Fault("The vendor model faulted while resolving a path");
+        if (!node) return out;
+        const auto note = noteOf(node, true);
+        out.update({{"found", true}, {"possible", note.possible}, {"present", note.present}, {"text", note.text}});
+        return out;
+    }
+
     // The messages the program's checker holds for this case and the steps its
     // undo stack lists. The checker is read the way the program's own window
     // reads it: as it stands, without asking it to check again.
@@ -251,6 +311,8 @@ public:
     }
 
     Json read(const QModelIndex &first, const Json &request) const {
+        // What one call may spend searching: well inside the time the GUI thread is waited for.
+        const auto searchUntil = Clock::now() + std::chrono::milliseconds(600);
         const void *navigation = model(element(first));
         if (!navigation) throw std::runtime_error("The navigation model is missing");
         Json out = {{"ok", true}, {"caseModelProtocol", 1}, {"pid", GetCurrentProcessId()}, {"hwnd", config.window}};
@@ -259,6 +321,7 @@ public:
         if (request.value("summary", false)) out["summary"] = summary(navigation);
         const void *top = root(navigation);
         if (!top) throw std::runtime_error("The navigation model has no root");
+        const bool notes = request.value("notes", false);
         Json pages = Json::array();
         std::size_t bytes = 0;
         for (const auto &entry : request.at("paths")) {
@@ -271,9 +334,21 @@ public:
             bytes += value.dump().size();
             if (bytes > 8u * 1024 * 1024) throw std::runtime_error("The requested pages exceed the response bound");
             pages.push_back({{"path", path}, {"found", true}, {"content", std::move(value)}});
+            if (!notes) continue;
+            const auto note = noteOf(node, true);
+            bytes += note.text.size();
+            if (bytes > 8u * 1024 * 1024) throw std::runtime_error("The requested pages exceed the response bound");
+            if (note.present) pages.back()["note"] = note.text;
         }
         out["pages"] = std::move(pages);
-        if (request.contains("text")) out["matches"] = matches(navigation, top, out.at("outline"), request.at("text").get<std::string>());
+        if (notes && request.at("outline").get<bool>())
+            out["notes"] = pagesWhere(navigation, top, out.at("outline"), [&](const void *node) { return noteOf(node, false).present; });
+        if (request.contains("text")) {
+            const auto from = request.value("searchFrom", std::size_t{0});
+            auto next = from;
+            out["matches"] = matches(navigation, top, out.at("outline"), request.at("text").get<std::string>(), from, searchUntil, &next);
+            if (next != from) out["searchNext"] = next;
+        }
         return out;
     }
 
@@ -306,6 +381,18 @@ public:
 
 enum class CaseModelRequest { Read, Open, Insight };
 
+// The navigation view's model, as long as the request still names this window and its case.
+static QAbstractItemModel *boundCaseModel(QWidget *root, const Json &request) {
+    const auto views = root->findChildren<QTreeView *>(QStringLiteral("NavWidgetSSE"));
+    auto *model = views.size() == 1 ? views.front()->model() : nullptr;
+    auto *window = QAccessible::queryAccessibleInterface(root);
+    if (!model || request.at("expectedRootHwnd") != config.window || request.at("expectedPid") != GetCurrentProcessId()
+        || model->thread() != QThread::currentThread() || std::strcmp(model->metaObject()->className(), "NavigationViewModel") != 0
+        || model->rowCount() < 1 || !window || !window->isValid()
+        || accessibleText(window->text(QAccessible::Name)) != request.at("title")) return nullptr;
+    return model;
+}
+
 static Json caseModel(QWidget *root, const Json &request, CaseModelRequest kind) {
     const bool open = kind == CaseModelRequest::Open;
     using casemodel::faulted;
@@ -325,22 +412,20 @@ static Json caseModel(QWidget *root, const Json &request, CaseModelRequest kind)
         if (!request.at("outline").is_boolean() || !paths.is_array() || paths.size() > 64) return refuse("bad-args", "Invalid case model request");
         for (const auto &path : paths)
             if (!path.is_string() || !casemodel::validPath(path.get<std::string>())) return refuse("bad-args", "Invalid page path");
-        if (const auto summary = request.find("summary"); summary != request.end() && !summary->is_boolean())
-            return refuse("bad-args", "Invalid case model request");
+        for (const char *flag : {"summary", "notes"})
+            if (const auto given = request.find(flag); given != request.end() && !given->is_boolean())
+                return refuse("bad-args", "Invalid case model request");
         if (const auto text = request.find("text"); text != request.end()) {
             std::string needle;
             if (!text->is_string() || text->get<std::string>().size() > 300 || !request.at("outline").get<bool>()
                 || !casemodel::vendorText(text->get<std::string>(), &needle)) return refuse("bad-args", "Invalid search text");
         }
+        if (const auto from = request.find("searchFrom"); from != request.end()
+            && (!request.contains("text") || !from->is_number_unsigned() || from->get<std::uint64_t>() > 100000))
+            return refuse("bad-args", "Invalid search position");
     }
-    const auto views = root->findChildren<QTreeView *>(QStringLiteral("NavWidgetSSE"));
-    auto *model = views.size() == 1 ? views.front()->model() : nullptr;
-    auto *window = QAccessible::queryAccessibleInterface(root);
-    if (!model || request.at("expectedRootHwnd") != config.window || request.at("expectedPid") != GetCurrentProcessId()
-        || model->thread() != QThread::currentThread() || std::strcmp(model->metaObject()->className(), "NavigationViewModel") != 0
-        || model->rowCount() < 1 || !window || !window->isValid()
-        || accessibleText(window->text(QAccessible::Name)) != request.at("title"))
-        return refuse("case-model-stale", "The case window or its navigation model changed");
+    auto *model = boundCaseModel(root, request);
+    if (!model) return refuse("case-model-stale", "The case window or its navigation model changed");
     // Once the page change was dispatched, an error no longer says where the program stands.
     const auto failed = [&](const char *code, const char *why) {
         auto failure = refuse(code, why);

@@ -32,10 +32,11 @@ const orchestrationStartedAt = performance.now();
 const classificationArg = process.argv.find((argument) => argument.startsWith("--classification="));
 const classification = classificationArg?.slice("--classification=".length) ?? "cold";
 assert(["cold", "warm"].includes(classification), "--classification muss cold oder warm sein.");
-const executionBackend = process.env.SSE_TEST_NATIVE_PACKAGE ? "qt-win32-native" : "worker";
+assert(process.env.SSE_TEST_NATIVE_PACKAGE,
+  "Die API-Mega-Reise braucht die native Testlaufzeit (SSE_TEST_NATIVE_PACKAGE): das Fallmodell gibt es nur mit dem Qt-Backend.");
+const executionBackend = "qt-win32-native";
 const nativeManifestSha256 = process.env.SSE_TEST_NATIVE_MANIFEST_SHA256 || null;
-assert.equal(Boolean(nativeManifestSha256), executionBackend === "qt-win32-native",
-  "Native package and digest must be supplied together.");
+assert(nativeManifestSha256, "Native package and digest must be supplied together.");
 
 const evidenceRoot = resolve(process.env.SSE_MEGA_EVIDENCE_DIR ?? join(tmpdir(), "sse-api-mega-evidence"));
 mkdirSync(evidenceRoot, { recursive: true });

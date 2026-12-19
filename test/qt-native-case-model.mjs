@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {
-  CaseModelShapeError, isCasePagePath, isCaseSearchText, projectCaseOutline, projectCasePage, projectCaseSummary,
+  CaseModelShapeError, isCaseNoteText, isCasePagePath, isCaseSearchText, projectCaseOutline, projectCasePage, projectCaseSummary,
 } from "../dist/case-model-projection.js";
 import { parseApiOperationArgs } from "../dist/operation-catalog.js";
 import { loadProductProfile } from "../dist/product-profiles.js";
@@ -84,17 +84,24 @@ const counters = { NumberOfErrors: 1, NumberOfInfos: 4, NumberOfMarkedAsUnready:
   NumberOfSections: 18, NumberOfVisitedSections: 17, NumberOfWarnings: 6 };
 const counted = { sections: 18, visitedSections: 17, errors: 1, warnings: 6, infos: 4, notes: 5, markedUnready: 2, withOldData: 3 };
 
-async function trial(run, args, { model = outline, extensions = { caseModel: true, caseText: true, caseSummary: true }, reply = {},
-  pages = contents, matches = [] } = {}) {
+// The notes the user left: on the company page, on a vehicle and inside the transmission area.
+const noteTexts = { "/.tdlFirm": "Ask for the receipt\nbefore sending", "/.tdlCars.(1)": "Sold in May", "/.tdlSend.tdlBase": "private" };
+const allOn = { caseModel: true, caseText: true, caseSummary: true, caseNote: true };
+
+// `slices` are the parts of one search, keyed by the entry each call starts at: what it found and where the next continues.
+async function trial(run, args, { model = outline, extensions = allOn, reply = {}, pages = contents, matches = [], notes = noteTexts,
+  slices = { 0: { matches } }, later = {} } = {}) {
   const calls = [];
   const client = {
     binding, extensionsAvailable: extensions,
     async request(op, params) {
       calls.push([op, params]);
-      const found = (params.paths ?? []).map(path => ({ path, found: path in pages, ...(path in pages && { content: pages[path] }) }));
+      const found = (params.paths ?? []).map(path => ({ path, found: path in pages, ...(path in pages && { content: pages[path] }),
+        ...(params.notes === true && path in pages && path in notes && { note: notes[path] }) }));
       const responses = { window_context, case_model: { ok: true, controllerBound: true, mutationAttempted: false, caseModelProtocol: 1,
-        ...binding, outline: model, pages: found, ...("text" in params && { matches }), ...(params.summary === true && { summary: counters }),
-        ...reply } };
+        ...binding, outline: model, pages: found, ...("text" in params && slices[params.searchFrom ?? 0]),
+        ...(params.summary === true && { summary: counters }), ...(params.notes === true && { notes: Object.keys(notes) }), ...reply,
+        ...("searchFrom" in params && later) } };
       return { result: structuredClone(responses[op]), durationMs: 1 };
     },
   };
@@ -166,7 +173,7 @@ for (const broken of [null, { $schema: "./other.schema.json" }, { ...dialog, nod
 // case_outline: one bound model read, filters, lock marks.
 const whole = await trial(executeQtNativeCaseOutline, {});
 assert.deepEqual(whole.calls.map(([op]) => op), ["window_context", "case_model"]);
-assert.deepEqual(whole.calls[1][1], { expectedRootHwnd: 42, expectedPid: 7, title, outline: true, paths: [], summary: true });
+assert.deepEqual(whole.calls[1][1], { expectedRootHwnd: 42, expectedPid: 7, title, outline: true, paths: [], summary: true, notes: true });
 // The program's own counters come along, under plain names.
 assert.deepEqual(projectCaseSummary(counters), counted);
 assert.deepEqual(whole.result.summary, counted);
@@ -177,6 +184,13 @@ for (const broken of [null, [], {}, { ...counters, NumberOfNotes: -1 }, { ...cou
 assert.deepEqual([whole.result.ok, whole.result.backend, whole.result.total, whole.result.count, whole.result.current, whole.result.modelVersion],
   [true, "qt", 12, 12, "/.tdlFirm", "1.6"]);
 assert.deepEqual(whole.result.pages.filter(entry => entry.gesperrt).map(entry => entry.path), ["/.tdlSend", "/.tdlSend.tdlBase"]);
+// Pages with a note are marked, whereever they are; the filter keeps only those.
+assert.deepEqual(whole.result.pages.filter(entry => "note" in entry).map(entry => [entry.path, entry.note]),
+  [["/.tdlFirm", true], ["/.tdlCars.(1)", true], ["/.tdlSend.tdlBase", true]]);
+const annotated = await trial(executeQtNativeCaseOutline, { withNote: true, under: "/.tdlCars" });
+assert.deepEqual([annotated.result.total, annotated.result.count, annotated.result.pages.map(entry => entry.path)], [12, 1, ["/.tdlCars.(1)"]]);
+const bare = await trial(executeQtNativeCaseOutline, { withNote: true }, { notes: {} });
+assert.deepEqual([bare.result.ok, bare.result.count, bare.result.pages], [true, 0, []]);
 const cars = await trial(executeQtNativeCaseOutline, { under: "/.tdlCars" });
 assert.deepEqual([cars.result.total, cars.result.count], [12, 4]);
 assert.deepEqual(cars.result.pages.map(entry => entry.path), ["/.tdlCars", "/.tdlCars.(1)", "/.tdlCars.(1).tdlCost", "/.tdlCars.tdlSum"]);
@@ -213,25 +227,47 @@ assert.deepEqual(["a", " ab", "ab ", "a\nb", "\u0000ab", "ab\u007f", "\u0081x", 
 const hits = ["/.tdlFirm", "/.tdlCars.(1)", "/.tdlCars.(1).tdlCost", "/.tdlSend.tdlBase"];
 const sought = await trial(executeQtNativeCaseOutline, { text: "Estate car" }, { matches: hits });
 assert.deepEqual(sought.calls[1][1],
-  { expectedRootHwnd: 42, expectedPid: 7, title, outline: true, paths: [], text: "Estate car", summary: true });
+  { expectedRootHwnd: 42, expectedPid: 7, title, outline: true, paths: [], text: "Estate car", summary: true, notes: true });
 assert.deepEqual([sought.result.total, sought.result.count, sought.result.pages.map(entry => entry.path)],
   [12, 3, ["/.tdlFirm", "/.tdlCars.(1)", "/.tdlCars.(1).tdlCost"]]);
 const narrowed = await trial(executeQtNativeCaseOutline, { text: "Estate car", under: "/.tdlCars", withData: true }, { matches: hits });
 assert.deepEqual(narrowed.result.pages.map(entry => entry.path), ["/.tdlCars.(1)"]);
+// A whole case is searched in several calls: each continues where the last one stopped, and only the first counts and reads notes.
+const parts = { 0: { matches: [hits[0]], searchNext: 3 }, 3: { matches: [], searchNext: 4 }, 4: { matches: hits.slice(1) } };
+const pieced = await trial(executeQtNativeCaseOutline, { text: "Estate car" }, { slices: parts });
+assert.deepEqual(pieced.result.pages.map(entry => entry.path), ["/.tdlFirm", "/.tdlCars.(1)", "/.tdlCars.(1).tdlCost"]);
+assert.deepEqual(pieced.calls.slice(1).map(([op, params]) => [op, params.searchFrom, params.summary, params.notes, params.text, params.paths]), [
+  ["case_model", undefined, true, true, "Estate car", []], ["case_model", 3, undefined, undefined, "Estate car", []],
+  ["case_model", 4, undefined, undefined, "Estate car", []]]);
+// A search that does not move on, names a page twice or continues on another outline is a contradiction.
+const piecedRefusal = async (slices, later) => (await refusedOutline({ text: "car" }, { slices, later })).slice(0, 3);
+assert.deepEqual(await piecedRefusal({ 0: { matches: [], searchNext: 0 } }), [false, "native-contract", false]);
+assert.deepEqual(await piecedRefusal({ 0: { matches: [], searchNext: 2.5 } }), [false, "native-contract", false]);
+assert.deepEqual(await piecedRefusal({ 0: { matches: [], searchNext: 3 }, 3: { matches: [], searchNext: 3 } }), [false, "native-contract", false]);
+assert.deepEqual(await piecedRefusal({ 0: { matches: [hits[0]], searchNext: 3 }, 3: { matches: [hits[0]] } }), [false, "native-contract", false]);
+assert.deepEqual(await piecedRefusal({ 0: { matches: [], searchNext: 3 }, 3: { matches: "all" } }), [false, "native-contract", false]);
+assert.deepEqual(await piecedRefusal({ 0: { matches: [], searchNext: 3 }, 3: { matches: [] } }, { outline: { ...outline, selected: "/.tdlCars" } }),
+  [false, "native-contract", false]);
+assert.deepEqual(await piecedRefusal({ 0: { matches: [], searchNext: 3 }, 3: { matches: [] } },
+  { outline: { ...outline, children: outline.children.slice(1) } }), [false, "native-contract", false]);
+assert.deepEqual(await piecedRefusal({ 0: { matches: [], searchNext: 3 }, 3: { matches: [] } }, { ok: false, code: "case-model-stale", error: "x" }),
+  [false, "case-model-stale", false]);
 const nowhere = await trial(executeQtNativeCaseOutline, { text: "nowhere" });
 assert.deepEqual([nowhere.result.ok, nowhere.result.total, nowhere.result.count, nowhere.result.pages], [true, 12, 0, []]);
 assert.equal("text" in whole.calls[1][1], false);
 for (const text of ["a", " ab", "a\nb", "Ω-Wert", 7]) assert.deepEqual(await refusedOutline({ text }), [false, "bad-args", false, 0]);
-assert.deepEqual(await refusedOutline({ text: "car" }, { extensions: { caseModel: true, caseText: false, caseSummary: true } }),
-  [false, "native-unsupported", false, 0]);
-assert.equal((await trial(executeQtNativeCaseOutline, {}, { extensions: { caseModel: true, caseText: false, caseSummary: true } })).result.ok,
-  true);
-// The outline always carries the counters; a bridge that cannot count does not serve it. Reading pages needs none.
-assert.deepEqual(await refusedOutline({}, { extensions: { caseModel: true, caseText: true, caseSummary: false } }),
-  [false, "native-unsupported", false, 0]);
+assert.deepEqual(await refusedOutline({ text: "car" }, { extensions: { ...allOn, caseText: false } }), [false, "native-unsupported", false, 0]);
+assert.equal((await trial(executeQtNativeCaseOutline, {}, { extensions: { ...allOn, caseText: false } })).result.ok, true);
+// The outline always carries the counters and the note marks; a bridge without them does not serve it. Reading pages needs no counters.
+assert.deepEqual(await refusedOutline({}, { extensions: { ...allOn, caseSummary: false } }), [false, "native-unsupported", false, 0]);
+assert.deepEqual(await refusedOutline({}, { extensions: { ...allOn, caseNote: false } }), [false, "native-unsupported", false, 0]);
+assert.deepEqual(await refusedOutline({ withNote: "yes" }), [false, "bad-args", false, 0]);
+for (const notes of [undefined, ["/.tdlGone"], ["/.tdlFirm", "/.tdlFirm"], "all"]) {
+  assert.deepEqual(await refusedOutline({}, { reply: { notes } }), [false, "native-contract", false, 2]);
+}
 assert.deepEqual(await refusedOutline({}, { reply: { summary: { ...counters, NumberOfNotes: -1 } } }), [false, "native-contract", false, 2]);
 assert.deepEqual(await refusedOutline({}, { reply: { summary: undefined } }), [false, "native-contract", false, 2]);
-const plainRead = await trial(executeQtNativeCaseRead, { paths: ["/.tdlFirm"] }, { extensions: { caseModel: true } });
+const plainRead = await trial(executeQtNativeCaseRead, { paths: ["/.tdlFirm"] }, { extensions: { caseModel: true, caseNote: true } });
 assert.deepEqual([plainRead.result.ok, "summary" in plainRead.calls[1][1], "summary" in plainRead.result], [true, false, false]);
 assert.deepEqual(await refusedOutline({ text: "car" }, { reply: { matches: undefined } }), [false, "native-contract", false, 2]);
 assert.deepEqual(await refusedOutline({ text: "car" }, { matches: ["/.tdlGone"] }), [false, "native-contract", false, 2]);
@@ -248,6 +284,11 @@ assert.deepEqual([some.result.ok, some.result.count, some.result.current], [true
 assert.deepEqual(some.result.pages.map(entry => [entry.path, entry.kind, entry.content, entry.navigationPath]), [
   ["/.tdlCars", "list", "guide", ["Vehicles (1)"]], ["/.tdlFirm", "page", "dialog", ["Company"]], ["/.tdlTopics", "page", "filter", ["Topics"]]]);
 assert.equal(some.result.pages[1].fields.length, 10);
+// A page's note comes with its content; a page without one carries no such key.
+assert.deepEqual(some.calls[1][1], { expectedRootHwnd: 42, expectedPid: 7, title, outline: true, paths: ["/.tdlCars", "/.tdlFirm", "/.tdlTopics"],
+  notes: true });
+assert.deepEqual(some.result.pages.map(entry => entry.note), [undefined, "Ask for the receipt\nbefore sending", undefined]);
+assert.deepEqual(["note" in some.result.pages[0], "note" in some.result.pages[2]], [false, false]);
 assert.doesNotMatch(JSON.stringify(some.result), /private|do-not-show|424242/u);
 // A grouping node has a place in the case and no content; its neighbours in the same call still arrive.
 const grouping = await trial(executeQtNativeCaseRead, { paths: ["/.tdlCarsOld", "/.tdlFirm"] }, { pages: { ...contents, "/.tdlCarsOld": null } });

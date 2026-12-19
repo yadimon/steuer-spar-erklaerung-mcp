@@ -61,6 +61,12 @@
       ],
       "live": "functional"
     },
+    "case_note_set": {
+      "offline": "untested",
+      "offlineLabels": [],
+      "live": "functional",
+      "liveEvidence": "qt-nativ"
+    },
     "case_outline": {
       "offline": "untested",
       "offlineLabels": [],

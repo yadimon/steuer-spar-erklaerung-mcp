@@ -36,6 +36,14 @@ const SEARCHABLE = new Set(new TextDecoder("windows-1252").decode(Uint8Array.fro
 export const isCaseSearchText = (value: unknown): value is string => typeof value === "string" && value.length <= 100
   && /^[^\s\p{Cc}][^\p{Cc}]*[^\s\p{Cc}]$/u.test(value) && [...value].every(character => SEARCHABLE.has(character));
 
+/**
+ * A page note as the program can keep it: its character set, lines and tabs,
+ * no other control character. The program itself turns every other line end
+ * into a line feed, so a carriage return is not accepted here.
+ */
+export const isCaseNoteText = (value: unknown): value is string => typeof value === "string" && value.length <= 4000
+  && [...value].every(character => character === "\n" || character === "\t" || (SEARCHABLE.has(character) && !/\p{Cc}/u.test(character)));
+
 /** The counters behind the program's own progress display. */
 export interface CaseSummary {
   sections: number; visitedSections: number; errors: number; warnings: number; infos: number; notes: number; markedUnready: number;
@@ -56,7 +64,7 @@ export function projectCaseSummary(value: unknown): CaseSummary {
 
 export interface CaseOutlinePage {
   path: string; caption: string; navigationPath: string[]; kind: string; content: string;
-  dialog?: string; hasData?: boolean; person?: string;
+  dialog?: string; hasData?: boolean; person?: string; note?: true;
 }
 /** Every page of the open case in the program's own order; `navigationPath` is the chain of tree captions. */
 export function projectCaseOutline(outline: unknown): { modelVersion: string; current: string; pages: CaseOutlinePage[] } {
