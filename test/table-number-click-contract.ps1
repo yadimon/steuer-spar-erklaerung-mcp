@@ -284,7 +284,9 @@ foreach ($scenario in @(
   @{name='hit is editor';setup={$AE::PointResult=$script:editor}},
   @{name='one corner clipped';setup={$AE::Hit={param($Point) if($Point.X -eq 100 -and $Point.Y -eq 125){return $script:header};$script:cell}}},
   @{name='obstructed point';setup={$script:mode='obstructed'}},
-  @{name='recent input';setup={$script:tick=([long][Environment]::TickCount -band 4294967295L)}},
+  # The guard compares the input tick with the real clock. The longest valid interval keeps this input
+  # recent on a slow machine as well; the default of this fixture would expire before the guard is reached.
+  @{name='recent input';setup={[SW]::DoubleClickMs=5000;$script:tick=([long][Environment]::TickCount -band 4294967295L)}},
   @{name='unknown interval';setup={[SW]::DoubleClickMs=0}},
   @{name='unknown dirty';setup={$script:dirty=$null}},
   @{name='foreign foreground';setup={[SW]::Foreground=[IntPtr]999}},
