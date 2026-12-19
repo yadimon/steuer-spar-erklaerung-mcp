@@ -97,8 +97,11 @@ assert.deepEqual([...byOperation.keys()].sort(), [...SSE_API_OPERATIONS].sort(),
   "Jede aktuelle API-Operation braucht genau eine Mega-Klassifikation.");
 assert(MEGA_OPERATION_CATALOG.some((entry) => entry.classification !== "covered"),
   "Der Benchmark darf nicht behaupten, alle Operationen seien happy-path-faehig.");
-assert.equal(byOperation.get("positions").classification, "safely-skipped-read-only");
-assert.equal(byOperation.get("positions").subclassification, "dedicated-position-overview-fixture");
+// An operation stays out of the journey only where the journey cannot bring about its precondition itself.
+assert.deepEqual(MEGA_OPERATION_CATALOG.filter((entry) => entry.classification !== "covered").map((entry) => entry.operation).sort(), [
+  "center_cases", "center_refresh", "click_point", "tax_knowledge_search", "vast_apply", "vast_dialog_read",
+  "vast_mapping_options", "vast_mapping_select", "vast_row_details", "vast_row_set_expanded", "window_restore",
+]);
 const incomePositionSource = readFileSync("test/live-income-positions.mjs", "utf8");
 assert.match(incomePositionSource, /call\("positions"/u);
 assert.match(incomePositionSource, /call\("position_create"/u);
@@ -107,6 +110,17 @@ for (const operation of ["case_outline", "case_read", "case_checker", "case_chan
   assert.equal(byOperation.get(operation).classification, "covered");
 }
 const megaJourneySource = readFileSync("test/live-api-mega-journey.mjs", "utf8");
+// A choice must be read back from the program's own model: the list on the page once showed a value the case did not hold.
+assert.equal(MEGA_MUTATION_READBACKS.find((entry) => entry.id === "combo-income-kind").readbackOperation, "case_read");
+assert.match(megaJourneySource, /"combo-income-kind"[\s\S]+?result\.pages\[0\]\.fields\.find\(\(field\) => field\.path === `\/\$\{incomeKind\}`\)\.value, "Gewerbebetrieb"/u,
+  "The journey must prove the choice in the case model.");
+// Phases that need the program closed, or a second instance of it, run between the sample copy and the tax return.
+const phaseOrder = ["artifacts", "checker-and-extras", "created-case", "hidden-desktop", "archive", "est-and-collect", "receipts", "cleanup"]
+  .map((name) => megaJourneySource.indexOf(`await phase("${name}"`));
+assert(phaseOrder.every((at, index) => at >= 0 && (index === 0 || at > phaseOrder[index - 1])),
+  "The created case, the hidden desktop and the archive run after the sample copy is closed and before the visible receipt lease is used.");
+assert.match(megaJourneySource, /failure-cleanup-desktop-status[\s\S]+?failure-cleanup-desktop-stop[\s\S]+?failure-cleanup-health/u,
+  "A failed run must stop a case left on the hidden desktop before it judges visible instances.");
 assert.match(megaJourneySource, /assert\(process\.env\.SSE_TEST_NATIVE_PACKAGE,/u, "The mega journey must demand the native runtime it proves.");
 assert.match(readFileSync("test/run-live-api-mega.mjs", "utf8"), /assert\(process\.env\.SSE_TEST_NATIVE_PACKAGE,/u,
   "The mega runner must refuse to start without the native runtime.");
@@ -326,10 +340,8 @@ for (const operation of ["center_cases", "center_refresh"]) {
   assert.equal(byOperation.get(operation).classification, "requires-external-state", operation);
 }
 assert.equal(byOperation.get("click_point").classification, "destructive-non-happy-path");
-assert.equal(byOperation.get("check").subclassification, "diagnostic-or-failure-path");
-assert.equal(byOperation.get("desktop_start").subclassification, "incompatible-controller-mode");
 assert.equal(byOperation.get("click_point").subclassification, "generic-physical-input");
-assert.equal(byOperation.get("save_as").subclassification, "alternate-file-lifecycle");
+assert.equal(byOperation.get("window_restore").subclassification, "needs-minimized-window");
 
 const exactExport = {
   hwnd: 701,

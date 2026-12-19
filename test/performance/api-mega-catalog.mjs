@@ -3,8 +3,8 @@
  *
  * `covered` means the canonical journey calls the public HTTP operation and
  * asserts a useful happy-path result. The other classes are explicit design
- * exclusions; they are not failed coverage and must never be presented as
- * happy-path eligible merely to inflate a percentage.
+ * exclusions with a stated reason: an operation stays out only where the
+ * journey cannot bring about its precondition itself.
  */
 
 const groups = [
@@ -13,33 +13,25 @@ const groups = [
     subclassification: "canonical-direct-api-happy-path",
     reason: "Called through the loopback HTTP API with a journey-specific assertion.",
     operations: [
-      "accessibility_probe", "backup_cases", "capabilities", "case_changes", "case_checker", "case_hash", "case_note_set",
-      "case_outline", "case_read", "click", "close", "collect",
-      "combo_options", "dialog_answer", "dialog_list", "export_csv", "file_dialog_select",
+      "accessibility_probe", "archive_cases", "backup_cases", "capabilities", "case_changes", "case_checker", "case_create",
+      "case_hash", "case_note_set", "case_outline", "case_read", "check", "checker_close", "checker_detail", "checker_open",
+      "checker_reset", "checker_results", "checker_run", "click", "close", "collect",
+      "combo_options", "combo_select", "desktop_start", "desktop_status", "desktop_stop", "dialog_answer", "dialog_list",
+      "dismiss", "export_csv", "file_dialog_select",
       "fill_fields", "find", "get_value", "goto", "health", "help", "instances",
       "known_page_state", "launch", "list_cases", "make_working_copy", "menu", "menu_click",
-      "menu_close", "page", "page_objects", "product_info", "read_full", "read_page",
+      "menu_close", "page", "page_objects", "position_create", "positions", "product_info", "read_full", "read_page",
       "read_table", "receipt_manager_action", "receipt_manager_bulk_upsert",
       "receipt_manager_classification_options", "receipt_manager_classify", "receipt_manager_delete",
       "receipt_manager_import", "receipt_manager_link", "receipt_manager_list", "receipt_manager_read",
-      "receipt_manager_update", "result_details", "save", "screenshot", "snapshot", "snapshot_compare",
-      "subpages", "table_add", "table_delete", "table_read", "table_update", "ui_state",
+      "receipt_manager_update", "result_details", "save", "save_as", "scenario_run", "screenshot", "scroll", "set_value",
+      "snapshot", "snapshot_compare",
+      "subpages", "table_add", "table_add_rows", "table_delete", "table_read", "table_update", "toggle",
+      "tracked_set_value", "tree_scroll", "tree_top", "ui_state",
       "ustva_change_value", "ustva_open_section", "ustva_read", "ustva_select_period", "ustva_set_flag",
       "scroll_page", "verify", "warning_popup_read", "window_close", "windows", "workspace_file_list",
       "workspace_file_read_text", "workspace_file_write_text", "workspace_status",
     ],
-  },
-  {
-    classification: "safely-skipped-read-only",
-    subclassification: "redundant-navigation-read",
-    reason: "Safe but redundant UI navigation/read coverage; omitted to keep one journey representative rather than repetitive.",
-    operations: ["scroll", "tree_scroll", "tree_top"],
-  },
-  {
-    classification: "safely-skipped-read-only",
-    subclassification: "dedicated-position-overview-fixture",
-    reason: "Needs a complete supported position overview; positive coverage belongs to the separate generated income-position journey, not an arbitrary sample start page.",
-    operations: ["positions"],
   },
   {
     classification: "requires-external-state",
@@ -52,53 +44,15 @@ const groups = [
   },
   {
     classification: "destructive-non-happy-path",
-    subclassification: "diagnostic-or-failure-path",
-    reason: "Checker and validation flows intentionally exercise diagnostic or failure behavior rather than the canonical mutation happy path.",
-    operations: ["check", "checker_close", "checker_detail", "checker_open", "checker_reset", "checker_results", "checker_run"],
-  },
-  {
-    classification: "destructive-non-happy-path",
-    subclassification: "incompatible-controller-mode",
-    reason: "Desktop-controller operations are incompatible with the visible-session receipt lease and the one-controller direct-API benchmark.",
-    operations: ["desktop_start", "desktop_status", "desktop_stop"],
-  },
-  {
-    classification: "destructive-non-happy-path",
     subclassification: "generic-physical-input",
-    reason: "Generic coordinate, selector, toggle, and raw value paths are excluded in favor of typed state-bound operations.",
-    operations: ["click_point", "combo_select", "set_value", "toggle", "tracked_set_value", "window_restore"],
+    reason: "A click at free coordinates is real pointer input; the journey reaches every control through typed, state-bound operations.",
+    operations: ["click_point"],
   },
   {
     classification: "destructive-non-happy-path",
-    subclassification: "alternate-file-lifecycle",
-    reason: "Archive, save-as and case creation change file topology and duplicate the safer working-copy, save, reopen, and hash lifecycle already measured.",
-    operations: ["archive_cases", "case_create", "save_as"],
-  },
-  {
-    classification: "destructive-non-happy-path",
-    subclassification: "alternate-orchestration",
-    reason: "Scenario orchestration would introduce a second controller above the canonical serialized direct-API journey.",
-    operations: ["scenario_run"],
-  },
-  {
-    classification: "destructive-non-happy-path",
-    subclassification: "multi-row-append",
-    reason: "Appending several rows through model coordinates repeats the single verified append this journey already measures; its own live journey proves rows beyond the displayed part, the restore and the saved file.",
-    operations: ["table_add_rows"],
-  },
-  {
-    classification: "destructive-non-happy-path",
-    subclassification: "income-position-creation",
-    reason: "Creating an income position requires a dedicated empty-position journey with a complete inventory and byte-identical backup binding.",
-    operations: ["position_create"],
-  },
-  {
-    classification: "destructive-non-happy-path",
-    subclassification: "generic-dismissal",
-    reason: "Generic dismissal cannot prove the exact window or dialog transition required by this fail-closed happy path.",
-    operations: [
-      "dismiss",
-    ],
+    subclassification: "needs-minimized-window",
+    reason: "Restoring a window presupposes a minimized main window, and no operation of this API minimizes one.",
+    operations: ["window_restore"],
   },
 ];
 
@@ -187,7 +141,33 @@ export const MEGA_MUTATION_READBACKS = Object.freeze([
   mutation("result-details-close", "artifacts", "window_close", "windows", "the bound Werte-Info tool window is absent"),
   mutation("artifact-menu-open", "artifacts", "menu", "windows", "open File menu popup is explicitly present and contains the profiled CSV export entry"),
   mutation("artifact-menu-close", "artifacts", "menu_close", "windows", "the exact popup HWND from the menu readback is absent"),
-  mutation("close-gew", "est-and-collect", "close", "health", "owned Gew process is no longer running before changing product mode"),
+  mutation("extras-goto-table", "checker-and-extras", "goto", "table_read", "the profiled table page is open again by its model path"),
+  mutation("checker-run", "checker-and-extras", "checker_run", "checker_results", "the started checker lists the same number of messages with no open card"),
+  mutation("checker-open", "checker-and-extras", "checker_open", "checker_results", "exactly the requested message card is open"),
+  mutation("checker-reset", "checker-and-extras", "checker_reset", "checker_results", "the checker stays active with no open card"),
+  mutation("checker-close", "checker-and-extras", "checker_close", "check", "the page check reports the checker as closed on the unchanged page"),
+  mutation("table-add-rows", "checker-and-extras", "table_add_rows", "table_read", "both appended markers and the expected sum are visible"),
+  mutation("scenario-file", "checker-and-extras", "workspace_file_write_text", "workspace_file_read_text", "the scenario text round-trips exactly"),
+  mutation("scenario-run", "checker-and-extras", "scenario_run", "workspace_file_read_text", "the stored scenario result reports both read steps as passed"),
+  mutation("result-details-reopen", "checker-and-extras", "result_details", "windows", "Werte-Info tool window is listed again"),
+  mutation("dismiss-tool-windows", "checker-and-extras", "dismiss", "windows", "no Werte-Info tool window of the owned process remains"),
+  mutation("save-as-gew", "checker-and-extras", "save_as", "case_hash", "the second file exists with the reported hash, which differs from the source"),
+  mutation("close-gew", "checker-and-extras", "close", "health", "owned Gew process is no longer running before a case is created"),
+  mutation("case-create", "created-case", "case_create", "case_hash", "the new case file exists with the reported hash"),
+  mutation("created-backup", "created-case", "make_working_copy", "workspace_file_list", "the backup of the new case is listed with the same hash"),
+  mutation("tracked-name", "created-case", "tracked_set_value", "known_page_state", "the profiled name field holds the written value"),
+  mutation("combo-income-kind", "created-case", "combo_select", "case_read", "the case model itself holds the chosen kind of income"),
+  mutation("created-vat-page", "created-case", "click", "known_page_state", "the tax-type page is open without a warning about the master page"),
+  mutation("toggle-wage-tax", "created-case", "toggle", "known_page_state", "the profiled checkbox holds the opposite value"),
+  mutation("created-goto-income", "created-case", "goto", "subpages", "the income overview offers the button of the own positions"),
+  mutation("created-open-positions", "created-case", "click", "positions", "the complete position overview is empty"),
+  mutation("position-create", "created-case", "position_create", "table_read", "the new position page shows an empty table with a zero sum"),
+  mutation("position-back", "created-case", "click", "positions", "the overview lists exactly the new position"),
+  mutation("search-box-set", "created-case", "set_value", "get_value", "the search box holds the written text"),
+  mutation("close-created", "created-case", "close", "health", "owned process of the created case is no longer running"),
+  mutation("desktop-start", "hidden-desktop", "desktop_start", "desktop_status", "the hidden desktop is active with the started process"),
+  mutation("desktop-stop", "hidden-desktop", "desktop_stop", "desktop_status", "no hidden desktop and no process remain"),
+  mutation("archive-cases", "archive", "archive_cases", "list_cases", "only the named remaining cases are left in the case folder"),
   mutation("launch-est", "est-and-collect", "launch", "dialog_list", "launched ESt PID is ready with a bound main HWND and has no unknown startup dialog"),
   mutation("launch-est-recovery-discard", "est-and-collect", "dialog_answer", "instances", "the exact recovery prompt is discarded only for the hash-bound regular ESt case"),
   mutation("launch-est-startup-dialog", "est-and-collect", "dialog_answer", "dialog_list", "the exact passive ESt startup dialog is gone"),
