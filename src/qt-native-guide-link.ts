@@ -27,11 +27,13 @@ function route(args: Args, profile: ProductProfile) {
 /**
  * Lets the guide click the single link with this exact text and returns the
  * page's own answer. `clicked: false` proves that nothing was activated.
+ * With `dialog` the page of that exact modal export dialog is addressed instead.
  */
-export async function activateGuideLink(page: PageRead, text: string, title: string, inputTick: number) {
+export async function activateGuideLink(page: PageRead, text: string, title: string, inputTick: number,
+  dialog?: { dialogTitle: string; expectedDialogHwnd: number }) {
   const { binding } = page.client;
   const receipt = await page.change("web_link_activate", { text, expectedRootHwnd: binding.hwnd, expectedPid: binding.pid,
-    expectedWindowTitle: title, expectedInputTick: binding.desktop ? null : inputTick });
+    expectedWindowTitle: title, expectedInputTick: binding.desktop ? null : inputTick, ...dialog });
   requireProof(receipt.webLinkProtocol === 1 && receipt.text === text && Number.isSafeInteger(receipt.ticket), "native-contract",
     "Quittung gehört nicht zum gebundenen Link.");
   // The page answers after the script ran; until then nothing is known about the click.

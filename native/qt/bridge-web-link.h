@@ -40,16 +40,33 @@ static Json webLinkResult(const Json &request) {
     return result;
 }
 
+// The export link lives in the modal CSV export dialog, not in the guide of the main window.
+// Only that exact dialog, addressed by title and window, may stand in for the guide.
+static QWidget *webLinkExportDialog(QWidget *root, const Json &request) {
+    const auto title = QString::fromUtf8(request.at("dialogTitle").get<std::string>().c_str());
+    QList<QWidget *> dialogs;
+    for (auto *widget : QApplication::topLevelWidgets())
+        if (widget != root && widget->isVisible() && widget->windowTitle() == title) dialogs.push_back(widget);
+    auto *dialog = dialogs.size() == 1 ? dialogs.front() : nullptr;
+    return dialog && title.startsWith(QStringLiteral("Export für das Finanzamt (*.csv)")) && dialog->isEnabled()
+        && QApplication::activeModalWidget() == dialog && request.at("expectedDialogHwnd") == static_cast<std::uint64_t>(dialog->winId())
+        ? dialog : nullptr;
+}
+
 static Json webLinkActivate(QWidget *root, const Json &request) {
     const auto text = request.at("text").get<std::string>();
-    if (text.empty() || text.size() > 400 || !menuContext(root, request) || QApplication::activePopupWidget())
+    const bool inDialog = request.contains("dialogTitle");
+    if (text.empty() || text.size() > 400 || QApplication::activePopupWidget()
+        || !(inDialog ? menuContext(root, request, true) : menuContext(root, request)))
         return noMutationError("interference", "The guide window or input epoch changed");
+    auto *host = inDialog ? webLinkExportDialog(root, request) : root;
+    if (!host) return noMutationError("stale-window", "The export dialog is not the exact active modal window");
     QList<QWidget *> views;
-    for (auto *view : root->findChildren<QWidget *>(QStringLiteral("GuideViewer")))
-        if (view->inherits("QWebEngineView") && view->isVisible() && view->isEnabled() && view->window() == root) views.push_back(view);
+    for (auto *view : host->findChildren<QWidget *>(inDialog ? QString() : QStringLiteral("GuideViewer")))
+        if (view->inherits("QWebEngineView") && view->isVisible() && view->isEnabled() && view->window() == host) views.push_back(view);
     QObject *page = nullptr; int pages = 0;
     if (views.size() == 1) for (auto *child : views.front()->children()) if (child->inherits("QWebEnginePage")) { page = child; ++pages; }
-    if (pages != 1) return noMutationError("UNSUPPORTED_OPERATION", "The visible guide and its page are not unique");
+    if (pages != 1) return noMutationError("UNSUPPORTED_OPERATION", "The visible web view and its page are not unique");
     const auto module = GetModuleHandleW(L"Qt6WebEngineCore.dll");
     const auto run = module ? reinterpret_cast<WebRunJavaScript>(GetProcAddress(module,
         "?runJavaScript@QWebEnginePage@@QEAAXAEBVQString@@IAEBV?$function@$$A6AXAEBVQVariant@@@Z@std@@@Z")) : nullptr;

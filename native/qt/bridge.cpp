@@ -303,8 +303,11 @@ static Json execute(const Json &request) {
             {"error", "A previous session lost confirmation of a mutation; inspect the current state before further writes"}};
     }
     // auxiliary_close admits only the exact modal receipt manager as its own target;
-    // file_dialog_open addresses only the native dialog that is itself the modal.
-    if (isMutation(op) && op != "warning_dismiss" && op != "auxiliary_close" && op != "file_dialog_open" && (op == "accessibility_action" ? accessibilityActionObstructed(root, request)
+    // file_dialog_open addresses only the native dialog that is itself the modal,
+    // and a web link inside a dialog proves that dialog to be the active modal.
+    const bool ownModalTarget = op == "warning_dismiss" || op == "auxiliary_close" || op == "file_dialog_open"
+        || (op == "web_link_activate" && request.contains("dialogTitle"));
+    if (isMutation(op) && !ownModalTarget && (op == "accessibility_action" ? accessibilityActionObstructed(root, request)
         : (!root->isEnabled() || QApplication::activeModalWidget()))) {
         return noMutationError("window-obstructed", "The bound window is disabled or blocked by a modal dialog");
     }
@@ -314,7 +317,7 @@ static Json execute(const Json &request) {
             {"qtVersion", qVersion()}, {"guiThread", true}, {"rootClass", root->metaObject()->className()},
             {"bridgeProtocol", 1}, {"creationTime", std::to_string(config.creationTime)}, {"exitWaitAbort", exitWaitArmed.load()},
             {"capabilities", {{"checkerCardProtocol", 1}, {"menuTriggerProtocol", 1}, {"csvExportTriggerProtocol", 1}, {"exportFolderProtocol", 1},
-                {"saveAsProtocol", 1}, {"webLinkProtocol", 1},
+                {"saveAsProtocol", 1}, {"webLinkProtocol", 1}, {"exportLinkProtocol", 1},
                 {"tableFocusOnlyProtocol", 1}, {"tablePositionNumberProtocol", 1},
                 {"profiledRowMutationProtocol", 1}, {"profiledRowAddProtocol", 1}, {"tableTargetIdentityProtocol", 1}}},
             {"sessionGeneration", generation.load()}, {"ownerPid", config.ownerProcessId},

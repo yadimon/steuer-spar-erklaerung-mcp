@@ -62,14 +62,15 @@ static bool menuTransmission(QString text) {
     return normalized.startsWith("senden");
 }
 
-static bool menuContext(QWidget *root, const Json &request) {
+// underModal: the caller addresses a modal dialog of the bound window and proves that dialog itself.
+static bool menuContext(QWidget *root, const Json &request, bool underModal = false) {
     const auto hwnd = reinterpret_cast<HWND>(config.window);
     wchar_t title[4096]{};
     const int length = GetWindowTextW(hwnd, title, 4096);
-    return root && root == boundRoot && root->isVisible() && root->isEnabled() && !root->isMinimized()
+    return root && root == boundRoot && root->isVisible() && (underModal || root->isEnabled()) && !root->isMinimized()
         && request.at("expectedRootHwnd") == config.window && request.at("expectedPid") == GetCurrentProcessId()
         && length > 0 && length < 4095 && request.at("expectedWindowTitle") == utf8(QString::fromWCharArray(title, length))
-        && !QApplication::activeModalWidget() && qtFieldInputMatches(request.at("expectedInputTick"));
+        && (underModal || !QApplication::activeModalWidget()) && qtFieldInputMatches(request.at("expectedInputTick"));
 }
 
 // Only the visible menu's direct, real QAccessible items have actionable IDs.

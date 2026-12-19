@@ -29473,7 +29473,8 @@ var init_qt_native_client = __esm({
         csvExport: false,
         exportFolder: false,
         saveAs: false,
-        webLink: false
+        webLink: false,
+        exportLink: false
       });
       get extensionsAvailable() {
         return this.extensions;
@@ -29559,7 +29560,8 @@ var init_qt_native_client = __esm({
             csvExport: offered?.menuTriggerProtocol === 1 && offered?.csvExportTriggerProtocol === 1,
             exportFolder: offered?.exportFolderProtocol === 1,
             saveAs: offered?.menuTriggerProtocol === 1 && offered?.saveAsProtocol === 1,
-            webLink: offered?.webLinkProtocol === 1
+            webLink: offered?.webLinkProtocol === 1,
+            exportLink: offered?.webLinkProtocol === 1 && offered?.exportLinkProtocol === 1
           });
           return this;
         } catch (error62) {
@@ -32346,166 +32348,107 @@ var init_qt_native_csv_export_list = __esm({
   }
 });
 
-// src/qt-native-csv-export-answer.ts
+// src/qt-native-export-folder.ts
+import { readdirSync as readdirSync4, statSync as statSync5 } from "node:fs";
+import { win32 as win324 } from "node:path";
 import { setTimeout as delay6 } from "node:timers/promises";
-function pressTarget(dialog2, nodes, button, fingerprint) {
-  const probe2 = csvExportProbe(dialog2, nodes);
-  if (probe2?.dialog.fingerprint === fingerprint) {
-    const index = probe2.dialog.buttons.findIndex((entry2) => entry2.name === button && entry2.enabled);
-    return index < 0 ? void 0 : probe2.nodes[index];
+function emptyFolder(path3) {
+  try {
+    return statSync5(path3).isDirectory() && readdirSync4(path3).length === 0;
+  } catch {
+    return false;
   }
-  if (receiptLinkDialogFingerprint(dialog2.title, [...nodes]) !== fingerprint) return void 0;
-  const named = nodes.filter((node2) => ["Button", "Pane"].includes(node2.type) && canonical3(node2.name) === button && node2.on);
-  return named.length === 1 && named[0].type === "Button" && named[0].w > 0 && named[0].h > 0 ? named[0] : void 0;
 }
-async function tryQtNativeCsvExportAnswer(args, dependencies, budget, signal, profile) {
-  const { hwnd: hwnd4, button } = args, waitMs = args.waitMs ?? 900;
-  if (profile.status !== "supported" || profile.operationAccess !== "full" || Object.keys(args).some((key) => !ARGUMENTS.has(key)) || typeof button !== "string" || ![CLOSE, "OK"].includes(button) || !Number.isSafeInteger(hwnd4) || typeof args.fingerprint !== "string" || !/^[a-f0-9]{64}$/iu.test(args.fingerprint) || !Number.isInteger(waitMs) || Number(waitMs) < 200 || Number(waitMs) > 1e4) return void 0;
-  const fingerprint = args.fingerprint.toUpperCase();
+async function tryQtNativeExportFolder(args, dependencies, budget, signal, profile) {
+  const waitMs = args.waitMs ?? 1800;
+  if (profile.status !== "supported" || profile.operationAccess !== "full" || Object.keys(args).some((key) => !ARGUMENTS.has(key)) || args.expectedDialogTitle !== EXPORT_FOLDER_TITLE || typeof args.expectedPath !== "string" || !Number.isInteger(waitMs) || Number(waitMs) < 200 || Number(waitMs) > 3e4) return void 0;
+  const path3 = win324.resolve(args.expectedPath);
+  if (!ENTERABLE.test(path3) || !emptyFolder(path3)) return void 0;
   const started = performance.now();
   const left = () => {
     const value = Math.floor(budget - (performance.now() - started));
-    if (value < 1) throw new QtNativeTransportError("Zeitbudget für die Dialogantwort abgelaufen.", "native-timeout");
+    if (value < 1) throw new QtNativeTransportError("Zeitbudget für die Ordnerauswahl abgelaufen.", "native-timeout");
     return value;
   };
-  let client, nativeDurationMs = 0, pressed = false, dispatched = false;
+  let client, nativeDurationMs = 0, entered = false, dispatched = false;
   const inventory2 = async () => {
     const read = await readProcessWindowInventory(client, left(), signal);
     nativeDurationMs += read.durationMs;
     return read;
   };
-  const dirty = async (modalTitle) => {
-    const read = await receiptDirtyState(client, client.binding.hwnd, modalTitle, left(), signal).catch(() => void 0);
-    if (read?.durationMs) nativeDurationMs += read.durationMs;
-    return typeof read?.dirty === "boolean" ? read.dirty : null;
-  };
   try {
     client = dependencies.qtNativeClient ?? await dependencies.qtNativeClientFor({}, budget, signal);
+    if (!client.extensionsAvailable.exportFolder) return void 0;
     const { binding } = client;
     const before = await inventory2();
-    const dialog2 = before.windows.find((window) => window.hwnd === hwnd4);
-    const exportDialog = before.windows.filter((window) => isCsvExportTitle(window.title));
-    if (!dialog2 || !settled(before, binding.pid) || !before.windows.some((window) => window.hwnd === binding.hwnd) || dialog2.hwnd === binding.hwnd || dialog2.minimized || !/^Qt\d+QWindow(?:Icon)?$/u.test(dialog2.class) || before.windows.filter((window) => window.title === dialog2.title).length !== 1 || exportDialog.length !== 1 || (dialog2.title === CSV_EXPORT_SUCCESS_TITLE ? button !== "OK" : dialog2 !== exportDialog[0] || button === "OK") || before.windows.some((window) => window.hwnd !== binding.hwnd && window !== dialog2 && window !== exportDialog[0] && window.title !== TIPS_TITLE && window.title !== WERTE_INFO_TITLE)) return void 0;
-    const snapshot2 = await readQtNativeSnapshot(client, { toolTitle: dialog2.title, maxNodes: 1200 }, left(), signal);
-    nativeDurationMs += snapshot2.nativeDurationMs;
-    if (snapshot2.hwnd !== dialog2.hwnd || !snapshot2.windowEnabled || snapshot2.modalBlocked || snapshot2.stats.truncated || snapshot2.activeModalHwnd !== dialog2.hwnd) return void 0;
-    const target2 = pressTarget(dialog2, snapshot2.nodes, button, fingerprint);
-    if (!target2 || [dialog2.title, ...snapshot2.nodes.map((node2) => node2.name)].some(transmissionName)) return void 0;
-    const dirtyBefore = await dirty(dialog2.title);
-    if (dirtyBefore === null || left() < Number(waitMs) + 500) return void 0;
-    const known = new Set(listed(before).map((window) => window.hwnd));
-    pressed = true;
-    const reply = await client.requestAcknowledged("accessibility_action", {
-      toolTitle: dialog2.title,
-      expectedRootHwnd: dialog2.hwnd,
-      action: "press",
-      rid: target2.rid,
-      aid: target2.aid,
-      expectedName: target2.name
+    const main2 = before.windows.find((window) => window.hwnd === binding.hwnd);
+    const dialogs = before.windows.filter((window) => window.title === EXPORT_FOLDER_TITLE);
+    const exports = before.windows.filter((window) => isCsvExportTitle(window.title));
+    const dialog2 = dialogs[0], requester = exports[0];
+    if (!main2 || main2.minimized || !dialog2 || !requester || dialogs.length !== 1 || exports.length !== 1 || dialog2.class !== "#32770" || dialog2.minimized || !settled(before, binding.pid) || before.windows.some((window) => ![main2, dialog2, requester].includes(window) && window.title !== TIPS_TITLE && window.title !== WERTE_INFO_TITLE) || left() < Number(waitMs) + 500) return void 0;
+    entered = true;
+    const reply = await client.requestAcknowledged("file_dialog_open", {
+      expectedTitle: EXPORT_FOLDER_TITLE,
+      expectedOwnerTitle: main2.title,
+      expectedOwnerHwnd: main2.hwnd,
+      expectedRequesterHwnd: requester.hwnd,
+      path: path3
     }, left(), signal);
     nativeDurationMs += reply.durationMs;
-    if (reply.result.ok !== true && reply.result.mutationAttempted === false && reply.result.outcomeUnknown === false) return void 0;
-    if (reply.result.ok !== true) throw new QtNativeTransportError(
-      String(reply.result.error ?? "Die Dialogantwort wurde abgelehnt."),
-      String(reply.result.code ?? "native-action"),
-      reply.result.mutationAttempted === true || reply.result.outcomeUnknown === true
+    const { result } = reply;
+    if (result.ok !== true && result.mutationAttempted === false && result.outcomeUnknown === false) return void 0;
+    if (result.ok !== true) throw new QtNativeTransportError(
+      String(result.error ?? "Die Ordnerauswahl wurde abgelehnt."),
+      String(result.code ?? "native-action"),
+      result.mutationAttempted === true || result.outcomeUnknown === true
     );
     dispatched = true;
+    if (result.dialogHwnd !== dialog2.hwnd || result.pathShown !== true || result.openPosted !== true)
+      throw new QtNativeTransportError("Die Quittung bestätigt Ordnerpfad und Auswahl nicht.", "native-contract", true);
     const deadline = performance.now() + Number(waitMs);
-    let after, closed;
     for (; ; ) {
-      after = await inventory2();
-      closed = settled(after, binding.pid) && !after.windows.some((window) => window.hwnd === dialog2.hwnd);
-      if (closed) {
-        await delay6(200, void 0, { signal });
-        after = await inventory2();
-        break;
+      const after = await inventory2();
+      if (!after.windows.some((window) => window.hwnd === dialog2.hwnd)) break;
+      if (performance.now() >= deadline) {
+        return {
+          ok: false,
+          backend: "qt",
+          kind: "postcondition-failed",
+          physicalInputUsed: false,
+          nativeDurationMs,
+          error: "Ordnerdialog ist nach der Auswahl noch vorhanden; keine Wiederholung.",
+          dialogTitle: EXPORT_FOLDER_TITLE,
+          expectedPath: path3,
+          mutationAttempted: true,
+          outcomeUnknown: true,
+          resultingState: "unknown",
+          retryable: false
+        };
       }
-      if (performance.now() >= deadline) break;
       await delay6(Math.min(50, Math.max(1, deadline - performance.now())), void 0, { signal });
-    }
-    const fresh = listed(after).filter((window) => !known.has(window.hwnd) && !isSystemOverlay(window));
-    const remaining = after.windows.find((window) => isCsvExportTitle(window.title));
-    const dirtyAfter = await dirty(remaining?.title ?? "");
-    const windows = after.windows.map((window) => ({
-      hwnd: window.hwnd,
-      pid: window.pid,
-      cls: window.class,
-      title: window.title,
-      x: window.x,
-      y: window.y,
-      w: window.w,
-      h: window.h,
-      minimiert: window.minimized,
-      haengt: window.hung
-    }));
-    const base = {
-      answered: button,
-      requestedAnswer: button,
-      method: "qt-accessibility-press",
-      hwnd: dialog2.hwnd,
-      backend: "qt",
-      physicalInputUsed: false,
-      mutationAttempted: true
-    };
-    if (closed && (!settled(after, binding.pid) || fresh.length)) {
-      return {
-        ok: false,
-        ...base,
-        kind: "dialog-unreadable",
-        closed: true,
-        newDialogs: [],
-        newDialogsComplete: false,
-        error: "Antwort ausgefuehrt, aber eigene Folgefenster sind nicht vollstaendig lesbar; keine Wiederholung. Zustand frisch pruefen.",
-        outcomeUnknown: false,
-        resultingState: "unknown",
-        cleanupRequired: true,
-        retryable: false,
-        nativeDurationMs
-      };
-    }
-    if (!closed) {
-      return {
-        ok: false,
-        ...base,
-        kind: "postcondition-failed",
-        error: "Dialog blieb nach der Antwort offen; keine Wiederholung.",
-        button,
-        newDialogs: [],
-        outcomeUnknown: true,
-        resultingState: "unknown",
-        retryable: false,
-        nativeDurationMs
-      };
     }
     return {
       ok: true,
-      ...base,
-      closed: true,
-      advancedToChildDialog: false,
+      selected: path3,
+      sha256: null,
+      dialogTitle: EXPORT_FOLDER_TITLE,
+      mode: "select-folder",
+      dialogClosed: true,
       verified: true,
-      recoveryDiscarded: false,
-      caseHashUnchanged: null,
-      caseBindingModeAfter: null,
-      startedWithoutCaseFile: null,
-      ungespeichertVorher: dirtyBefore,
-      ungespeichertNachher: dirtyAfter,
-      ungespeichertEingefuehrt: dirtyAfter === null ? null : !dirtyBefore && dirtyAfter,
-      newDialogs: [],
-      windows,
-      outcomeUnknown: false,
-      resultingState: "dialog-closed",
+      method: "qt-file-dialog",
+      backend: "qt",
+      physicalInputUsed: false,
       nativeDurationMs
     };
   } catch (error62) {
     const known = error62 instanceof QtNativeTransportError;
-    const attempted = dispatched || pressed && (!known || error62.outcomeUnknown || error62 instanceof QtNativeAcknowledgmentError && error62.mutationResult.mutationAttempted === true);
+    const attempted = dispatched || entered && (!known || error62.outcomeUnknown || error62 instanceof QtNativeAcknowledgmentError && error62.mutationResult.mutationAttempted === true);
     return {
       ok: false,
       backend: "qt",
       nativeDurationMs,
       kind: signal?.aborted ? "aborted" : known ? error62.kind : "native-contract",
-      error: known ? error62.message : "Die native Dialogantwort konnte nicht bestätigt werden.",
+      error: known ? error62.message : "Die native Ordnerauswahl konnte nicht bestätigt werden.",
       outcomeUnknown: attempted,
       reconciliationRequired: attempted,
       retryable: false,
@@ -32515,40 +32458,16 @@ async function tryQtNativeCsvExportAnswer(args, dependencies, budget, signal, pr
     };
   }
 }
-var CLOSE, ARGUMENTS, canonical3;
-var init_qt_native_csv_export_answer = __esm({
-  "src/qt-native-csv-export-answer.ts"() {
+var EXPORT_FOLDER_TITLE, ARGUMENTS, ENTERABLE;
+var init_qt_native_export_folder = __esm({
+  "src/qt-native-export-folder.ts"() {
     "use strict";
-    init_operation_schema_primitives();
     init_qt_native_client();
     init_qt_native_csv_export();
-    init_qt_native_csv_export_list();
     init_qt_native_projections();
-    init_qt_native_receipt_link_dialog();
-    init_qt_native_receipts();
-    init_qt_native_snapshot();
-    CLOSE = "Schließen";
-    ARGUMENTS = /* @__PURE__ */ new Set(["hwnd", "fingerprint", "button", "waitMs"]);
-    canonical3 = (name2) => SSE_DIALOG_BUTTONS.find((button) => button.toLowerCase() === name2.toLowerCase());
-  }
-});
-
-// src/qt-native-dialog-answer.ts
-async function tryQtNativeDialogAnswer(args, dependencies, budget, signal, profile) {
-  if (args.button !== "Jetzt ignorieren") return tryQtNativeCsvExportAnswer(args, dependencies, budget, signal, profile);
-  if (profile.status !== "supported" || profile.operationAccess !== "full" || profile.id !== "2025" || args.button !== "Jetzt ignorieren" || !Number.isSafeInteger(args.hwnd) || Object.keys(args).some((key) => !["hwnd", "fingerprint", "bodyFingerprint", "button", "waitMs"].includes(key)) || ![args.fingerprint, args.bodyFingerprint].every((value) => typeof value === "string" && /^[a-f0-9]{64}$/iu.test(value)) || args.waitMs !== void 0 && (!Number.isInteger(args.waitMs) || Number(args.waitMs) < 200 || Number(args.waitMs) > 1e4)) return void 0;
-  return tryQtNativeWarning(args, dependencies, budget, signal, profile, "answer");
-}
-async function tryQtNativeDialogList(args, dependencies, budget, signal, profile) {
-  if (Object.keys(args).some((key) => key !== "pid")) return void 0;
-  return await tryQtNativeWarning(args, dependencies, budget, signal, profile, "list") ?? tryQtNativeCsvExportDialogList(args, dependencies, budget, signal, profile);
-}
-var init_qt_native_dialog_answer = __esm({
-  "src/qt-native-dialog-answer.ts"() {
-    "use strict";
-    init_qt_native_warning();
-    init_qt_native_csv_export_answer();
-    init_qt_native_csv_export_list();
+    EXPORT_FOLDER_TITLE = "Ausgabe-Verzeichnis wählen";
+    ARGUMENTS = /* @__PURE__ */ new Set(["expectedDialogTitle", "expectedPath", "waitMs"]);
+    ENTERABLE = /^[A-Za-z]:\\[^"*?<>|%\u0000-\u001f]{1,1020}$/u;
   }
 });
 
@@ -32885,31 +32804,1020 @@ var init_qt_native_pages = __esm({
   }
 });
 
-// src/qt-native-checker-run.ts
+// src/ustva.ts
+function parseUstvaPageHeading(value) {
+  if (typeof value !== "string") return null;
+  const match = USTVA_PAGE_HEADING_PATTERN.exec(value);
+  if (!match?.groups?.taxYear) return null;
+  const taxYear = Number(match.groups.taxYear);
+  if (!Number.isInteger(taxYear) || taxYear < 2e3 || taxYear > 2200) return null;
+  return { page: value, taxYear };
+}
+function normalizedLabel(value) {
+  return String(value ?? "").normalize("NFKC").replace(/[\u200b-\u200d\ufeff]/gu, "").replace(/\s+/gu, " ").trim();
+}
+function cents(display) {
+  if (typeof display !== "string") return null;
+  const text5 = display.trim();
+  if (text5.length > 64 || !/^-?(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d{1,2})?$/u.test(text5)) return null;
+  const negative = text5.startsWith("-");
+  const unsigned = negative ? text5.slice(1) : text5;
+  const [euros = "", decimal = ""] = unsigned.split(",", 2);
+  const exact = BigInt(euros.replaceAll(".", "")) * 100n + BigInt(decimal.padEnd(2, "0") || "0");
+  const signed = negative ? -exact : exact;
+  if (signed > BigInt(Number.MAX_SAFE_INTEGER) || signed < BigInt(Number.MIN_SAFE_INTEGER)) return null;
+  return Number(signed);
+}
+function amount(display) {
+  const text5 = typeof display === "string" ? display : null;
+  return { display: text5, cents: cents(text5) };
+}
+function findFields(fields2, label2, type) {
+  return fields2.filter((field2) => normalizedLabel(field2.label) === label2 && (!type || field2.typ === type));
+}
+function firstValue(fields2, label2, type) {
+  return findFields(fields2, label2, type)[0]?.wert;
+}
+function flagValue(fields2, label2) {
+  const value = firstValue(fields2, label2, "CheckBox");
+  return typeof value === "boolean" ? value : null;
+}
+function pair(fields2, label2) {
+  const matches = findFields(fields2, label2, "Edit");
+  const byAid = (...aids) => matches.find((field2) => aids.includes(String(field2.aid ?? "")))?.wert;
+  return {
+    base: amount(byAid("Wert", "BetragEigen")),
+    tax: amount(byAid("WertUSt", "BetragUStEigen"))
+  };
+}
+function detailPair(fields2, label2) {
+  const matches = findFields(fields2, label2, "Edit");
+  return {
+    base: amount(matches[0]?.wert),
+    tax: amount(matches[1]?.wert)
+  };
+}
+function semanticPeriod(frequencyDisplay, periodDisplay) {
+  const frequency = frequencyDisplay === "monatlich" ? "monthly" : frequencyDisplay === "vierteljährlich" ? "quarterly" : null;
+  const selector = frequency === "monthly" ? "month" : frequency === "quarterly" ? "quarter" : null;
+  let key = null;
+  if (selector) {
+    const values3 = USTVA_PERIOD_SELECTORS[selector].values;
+    key = Object.entries(values3).find(([, display]) => display === periodDisplay)?.[0] ?? null;
+  }
+  return { frequency, frequencyDisplay, selector, key, display: periodDisplay };
+}
+function mapUstvaPeriodValue(selector, key) {
+  if (!Object.hasOwn(USTVA_PERIOD_SELECTORS, selector)) {
+    throw new Error(`Unbekannter UStVA-Zeitraumselektor: '${selector}'.`);
+  }
+  const definition = USTVA_PERIOD_SELECTORS[selector];
+  const display = definition.values[key];
+  if (!display) throw new Error(`UStVA-Wert '${key}' ist fuer '${selector}' nicht erlaubt.`);
+  return { aid: definition.aid, display };
+}
+function blockedPage(page2) {
+  if (page2.ok === false) return page2;
+  const dialogs = Array.isArray(page2.dialoge) ? page2.dialoge : [];
+  if (dialogs.length > 0) {
+    return {
+      ok: false,
+      kind: "dialog-open",
+      error: "Ein modaler Dialog ist offen; UStVA-Werte wurden nicht als belastbarer Snapshot ausgegeben.",
+      dialogs
+    };
+  }
+  const stats = page2.stats;
+  if (!stats || typeof stats !== "object" || Array.isArray(stats)) {
+    return {
+      ok: false,
+      kind: "ustva-incomplete",
+      error: "Die UStVA-Lesung enthaelt keinen Vollstaendigkeitsnachweis; keine Werte ausgegeben."
+    };
+  }
+  const observed = stats;
+  if (observed.truncated !== false || observed.depthLimited !== false || observed.err !== 0 || observed.cyc !== 0 || observed.valErr !== 0) {
+    return {
+      ok: false,
+      kind: "ustva-incomplete",
+      error: "Der UStVA-Seitenbaum ist unvollstaendig oder fehlerhaft; keine Werte ausgegeben."
+    };
+  }
+  return null;
+}
+function normalizeUstvaPage(page2) {
+  const blocked = blockedPage(page2);
+  if (blocked) return blocked;
+  const heading2 = parseUstvaPageHeading(page2.ueberschrift);
+  if (!heading2) {
+    return {
+      ok: false,
+      kind: "ustva-page",
+      error: `UStVA-Lesung braucht '${USTVA_PAGE_HEADING_PREFIX}<Jahr>'; aktuell ist '${String(page2.ueberschrift ?? "")}' offen.`
+    };
+  }
+  const fields2 = Array.isArray(page2.felder) ? page2.felder : [];
+  const frequencyDisplay = firstValue(fields2, "Voranmeldezeitraum", "ComboBox");
+  const monthDisplay = firstValue(fields2, "Auswahl Monat", "ComboBox");
+  const quarterDisplay = firstValue(fields2, "Auswahl Quartal", "ComboBox");
+  const settlementPayment = firstValue(fields2, "Umsatzsteuerzahllast", "Edit");
+  const settlementRefund = firstValue(fields2, "Umsatzsteuererstattung", "Edit");
+  const actions = Array.isArray(page2.aktionen) ? page2.aktionen : [];
+  const elster = actions.find((action) => normalizedLabel(action.name).includes("ELSTER"));
+  const flags = Object.fromEntries(Object.entries({
+    corrected: "Berichtigte Voranmeldung",
+    documents: "Belege",
+    offset_request: "Verrechnungswunsch",
+    revoke_sepa: "Widerruf SEPA-Lastschriftmandat",
+    additional_information: "Ergänzende Angaben zur Umsatzsteuer-Voranmeldung",
+    manual_input: "Beträge für die Umsatzsteuer-Voranmeldung manuell erfassen"
+  }).map(([key, label2]) => [key, flagValue(fields2, label2)]));
+  const period2 = semanticPeriod(
+    typeof frequencyDisplay === "string" ? frequencyDisplay : null,
+    typeof monthDisplay === "string" ? monthDisplay : typeof quarterDisplay === "string" ? quarterDisplay : null
+  );
+  const manual = flags.manual_input;
+  return {
+    ok: true,
+    pageKind: "overview",
+    taxYear: heading2.taxYear,
+    page: heading2.page,
+    period: period2,
+    flags,
+    amountsSource: {
+      mode: manual === true ? "manual" : manual === false ? "calculated" : "unknown",
+      sourcePeriod: manual === false ? period2.key : null,
+      mayReuseManualAmounts: manual
+    },
+    amounts: {
+      taxable19: pair(fields2, "Lieferungen/Leistungen zu 19%"),
+      taxable7: pair(fields2, "Lieferungen/Leistungen zu 7%"),
+      taxableZero: amount(firstValue(fields2, "Lieferungen/Leistungen zu 0%", "Edit")),
+      otherRates: pair(fields2, "Umsätze zu anderen Steuersätzen"),
+      taxableTotal: pair(fields2, "Steuerpflichtige Umsätze"),
+      otherSales: amount(firstValue(fields2, "Weitere Umsätze", "Edit")),
+      reverseCharge: amount(firstValue(fields2, "Steuerschuldner nach § 13b UStG", "Edit")),
+      inputTax: amount(firstValue(fields2, "Vorsteuer", "Edit")),
+      inputTaxAdjustment: amount(firstValue(fields2, "Vorsteuerberichtigung nach § 15a UStG", "Edit")),
+      unauthorizedTax: amount(firstValue(fields2, "unberechtigt ausgewiesene Steuerbeträge", "Edit")),
+      specialAdvancePayment: amount(firstValue(fields2, "Anrechnung Sondervorauszahlung", "Edit")),
+      settlement: settlementPayment !== void 0 ? { kind: "payment", ...amount(settlementPayment) } : settlementRefund !== void 0 ? { kind: "refund", ...amount(settlementRefund) } : { kind: "unknown", ...amount(null) },
+      reductionTaxableBase: amount(firstValue(fields2, "Minderung der Bemessungsgrundlage", "Edit")),
+      reductionInputTax: amount(firstValue(fields2, "Minderung der abziehbaren Vorsteuer", "Edit"))
+    },
+    sections: Object.keys(USTVA_SECTIONS),
+    blocked: page2.blockiert === true,
+    messages: Array.isArray(page2.prueferMeldungen) ? page2.prueferMeldungen : [],
+    transmission: {
+      blockedByApi: true,
+      uiGuardObserved: elster ? elster.gesperrt === true : null,
+      existingSubmissionStatus: "not-read"
+    },
+    effects: { savePerformed: false, submissionPerformed: false },
+    note: "Read-only snapshot. Diese Operation speichert und uebermittelt nichts."
+  };
+}
+function classifyUstvaPageHeading(heading2) {
+  if (parseUstvaPageHeading(heading2)) return "overview";
+  if (heading2 === USTVA_REVERSE_CHARGE_PAGE) return "reverse_charge";
+  if (heading2 === USTVA_INPUT_TAX_PAGE) return "input_tax";
+  return null;
+}
+function normalizeUstvaCurrentPage(page2) {
+  const blocked = blockedPage(page2);
+  if (blocked) return blocked;
+  if (parseUstvaPageHeading(page2.ueberschrift)) return normalizeUstvaPage(page2);
+  const fields2 = Array.isArray(page2.felder) ? page2.felder : [];
+  if (page2.ueberschrift === USTVA_REVERSE_CHARGE_PAGE) {
+    return {
+      ok: true,
+      pageKind: "reverse_charge",
+      page: USTVA_REVERSE_CHARGE_PAGE,
+      amounts: {
+        euServices: detailPair(fields2, "Sonst. Leistungen ausländ. Unternehmer EU"),
+        foreignWorkSupplies: detailPair(fields2, "Werklieferungen ausländ. Unternehmer"),
+        foreignServices: detailPair(fields2, "Sonst. Leistungen ausländ. Unternehmer"),
+        total: detailPair(fields2, "Umsatzsteuer als Leistungsempfänger nach § 13b UStG")
+      },
+      effects: { savePerformed: false, submissionPerformed: false },
+      note: "Read-only §13b-Snapshot. Diese Operation speichert und uebermittelt nichts."
+    };
+  }
+  if (page2.ueberschrift === USTVA_INPUT_TAX_PAGE) {
+    return {
+      ok: true,
+      pageKind: "input_tax",
+      page: USTVA_INPUT_TAX_PAGE,
+      amounts: {
+        invoices: amount(firstValue(fields2, "Vorsteuer aus Rechnungen von anderen Unternehmern", "Edit")),
+        reverseCharge: amount(firstValue(fields2, "Vorsteuer als Steuerschuldner nach § 13b UStG", "Edit")),
+        intraCommunityAcquisitions: amount(firstValue(fields2, "Vorsteuer aus innergemeinschaftlichen Erwerben", "Edit")),
+        import: amount(firstValue(fields2, "Entrichtete Einfuhrumsatzsteuer", "Edit")),
+        intraCommunityTriangular: amount(firstValue(fields2, "Vorsteuer aus innergemeinschaftl. Dreiecksgeschäften", "Edit")),
+        total: amount(firstValue(fields2, "Summe der abziehbaren Vorsteuerbeträge", "Edit"))
+      },
+      effects: { savePerformed: false, submissionPerformed: false },
+      note: "Read-only Vorsteuer-Snapshot. Diese Operation speichert und uebermittelt nichts."
+    };
+  }
+  return {
+    ok: false,
+    kind: "ustva-page",
+    error: `UStVA-Lesung braucht die Übersicht oder einen bekannten Detailbereich; aktuell ist '${String(page2.ueberschrift ?? "")}' offen.`
+  };
+}
+var USTVA_PAGE_HEADING_PREFIX, USTVA_PAGE_HEADING_PATTERN, USTVA_REVERSE_CHARGE_PAGE, USTVA_INPUT_TAX_PAGE, USTVA_PERIOD_SELECTORS, USTVA_FLAGS, USTVA_VALUE_FIELDS, USTVA_SECTIONS;
+var init_ustva = __esm({
+  "src/ustva.ts"() {
+    "use strict";
+    USTVA_PAGE_HEADING_PREFIX = "Umsatzsteuer-Voranmeldungen ";
+    USTVA_PAGE_HEADING_PATTERN = /^Umsatzsteuer-Voranmeldungen (?<taxYear>\d{4})$/u;
+    USTVA_REVERSE_CHARGE_PAGE = "Steuerschuldnerschaft nach § 13b UStG";
+    USTVA_INPUT_TAX_PAGE = "Abziehbare Vorsteuer";
+    USTVA_PERIOD_SELECTORS = {
+      frequency: {
+        aid: ".AuswahlAnmeldezeitraum.Zeitraum.Combobox",
+        values: {
+          monthly: "monatlich",
+          quarterly: "vierteljährlich"
+        }
+      },
+      month: {
+        aid: ".AuswahlAnmeldezeitraum.AuswahlMonat.Combobox",
+        values: {
+          january: "Januar",
+          february: "Februar",
+          march: "März",
+          april: "April",
+          may: "Mai",
+          june: "Juni",
+          july: "Juli",
+          august: "August",
+          september: "September",
+          october: "Oktober",
+          november: "November",
+          december: "Dezember"
+        }
+      },
+      quarter: {
+        aid: ".AuswahlAnmeldezeitraum.AuswahlQuartal.Combobox",
+        values: {
+          q1: "1. Vierteljahr",
+          q2: "2. Vierteljahr",
+          q3: "3. Vierteljahr",
+          q4: "4. Vierteljahr"
+        }
+      }
+    };
+    USTVA_FLAGS = {
+      corrected: ".AngabenZurVoranmeldung.Berichtigt",
+      documents: ".AngabenZurVoranmeldung.Belege",
+      offset_request: ".AngabenZurVoranmeldung.Verrech",
+      revoke_sepa: ".AngabenZurVoranmeldung.Widerruf",
+      additional_information: ".AngabenZurVoranmeldung.WeitereAngaben",
+      manual_input: ".RahmenWerteUebersicht.ManuelleEingabe"
+    };
+    USTVA_VALUE_FIELDS = {
+      taxable_19_base: {
+        aid: ".RahmenWerteUebersicht.LieferungNorm.BetragEigen",
+        page: "overview",
+        manualOnly: true
+      },
+      taxable_7_base: {
+        aid: ".RahmenWerteUebersicht.LieferungErm.BetragEigen",
+        page: "overview",
+        manualOnly: true
+      },
+      taxable_zero_base: {
+        aid: ".RahmenWerteUebersicht.UStSatzNull.Wert",
+        page: "overview",
+        manualOnly: false
+      },
+      other_rates_base: {
+        aid: ".RahmenWerteUebersicht.LieferungAnder.BetragEigen",
+        page: "overview",
+        manualOnly: true
+      },
+      other_rates_tax: {
+        aid: ".RahmenWerteUebersicht.LieferungAnder.BetragUStEigen",
+        page: "overview",
+        manualOnly: true
+      },
+      reverse_charge_eu_base: {
+        aid: ".Steuerschuldnerschaft13b.SonstigeLeistungEU.Betraege13bEigenAngaben.Wert",
+        page: "reverse_charge",
+        manualOnly: true
+      },
+      reverse_charge_eu_tax: {
+        aid: ".Steuerschuldnerschaft13b.SonstigeLeistungEU.Betraege13bEigenAngaben.Wert2",
+        page: "reverse_charge",
+        manualOnly: true
+      },
+      reverse_charge_foreign_services_base: {
+        aid: ".Steuerschuldnerschaft13b.SonstigeLeistungAuslUnternehmer.Betraege13bEigenAngaben.Wert",
+        page: "reverse_charge",
+        manualOnly: true
+      },
+      reverse_charge_foreign_services_tax: {
+        aid: ".Steuerschuldnerschaft13b.SonstigeLeistungAuslUnternehmer.Betraege13bEigenAngaben.Wert2",
+        page: "reverse_charge",
+        manualOnly: true
+      },
+      input_tax_invoices: {
+        aid: ".VoStManuell.SummeVoStAndere.BetragManuell",
+        page: "input_tax",
+        manualOnly: true
+      },
+      input_tax_reverse_charge: {
+        aid: ".VoStManuell.VoStAuslandUndSumme.VoSt13b.BetragEigen",
+        page: "input_tax",
+        manualOnly: true
+      },
+      input_tax_import: {
+        aid: ".VoStManuell.VoStAuslandUndSumme.EinfuhrUSt.BetragManuell",
+        page: "input_tax",
+        manualOnly: true
+      },
+      input_tax_adjustment: {
+        aid: ".RahmenWerteUebersicht.VStBerichtigung.Wert",
+        page: "overview",
+        manualOnly: false
+      },
+      special_advance_payment: {
+        aid: ".RahmenWerteUebersicht.SonderVZ.Wert",
+        page: "overview",
+        manualOnly: false
+      },
+      reduction_taxable_base: { aid: ".MinderungBMG.Wert", page: "overview", manualOnly: false },
+      reduction_input_tax: { aid: ".MinderungVoSt.Wert", page: "overview", manualOnly: false }
+    };
+    USTVA_SECTIONS = {
+      reverse_charge: {
+        aid: ".RahmenWerteUebersicht.GrpAuslandsgeschaefte.Empf13b.Button",
+        targetPage: USTVA_REVERSE_CHARGE_PAGE
+      },
+      input_tax: {
+        aid: ".RahmenWerteUebersicht.VoSt.Button",
+        targetPage: USTVA_INPUT_TAX_PAGE
+      },
+      small_business: {
+        aid: ".RahmenKleinunternehmer.BesteuerungKleinU.Button",
+        targetPage: "Themenfilter/Angaben zur Umsatzsteuer"
+      },
+      tax_exempt: {
+        aid: ".RahmenSteuerfreiUndNichtSteuerbar.Stfr.Button",
+        targetPage: "Steuerfreie Umsätze"
+      },
+      non_taxable: {
+        aid: ".RahmenSteuerfreiUndNichtSteuerbar.NichtsteuerbareUmsaetze.Button",
+        targetPage: "Meldepflichtige nicht steuerbare Umsätze"
+      }
+    };
+  }
+});
+
+// src/qt-native-navigation-buttons.ts
 import { setTimeout as delay8 } from "node:timers/promises";
+function route(args, profile) {
+  const { expectedPageBefore: from, expectedPageAfter: to } = args;
+  if (profile.id !== "2025" || typeof from !== "string" || typeof to !== "string" || !from || !to || from === to || args.rid || args.contains || args.acknowledgeDestructive || args.pattern && args.pattern !== "invoke" || args.type && args.type !== "Button" || transmissionName(from) || transmissionName(to)) return;
+  if (args.name === BACK && args.aid === void 0) return { aid: null, from, to, destination: null };
+  if (typeof args.aid !== "string" || args.name) return;
+  const aid = args.aid.startsWith(".") ? args.aid : "." + args.aid;
+  const pages = profile.pageObjectsCatalog.pages;
+  const link2 = links.find((item3) => item3.aid === aid);
+  if (link2 && pages[company]?.heading === from && pages[link2.page]?.heading === to)
+    return { aid, from, to, destination: link2.page };
+  if (classifyUstvaPageHeading(from) === "overview" && Object.values(USTVA_SECTIONS).some((s) => s.aid === aid && s.targetPage === to))
+    return { aid, from, to, destination: null };
+  return void 0;
+}
 function requireProof(condition, kind, message) {
+  if (!condition) throw new QtNativeTransportError(message, kind);
+}
+async function observe2(read, title) {
+  const { main: main2, inventory: inventory2 } = await read.windows();
+  requireProof(main2.title === title && !main2.hung, "interference", "Das Fallfenster hat sich geändert.");
+  const snapshot2 = await read.snapshot();
+  const heading2 = heading(snapshot2.nodes, read.profile, true);
+  const dirty = dirtyState(snapshot2.nodes);
+  requireProof(
+    heading2 && typeof dirty === "boolean" && snapshot2.nodes.filter((n) => n.aid.endsWith(".MainToolBar.tb_sichern")).length === 1,
+    "native-incomplete",
+    "Seite und Speicherzustand müssen eindeutig lesbar sein."
+  );
+  return { heading: heading2, dirty, peers: peerWindows(inventory2.windows, read.client.binding.pid), nodes: snapshot2.nodes, stats: snapshot2.stats };
+}
+function peerWindows(windows, pid7) {
+  const tips = (w) => w.pid === pid7 && w.title === TIPS_TITLE && /^Qt\d+QWindow(Icon)?$/u.test(w.class) && w.w <= 850 && w.h <= 650;
+  return JSON.stringify(windows.filter((w) => !isSystemOverlay(w) && !tips(w)).map(
+    (w) => [w.hwnd, w.pid, w.title, w.class, w.x, w.y, w.w, w.h, w.minimized]
+  ));
+}
+async function tryQtNativePageButton(args, dependencies, budget, signal, profile) {
+  const link2 = route(args, profile);
+  if (!link2) return;
+  const started = performance.now();
+  let read;
+  try {
+    const client = dependencies.qtNativeClient ?? await dependencies.qtNativeClientFor(args, budget, signal);
+    read = new PageRead(client, profile, budget - (performance.now() - started), signal);
+    const identity5 = await verifyQtCaseBinding(client, args, read.budget(), signal, profile);
+    read.nativeDurationMs += identity5.nativeDurationMs;
+    const { title } = identity5;
+    if (link2.aid && (link2.destination ? !/\.GewErfass2026$/iu.test(title) : !/\.(?:Gew2025|GewErfass2026)$/iu.test(title))) return;
+    const before = await observe2(read, title);
+    const pages = profile.pageObjectsCatalog.pages;
+    requireProof(
+      before.heading === link2.from && (!link2.destination || qtNativeKnownHeading(before.nodes, profile, pages[company]) === link2.from),
+      "precondition-failed",
+      "Die erwartete Ausgangsseite ist nicht aktiv."
+    );
+    const { aid } = link2;
+    const matches = before.nodes.filter((n) => aid ? n.aid.endsWith(aid) : n.type === "Button" && n.name === BACK && n.on && n.w > 0 && n.h > 0);
+    if (!aid && matches.length !== 1) return;
+    const button = matches[0];
+    requireProof(button && matches.length === 1, matches.length ? "ambiguous" : "not-found", "Navigationsziel nicht eindeutig.");
+    requireProof(button.type === "Button" && button.on && button.w > 0 && button.h > 0 && ![button.name, button.aid].some((value) => transmissionName(value) || destructiveAction(value)) && (!link2.destination || ["Bearbeiten", "Erfassen"].includes(button.name)), "blocked", "Schaltfläche ist nicht freigegeben.");
+    requireProof(read.budget() >= 150, "timeout", "Zeitbudget für Navigation und Rücklesung fehlt.");
+    const receipt5 = await read.change("accessibility_action", {
+      action: "press",
+      aid: button.aid,
+      rid: button.rid,
+      expectedName: button.name,
+      expectedPage: link2.from,
+      expectedRootHwnd: client.binding.hwnd,
+      expectedPid: client.binding.pid,
+      expectedWindowTitle: title,
+      expectedInputTick: client.binding.desktop ? null : identity5.inputTick
+    });
+    requireProof(
+      receipt5.action === "press" && receipt5.aid === button.aid && receipt5.rid === button.rid && receipt5.name === button.name,
+      "native-contract",
+      "Quittung gehört nicht zur gebundenen Schaltfläche."
+    );
+    const deadline = performance.now() + Math.min(read.budget(), Number(args.waitMs ?? 1200));
+    let after = await observe2(read, title);
+    while (after.heading === link2.from && after.peers === before.peers && after.dirty === before.dirty && performance.now() + 25 < deadline) {
+      await delay8(25, void 0, { signal });
+      after = await observe2(read, title);
+    }
+    const end2 = await verifyQtCaseBinding(client, args, read.budget(), signal, profile);
+    read.nativeDurationMs += end2.nativeDurationMs;
+    requireProof(
+      end2.title === title && (client.binding.desktop || end2.inputTick === identity5.inputTick) && before.peers === after.peers && before.dirty === after.dirty,
+      "interference",
+      "Eingabe, Fenster oder Speicherzustand hat sich bei der Navigation geändert."
+    );
+    requireProof(
+      after.heading === link2.to && (!link2.destination || qtNativeKnownHeading(after.nodes, profile, pages[link2.destination]) === link2.to),
+      after.heading === link2.from ? "navigation-blocked" : "postcondition-failed",
+      "Zielseite nicht bestätigt. Zustand vor weiterer Navigation lesen."
+    );
+    return {
+      ok: true,
+      backend: "qt",
+      verified: true,
+      clicked: button.name,
+      node: button,
+      pattern: "invoke",
+      kandidaten: 1,
+      ueberschriftVorher: before.heading,
+      ueberschriftNachher: after.heading,
+      navigiert: true,
+      method: "qt-accessible-press",
+      dialoge: [],
+      ungespeichertVorher: before.dirty,
+      ungespeichertNachher: after.dirty,
+      nativeDurationMs: read.nativeDurationMs,
+      inputDispatched: false,
+      physicalInputUsed: false,
+      mutationStarted: true,
+      outcomeUnknown: false
+    };
+  } catch (error62) {
+    const known = error62 instanceof QtNativeTransportError;
+    const attempted = read?.actionStarted === true || error62 instanceof QtNativeAcknowledgmentError && error62.mutationResult.mutationAttempted === true;
+    const unknown2 = attempted || known && error62.outcomeUnknown;
+    return {
+      ok: false,
+      backend: "qt",
+      verified: false,
+      kind: signal?.aborted ? "aborted" : known ? error62.kind : "native-contract",
+      error: known ? error62.message : "Navigation konnte nicht bestätigt werden.",
+      nativeDurationMs: read?.nativeDurationMs ?? 0,
+      outcomeUnknown: unknown2,
+      retryable: false,
+      reconciliationRequired: unknown2,
+      physicalInputUsed: false,
+      ...attempted || !unknown2 ? { mutationStarted: attempted } : {},
+      resultingState: unknown2 ? "unknown" : "unchanged"
+    };
+  }
+}
+var company, links, BACK;
+var init_qt_native_navigation_buttons = __esm({
+  "src/qt-native-navigation-buttons.ts"() {
+    "use strict";
+    init_qt_native_action_policy();
+    init_qt_native_client();
+    init_qt_native_extra_common();
+    init_qt_native_pages();
+    init_qt_native_projections();
+    init_qt_native_ustva_case();
+    init_ustva();
+    company = "gew_erfass.allgemeine_angaben_unternehmen";
+    links = [
+      { aid: ".AngabenUnternehmen.Steuerarten.Button", page: "gew_erfass.themenfilter_umsatzsteuer" },
+      { aid: ".AngabenUnternehmen.GotosFAundMitwirk.AngabenFA.Button", page: "gew_erfass.steuernummer_finanzamt" }
+    ];
+    BACK = "Zurück";
+  }
+});
+
+// src/qt-native-guide-link.ts
+import { setTimeout as delay9 } from "node:timers/promises";
+function route2(args, profile) {
+  const { name: name2, expectedPageBefore: from, expectedPageAfter: to } = args;
+  if (profile.id !== "2025" || typeof name2 !== "string" || !name2.trim() || name2.length > 400 || typeof from !== "string" || typeof to !== "string" || !from || !to || from === to || args.aid || args.rid || args.contains || args.acknowledgeDestructive || args.pattern && args.pattern !== "invoke" || args.type && args.type !== "Hyperlink" || ["Weiter", "Zurück"].includes(name2) || [name2, from, to].some(transmissionName) || destructiveAction(name2)) return void 0;
+  return { name: name2, from, to };
+}
+async function activateGuideLink(page2, text5, title, inputTick, dialog2) {
+  const { binding } = page2.client;
+  const receipt5 = await page2.change("web_link_activate", {
+    text: text5,
+    expectedRootHwnd: binding.hwnd,
+    expectedPid: binding.pid,
+    expectedWindowTitle: title,
+    expectedInputTick: binding.desktop ? null : inputTick,
+    ...dialog2
+  });
+  requireProof(
+    receipt5.webLinkProtocol === 1 && receipt5.text === text5 && Number.isSafeInteger(receipt5.ticket),
+    "native-contract",
+    "Quittung gehört nicht zum gebundenen Link."
+  );
+  const answerBy = performance.now() + RESULT_WAIT_MS;
+  for (; ; ) {
+    const reply = await page2.client.request("web_link_result", { ticket: receipt5.ticket }, page2.budget(), page2.signal);
+    page2.nativeDurationMs += reply.durationMs;
+    requireProof(reply.result.ok === true && typeof reply.result.done === "boolean", "native-contract", "Linkergebnis ist unlesbar.");
+    if (reply.result.done) return reply.result.outcome;
+    requireProof(performance.now() < answerBy, "postcondition-failed", "Die Seite hat den Linkklick nicht bestätigt.");
+    await delay9(10, void 0, { signal: page2.signal });
+  }
+}
+async function tryQtNativeGuideLink(args, dependencies, budget, signal, profile) {
+  const link2 = route2(args, profile);
+  if (!link2) return void 0;
+  const started = performance.now();
+  let read, refused2 = false;
+  try {
+    const client = dependencies.qtNativeClient ?? await dependencies.qtNativeClientFor(args, budget, signal);
+    if (!client.extensionsAvailable?.webLink) return void 0;
+    const page2 = read = new PageRead(client, profile, budget - (performance.now() - started), signal);
+    const identity5 = await verifyQtCaseBinding(client, args, page2.budget(), signal, profile);
+    page2.nativeDurationMs += identity5.nativeDurationMs;
+    const { title } = identity5;
+    const before = await observe2(page2, title);
+    requireProof(before.heading === link2.from, "precondition-failed", "Die erwartete Ausgangsseite ist nicht aktiv.");
+    const named = before.nodes.filter((node2) => node2.name === link2.name && node2.type !== "Text");
+    const links2 = named.filter((node2) => node2.type === "Hyperlink" && node2.aid.includes(GUIDE) && node2.on && node2.w > 0 && node2.h > 0);
+    if (links2.length !== 1 || named.some((node2) => !node2.aid.includes(GUIDE))) return void 0;
+    const waitMs = Number(args.waitMs ?? 1200);
+    requireProof(page2.budget() >= RESULT_WAIT_MS + waitMs + 300, "timeout", "Zeitbudget für Link und Rücklesung fehlt.");
+    const outcome = await activateGuideLink(page2, link2.name, title, identity5.inputTick);
+    refused2 = outcome.clicked !== true;
+    requireProof(
+      !refused2,
+      outcome.matches === 0 ? "not-found" : "precondition-failed",
+      "Die Seite enthält den Link nicht genau einmal sichtbar; nichts ausgelöst."
+    );
+    const deadline = performance.now() + Math.min(page2.budget(), waitMs);
+    let after = await observe2(page2, title);
+    while (after.heading === link2.from && after.peers === before.peers && performance.now() + 25 < deadline) {
+      await delay9(25, void 0, { signal });
+      after = await observe2(page2, title);
+    }
+    const end2 = await verifyQtCaseBinding(client, args, page2.budget(), signal, profile);
+    page2.nativeDurationMs += end2.nativeDurationMs;
+    requireProof(
+      end2.title === title && (client.binding.desktop || end2.inputTick === identity5.inputTick) && before.peers === after.peers,
+      "interference",
+      "Eingabe oder Fenster haben sich bei der Navigation geändert."
+    );
+    requireProof(
+      after.heading === link2.to,
+      after.heading === link2.from ? "navigation-blocked" : "postcondition-failed",
+      "Zielseite nicht bestätigt. Zustand vor weiterer Navigation lesen."
+    );
+    return {
+      ok: true,
+      backend: "qt",
+      verified: true,
+      clicked: link2.name,
+      node: links2[0],
+      pattern: "invoke",
+      kandidaten: 1,
+      ueberschriftVorher: before.heading,
+      ueberschriftNachher: after.heading,
+      navigiert: true,
+      method: "qt-web-link-click",
+      dialoge: [],
+      ungespeichertVorher: before.dirty,
+      ungespeichertNachher: after.dirty,
+      nativeDurationMs: page2.nativeDurationMs,
+      inputDispatched: false,
+      physicalInputUsed: false,
+      mutationStarted: true,
+      outcomeUnknown: false,
+      reconciliationRequired: false
+    };
+  } catch (error62) {
+    const known = error62 instanceof QtNativeTransportError;
+    const attempted = !refused2 && (read?.actionStarted === true || error62 instanceof QtNativeAcknowledgmentError && error62.mutationResult.mutationAttempted === true);
+    const unknown2 = attempted || !refused2 && known && error62.outcomeUnknown;
+    return {
+      ok: false,
+      backend: "qt",
+      verified: false,
+      kind: signal?.aborted ? "aborted" : known ? error62.kind : "native-contract",
+      error: known ? error62.message : "Der Link konnte nicht bestätigt werden.",
+      nativeDurationMs: read?.nativeDurationMs ?? 0,
+      outcomeUnknown: unknown2,
+      retryable: false,
+      reconciliationRequired: unknown2,
+      physicalInputUsed: false,
+      ...attempted || !unknown2 ? { mutationStarted: attempted } : {},
+      resultingState: unknown2 ? "unknown" : "unchanged"
+    };
+  }
+}
+var GUIDE, RESULT_WAIT_MS;
+var init_qt_native_guide_link = __esm({
+  "src/qt-native-guide-link.ts"() {
+    "use strict";
+    init_qt_native_action_policy();
+    init_qt_native_client();
+    init_qt_native_extra_common();
+    init_qt_native_navigation_buttons();
+    init_qt_native_projections();
+    init_qt_native_ustva_case();
+    GUIDE = ".GuideViewer.";
+    RESULT_WAIT_MS = 1500;
+  }
+});
+
+// src/qt-native-csv-export-answer.ts
+import { setTimeout as delay10 } from "node:timers/promises";
+function pressTarget(dialog2, nodes, button, fingerprint) {
+  const probe2 = csvExportProbe(dialog2, nodes);
+  if (probe2?.dialog.fingerprint === fingerprint) {
+    const index = probe2.dialog.buttons.findIndex((entry2) => entry2.name === button && entry2.enabled);
+    return index < 0 ? void 0 : probe2.nodes[index];
+  }
+  if (receiptLinkDialogFingerprint(dialog2.title, [...nodes]) !== fingerprint) return void 0;
+  const named = nodes.filter((node2) => ["Button", "Pane"].includes(node2.type) && canonical3(node2.name) === button && node2.on);
+  return named.length === 1 && named[0].type === "Button" && named[0].w > 0 && named[0].h > 0 ? named[0] : void 0;
+}
+async function tryQtNativeCsvExportAnswer(args, dependencies, budget, signal, profile) {
+  const { hwnd: hwnd4, button } = args, waitMs = args.waitMs ?? 900;
+  if (profile.status !== "supported" || profile.operationAccess !== "full" || Object.keys(args).some((key) => !ARGUMENTS2.has(key)) || typeof button !== "string" || ![CLOSE, "OK", CSV_EXPORT_BUTTON].includes(button) || !Number.isSafeInteger(hwnd4) || typeof args.fingerprint !== "string" || !/^[a-f0-9]{64}$/iu.test(args.fingerprint) || !Number.isInteger(waitMs) || Number(waitMs) < 200 || Number(waitMs) > 1e4) return void 0;
+  const fingerprint = args.fingerprint.toUpperCase();
+  const started = performance.now();
+  const left = () => {
+    const value = Math.floor(budget - (performance.now() - started));
+    if (value < 1) throw new QtNativeTransportError("Zeitbudget für die Dialogantwort abgelaufen.", "native-timeout");
+    return value;
+  };
+  let client, nativeDurationMs = 0, pressed = false, dispatched = false;
+  const inventory2 = async () => {
+    const read = await readProcessWindowInventory(client, left(), signal);
+    nativeDurationMs += read.durationMs;
+    return read;
+  };
+  const dirty = async (modalTitle) => {
+    const read = await receiptDirtyState(client, client.binding.hwnd, modalTitle, left(), signal).catch(() => void 0);
+    if (read?.durationMs) nativeDurationMs += read.durationMs;
+    return typeof read?.dirty === "boolean" ? read.dirty : null;
+  };
+  try {
+    client = dependencies.qtNativeClient ?? await dependencies.qtNativeClientFor({}, budget, signal);
+    const { binding } = client;
+    const before = await inventory2();
+    const dialog2 = before.windows.find((window) => window.hwnd === hwnd4);
+    const exportDialog = before.windows.filter((window) => isCsvExportTitle(window.title));
+    if (!dialog2 || !settled(before, binding.pid) || !before.windows.some((window) => window.hwnd === binding.hwnd) || dialog2.hwnd === binding.hwnd || dialog2.minimized || !/^Qt\d+QWindow(?:Icon)?$/u.test(dialog2.class) || before.windows.filter((window) => window.title === dialog2.title).length !== 1 || exportDialog.length !== 1 || (dialog2.title === CSV_EXPORT_SUCCESS_TITLE ? button !== "OK" : dialog2 !== exportDialog[0] || button === "OK") || before.windows.some((window) => window.hwnd !== binding.hwnd && window !== dialog2 && window !== exportDialog[0] && window.title !== TIPS_TITLE && window.title !== WERTE_INFO_TITLE)) return void 0;
+    const snapshot2 = await readQtNativeSnapshot(client, { toolTitle: dialog2.title, maxNodes: 1200 }, left(), signal);
+    nativeDurationMs += snapshot2.nativeDurationMs;
+    if (snapshot2.hwnd !== dialog2.hwnd || !snapshot2.windowEnabled || snapshot2.modalBlocked || snapshot2.stats.truncated || snapshot2.activeModalHwnd !== dialog2.hwnd) return void 0;
+    const target2 = pressTarget(dialog2, snapshot2.nodes, button, fingerprint);
+    if (!target2 || [dialog2.title, ...snapshot2.nodes.map((node2) => node2.name)].some(transmissionName)) return void 0;
+    const dirtyBefore = await dirty(dialog2.title);
+    if (dirtyBefore === null || left() < Number(waitMs) + 500) return void 0;
+    const known = new Set(listed(before).map((window) => window.hwnd));
+    const windowsOf = (seen) => seen.windows.map((window) => ({
+      hwnd: window.hwnd,
+      pid: window.pid,
+      cls: window.class,
+      title: window.title,
+      x: window.x,
+      y: window.y,
+      w: window.w,
+      h: window.h,
+      minimiert: window.minimized,
+      haengt: window.hung
+    }));
+    if (button === CSV_EXPORT_BUTTON) {
+      if (!client.extensionsAvailable?.exportLink || left() < Number(waitMs) + 2500) return void 0;
+      const context = await verifyQtCaseBinding(client, { hwnd: binding.hwnd }, left(), signal, profile);
+      nativeDurationMs += context.nativeDurationMs;
+      const page2 = new PageRead(client, profile, left(), signal);
+      pressed = true;
+      let outcome;
+      try {
+        outcome = await activateGuideLink(
+          page2,
+          button,
+          context.title,
+          context.inputTick,
+          { dialogTitle: dialog2.title, expectedDialogHwnd: dialog2.hwnd }
+        );
+      } catch (error62) {
+        if (error62 instanceof QtNativeTransportError && !error62.outcomeUnknown && !page2.actionStarted) return void 0;
+        throw error62;
+      } finally {
+        nativeDurationMs += page2.nativeDurationMs;
+      }
+      const link2 = {
+        answered: button,
+        requestedAnswer: button,
+        method: "qt-web-link-click",
+        hwnd: dialog2.hwnd,
+        backend: "qt",
+        physicalInputUsed: false
+      };
+      if (outcome.clicked !== true) {
+        return {
+          ok: false,
+          ...link2,
+          kind: outcome.matches === 0 ? "not-found" : "precondition-failed",
+          mutationAttempted: false,
+          error: "Der Exportdialog enthält den Link nicht genau einmal sichtbar; nichts ausgelöst.",
+          newDialogs: [],
+          outcomeUnknown: false,
+          resultingState: "unchanged",
+          retryable: false,
+          nativeDurationMs
+        };
+      }
+      dispatched = true;
+      const folderBy = performance.now() + Number(waitMs);
+      let seen, fresh2, untitled;
+      for (; ; ) {
+        seen = await inventory2();
+        fresh2 = seen.windows.filter((window) => !known.has(window.hwnd) && !isSystemOverlay(window));
+        untitled = seen.untitledWindows.filter((window) => !known.has(window.hwnd) && !isSystemOverlay(window)).length;
+        if (fresh2.length || untitled || !seen.windows.some((window) => window.hwnd === dialog2.hwnd) || performance.now() >= folderBy) break;
+        await delay10(Math.min(50, Math.max(1, folderBy - performance.now())), void 0, { signal });
+      }
+      const folder2 = fresh2[0];
+      if (fresh2.length !== 1 || untitled || !folder2 || folder2.title !== EXPORT_FOLDER_TITLE || folder2.class !== "#32770" || folder2.pid !== binding.pid || folder2.hung || !seen.windows.some((window) => window.hwnd === dialog2.hwnd)) {
+        return {
+          ok: false,
+          ...link2,
+          kind: "postcondition-failed",
+          mutationAttempted: true,
+          button,
+          newDialogs: [],
+          error: "Der erwartete einzelne Ordnerdialog über dem Exportdialog ist nicht eindeutig; keine Wiederholung.",
+          windows: windowsOf(seen),
+          outcomeUnknown: true,
+          resultingState: "unknown",
+          retryable: false,
+          nativeDurationMs
+        };
+      }
+      const dirtyNow = await dirty(dialog2.title);
+      return {
+        ok: true,
+        ...link2,
+        mutationAttempted: true,
+        closed: false,
+        advancedToChildDialog: true,
+        verified: true,
+        recoveryDiscarded: false,
+        caseHashUnchanged: null,
+        caseBindingModeAfter: null,
+        startedWithoutCaseFile: null,
+        ungespeichertVorher: dirtyBefore,
+        ungespeichertNachher: dirtyNow,
+        ungespeichertEingefuehrt: dirtyNow === null ? null : !dirtyBefore && dirtyNow,
+        newDialogs: [{
+          hwnd: folder2.hwnd,
+          pid: folder2.pid,
+          cls: folder2.class,
+          title: folder2.title,
+          kind: "native-dialog",
+          x: folder2.x,
+          y: folder2.y,
+          w: folder2.w,
+          h: folder2.h,
+          minimiert: folder2.minimized,
+          buttons: [],
+          texts: [],
+          fingerprint: null,
+          recoveryPrompt: false,
+          requiresCaseBinding: false,
+          updatePrompt: false,
+          qtReadOk: false,
+          uiaReadOk: false,
+          uiaError: null,
+          msaaReadOk: false,
+          msaaError: null
+        }],
+        windows: windowsOf(seen),
+        outcomeUnknown: false,
+        resultingState: "child-dialog-open",
+        nativeDurationMs
+      };
+    }
+    pressed = true;
+    const reply = await client.requestAcknowledged("accessibility_action", {
+      toolTitle: dialog2.title,
+      expectedRootHwnd: dialog2.hwnd,
+      action: "press",
+      rid: target2.rid,
+      aid: target2.aid,
+      expectedName: target2.name
+    }, left(), signal);
+    nativeDurationMs += reply.durationMs;
+    if (reply.result.ok !== true && reply.result.mutationAttempted === false && reply.result.outcomeUnknown === false) return void 0;
+    if (reply.result.ok !== true) throw new QtNativeTransportError(
+      String(reply.result.error ?? "Die Dialogantwort wurde abgelehnt."),
+      String(reply.result.code ?? "native-action"),
+      reply.result.mutationAttempted === true || reply.result.outcomeUnknown === true
+    );
+    dispatched = true;
+    const deadline = performance.now() + Number(waitMs);
+    let after, closed;
+    for (; ; ) {
+      after = await inventory2();
+      closed = settled(after, binding.pid) && !after.windows.some((window) => window.hwnd === dialog2.hwnd);
+      if (closed) {
+        await delay10(200, void 0, { signal });
+        after = await inventory2();
+        break;
+      }
+      if (performance.now() >= deadline) break;
+      await delay10(Math.min(50, Math.max(1, deadline - performance.now())), void 0, { signal });
+    }
+    const fresh = listed(after).filter((window) => !known.has(window.hwnd) && !isSystemOverlay(window));
+    const remaining = after.windows.find((window) => isCsvExportTitle(window.title));
+    const dirtyAfter = await dirty(remaining?.title ?? "");
+    const windows = windowsOf(after);
+    const base = {
+      answered: button,
+      requestedAnswer: button,
+      method: "qt-accessibility-press",
+      hwnd: dialog2.hwnd,
+      backend: "qt",
+      physicalInputUsed: false,
+      mutationAttempted: true
+    };
+    if (closed && (!settled(after, binding.pid) || fresh.length)) {
+      return {
+        ok: false,
+        ...base,
+        kind: "dialog-unreadable",
+        closed: true,
+        newDialogs: [],
+        newDialogsComplete: false,
+        error: "Antwort ausgefuehrt, aber eigene Folgefenster sind nicht vollstaendig lesbar; keine Wiederholung. Zustand frisch pruefen.",
+        outcomeUnknown: false,
+        resultingState: "unknown",
+        cleanupRequired: true,
+        retryable: false,
+        nativeDurationMs
+      };
+    }
+    if (!closed) {
+      return {
+        ok: false,
+        ...base,
+        kind: "postcondition-failed",
+        error: "Dialog blieb nach der Antwort offen; keine Wiederholung.",
+        button,
+        newDialogs: [],
+        outcomeUnknown: true,
+        resultingState: "unknown",
+        retryable: false,
+        nativeDurationMs
+      };
+    }
+    return {
+      ok: true,
+      ...base,
+      closed: true,
+      advancedToChildDialog: false,
+      verified: true,
+      recoveryDiscarded: false,
+      caseHashUnchanged: null,
+      caseBindingModeAfter: null,
+      startedWithoutCaseFile: null,
+      ungespeichertVorher: dirtyBefore,
+      ungespeichertNachher: dirtyAfter,
+      ungespeichertEingefuehrt: dirtyAfter === null ? null : !dirtyBefore && dirtyAfter,
+      newDialogs: [],
+      windows,
+      outcomeUnknown: false,
+      resultingState: "dialog-closed",
+      nativeDurationMs
+    };
+  } catch (error62) {
+    const known = error62 instanceof QtNativeTransportError;
+    const attempted = dispatched || pressed && (!known || error62.outcomeUnknown || error62 instanceof QtNativeAcknowledgmentError && error62.mutationResult.mutationAttempted === true);
+    return {
+      ok: false,
+      backend: "qt",
+      nativeDurationMs,
+      kind: signal?.aborted ? "aborted" : known ? error62.kind : "native-contract",
+      error: known ? error62.message : "Die native Dialogantwort konnte nicht bestätigt werden.",
+      outcomeUnknown: attempted,
+      reconciliationRequired: attempted,
+      retryable: false,
+      mutationAttempted: attempted,
+      resultingState: attempted ? "unknown" : "unchanged",
+      physicalInputUsed: false
+    };
+  }
+}
+var CLOSE, ARGUMENTS2, canonical3;
+var init_qt_native_csv_export_answer = __esm({
+  "src/qt-native-csv-export-answer.ts"() {
+    "use strict";
+    init_operation_schema_primitives();
+    init_qt_native_client();
+    init_qt_native_csv_export();
+    init_qt_native_csv_export_list();
+    init_qt_native_export_folder();
+    init_qt_native_extra_common();
+    init_qt_native_guide_link();
+    init_qt_native_projections();
+    init_qt_native_receipt_link_dialog();
+    init_qt_native_receipts();
+    init_qt_native_snapshot();
+    init_qt_native_ustva_case();
+    CLOSE = "Schließen";
+    ARGUMENTS2 = /* @__PURE__ */ new Set(["hwnd", "fingerprint", "button", "waitMs"]);
+    canonical3 = (name2) => SSE_DIALOG_BUTTONS.find((button) => button.toLowerCase() === name2.toLowerCase());
+  }
+});
+
+// src/qt-native-dialog-answer.ts
+async function tryQtNativeDialogAnswer(args, dependencies, budget, signal, profile) {
+  if (args.button !== "Jetzt ignorieren") return tryQtNativeCsvExportAnswer(args, dependencies, budget, signal, profile);
+  if (profile.status !== "supported" || profile.operationAccess !== "full" || profile.id !== "2025" || args.button !== "Jetzt ignorieren" || !Number.isSafeInteger(args.hwnd) || Object.keys(args).some((key) => !["hwnd", "fingerprint", "bodyFingerprint", "button", "waitMs"].includes(key)) || ![args.fingerprint, args.bodyFingerprint].every((value) => typeof value === "string" && /^[a-f0-9]{64}$/iu.test(value)) || args.waitMs !== void 0 && (!Number.isInteger(args.waitMs) || Number(args.waitMs) < 200 || Number(args.waitMs) > 1e4)) return void 0;
+  return tryQtNativeWarning(args, dependencies, budget, signal, profile, "answer");
+}
+async function tryQtNativeDialogList(args, dependencies, budget, signal, profile) {
+  if (Object.keys(args).some((key) => key !== "pid")) return void 0;
+  return await tryQtNativeWarning(args, dependencies, budget, signal, profile, "list") ?? tryQtNativeCsvExportDialogList(args, dependencies, budget, signal, profile);
+}
+var init_qt_native_dialog_answer = __esm({
+  "src/qt-native-dialog-answer.ts"() {
+    "use strict";
+    init_qt_native_warning();
+    init_qt_native_csv_export_answer();
+    init_qt_native_csv_export_list();
+  }
+});
+
+// src/qt-native-checker-run.ts
+import { setTimeout as delay11 } from "node:timers/promises";
+function requireProof2(condition, kind, message) {
   if (!condition) throw new QtNativeTransportError(message, kind);
 }
 function businessCase(title, profile) {
   const path3 = /[A-Za-z]:\\.*$/u.exec(title)?.[0];
   const type = path3 && /\.(Gew|GewErfass)\d{4}$/u.exec(path3)?.[1];
   if (!type) return false;
-  requireProof(!/Wiederhergestellt|recovered/iu.test(title), "recovered-case", "Kein Prüferstart in einem wiederhergestellten Fall.");
-  requireProof(isProfileCaseFileName(path3, profile, false), "case-unbound", "Das Falljahr gehört nicht zum Produktprofil.");
+  requireProof2(!/Wiederhergestellt|recovered/iu.test(title), "recovered-case", "Kein Prüferstart in einem wiederhergestellten Fall.");
+  requireProof2(isProfileCaseFileName(path3, profile, false), "case-unbound", "Das Falljahr gehört nicht zum Produktprofil.");
   const policies = profile.pageObjectsCatalog.checkerStartBindings?.filter((entry2) => entry2.documentTypes.some((item3) => item3 === type));
   const policy3 = policies?.[0];
-  requireProof(
+  requireProof2(
     policies?.length === 1 && policy3?.id === "business_checker_toolbar" && policy3.automationIdSuffix === COMMAND && policy3.name === LABEL && policy3.controlType === "CheckBox" && policy3.pattern === "Invoke" && policy3.expectedToggleState === "Off" && policy3.heading === void 0,
     "invalid-catalog",
     "Die Fallart hat keinen eindeutigen profilierten Prüferbefehl."
   );
   return true;
 }
-async function observe2(read) {
+async function observe3(read) {
   const snapshot2 = await read.snapshot();
   const { own: own2 } = splitWindowScope(snapshot2.nodes);
   const dirty = findContainerNode(own2, ".MainToolBar.tb_sichern", "Button")?.on;
-  requireProof(
+  requireProof2(
     dirty !== void 0 && own2.filter((node2) => node2.type === "Tree" && node2.aid.endsWith(CHECKER_TREE_SUFFIX)).length <= 1,
     "checker-incomplete",
     "Speicherzustand oder Prüferbaum ist nicht eindeutig."
@@ -32924,7 +33832,7 @@ function toolbarCommand(state) {
   const bar = bars[0];
   const commands2 = state.own.filter((node2) => node2.aid.endsWith(COMMAND));
   const button = commands2[0];
-  requireProof(
+  requireProof2(
     root && bars.length === 1 && bar?.type === "ToolBar" && bar.p === -1 && bar.on && bar.w && bar.h && commands2.length === 1 && button?.aid === root + COMMAND && button.p === bar.i && button.type === "CheckBox" && (button.name === LABEL || button.name === "") && !transmissionName(button.name) && button.on && button.w && button.h,
     "precondition-failed",
     "Der profilierte Prüferbefehl ist nicht eindeutig an die Hauptsymbolleiste gebunden."
@@ -32955,18 +33863,18 @@ function report(after, before, started) {
 }
 async function run(read, title, inputTick) {
   const { main: main2 } = await read.windows();
-  requireProof(main2.title === title && !main2.hung, "stale-window", "Das Fallfenster hat sich vor dem Prüferstart geändert.");
-  const before = await observe2(read);
+  requireProof2(main2.title === title && !main2.hung, "stale-window", "Das Fallfenster hat sich vor dem Prüferstart geändert.");
+  const before = await observe3(read);
   if (before.result.aktiv) return report(before, before.dirty, false);
-  requireProof(before.snapshot.checkerStartProtocol === 1, "unsupported", "Die Qt-Brücke unterstützt keinen gesicherten Prüferstart.");
+  requireProof2(before.snapshot.checkerStartProtocol === 1, "unsupported", "Die Qt-Brücke unterstützt keinen gesicherten Prüferstart.");
   const button = toolbarCommand(before);
   const heading2 = heading(before.own, read.profile, true);
-  requireProof(
+  requireProof2(
     heading2 && button.checked === false && !before.own.some((node2) => node2.aid.endsWith(".PrueferWidgetSSE.FrameTitle")),
     "precondition-failed",
     "Seite oder ausgeschalteter Prüfer ist nicht eindeutig belegt."
   );
-  requireProof(read.budget() > 900, "timeout", "Das Zeitbudget reicht für den Prüferstart mit Rücklesung nicht aus.");
+  requireProof2(read.budget() > 900, "timeout", "Das Zeitbudget reicht für den Prüferstart mit Rücklesung nicht aus.");
   const receipt5 = await read.change("accessibility_action", {
     action: "press",
     rid: button.rid,
@@ -32979,18 +33887,18 @@ async function run(read, title, inputTick) {
     expectedPage: heading2,
     expectedInputTick: read.client.binding.desktop ? null : inputTick
   });
-  requireProof(
+  requireProof2(
     receipt5.action === "press" && receipt5.rid === button.rid && receipt5.aid === button.aid && receipt5.name === button.name && receipt5.checkerWasOff === true,
     "native-contract",
     "Die Quittung belegt den ausgeschalteten Prüferbefehl nicht."
   );
   const deadline = performance.now() + Math.min(read.budget(), 25e3);
   do {
-    await delay8(Math.min(700, read.budget()), void 0, { signal: read.signal });
-    const after = await observe2(read);
+    await delay11(Math.min(700, read.budget()), void 0, { signal: read.signal });
+    const after = await observe3(read);
     if (!after.result.aktiv) continue;
     const end2 = await read.windows();
-    requireProof(
+    requireProof2(
       end2.main.title === title && !end2.main.hung && toolbarCommand(after).checked === true,
       "postcondition-failed",
       "Die aktive Prüferleiste gehört nicht eindeutig zum gebundenen Fall."
@@ -33047,7 +33955,7 @@ var init_qt_native_checker_run = __esm({
 });
 
 // src/qt-native-checker-session.ts
-import { setTimeout as delay9 } from "node:timers/promises";
+import { setTimeout as delay12 } from "node:timers/promises";
 function requireChecker(ok, kind, message) {
   if (!ok) throw new QtNativeTransportError(message, kind);
 }
@@ -33145,7 +34053,7 @@ async function changeCard(read, page2, proof2) {
   const deadline = performance.now() + Math.min(read.budget(), 1200);
   const changed = opening ? [...page2.result.aufgeklappt, params.expectedName] : page2.result.aufgeklappt.filter((n) => n !== params.expectedName);
   do {
-    await delay9(45, void 0, { signal: read.signal });
+    await delay12(45, void 0, { signal: read.signal });
     const after = await checkerPage(read);
     requireChecker(
       after.peers === page2.peers && after.heading === page2.heading && after.dirty === page2.dirty && after.tree?.rid === page2.tree?.rid && after.tree?.aid === page2.tree?.aid,
@@ -33360,7 +34268,7 @@ function project(snapshot2, node2, pid7, observed, includeRaw, includePatterns) 
     fazit: texts.some((item3) => !psEquals(item3.text, node2.name)) ? "Zusaetzlicher strukturierter Text gefunden; OCR ist fuer dieses Element moeglicherweise entbehrlich." : "Kein zusaetzlicher strukturierter Text gefunden; OCR bleibt fuer dieses Element erforderlich."
   };
 }
-async function observe3(read, args) {
+async function observe4(read, args) {
   if (args.hwnd !== void 0 && args.hwnd !== read.client.binding.hwnd)
     throw new QtNativeTransportError("Das gebundene Hauptfenster stimmt nicht überein.", "stale-window");
   const { main: main2, inventory: inventory2 } = await read.windows();
@@ -33411,7 +34319,7 @@ async function tryQtNativeAccessibilityProbe(args, dependencies, budget, signal,
   try {
     const client = dependencies.qtNativeClient ?? await dependencies.qtNativeClientFor(args, budget, signal);
     read = new PageRead(client, profile, budget - (performance.now() - started), signal);
-    const result = await observe3(read, args);
+    const result = await observe4(read, args);
     return result && { ...result, ...meta3, nativeDurationMs: read.nativeDurationMs };
   } catch (error62) {
     const known = error62 instanceof QtNativeTransportError;
@@ -33736,7 +34644,7 @@ function project2(nodes, target2, probe2) {
   }
   return list;
 }
-async function observe4(read, args) {
+async function observe5(read, args) {
   if (args.hwnd !== void 0 && args.hwnd !== read.client.binding.hwnd)
     throw new QtNativeTransportError("Das gebundene Hauptfenster stimmt nicht überein.", "stale-window");
   const mode2 = args.mode ?? "intoview", item3 = mode2 === "intoview";
@@ -33811,7 +34719,7 @@ async function tryQtNativeScroll(args, dependencies, budget, signal, profile) {
     if (args.navigationPath !== void 0)
       return await revealNavigation(client, args, budget - (performance.now() - started), signal, profile);
     read = new PageRead(client, profile, budget - (performance.now() - started), signal);
-    const result = await observe4(read, args);
+    const result = await observe5(read, args);
     return result && { ...result, ...meta3, nativeDurationMs: read.nativeDurationMs };
   } catch (error62) {
     const known = error62 instanceof QtNativeTransportError;
@@ -34244,7 +35152,7 @@ var init_qt_native_collect_session = __esm({
 });
 
 // src/qt-native-collect.ts
-import { setTimeout as delay10 } from "node:timers/promises";
+import { setTimeout as delay13 } from "node:timers/promises";
 function timestamp(now) {
   return new Date(now.getTime() - now.getTimezoneOffset() * 6e4).toISOString().slice(0, 19);
 }
@@ -34288,7 +35196,7 @@ async function segment(read, args, limit) {
       navigating = false;
       submitted = true;
       currentHeadingAfter = null;
-      await delay10(950, void 0, { signal: read.signal });
+      await delay13(950, void 0, { signal: read.signal });
       const after = await read.observe(`nach Weiter auf '${head}'`, false, args);
       if (after.truncated) throw stop("snapshot-truncated", "Unvollständiger Baum nach Weiter. Folgeseite nicht bestätigt.");
       currentHeadingAfter = after.heading || null;
@@ -34481,8 +35389,8 @@ var init_qt_native_checker_reset = __esm({
 });
 
 // src/qt-native-menu-trigger.ts
-import { setTimeout as delay11 } from "node:timers/promises";
-async function observe5(session, { popupHwnd, popupCount }) {
+import { setTimeout as delay14 } from "node:timers/promises";
+async function observe6(session, { popupHwnd, popupCount }) {
   const { read } = session;
   const { binding } = read.client;
   const inventory2 = await readProcessWindowInventory(read.client, read.budget(), read.signal);
@@ -34531,7 +35439,7 @@ async function activateExtra(session, before, name2, waitMs) {
     "precondition-failed",
     "Der aktive Eintrag ist nicht eindeutig an eine unterstützte Qt-Aktion gebunden."
   );
-  const start = await observe5(session, after);
+  const start = await observe6(session, after);
   const opened = (state) => name2 === checker ? state.checker : name2 === receipts ? !!state.manager : !!state.tool;
   requireMenu(!opened(start), "precondition-failed", "Das Werkzeug ist bereits geöffnet.");
   requireMenu(session.read.budget() > waitMs + 100, "timeout", "Zeitbudget für Menüaktion und Rücklesung zu klein.");
@@ -34542,15 +35450,15 @@ async function activateExtra(session, before, name2, waitMs) {
     let end2;
     try {
       if (name2 === receipts) {
-        end2 = await observe5(session, { popupHwnd: 0, popupCount: 0 });
+        end2 = await observe6(session, { popupHwnd: 0, popupCount: 0 });
       } else {
         const state = await session.observeClosure(settleBy);
         requireMenu(!state.popupCount, "postcondition-failed", "Menü blieb nach der Aktion offen.");
-        end2 = await observe5(session, state);
+        end2 = await observe6(session, state);
       }
     } catch (error62) {
       if (name2 !== receipts || !(error62 instanceof QtNativeTransportError) || error62.outcomeUnknown || !retryKinds.has(error62.kind) || performance.now() >= until) throw error62;
-      await delay11(Math.min(40, session.read.budget()), void 0, { signal: session.read.signal });
+      await delay14(Math.min(40, session.read.budget()), void 0, { signal: session.read.signal });
       continue;
     }
     requireMenu(
@@ -34573,7 +35481,7 @@ async function activateExtra(session, before, name2, waitMs) {
         outcomeUnknown: false
       };
     requireMenu(performance.now() < until, "postcondition-failed", "Das Menüwerkzeug wurde nicht bestätigt.");
-    await delay11(Math.min(40, session.read.budget()), void 0, { signal: session.read.signal });
+    await delay14(Math.min(40, session.read.budget()), void 0, { signal: session.read.signal });
   }
 }
 var checker, values2, receipts, retryKinds, supportedExtra;
@@ -34711,792 +35619,6 @@ var init_qt_native_menus = __esm({
   }
 });
 
-// src/qt-native-export-folder.ts
-import { readdirSync as readdirSync4, statSync as statSync5 } from "node:fs";
-import { win32 as win324 } from "node:path";
-import { setTimeout as delay12 } from "node:timers/promises";
-function emptyFolder(path3) {
-  try {
-    return statSync5(path3).isDirectory() && readdirSync4(path3).length === 0;
-  } catch {
-    return false;
-  }
-}
-async function tryQtNativeExportFolder(args, dependencies, budget, signal, profile) {
-  const waitMs = args.waitMs ?? 1800;
-  if (profile.status !== "supported" || profile.operationAccess !== "full" || Object.keys(args).some((key) => !ARGUMENTS2.has(key)) || args.expectedDialogTitle !== EXPORT_FOLDER_TITLE || typeof args.expectedPath !== "string" || !Number.isInteger(waitMs) || Number(waitMs) < 200 || Number(waitMs) > 3e4) return void 0;
-  const path3 = win324.resolve(args.expectedPath);
-  if (!ENTERABLE.test(path3) || !emptyFolder(path3)) return void 0;
-  const started = performance.now();
-  const left = () => {
-    const value = Math.floor(budget - (performance.now() - started));
-    if (value < 1) throw new QtNativeTransportError("Zeitbudget für die Ordnerauswahl abgelaufen.", "native-timeout");
-    return value;
-  };
-  let client, nativeDurationMs = 0, entered = false, dispatched = false;
-  const inventory2 = async () => {
-    const read = await readProcessWindowInventory(client, left(), signal);
-    nativeDurationMs += read.durationMs;
-    return read;
-  };
-  try {
-    client = dependencies.qtNativeClient ?? await dependencies.qtNativeClientFor({}, budget, signal);
-    if (!client.extensionsAvailable.exportFolder) return void 0;
-    const { binding } = client;
-    const before = await inventory2();
-    const main2 = before.windows.find((window) => window.hwnd === binding.hwnd);
-    const dialogs = before.windows.filter((window) => window.title === EXPORT_FOLDER_TITLE);
-    const exports = before.windows.filter((window) => isCsvExportTitle(window.title));
-    const dialog2 = dialogs[0], requester = exports[0];
-    if (!main2 || main2.minimized || !dialog2 || !requester || dialogs.length !== 1 || exports.length !== 1 || dialog2.class !== "#32770" || dialog2.minimized || !settled(before, binding.pid) || before.windows.some((window) => ![main2, dialog2, requester].includes(window) && window.title !== TIPS_TITLE && window.title !== WERTE_INFO_TITLE) || left() < Number(waitMs) + 500) return void 0;
-    entered = true;
-    const reply = await client.requestAcknowledged("file_dialog_open", {
-      expectedTitle: EXPORT_FOLDER_TITLE,
-      expectedOwnerTitle: main2.title,
-      expectedOwnerHwnd: main2.hwnd,
-      expectedRequesterHwnd: requester.hwnd,
-      path: path3
-    }, left(), signal);
-    nativeDurationMs += reply.durationMs;
-    const { result } = reply;
-    if (result.ok !== true && result.mutationAttempted === false && result.outcomeUnknown === false) return void 0;
-    if (result.ok !== true) throw new QtNativeTransportError(
-      String(result.error ?? "Die Ordnerauswahl wurde abgelehnt."),
-      String(result.code ?? "native-action"),
-      result.mutationAttempted === true || result.outcomeUnknown === true
-    );
-    dispatched = true;
-    if (result.dialogHwnd !== dialog2.hwnd || result.pathShown !== true || result.openPosted !== true)
-      throw new QtNativeTransportError("Die Quittung bestätigt Ordnerpfad und Auswahl nicht.", "native-contract", true);
-    const deadline = performance.now() + Number(waitMs);
-    for (; ; ) {
-      const after = await inventory2();
-      if (!after.windows.some((window) => window.hwnd === dialog2.hwnd)) break;
-      if (performance.now() >= deadline) {
-        return {
-          ok: false,
-          backend: "qt",
-          kind: "postcondition-failed",
-          physicalInputUsed: false,
-          nativeDurationMs,
-          error: "Ordnerdialog ist nach der Auswahl noch vorhanden; keine Wiederholung.",
-          dialogTitle: EXPORT_FOLDER_TITLE,
-          expectedPath: path3,
-          mutationAttempted: true,
-          outcomeUnknown: true,
-          resultingState: "unknown",
-          retryable: false
-        };
-      }
-      await delay12(Math.min(50, Math.max(1, deadline - performance.now())), void 0, { signal });
-    }
-    return {
-      ok: true,
-      selected: path3,
-      sha256: null,
-      dialogTitle: EXPORT_FOLDER_TITLE,
-      mode: "select-folder",
-      dialogClosed: true,
-      verified: true,
-      method: "qt-file-dialog",
-      backend: "qt",
-      physicalInputUsed: false,
-      nativeDurationMs
-    };
-  } catch (error62) {
-    const known = error62 instanceof QtNativeTransportError;
-    const attempted = dispatched || entered && (!known || error62.outcomeUnknown || error62 instanceof QtNativeAcknowledgmentError && error62.mutationResult.mutationAttempted === true);
-    return {
-      ok: false,
-      backend: "qt",
-      nativeDurationMs,
-      kind: signal?.aborted ? "aborted" : known ? error62.kind : "native-contract",
-      error: known ? error62.message : "Die native Ordnerauswahl konnte nicht bestätigt werden.",
-      outcomeUnknown: attempted,
-      reconciliationRequired: attempted,
-      retryable: false,
-      mutationAttempted: attempted,
-      resultingState: attempted ? "unknown" : "unchanged",
-      physicalInputUsed: false
-    };
-  }
-}
-var EXPORT_FOLDER_TITLE, ARGUMENTS2, ENTERABLE;
-var init_qt_native_export_folder = __esm({
-  "src/qt-native-export-folder.ts"() {
-    "use strict";
-    init_qt_native_client();
-    init_qt_native_csv_export();
-    init_qt_native_projections();
-    EXPORT_FOLDER_TITLE = "Ausgabe-Verzeichnis wählen";
-    ARGUMENTS2 = /* @__PURE__ */ new Set(["expectedDialogTitle", "expectedPath", "waitMs"]);
-    ENTERABLE = /^[A-Za-z]:\\[^"*?<>|%\u0000-\u001f]{1,1020}$/u;
-  }
-});
-
-// src/ustva.ts
-function parseUstvaPageHeading(value) {
-  if (typeof value !== "string") return null;
-  const match = USTVA_PAGE_HEADING_PATTERN.exec(value);
-  if (!match?.groups?.taxYear) return null;
-  const taxYear = Number(match.groups.taxYear);
-  if (!Number.isInteger(taxYear) || taxYear < 2e3 || taxYear > 2200) return null;
-  return { page: value, taxYear };
-}
-function normalizedLabel(value) {
-  return String(value ?? "").normalize("NFKC").replace(/[\u200b-\u200d\ufeff]/gu, "").replace(/\s+/gu, " ").trim();
-}
-function cents(display) {
-  if (typeof display !== "string") return null;
-  const text5 = display.trim();
-  if (text5.length > 64 || !/^-?(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d{1,2})?$/u.test(text5)) return null;
-  const negative = text5.startsWith("-");
-  const unsigned = negative ? text5.slice(1) : text5;
-  const [euros = "", decimal = ""] = unsigned.split(",", 2);
-  const exact = BigInt(euros.replaceAll(".", "")) * 100n + BigInt(decimal.padEnd(2, "0") || "0");
-  const signed = negative ? -exact : exact;
-  if (signed > BigInt(Number.MAX_SAFE_INTEGER) || signed < BigInt(Number.MIN_SAFE_INTEGER)) return null;
-  return Number(signed);
-}
-function amount(display) {
-  const text5 = typeof display === "string" ? display : null;
-  return { display: text5, cents: cents(text5) };
-}
-function findFields(fields2, label2, type) {
-  return fields2.filter((field2) => normalizedLabel(field2.label) === label2 && (!type || field2.typ === type));
-}
-function firstValue(fields2, label2, type) {
-  return findFields(fields2, label2, type)[0]?.wert;
-}
-function flagValue(fields2, label2) {
-  const value = firstValue(fields2, label2, "CheckBox");
-  return typeof value === "boolean" ? value : null;
-}
-function pair(fields2, label2) {
-  const matches = findFields(fields2, label2, "Edit");
-  const byAid = (...aids) => matches.find((field2) => aids.includes(String(field2.aid ?? "")))?.wert;
-  return {
-    base: amount(byAid("Wert", "BetragEigen")),
-    tax: amount(byAid("WertUSt", "BetragUStEigen"))
-  };
-}
-function detailPair(fields2, label2) {
-  const matches = findFields(fields2, label2, "Edit");
-  return {
-    base: amount(matches[0]?.wert),
-    tax: amount(matches[1]?.wert)
-  };
-}
-function semanticPeriod(frequencyDisplay, periodDisplay) {
-  const frequency = frequencyDisplay === "monatlich" ? "monthly" : frequencyDisplay === "vierteljährlich" ? "quarterly" : null;
-  const selector = frequency === "monthly" ? "month" : frequency === "quarterly" ? "quarter" : null;
-  let key = null;
-  if (selector) {
-    const values3 = USTVA_PERIOD_SELECTORS[selector].values;
-    key = Object.entries(values3).find(([, display]) => display === periodDisplay)?.[0] ?? null;
-  }
-  return { frequency, frequencyDisplay, selector, key, display: periodDisplay };
-}
-function mapUstvaPeriodValue(selector, key) {
-  if (!Object.hasOwn(USTVA_PERIOD_SELECTORS, selector)) {
-    throw new Error(`Unbekannter UStVA-Zeitraumselektor: '${selector}'.`);
-  }
-  const definition = USTVA_PERIOD_SELECTORS[selector];
-  const display = definition.values[key];
-  if (!display) throw new Error(`UStVA-Wert '${key}' ist fuer '${selector}' nicht erlaubt.`);
-  return { aid: definition.aid, display };
-}
-function blockedPage(page2) {
-  if (page2.ok === false) return page2;
-  const dialogs = Array.isArray(page2.dialoge) ? page2.dialoge : [];
-  if (dialogs.length > 0) {
-    return {
-      ok: false,
-      kind: "dialog-open",
-      error: "Ein modaler Dialog ist offen; UStVA-Werte wurden nicht als belastbarer Snapshot ausgegeben.",
-      dialogs
-    };
-  }
-  const stats = page2.stats;
-  if (!stats || typeof stats !== "object" || Array.isArray(stats)) {
-    return {
-      ok: false,
-      kind: "ustva-incomplete",
-      error: "Die UStVA-Lesung enthaelt keinen Vollstaendigkeitsnachweis; keine Werte ausgegeben."
-    };
-  }
-  const observed = stats;
-  if (observed.truncated !== false || observed.depthLimited !== false || observed.err !== 0 || observed.cyc !== 0 || observed.valErr !== 0) {
-    return {
-      ok: false,
-      kind: "ustva-incomplete",
-      error: "Der UStVA-Seitenbaum ist unvollstaendig oder fehlerhaft; keine Werte ausgegeben."
-    };
-  }
-  return null;
-}
-function normalizeUstvaPage(page2) {
-  const blocked = blockedPage(page2);
-  if (blocked) return blocked;
-  const heading2 = parseUstvaPageHeading(page2.ueberschrift);
-  if (!heading2) {
-    return {
-      ok: false,
-      kind: "ustva-page",
-      error: `UStVA-Lesung braucht '${USTVA_PAGE_HEADING_PREFIX}<Jahr>'; aktuell ist '${String(page2.ueberschrift ?? "")}' offen.`
-    };
-  }
-  const fields2 = Array.isArray(page2.felder) ? page2.felder : [];
-  const frequencyDisplay = firstValue(fields2, "Voranmeldezeitraum", "ComboBox");
-  const monthDisplay = firstValue(fields2, "Auswahl Monat", "ComboBox");
-  const quarterDisplay = firstValue(fields2, "Auswahl Quartal", "ComboBox");
-  const settlementPayment = firstValue(fields2, "Umsatzsteuerzahllast", "Edit");
-  const settlementRefund = firstValue(fields2, "Umsatzsteuererstattung", "Edit");
-  const actions = Array.isArray(page2.aktionen) ? page2.aktionen : [];
-  const elster = actions.find((action) => normalizedLabel(action.name).includes("ELSTER"));
-  const flags = Object.fromEntries(Object.entries({
-    corrected: "Berichtigte Voranmeldung",
-    documents: "Belege",
-    offset_request: "Verrechnungswunsch",
-    revoke_sepa: "Widerruf SEPA-Lastschriftmandat",
-    additional_information: "Ergänzende Angaben zur Umsatzsteuer-Voranmeldung",
-    manual_input: "Beträge für die Umsatzsteuer-Voranmeldung manuell erfassen"
-  }).map(([key, label2]) => [key, flagValue(fields2, label2)]));
-  const period2 = semanticPeriod(
-    typeof frequencyDisplay === "string" ? frequencyDisplay : null,
-    typeof monthDisplay === "string" ? monthDisplay : typeof quarterDisplay === "string" ? quarterDisplay : null
-  );
-  const manual = flags.manual_input;
-  return {
-    ok: true,
-    pageKind: "overview",
-    taxYear: heading2.taxYear,
-    page: heading2.page,
-    period: period2,
-    flags,
-    amountsSource: {
-      mode: manual === true ? "manual" : manual === false ? "calculated" : "unknown",
-      sourcePeriod: manual === false ? period2.key : null,
-      mayReuseManualAmounts: manual
-    },
-    amounts: {
-      taxable19: pair(fields2, "Lieferungen/Leistungen zu 19%"),
-      taxable7: pair(fields2, "Lieferungen/Leistungen zu 7%"),
-      taxableZero: amount(firstValue(fields2, "Lieferungen/Leistungen zu 0%", "Edit")),
-      otherRates: pair(fields2, "Umsätze zu anderen Steuersätzen"),
-      taxableTotal: pair(fields2, "Steuerpflichtige Umsätze"),
-      otherSales: amount(firstValue(fields2, "Weitere Umsätze", "Edit")),
-      reverseCharge: amount(firstValue(fields2, "Steuerschuldner nach § 13b UStG", "Edit")),
-      inputTax: amount(firstValue(fields2, "Vorsteuer", "Edit")),
-      inputTaxAdjustment: amount(firstValue(fields2, "Vorsteuerberichtigung nach § 15a UStG", "Edit")),
-      unauthorizedTax: amount(firstValue(fields2, "unberechtigt ausgewiesene Steuerbeträge", "Edit")),
-      specialAdvancePayment: amount(firstValue(fields2, "Anrechnung Sondervorauszahlung", "Edit")),
-      settlement: settlementPayment !== void 0 ? { kind: "payment", ...amount(settlementPayment) } : settlementRefund !== void 0 ? { kind: "refund", ...amount(settlementRefund) } : { kind: "unknown", ...amount(null) },
-      reductionTaxableBase: amount(firstValue(fields2, "Minderung der Bemessungsgrundlage", "Edit")),
-      reductionInputTax: amount(firstValue(fields2, "Minderung der abziehbaren Vorsteuer", "Edit"))
-    },
-    sections: Object.keys(USTVA_SECTIONS),
-    blocked: page2.blockiert === true,
-    messages: Array.isArray(page2.prueferMeldungen) ? page2.prueferMeldungen : [],
-    transmission: {
-      blockedByApi: true,
-      uiGuardObserved: elster ? elster.gesperrt === true : null,
-      existingSubmissionStatus: "not-read"
-    },
-    effects: { savePerformed: false, submissionPerformed: false },
-    note: "Read-only snapshot. Diese Operation speichert und uebermittelt nichts."
-  };
-}
-function classifyUstvaPageHeading(heading2) {
-  if (parseUstvaPageHeading(heading2)) return "overview";
-  if (heading2 === USTVA_REVERSE_CHARGE_PAGE) return "reverse_charge";
-  if (heading2 === USTVA_INPUT_TAX_PAGE) return "input_tax";
-  return null;
-}
-function normalizeUstvaCurrentPage(page2) {
-  const blocked = blockedPage(page2);
-  if (blocked) return blocked;
-  if (parseUstvaPageHeading(page2.ueberschrift)) return normalizeUstvaPage(page2);
-  const fields2 = Array.isArray(page2.felder) ? page2.felder : [];
-  if (page2.ueberschrift === USTVA_REVERSE_CHARGE_PAGE) {
-    return {
-      ok: true,
-      pageKind: "reverse_charge",
-      page: USTVA_REVERSE_CHARGE_PAGE,
-      amounts: {
-        euServices: detailPair(fields2, "Sonst. Leistungen ausländ. Unternehmer EU"),
-        foreignWorkSupplies: detailPair(fields2, "Werklieferungen ausländ. Unternehmer"),
-        foreignServices: detailPair(fields2, "Sonst. Leistungen ausländ. Unternehmer"),
-        total: detailPair(fields2, "Umsatzsteuer als Leistungsempfänger nach § 13b UStG")
-      },
-      effects: { savePerformed: false, submissionPerformed: false },
-      note: "Read-only §13b-Snapshot. Diese Operation speichert und uebermittelt nichts."
-    };
-  }
-  if (page2.ueberschrift === USTVA_INPUT_TAX_PAGE) {
-    return {
-      ok: true,
-      pageKind: "input_tax",
-      page: USTVA_INPUT_TAX_PAGE,
-      amounts: {
-        invoices: amount(firstValue(fields2, "Vorsteuer aus Rechnungen von anderen Unternehmern", "Edit")),
-        reverseCharge: amount(firstValue(fields2, "Vorsteuer als Steuerschuldner nach § 13b UStG", "Edit")),
-        intraCommunityAcquisitions: amount(firstValue(fields2, "Vorsteuer aus innergemeinschaftlichen Erwerben", "Edit")),
-        import: amount(firstValue(fields2, "Entrichtete Einfuhrumsatzsteuer", "Edit")),
-        intraCommunityTriangular: amount(firstValue(fields2, "Vorsteuer aus innergemeinschaftl. Dreiecksgeschäften", "Edit")),
-        total: amount(firstValue(fields2, "Summe der abziehbaren Vorsteuerbeträge", "Edit"))
-      },
-      effects: { savePerformed: false, submissionPerformed: false },
-      note: "Read-only Vorsteuer-Snapshot. Diese Operation speichert und uebermittelt nichts."
-    };
-  }
-  return {
-    ok: false,
-    kind: "ustva-page",
-    error: `UStVA-Lesung braucht die Übersicht oder einen bekannten Detailbereich; aktuell ist '${String(page2.ueberschrift ?? "")}' offen.`
-  };
-}
-var USTVA_PAGE_HEADING_PREFIX, USTVA_PAGE_HEADING_PATTERN, USTVA_REVERSE_CHARGE_PAGE, USTVA_INPUT_TAX_PAGE, USTVA_PERIOD_SELECTORS, USTVA_FLAGS, USTVA_VALUE_FIELDS, USTVA_SECTIONS;
-var init_ustva = __esm({
-  "src/ustva.ts"() {
-    "use strict";
-    USTVA_PAGE_HEADING_PREFIX = "Umsatzsteuer-Voranmeldungen ";
-    USTVA_PAGE_HEADING_PATTERN = /^Umsatzsteuer-Voranmeldungen (?<taxYear>\d{4})$/u;
-    USTVA_REVERSE_CHARGE_PAGE = "Steuerschuldnerschaft nach § 13b UStG";
-    USTVA_INPUT_TAX_PAGE = "Abziehbare Vorsteuer";
-    USTVA_PERIOD_SELECTORS = {
-      frequency: {
-        aid: ".AuswahlAnmeldezeitraum.Zeitraum.Combobox",
-        values: {
-          monthly: "monatlich",
-          quarterly: "vierteljährlich"
-        }
-      },
-      month: {
-        aid: ".AuswahlAnmeldezeitraum.AuswahlMonat.Combobox",
-        values: {
-          january: "Januar",
-          february: "Februar",
-          march: "März",
-          april: "April",
-          may: "Mai",
-          june: "Juni",
-          july: "Juli",
-          august: "August",
-          september: "September",
-          october: "Oktober",
-          november: "November",
-          december: "Dezember"
-        }
-      },
-      quarter: {
-        aid: ".AuswahlAnmeldezeitraum.AuswahlQuartal.Combobox",
-        values: {
-          q1: "1. Vierteljahr",
-          q2: "2. Vierteljahr",
-          q3: "3. Vierteljahr",
-          q4: "4. Vierteljahr"
-        }
-      }
-    };
-    USTVA_FLAGS = {
-      corrected: ".AngabenZurVoranmeldung.Berichtigt",
-      documents: ".AngabenZurVoranmeldung.Belege",
-      offset_request: ".AngabenZurVoranmeldung.Verrech",
-      revoke_sepa: ".AngabenZurVoranmeldung.Widerruf",
-      additional_information: ".AngabenZurVoranmeldung.WeitereAngaben",
-      manual_input: ".RahmenWerteUebersicht.ManuelleEingabe"
-    };
-    USTVA_VALUE_FIELDS = {
-      taxable_19_base: {
-        aid: ".RahmenWerteUebersicht.LieferungNorm.BetragEigen",
-        page: "overview",
-        manualOnly: true
-      },
-      taxable_7_base: {
-        aid: ".RahmenWerteUebersicht.LieferungErm.BetragEigen",
-        page: "overview",
-        manualOnly: true
-      },
-      taxable_zero_base: {
-        aid: ".RahmenWerteUebersicht.UStSatzNull.Wert",
-        page: "overview",
-        manualOnly: false
-      },
-      other_rates_base: {
-        aid: ".RahmenWerteUebersicht.LieferungAnder.BetragEigen",
-        page: "overview",
-        manualOnly: true
-      },
-      other_rates_tax: {
-        aid: ".RahmenWerteUebersicht.LieferungAnder.BetragUStEigen",
-        page: "overview",
-        manualOnly: true
-      },
-      reverse_charge_eu_base: {
-        aid: ".Steuerschuldnerschaft13b.SonstigeLeistungEU.Betraege13bEigenAngaben.Wert",
-        page: "reverse_charge",
-        manualOnly: true
-      },
-      reverse_charge_eu_tax: {
-        aid: ".Steuerschuldnerschaft13b.SonstigeLeistungEU.Betraege13bEigenAngaben.Wert2",
-        page: "reverse_charge",
-        manualOnly: true
-      },
-      reverse_charge_foreign_services_base: {
-        aid: ".Steuerschuldnerschaft13b.SonstigeLeistungAuslUnternehmer.Betraege13bEigenAngaben.Wert",
-        page: "reverse_charge",
-        manualOnly: true
-      },
-      reverse_charge_foreign_services_tax: {
-        aid: ".Steuerschuldnerschaft13b.SonstigeLeistungAuslUnternehmer.Betraege13bEigenAngaben.Wert2",
-        page: "reverse_charge",
-        manualOnly: true
-      },
-      input_tax_invoices: {
-        aid: ".VoStManuell.SummeVoStAndere.BetragManuell",
-        page: "input_tax",
-        manualOnly: true
-      },
-      input_tax_reverse_charge: {
-        aid: ".VoStManuell.VoStAuslandUndSumme.VoSt13b.BetragEigen",
-        page: "input_tax",
-        manualOnly: true
-      },
-      input_tax_import: {
-        aid: ".VoStManuell.VoStAuslandUndSumme.EinfuhrUSt.BetragManuell",
-        page: "input_tax",
-        manualOnly: true
-      },
-      input_tax_adjustment: {
-        aid: ".RahmenWerteUebersicht.VStBerichtigung.Wert",
-        page: "overview",
-        manualOnly: false
-      },
-      special_advance_payment: {
-        aid: ".RahmenWerteUebersicht.SonderVZ.Wert",
-        page: "overview",
-        manualOnly: false
-      },
-      reduction_taxable_base: { aid: ".MinderungBMG.Wert", page: "overview", manualOnly: false },
-      reduction_input_tax: { aid: ".MinderungVoSt.Wert", page: "overview", manualOnly: false }
-    };
-    USTVA_SECTIONS = {
-      reverse_charge: {
-        aid: ".RahmenWerteUebersicht.GrpAuslandsgeschaefte.Empf13b.Button",
-        targetPage: USTVA_REVERSE_CHARGE_PAGE
-      },
-      input_tax: {
-        aid: ".RahmenWerteUebersicht.VoSt.Button",
-        targetPage: USTVA_INPUT_TAX_PAGE
-      },
-      small_business: {
-        aid: ".RahmenKleinunternehmer.BesteuerungKleinU.Button",
-        targetPage: "Themenfilter/Angaben zur Umsatzsteuer"
-      },
-      tax_exempt: {
-        aid: ".RahmenSteuerfreiUndNichtSteuerbar.Stfr.Button",
-        targetPage: "Steuerfreie Umsätze"
-      },
-      non_taxable: {
-        aid: ".RahmenSteuerfreiUndNichtSteuerbar.NichtsteuerbareUmsaetze.Button",
-        targetPage: "Meldepflichtige nicht steuerbare Umsätze"
-      }
-    };
-  }
-});
-
-// src/qt-native-navigation-buttons.ts
-import { setTimeout as delay13 } from "node:timers/promises";
-function route(args, profile) {
-  const { expectedPageBefore: from, expectedPageAfter: to } = args;
-  if (profile.id !== "2025" || typeof from !== "string" || typeof to !== "string" || !from || !to || from === to || args.rid || args.contains || args.acknowledgeDestructive || args.pattern && args.pattern !== "invoke" || args.type && args.type !== "Button" || transmissionName(from) || transmissionName(to)) return;
-  if (args.name === BACK && args.aid === void 0) return { aid: null, from, to, destination: null };
-  if (typeof args.aid !== "string" || args.name) return;
-  const aid = args.aid.startsWith(".") ? args.aid : "." + args.aid;
-  const pages = profile.pageObjectsCatalog.pages;
-  const link2 = links.find((item3) => item3.aid === aid);
-  if (link2 && pages[company]?.heading === from && pages[link2.page]?.heading === to)
-    return { aid, from, to, destination: link2.page };
-  if (classifyUstvaPageHeading(from) === "overview" && Object.values(USTVA_SECTIONS).some((s) => s.aid === aid && s.targetPage === to))
-    return { aid, from, to, destination: null };
-  return void 0;
-}
-function requireProof2(condition, kind, message) {
-  if (!condition) throw new QtNativeTransportError(message, kind);
-}
-async function observe6(read, title) {
-  const { main: main2, inventory: inventory2 } = await read.windows();
-  requireProof2(main2.title === title && !main2.hung, "interference", "Das Fallfenster hat sich geändert.");
-  const snapshot2 = await read.snapshot();
-  const heading2 = heading(snapshot2.nodes, read.profile, true);
-  const dirty = dirtyState(snapshot2.nodes);
-  requireProof2(
-    heading2 && typeof dirty === "boolean" && snapshot2.nodes.filter((n) => n.aid.endsWith(".MainToolBar.tb_sichern")).length === 1,
-    "native-incomplete",
-    "Seite und Speicherzustand müssen eindeutig lesbar sein."
-  );
-  return { heading: heading2, dirty, peers: peerWindows(inventory2.windows, read.client.binding.pid), nodes: snapshot2.nodes, stats: snapshot2.stats };
-}
-function peerWindows(windows, pid7) {
-  const tips = (w) => w.pid === pid7 && w.title === TIPS_TITLE && /^Qt\d+QWindow(Icon)?$/u.test(w.class) && w.w <= 850 && w.h <= 650;
-  return JSON.stringify(windows.filter((w) => !isSystemOverlay(w) && !tips(w)).map(
-    (w) => [w.hwnd, w.pid, w.title, w.class, w.x, w.y, w.w, w.h, w.minimized]
-  ));
-}
-async function tryQtNativePageButton(args, dependencies, budget, signal, profile) {
-  const link2 = route(args, profile);
-  if (!link2) return;
-  const started = performance.now();
-  let read;
-  try {
-    const client = dependencies.qtNativeClient ?? await dependencies.qtNativeClientFor(args, budget, signal);
-    read = new PageRead(client, profile, budget - (performance.now() - started), signal);
-    const identity5 = await verifyQtCaseBinding(client, args, read.budget(), signal, profile);
-    read.nativeDurationMs += identity5.nativeDurationMs;
-    const { title } = identity5;
-    if (link2.aid && (link2.destination ? !/\.GewErfass2026$/iu.test(title) : !/\.(?:Gew2025|GewErfass2026)$/iu.test(title))) return;
-    const before = await observe6(read, title);
-    const pages = profile.pageObjectsCatalog.pages;
-    requireProof2(
-      before.heading === link2.from && (!link2.destination || qtNativeKnownHeading(before.nodes, profile, pages[company]) === link2.from),
-      "precondition-failed",
-      "Die erwartete Ausgangsseite ist nicht aktiv."
-    );
-    const { aid } = link2;
-    const matches = before.nodes.filter((n) => aid ? n.aid.endsWith(aid) : n.type === "Button" && n.name === BACK && n.on && n.w > 0 && n.h > 0);
-    if (!aid && matches.length !== 1) return;
-    const button = matches[0];
-    requireProof2(button && matches.length === 1, matches.length ? "ambiguous" : "not-found", "Navigationsziel nicht eindeutig.");
-    requireProof2(button.type === "Button" && button.on && button.w > 0 && button.h > 0 && ![button.name, button.aid].some((value) => transmissionName(value) || destructiveAction(value)) && (!link2.destination || ["Bearbeiten", "Erfassen"].includes(button.name)), "blocked", "Schaltfläche ist nicht freigegeben.");
-    requireProof2(read.budget() >= 150, "timeout", "Zeitbudget für Navigation und Rücklesung fehlt.");
-    const receipt5 = await read.change("accessibility_action", {
-      action: "press",
-      aid: button.aid,
-      rid: button.rid,
-      expectedName: button.name,
-      expectedPage: link2.from,
-      expectedRootHwnd: client.binding.hwnd,
-      expectedPid: client.binding.pid,
-      expectedWindowTitle: title,
-      expectedInputTick: client.binding.desktop ? null : identity5.inputTick
-    });
-    requireProof2(
-      receipt5.action === "press" && receipt5.aid === button.aid && receipt5.rid === button.rid && receipt5.name === button.name,
-      "native-contract",
-      "Quittung gehört nicht zur gebundenen Schaltfläche."
-    );
-    const deadline = performance.now() + Math.min(read.budget(), Number(args.waitMs ?? 1200));
-    let after = await observe6(read, title);
-    while (after.heading === link2.from && after.peers === before.peers && after.dirty === before.dirty && performance.now() + 25 < deadline) {
-      await delay13(25, void 0, { signal });
-      after = await observe6(read, title);
-    }
-    const end2 = await verifyQtCaseBinding(client, args, read.budget(), signal, profile);
-    read.nativeDurationMs += end2.nativeDurationMs;
-    requireProof2(
-      end2.title === title && (client.binding.desktop || end2.inputTick === identity5.inputTick) && before.peers === after.peers && before.dirty === after.dirty,
-      "interference",
-      "Eingabe, Fenster oder Speicherzustand hat sich bei der Navigation geändert."
-    );
-    requireProof2(
-      after.heading === link2.to && (!link2.destination || qtNativeKnownHeading(after.nodes, profile, pages[link2.destination]) === link2.to),
-      after.heading === link2.from ? "navigation-blocked" : "postcondition-failed",
-      "Zielseite nicht bestätigt. Zustand vor weiterer Navigation lesen."
-    );
-    return {
-      ok: true,
-      backend: "qt",
-      verified: true,
-      clicked: button.name,
-      node: button,
-      pattern: "invoke",
-      kandidaten: 1,
-      ueberschriftVorher: before.heading,
-      ueberschriftNachher: after.heading,
-      navigiert: true,
-      method: "qt-accessible-press",
-      dialoge: [],
-      ungespeichertVorher: before.dirty,
-      ungespeichertNachher: after.dirty,
-      nativeDurationMs: read.nativeDurationMs,
-      inputDispatched: false,
-      physicalInputUsed: false,
-      mutationStarted: true,
-      outcomeUnknown: false
-    };
-  } catch (error62) {
-    const known = error62 instanceof QtNativeTransportError;
-    const attempted = read?.actionStarted === true || error62 instanceof QtNativeAcknowledgmentError && error62.mutationResult.mutationAttempted === true;
-    const unknown2 = attempted || known && error62.outcomeUnknown;
-    return {
-      ok: false,
-      backend: "qt",
-      verified: false,
-      kind: signal?.aborted ? "aborted" : known ? error62.kind : "native-contract",
-      error: known ? error62.message : "Navigation konnte nicht bestätigt werden.",
-      nativeDurationMs: read?.nativeDurationMs ?? 0,
-      outcomeUnknown: unknown2,
-      retryable: false,
-      reconciliationRequired: unknown2,
-      physicalInputUsed: false,
-      ...attempted || !unknown2 ? { mutationStarted: attempted } : {},
-      resultingState: unknown2 ? "unknown" : "unchanged"
-    };
-  }
-}
-var company, links, BACK;
-var init_qt_native_navigation_buttons = __esm({
-  "src/qt-native-navigation-buttons.ts"() {
-    "use strict";
-    init_qt_native_action_policy();
-    init_qt_native_client();
-    init_qt_native_extra_common();
-    init_qt_native_pages();
-    init_qt_native_projections();
-    init_qt_native_ustva_case();
-    init_ustva();
-    company = "gew_erfass.allgemeine_angaben_unternehmen";
-    links = [
-      { aid: ".AngabenUnternehmen.Steuerarten.Button", page: "gew_erfass.themenfilter_umsatzsteuer" },
-      { aid: ".AngabenUnternehmen.GotosFAundMitwirk.AngabenFA.Button", page: "gew_erfass.steuernummer_finanzamt" }
-    ];
-    BACK = "Zurück";
-  }
-});
-
-// src/qt-native-guide-link.ts
-import { setTimeout as delay14 } from "node:timers/promises";
-function route2(args, profile) {
-  const { name: name2, expectedPageBefore: from, expectedPageAfter: to } = args;
-  if (profile.id !== "2025" || typeof name2 !== "string" || !name2.trim() || name2.length > 400 || typeof from !== "string" || typeof to !== "string" || !from || !to || from === to || args.aid || args.rid || args.contains || args.acknowledgeDestructive || args.pattern && args.pattern !== "invoke" || args.type && args.type !== "Hyperlink" || ["Weiter", "Zurück"].includes(name2) || [name2, from, to].some(transmissionName) || destructiveAction(name2)) return void 0;
-  return { name: name2, from, to };
-}
-async function activateGuideLink(page2, text5, title, inputTick) {
-  const { binding } = page2.client;
-  const receipt5 = await page2.change("web_link_activate", {
-    text: text5,
-    expectedRootHwnd: binding.hwnd,
-    expectedPid: binding.pid,
-    expectedWindowTitle: title,
-    expectedInputTick: binding.desktop ? null : inputTick
-  });
-  requireProof2(
-    receipt5.webLinkProtocol === 1 && receipt5.text === text5 && Number.isSafeInteger(receipt5.ticket),
-    "native-contract",
-    "Quittung gehört nicht zum gebundenen Link."
-  );
-  const answerBy = performance.now() + RESULT_WAIT_MS;
-  for (; ; ) {
-    const reply = await page2.client.request("web_link_result", { ticket: receipt5.ticket }, page2.budget(), page2.signal);
-    page2.nativeDurationMs += reply.durationMs;
-    requireProof2(reply.result.ok === true && typeof reply.result.done === "boolean", "native-contract", "Linkergebnis ist unlesbar.");
-    if (reply.result.done) return reply.result.outcome;
-    requireProof2(performance.now() < answerBy, "postcondition-failed", "Die Seite hat den Linkklick nicht bestätigt.");
-    await delay14(10, void 0, { signal: page2.signal });
-  }
-}
-async function tryQtNativeGuideLink(args, dependencies, budget, signal, profile) {
-  const link2 = route2(args, profile);
-  if (!link2) return void 0;
-  const started = performance.now();
-  let read, refused2 = false;
-  try {
-    const client = dependencies.qtNativeClient ?? await dependencies.qtNativeClientFor(args, budget, signal);
-    if (!client.extensionsAvailable?.webLink) return void 0;
-    const page2 = read = new PageRead(client, profile, budget - (performance.now() - started), signal);
-    const identity5 = await verifyQtCaseBinding(client, args, page2.budget(), signal, profile);
-    page2.nativeDurationMs += identity5.nativeDurationMs;
-    const { title } = identity5;
-    const before = await observe6(page2, title);
-    requireProof2(before.heading === link2.from, "precondition-failed", "Die erwartete Ausgangsseite ist nicht aktiv.");
-    const named = before.nodes.filter((node2) => node2.name === link2.name && node2.type !== "Text");
-    const links2 = named.filter((node2) => node2.type === "Hyperlink" && node2.aid.includes(GUIDE) && node2.on && node2.w > 0 && node2.h > 0);
-    if (links2.length !== 1 || named.some((node2) => !node2.aid.includes(GUIDE))) return void 0;
-    const waitMs = Number(args.waitMs ?? 1200);
-    requireProof2(page2.budget() >= RESULT_WAIT_MS + waitMs + 300, "timeout", "Zeitbudget für Link und Rücklesung fehlt.");
-    const outcome = await activateGuideLink(page2, link2.name, title, identity5.inputTick);
-    refused2 = outcome.clicked !== true;
-    requireProof2(
-      !refused2,
-      outcome.matches === 0 ? "not-found" : "precondition-failed",
-      "Die Seite enthält den Link nicht genau einmal sichtbar; nichts ausgelöst."
-    );
-    const deadline = performance.now() + Math.min(page2.budget(), waitMs);
-    let after = await observe6(page2, title);
-    while (after.heading === link2.from && after.peers === before.peers && performance.now() + 25 < deadline) {
-      await delay14(25, void 0, { signal });
-      after = await observe6(page2, title);
-    }
-    const end2 = await verifyQtCaseBinding(client, args, page2.budget(), signal, profile);
-    page2.nativeDurationMs += end2.nativeDurationMs;
-    requireProof2(
-      end2.title === title && (client.binding.desktop || end2.inputTick === identity5.inputTick) && before.peers === after.peers,
-      "interference",
-      "Eingabe oder Fenster haben sich bei der Navigation geändert."
-    );
-    requireProof2(
-      after.heading === link2.to,
-      after.heading === link2.from ? "navigation-blocked" : "postcondition-failed",
-      "Zielseite nicht bestätigt. Zustand vor weiterer Navigation lesen."
-    );
-    return {
-      ok: true,
-      backend: "qt",
-      verified: true,
-      clicked: link2.name,
-      node: links2[0],
-      pattern: "invoke",
-      kandidaten: 1,
-      ueberschriftVorher: before.heading,
-      ueberschriftNachher: after.heading,
-      navigiert: true,
-      method: "qt-web-link-click",
-      dialoge: [],
-      ungespeichertVorher: before.dirty,
-      ungespeichertNachher: after.dirty,
-      nativeDurationMs: page2.nativeDurationMs,
-      inputDispatched: false,
-      physicalInputUsed: false,
-      mutationStarted: true,
-      outcomeUnknown: false,
-      reconciliationRequired: false
-    };
-  } catch (error62) {
-    const known = error62 instanceof QtNativeTransportError;
-    const attempted = !refused2 && (read?.actionStarted === true || error62 instanceof QtNativeAcknowledgmentError && error62.mutationResult.mutationAttempted === true);
-    const unknown2 = attempted || !refused2 && known && error62.outcomeUnknown;
-    return {
-      ok: false,
-      backend: "qt",
-      verified: false,
-      kind: signal?.aborted ? "aborted" : known ? error62.kind : "native-contract",
-      error: known ? error62.message : "Der Link konnte nicht bestätigt werden.",
-      nativeDurationMs: read?.nativeDurationMs ?? 0,
-      outcomeUnknown: unknown2,
-      retryable: false,
-      reconciliationRequired: unknown2,
-      physicalInputUsed: false,
-      ...attempted || !unknown2 ? { mutationStarted: attempted } : {},
-      resultingState: unknown2 ? "unknown" : "unchanged"
-    };
-  }
-}
-var GUIDE, RESULT_WAIT_MS;
-var init_qt_native_guide_link = __esm({
-  "src/qt-native-guide-link.ts"() {
-    "use strict";
-    init_qt_native_action_policy();
-    init_qt_native_client();
-    init_qt_native_extra_common();
-    init_qt_native_navigation_buttons();
-    init_qt_native_projections();
-    init_qt_native_ustva_case();
-    GUIDE = ".GuideViewer.";
-    RESULT_WAIT_MS = 1500;
-  }
-});
-
 // src/qt-native-position-create.ts
 import { win32 as win325 } from "node:path";
 import { setTimeout as delay15 } from "node:timers/promises";
@@ -35528,17 +35650,17 @@ async function tryQtNativePositionCreate(args, dependencies, budget, signal, pro
     const identity5 = await verifyQtCaseBinding(client, args, read.budget(), signal, profile);
     read.nativeDurationMs += identity5.nativeDurationMs;
     const { title } = identity5;
-    const look = () => observe6(read, title);
+    const look = () => observe2(read, title);
     const first = await look();
     const stepWait = Math.min(STEP_WAIT_MS, Math.floor(read.budget() / 8));
     const until = async (accept, message) => {
       const deadline = performance.now() + stepWait;
       for (; ; ) {
         const state = await look();
-        requireProof2(state.peers === first.peers, "interference", "Fenster oder Dialoge haben sich während der Anlage geändert.");
+        requireProof(state.peers === first.peers, "interference", "Fenster oder Dialoge haben sich während der Anlage geändert.");
         const accepted = accept(state);
         if (accepted !== void 0) return { state, accepted };
-        requireProof2(performance.now() < deadline, "postcondition-failed", message);
+        requireProof(performance.now() < deadline, "postcondition-failed", message);
         await delay15(30, void 0, { signal });
       }
     };
@@ -35559,7 +35681,7 @@ async function tryQtNativePositionCreate(args, dependencies, budget, signal, pro
     });
     const link2 = async (text5) => {
       const outcome = await activateGuideLink(read, text5, title, identity5.inputTick);
-      requireProof2(outcome.clicked === true, "precondition-failed", `Der Link '${text5}' ist auf der Seite nicht genau einmal sichtbar.`);
+      requireProof(outcome.clicked === true, "precondition-failed", `Der Link '${text5}' ist auf der Seite nicht genau einmal sichtbar.`);
     };
     if (first.heading !== OVERVIEW || stepWait < MIN_STEP_WAIT_MS) return void 0;
     const start = await until(overview, "Die Positionsübersicht ist nicht vollständig lesbar.").catch(() => void 0);
@@ -35568,13 +35690,13 @@ async function tryQtNativePositionCreate(args, dependencies, budget, signal, pro
     begun = true;
     const created = await activateGuideLink(read, start.accepted.createCaption, title, identity5.inputTick);
     untouched = created.clicked !== true;
-    requireProof2(!untouched, "precondition-failed", "Der Erfassungslink ist auf der Seite nicht genau einmal sichtbar; nichts angelegt.");
+    requireProof(!untouched, "precondition-failed", "Der Erfassungslink ist auf der Seite nicht genau einmal sichtbar; nichts angelegt.");
     const fresh = await until(
       (state) => emptyPosition(state, expected.map((row) => row.name)),
       "Neue Einnahmenposition ist nicht eindeutig leer und mit 19 Prozent gebunden."
     );
     const written = await press(fresh.state, fresh.accepted, { action: "replace-edit-text", expectedValue: fresh.accepted.val, value: name2 });
-    requireProof2(
+    requireProof(
       written.rid === fresh.accepted.rid && written.action === "replace-edit-text" && written.value === name2,
       "native-contract",
       "Quittung gehört nicht zum Namensfeld."
@@ -35594,7 +35716,7 @@ async function tryQtNativePositionCreate(args, dependencies, budget, signal, pro
     const verified = await until((state) => emptyPosition(state, [], name2), "Bezeichnung der neuen Position stimmt nicht.");
     const end2 = await verifyQtCaseBinding(client, { hwnd: args.hwnd }, read.budget(), signal, profile);
     read.nativeDurationMs += end2.nativeDurationMs;
-    requireProof2(
+    requireProof(
       end2.title === title && (client.binding.desktop || end2.inputTick === identity5.inputTick),
       "interference",
       "Benutzereingabe oder Fenster haben sich während der Anlage geändert."

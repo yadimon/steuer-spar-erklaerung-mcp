@@ -947,10 +947,23 @@ Zwei-Punkt-Beschreibung des Exportdialogs oder der vierteiligen
 Dialogbeschreibung der Meldung. Der Dialog muss das aktive modale Fenster
 sein. Danach muss er innerhalb von `waitMs` aus dem vollständigen
 Fensterinventar verschwinden. Ein danach neu erschienenes Fenster beschreibt
-Qt nicht; die Antwort meldet es zur frischen Lesung. Der Exportlink
-„Klicken Sie hier, um Ihre Daten zu exportieren“ bietet in Qt keine
-zugängliche Aktion. Er bleibt deshalb beim Worker, ebenso jede Antwort, die
-die Brücke vor dem Auslösen ablehnt.
+Qt nicht; die Antwort meldet es zur frischen Lesung. Jede Antwort, die die
+Brücke vor dem Auslösen ablehnt, bleibt beim Worker.
+
+Der Exportlink „Klicken Sie hier, um Ihre Daten zu exportieren“ bietet in Qt
+keine zugängliche Aktion. Wie bei den Links der Anleitung lässt die Brücke
+deshalb die Seite des Dialogs selbst den einen Link mit diesem Text anklicken.
+Sie nimmt dafür nur den aktiven modalen Exportdialog an, den Titel und
+Fensterhandle benennen. Als Beleg gilt wie beim Worker: Der Exportdialog
+bleibt offen, und innerhalb von `waitMs` erscheint als einziges neues Fenster
+der Windows-Dialog „Ausgabe-Verzeichnis wählen“. Die Antwort nennt ihn unter
+`newDialogs` als gesehen, nicht als gelesen. Schaltflächen und Fingerprint
+fehlen, denn die Brücke liest keine fremden Windows-Dialoge.
+`file_dialog_select` bindet ihn über Titel und Besitzer. Wer ihn stattdessen
+beantworten will, liest ihn mit `dialog_list` über den Worker. Hat die Seite
+nachweislich nichts angeklickt, bleibt der Zustand unverändert. Bleibt der
+Ordnerdialog aus oder erscheint etwas anderes, ist der Ausgang unbekannt.
+Eine Brücke ohne `exportLinkProtocol` lässt den Link beim Worker.
 
 Solange der Exportdialog offen ist, liest `dialog_list` ihn über die
 [Qt-Exportliste](../src/qt-native-csv-export-list.ts), allein oder unter

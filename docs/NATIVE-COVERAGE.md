@@ -102,7 +102,7 @@ und Transportquittungen sind gemeinsame Infrastruktur.
 | `desktop_start` | Programm und Fenster | **Win32 optional** | funktional belegt |
 | `desktop_status` | Programm und Fenster | **Win32 optional** | funktional belegt |
 | `desktop_stop` | Programm und Fenster | **Win32/UIA optional** | funktional belegt |
-| `dialog_answer` | Felder und Bedienung | **Qt optional** („Jetzt ignorieren“ bei geprüfter Warnung, „Schließen“/„OK“ im CSV-Export) | funktional belegt |
+| `dialog_answer` | Felder und Bedienung | **Qt optional** („Jetzt ignorieren“ bei geprüfter Warnung, Exportlink und „Schließen“/„OK“ im CSV-Export) | funktional belegt |
 | `dialog_list` | Felder und Bedienung | **Qt optional** (profilierte Warnung, CSV-Exportdialog mit Erfolgsmeldung) oder **Win32 optional** (dialogfrei) | funktional belegt |
 | `dismiss` | Felder und Bedienung | **Qt optional** (kein oder ein profiliertes Nebenfenster) | funktional belegt |
 | `export_csv` | Dateien und API | **Qt optional** (gebundener Menüeintrag, Dialog mit Worker-Fingerprint) | funktional belegt |
@@ -222,8 +222,9 @@ und Transportquittungen sind gemeinsame Infrastruktur.
   Prüfung von Fenster, Struktur, Inhalt und Schaltfläche auslösen.
 - Im CSV-Export schließt `dialog_answer` über Qt den Exportdialog
   („Schließen“) und bestätigt die Erfolgsmeldung („OK“), wenn der
-  Fingerprint des Workers frisch zum Qt-Baum passt. Der Exportlink bietet
-  keine zugängliche Aktion und bleibt beim Worker.
+  Fingerprint des Workers frisch zum Qt-Baum passt. Den Exportlink klickt
+  die Seite des Dialogs selbst an. Der folgende Ordnerdialog wird als
+  gesehen gemeldet, ohne Fingerprint.
 - `dialog_list` beschreibt den offenen CSV-Exportdialog und seine
   Erfolgsmeldung über Qt mit den Fingerprints des Workers. Mit dem
   Ordnerdialog oder einem anderen Fenster daneben liest der Worker.

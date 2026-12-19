@@ -3,15 +3,19 @@ import type { WorkerResult } from "./api-contract.js";
 import { SSE_DIALOG_BUTTONS } from "./operation-schema-primitives.js";
 import type { ProductProfile } from "./product-profiles.js";
 import { QtNativeAcknowledgmentError, QtNativeTransportError, type QtNativeClient } from "./qt-native-client.js";
-import { csvExportProbe, isCsvExportTitle, listed, settled, type Inventory } from "./qt-native-csv-export.js";
+import { CSV_EXPORT_BUTTON, csvExportProbe, isCsvExportTitle, listed, settled, type Inventory } from "./qt-native-csv-export.js";
 import { CSV_EXPORT_SUCCESS_TITLE } from "./qt-native-csv-export-list.js";
 import type { QtNativeExecutorDependencies } from "./qt-native-executor.js";
+import { EXPORT_FOLDER_TITLE } from "./qt-native-export-folder.js";
+import { PageRead } from "./qt-native-extra-common.js";
+import { activateGuideLink } from "./qt-native-guide-link.js";
 import {
   isSystemOverlay, readProcessWindowInventory, TIPS_TITLE, transmissionName, WERTE_INFO_TITLE, type QtProcessWindow,
 } from "./qt-native-projections.js";
 import { receiptLinkDialogFingerprint } from "./qt-native-receipt-link-dialog.js";
 import { receiptDirtyState } from "./qt-native-receipts.js";
 import { readQtNativeSnapshot, type QtSnapshotNode } from "./qt-native-snapshot.js";
+import { verifyQtCaseBinding } from "./qt-native-ustva-case.js";
 
 const CLOSE = "Schließen";
 const ARGUMENTS = new Set(["hwnd", "fingerprint", "button", "waitMs"]);
@@ -34,9 +38,11 @@ function pressTarget(dialog: QtProcessWindow, nodes: readonly QtSnapshotNode[], 
  * Closes the CSV export dialog and confirms its success notice in-process
  * instead of with a cursor click. The caller's fingerprint must equal one the
  * worker forms for the live Qt tree: its two-point export descriptor or its
- * four-part dialog descriptor. The export link itself offers no accessible
- * press action and stays with the worker, like every other dialog, answer or
- * state; all of them decline before the press.
+ * four-part dialog descriptor. The export link offers no accessible press
+ * action: the dialog's own page clicks it, and the one native folder dialog
+ * that must follow is the proof. That dialog is reported as seen, not as read;
+ * its fingerprint comes from sse_dialog_list. Every other dialog, answer or
+ * state stays with the worker; all of them decline before the press.
  */
 export async function tryQtNativeCsvExportAnswer(
   args: Readonly<Record<string, unknown>>, dependencies: QtNativeExecutorDependencies, budget: number,
@@ -44,7 +50,7 @@ export async function tryQtNativeCsvExportAnswer(
 ): Promise<WorkerResult | undefined> {
   const { hwnd, button } = args, waitMs = args.waitMs ?? 900;
   if (profile.status !== "supported" || profile.operationAccess !== "full" || Object.keys(args).some(key => !ARGUMENTS.has(key))
-    || typeof button !== "string" || ![CLOSE, "OK"].includes(button) || !Number.isSafeInteger(hwnd)
+    || typeof button !== "string" || ![CLOSE, "OK", CSV_EXPORT_BUTTON].includes(button) || !Number.isSafeInteger(hwnd)
     || typeof args.fingerprint !== "string" || !/^[a-f0-9]{64}$/iu.test(args.fingerprint)
     || !Number.isInteger(waitMs) || Number(waitMs) < 200 || Number(waitMs) > 10000) return undefined;
   const fingerprint = args.fingerprint.toUpperCase();
@@ -86,6 +92,60 @@ export async function tryQtNativeCsvExportAnswer(
     const dirtyBefore = await dirty(dialog.title);
     if (dirtyBefore === null || left() < Number(waitMs) + 500) return undefined;
     const known = new Set(listed(before).map(window => window.hwnd));
+    const windowsOf = (seen: Inventory) => seen.windows.map(window => ({ hwnd: window.hwnd, pid: window.pid, cls: window.class,
+      title: window.title, x: window.x, y: window.y, w: window.w, h: window.h, minimiert: window.minimized, haengt: window.hung }));
+
+    if (button === CSV_EXPORT_BUTTON) {
+      if (!client.extensionsAvailable?.exportLink || left() < Number(waitMs) + 2500) return undefined;
+      const context = await verifyQtCaseBinding(client, { hwnd: binding.hwnd }, left(), signal, profile);
+      nativeDurationMs += context.nativeDurationMs;
+      const page = new PageRead(client, profile, left(), signal);
+      pressed = true;
+      let outcome: Awaited<ReturnType<typeof activateGuideLink>>;
+      try {
+        outcome = await activateGuideLink(page, button, context.title, context.inputTick,
+          { dialogTitle: dialog.title, expectedDialogHwnd: dialog.hwnd });
+      } catch (error) {
+        // A refusal before the script ran changed nothing; the worker may still answer.
+        if (error instanceof QtNativeTransportError && !error.outcomeUnknown && !page.actionStarted) return undefined;
+        throw error;
+      } finally { nativeDurationMs += page.nativeDurationMs; }
+      const link = { answered: button, requestedAnswer: button, method: "qt-web-link-click", hwnd: dialog.hwnd, backend: "qt",
+        physicalInputUsed: false };
+      // The page proved that it clicked nothing: the dialog is unchanged.
+      if (outcome.clicked !== true) {
+        return { ok: false, ...link, kind: outcome.matches === 0 ? "not-found" : "precondition-failed", mutationAttempted: false,
+          error: "Der Exportdialog enthält den Link nicht genau einmal sichtbar; nichts ausgelöst.", newDialogs: [],
+          outcomeUnknown: false, resultingState: "unchanged", retryable: false, nativeDurationMs };
+      }
+      dispatched = true;
+      // Same bound as the worker: the folder dialog appears within waitMs while the export dialog stays open.
+      const folderBy = performance.now() + Number(waitMs);
+      let seen: Inventory, fresh: QtProcessWindow[], untitled: number;
+      for (;;) {
+        seen = await inventory();
+        fresh = seen.windows.filter(window => !known.has(window.hwnd) && !isSystemOverlay(window));
+        untitled = seen.untitledWindows.filter(window => !known.has(window.hwnd) && !isSystemOverlay(window)).length;
+        if (fresh.length || untitled || !seen.windows.some(window => window.hwnd === dialog.hwnd) || performance.now() >= folderBy) break;
+        await delay(Math.min(50, Math.max(1, folderBy - performance.now())), undefined, { signal });
+      }
+      const folder = fresh[0];
+      if (fresh.length !== 1 || untitled || !folder || folder.title !== EXPORT_FOLDER_TITLE || folder.class !== "#32770" || folder.pid !== binding.pid
+        || folder.hung || !seen.windows.some(window => window.hwnd === dialog.hwnd)) {
+        return { ok: false, ...link, kind: "postcondition-failed", mutationAttempted: true, button, newDialogs: [],
+          error: "Der erwartete einzelne Ordnerdialog über dem Exportdialog ist nicht eindeutig; keine Wiederholung.",
+          windows: windowsOf(seen), outcomeUnknown: true, resultingState: "unknown", retryable: false, nativeDurationMs };
+      }
+      const dirtyNow = await dirty(dialog.title);
+      return { ok: true, ...link, mutationAttempted: true, closed: false, advancedToChildDialog: true, verified: true,
+        recoveryDiscarded: false, caseHashUnchanged: null, caseBindingModeAfter: null, startedWithoutCaseFile: null,
+        ungespeichertVorher: dirtyBefore, ungespeichertNachher: dirtyNow, ungespeichertEingefuehrt: dirtyNow === null ? null : !dirtyBefore && dirtyNow,
+        newDialogs: [{ hwnd: folder.hwnd, pid: folder.pid, cls: folder.class, title: folder.title, kind: "native-dialog", x: folder.x, y: folder.y,
+          w: folder.w, h: folder.h, minimiert: folder.minimized, buttons: [], texts: [], fingerprint: null, recoveryPrompt: false,
+          requiresCaseBinding: false, updatePrompt: false, qtReadOk: false, uiaReadOk: false, uiaError: null, msaaReadOk: false,
+          msaaError: null }],
+        windows: windowsOf(seen), outcomeUnknown: false, resultingState: "child-dialog-open", nativeDurationMs };
+    }
 
     pressed = true;
     const reply = await client.requestAcknowledged("accessibility_action", { toolTitle: dialog.title, expectedRootHwnd: dialog.hwnd,
@@ -114,8 +174,7 @@ export async function tryQtNativeCsvExportAnswer(
     const fresh = listed(after).filter(window => !known.has(window.hwnd) && !isSystemOverlay(window));
     const remaining = after.windows.find(window => isCsvExportTitle(window.title));
     const dirtyAfter = await dirty(remaining?.title ?? "");
-    const windows = after.windows.map(window => ({ hwnd: window.hwnd, pid: window.pid, cls: window.class, title: window.title,
-      x: window.x, y: window.y, w: window.w, h: window.h, minimiert: window.minimized, haengt: window.hung }));
+    const windows = windowsOf(after);
     const base = { answered: button, requestedAnswer: button, method: "qt-accessibility-press", hwnd: dialog.hwnd,
       backend: "qt", physicalInputUsed: false, mutationAttempted: true };
     if (closed && (!settled(after, binding.pid) || fresh.length)) {

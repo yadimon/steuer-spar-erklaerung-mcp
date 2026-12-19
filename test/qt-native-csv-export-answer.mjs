@@ -86,9 +86,10 @@ const dispatch = ["window_inventory", "accessibility_snapshot", "accessibility_s
   assert.deepEqual(result.windows.map(window => window.hwnd), [main.hwnd, exportWindow.hwnd, tips.hwnd]);
 }
 
-// The export link, foreign answers and every state the worker judges differently decline before the press.
+// The export link on a bridge without its link protocol, foreign answers and every state the worker judges
+// differently decline before the press.
 for (const [options, expected] of [
-  [{ args: { ...closeArgs, button: CSV_EXPORT_BUTTON } }, []],
+  [{ args: { ...closeArgs, button: CSV_EXPORT_BUTTON } }, ["window_inventory", "accessibility_snapshot", "accessibility_snapshot"]],
   [{ args: { ...closeArgs, pid: 7 } }, []],
   [{ args: { ...closeArgs, button: "OK" } }, ["window_inventory"]],
   [{ args: { ...closeArgs, fingerprint: SUCCESS_FINGERPRINT } }, ["window_inventory", "accessibility_snapshot"]],
@@ -138,4 +139,4 @@ for (const [options, expected] of [
   assert.deepEqual([result.ok, result.outcomeUnknown, result.resultingState, result.mutationAttempted], [false, true, "unknown", true]);
 }
 
-console.log("Qt-CSV-Exportantwort: Schließen und Erfolgsmeldung ohne Mausklick, Exportlink und fremde Zustände beim Worker");
+console.log("Qt-CSV-Exportantwort: Schließen und Erfolgsmeldung ohne Mausklick, fremde Zustände beim Worker");
