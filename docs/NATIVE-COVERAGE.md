@@ -281,7 +281,9 @@ und Transportquittungen sind gemeinsame Infrastruktur.
 
 - `combo_options` liest die Einträge des gebundenen Modells. `combo_select`
   prüft Seite, Vorwert und eindeutige aktive Option. Nach der Auswahl müssen
-  Modellposition und angezeigter Text stimmen. `set_value` ist auf die globale
+  Modellposition und angezeigter Text stimmen. Beides beschreibt die Liste auf
+  der Seite. Dass der Steuerfall die Auswahl übernommen hat, liest `case_read`
+  aus dem Fallmodell; die Mega-Reise prüft genau das. `set_value` ist auf die globale
   Suche mit aktueller Runtime-ID begrenzt.
 - Im Produktprofil 2025 ändert `toggle` katalogisierte binäre Kontrollkästchen.
   `tracked_set_value` unterstützt ausgewählte Textfelder ohne Summenvergleich

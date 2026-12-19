@@ -554,7 +554,7 @@ export async function testNativePageProjections() {
   const neverReady = delayedPositionClient([draftPositionNodes]);
   assert.equal((await executeQtNativePositions(neverReady, { hwnd: 42 }, 5000, undefined, knownProfile)).kind,
     "position-inventory-incomplete");
-  assert.equal(neverReady.calls.length, 3, "An incomplete inventory must stop after three reads.");
+  assert.equal(neverReady.calls.length, 20, "An incomplete inventory must stop after its bounded rereads.");
   const lowBudget = delayedPositionClient([positionHeadingNodes, emptyPositionNodes]);
   assert.equal((await executeQtNativePositions(lowBudget, { hwnd: 42 }, 2000, undefined, knownProfile)).kind,
     "position-inventory-incomplete");

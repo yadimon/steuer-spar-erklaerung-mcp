@@ -544,7 +544,9 @@ scheitert mit `native-incomplete`; `find` meldet wie bisher `incomplete` und
 `»…« bearbeiten`-Verweise als read-only-Projektion; Anlegen und Löschen bleiben
 gesperrt. Ist nach einem Seitenwechsel bereits die erwartete Überschrift,
 aber noch nicht der vollständige Inhalt sichtbar, liest `positions` dieselbe
-Übersicht höchstens dreimal innerhalb der ursprünglichen Frist. Es führt dabei
+Übersicht in kurzen Abständen bis zu zwanzigmal innerhalb der ursprünglichen
+Frist, zusammen etwa eine halbe Sekunde. Der Inhalt der Übersicht erschien in
+der Praxis später, als zwei kurze Pausen abdecken. Es führt dabei
 keine weitere Navigation aus. Für eine weitere Lesung muss ausreichend Zeit
 für die Brückenwarteschlange bleiben; ein Abbruch bleibt als solcher erkennbar.
 Ein Seitenwechsel, ein abgeschnittener Baum oder
@@ -1282,7 +1284,11 @@ Vergleichstabelle einschließlich nicht sichtbarer Modellzeilen.
 `combo_options` und `combo_select` lesen
 eine geschlossene, flache Auswahlliste einschließlich der unsichtbaren
 Einträge. Für die Auswahl müssen Feld, Modell, bisheriger Wert und
-eindeutiger Zieltext stimmen. `set_value` bleibt auf das globale Suchfeld
+eindeutiger Zieltext stimmen. Die Auswahl meldet wie eine Auswahl von Hand
+beide Signale der Liste, zuerst die Zeile und dann ihren Text. Die Formulare
+des Programms übernehmen die Auswahl aus dem Textsignal in den Steuerfall;
+ohne es zeigt die Liste den neuen Wert, der Steuerfall behält den alten.
+Ob der Steuerfall die Auswahl trägt, zeigt `case_read`. `set_value` bleibt auf das globale Suchfeld
 mit frischer Runtime-ID beschränkt. `check` liest die Hinweise der Seite.
 `checker_run` startet den globalen Prüfer über den ausgeschalteten,
 profilierten Schalter. Bei aktiver Leiste liest die API nur das Ergebnis.

@@ -804,6 +804,7 @@ try {
   assert.equal(chosenOption.verified, true);
   assert.equal(chosenOption.physicalInputUsed, false);
   assert.equal((await read("get_value", { aid: "syntheticRateModel" })).value, "7 %");
+  assert.equal(await first.command("rate-text-activated"), "7 %", "A form that listens to the chosen text must receive it");
   assert.equal((await read("combo_options", { rid: dropdown.combo.rid })).current, "7 %");
   assert.equal((await read("combo_select", { ...choose, expectedCurrent: "7 %" })).method, "qt-combo-unchanged");
   assert.deepEqual(workerCalls, []);

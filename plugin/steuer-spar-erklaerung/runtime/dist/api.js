@@ -32856,7 +32856,7 @@ async function executeQtNativePositions(client, args, timeoutMs, signal, profile
       };
     }
     incomplete = fail6("position-inventory-incomplete", inventory2.error);
-    if (attempt === 3 || result.stats.truncated || !POSITION_OVERVIEW_HEADINGS.some((value) => value === currentHeading) || timeoutMs - (performance.now() - started) < MIN_READ_RETRY_BUDGET_MS + 75) return incomplete;
+    if (attempt === POSITION_OVERVIEW_READS || result.stats.truncated || !POSITION_OVERVIEW_HEADINGS.some((value) => value === currentHeading) || timeoutMs - (performance.now() - started) < MIN_READ_RETRY_BUDGET_MS + 75) return incomplete;
     if (signal?.aborted) throw new QtNativeTransportError("Position inventory read cancelled.", "aborted");
     try {
       await delay7(25, void 0, { signal });
@@ -32867,7 +32867,7 @@ async function executeQtNativePositions(client, args, timeoutMs, signal, profile
     if (timeoutMs - (performance.now() - started) < MIN_READ_RETRY_BUDGET_MS + 50) return incomplete;
   }
 }
-var byPosition2, fail6;
+var byPosition2, fail6, POSITION_OVERVIEW_READS;
 var init_qt_native_pages = __esm({
   "src/qt-native-pages.ts"() {
     "use strict";
@@ -32878,6 +32878,7 @@ var init_qt_native_pages = __esm({
     init_position_inventory();
     byPosition2 = (a, b) => a.y - b.y || a.x - b.x;
     fail6 = (kind, error62) => ({ ok: false, backend: "qt", kind, error: error62 });
+    POSITION_OVERVIEW_READS = 20;
   }
 });
 
