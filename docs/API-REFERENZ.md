@@ -10,15 +10,15 @@ Operationsmerkmale in `src/operation-traits.ts`, das Abdeckungsledger
 
 ## Zahlen
 
-- Operationen insgesamt: **103**
-- davon live belegt: **97**
+- Operationen insgesamt: **108**
+- davon live belegt: **102**
 - davon nur auf dem Fehlerpfad belegt: **6**
 - davon live ungetestet: **0**
-- als MCP-Werkzeug veroeffentlicht: **103**
+- als MCP-Werkzeug veroeffentlicht: **108**
 - zusammengesetzte MCP-Werkzeuge: **1**
 - API-Lebenszykluswerkzeuge: **1**
-- nur lesend: **36**, destruktiv: **32**, Aufraeumen: **7**
-- nach einem Produktupdate gesperrt, bis der Build neu verifiziert ist: **36**
+- nur lesend: **40**, destruktiv: **33**, Aufraeumen: **7**
+- nach einem Produktupdate gesperrt, bis der Build neu verifiziert ist: **37**
 
 ## HTTP-Oberflaeche
 
@@ -30,7 +30,7 @@ OpenAPI 3.1.0, Titel „Unoffizielle lokale SteuerSparErklaerung API“.
 | `/healthz` | GET | Lokale API-Erreichbarkeit und Version |
 | `/v1/operations` | GET | Vollstaendiger API-Katalog mit Schemas und Sicherheitsmerkmalen |
 | `/v1/openapi.json` | GET | Diese generierte OpenAPI-3.1-Beschreibung |
-| `/v1/operations/{operation}` | GET, POST | Schema und Sicherheitsmerkmale lesen beziehungsweise die Operation ausfuehren (206 Pfadeintraege fuer 103 Operationen) |
+| `/v1/operations/{operation}` | GET, POST | Schema und Sicherheitsmerkmale lesen beziehungsweise die Operation ausfuehren (216 Pfadeintraege fuer 108 Operationen) |
 
 ## Operationen
 
@@ -44,8 +44,13 @@ gesperrt sind, bis der neue Build live nachverifiziert wurde.
 | `archive_cases` | `sse_archive_cases` | destruktiv | – | live belegt |
 | `backup_cases` | `sse_backup_cases` | zustandsaendernd | – | live belegt |
 | `capabilities` | `sse_capabilities` | lesend | – | live belegt |
+| `case_changes` | `sse_case_changes` | lesend | – | live belegt |
+| `case_checker` | `sse_case_checker` | lesend | – | live belegt |
 | `case_create` | `sse_case_create` | destruktiv | ja | live belegt |
 | `case_hash` | `sse_case_hash` | lesend | – | live belegt |
+| `case_note_set` | `sse_case_note_set` | destruktiv | ja | live belegt |
+| `case_outline` | `sse_case_outline` | lesend | – | live belegt |
+| `case_read` | `sse_case_read` | lesend | – | live belegt |
 | `center_cases` | `sse_center_cases` | lesend | – | live belegt |
 | `center_refresh` | `sse_center_refresh` | zustandsaendernd | – | live belegt |
 | `check` | `sse_check_page` | zustandsaendernd | – | live belegt |
@@ -146,7 +151,7 @@ gesperrt sind, bis der neue Build live nachverifiziert wurde.
 
 ## MCP-Werkzeuge
 
-Der Server meldet 105 Werkzeuge.
+Der Server meldet 110 Werkzeuge.
 
 ### `sse_accessibility_probe`
 
@@ -188,6 +193,22 @@ Liefert PC-blind die verfuegbaren Selektoren, Klickmuster, Dialogantworten und d
 
 Operation: `capabilities` (lesend).
 
+### `sse_case_changes`
+
+**Rueckgaengig-Liste des Falls lesen**
+
+Liest die Schritte, die das Programm in dieser Sitzung rueckgaengig machen kann, neueste zuerst: Beschreibung (zum Beispiel die Eingabe), Seite (path, navigationPath) und Feld.
+
+Operation: `case_changes` (lesend).
+
+### `sse_case_checker`
+
+**Pruefhinweise des Falls lesen**
+
+Liest die Hinweise, die der Steuerpruefer des Programms fuer den geoeffneten Fall bereithaelt, direkt aus dem Datenmodell: Warnungen und Tipps mit vollem Text, Art (warning, info), ob sie als gelesen gelten, und ihren Zielen.
+
+Operation: `case_checker` (lesend).
+
 ### `sse_case_create`
 
 **Neuen Steuerfall anlegen**
@@ -203,6 +224,30 @@ Operation: `case_create` (destruktiv, drift-gesperrt).
 Liest eine Falldatei ohne die SteuerSparErklaerung zu oeffnen.
 
 Operation: `case_hash` (lesend).
+
+### `sse_case_note_set`
+
+**Notiz der offenen Seite setzen**
+
+Setzt, aendert oder entfernt die Notiz der gerade offenen Seite, so wie der Mensch es im Notizfenster des Programms tut, aber ohne Tastatur und Maus: Das Programm oeffnet sein Notizfenster, uebernimmt den Text in den Fall und schliesst das Fenster wieder.
+
+Operation: `case_note_set` (destruktiv, drift-gesperrt).
+
+### `sse_case_outline`
+
+**Gliederung des Falls lesen**
+
+Liest die vollstaendige Gliederung des geoeffneten Falls aus dem Datenmodell des Programms: jede verfuegbare Seite mit Pfad (fuer sse_case_read und als casePath fuer sse_goto), Titel, navigationPath, Art (page, list, entry, summary), Inhaltstyp, ob sie Daten enthaelt und ob sie eine Notiz traegt (note, Filter withNote).
+
+Operation: `case_outline` (lesend).
+
+### `sse_case_read`
+
+**Seiten des Falls ohne Navigation lesen**
+
+Liest 1 bis 20 Seiten des geoeffneten Falls direkt aus dem Datenmodell des Programms, ohne sie zu oeffnen: Eingabefelder mit Beschriftung, Wert, Auswahlliste und Schreibbarkeit, Tabellen mit allen Zeilen, Verweise auf Unterseiten und Warnungen der Seite, dazu die Notiz der Seite (note).
+
+Operation: `case_read` (lesend).
 
 ### `sse_center_cases`
 

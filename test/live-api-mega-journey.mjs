@@ -38,6 +38,8 @@ assert.equal(process.env.SSE_TEST_API_PREWARM, "1", "Der kanonische Lauf braucht
 assert.equal(process.env.SSE_MEGA_BELEGMANAGER_ISOLATED, "1",
   "Der kanonische Lauf braucht einen leeren, isolierten BelegManager-DataDir.");
 assert(!process.env.SSE_TEST_INTERACTIVE_RECEIPT_TOKEN, "Der API-Client darf den internen Receipt-Lease-Nonce nicht sehen.");
+assert(process.env.SSE_TEST_NATIVE_PACKAGE,
+  "Der kanonische Lauf braucht die native Testlaufzeit (SSE_TEST_NATIVE_PACKAGE): das Fallmodell gibt es nur mit dem Qt-Backend.");
 
 const fixtures = JSON.parse(process.env.SSE_MEGA_FIXTURES_JSON ?? "null");
 assert(fixtures?.gew && fixtures?.est, "Sanitisierte Gew-/ESt-Fixture-Identitaeten fehlen.");
@@ -221,7 +223,8 @@ async function call(operation, args = {}, timeoutMs = 300_000, label = operation
       physicalInputUsed: typeof result.physicalInputUsed === "boolean" ? result.physicalInputUsed : null,
     },
   });
-  assert.equal(result.ok, true, `${operation} meldete ${result.kind ?? "failure"}: ${result.error ?? "ohne Fehlertext"}`);
+  assert.equal(result.ok, true,
+    `${operation} meldete ${result.kind ?? "failure"}: ${result.error ?? "ohne Fehlertext"} (Probe: ${result.lastProbeError ?? "-"})`);
   return { result, timing: operationRecords.at(-1) };
 }
 
@@ -317,7 +320,11 @@ function findWindow(windows, predicate, message) {
   return matches[0];
 }
 
-const ownedCaseNames = new Set(Object.values(fixtures).map((fixture) => fixture.targetRef.split(":").at(-1)));
+// Two further files exist only for this run: a newly created case and a second file of the opened sample copy.
+const createdName = `api-mega-created-${process.pid}.GewErfass${profile.taxYear + 1}`;
+const savedAsName = `api-mega-saved-as-${process.pid}${fixtures.gew.targetRef.slice(fixtures.gew.targetRef.lastIndexOf("."))}`;
+const ownedCaseNames = new Set([...Object.values(fixtures).map((fixture) => fixture.targetRef.split(":").at(-1)),
+  createdName, savedAsName]);
 function findOwnedInstances(instances) {
   return (instances.instances ?? []).filter((instance) =>
     ownedCaseNames.has(String(instance.caseName ?? "")) ||
@@ -636,8 +643,8 @@ try {
       assert.equal(result.instances[0].hwnd, currentHwnd);
     });
     await read("windows", {}, (result) => assert((result.windows ?? []).some((entry) => entry.hwnd === currentHwnd)));
-    // The generated income-position journey owns the supported overview fixture.
-    // A generic sample start page cannot establish a complete position inventory.
+    // A generic sample start page cannot establish a complete position inventory;
+    // the created case below reads the positions on their own overview.
     await read("subpages", { hwnd: currentHwnd }, (result) => assert(Array.isArray(result.seiten ?? result.subpages ?? [])));
     await read("warning_popup_read", { hwnd: currentHwnd, ocr: false }, (result) => assert.equal(result.active, false));
     const snap = await read("snapshot", { hwnd: currentHwnd, namedOnly: true, maxNodes: 800 }, (result) => {
@@ -653,6 +660,65 @@ try {
     await read("accessibility_probe", {
       rid: probeNode.rid, maxDepth: 1, maxNodes: 50, includePatterns: true, includeRaw: false, hwnd: currentHwnd,
     }, (result) => assert.equal(result.node?.rid, probeNode.rid));
+  });
+
+  // The whole case from the program's own model, without opening a page. One page is then opened by its
+  // model path and given a note; the next phase saves it together with the table row.
+  const caseNote = { path: "", text: `Mega-Notiz ${process.pid}\n\tBeleg nachreichen – 12,50 €` };
+  let tablePath;
+  await phase("case-model", async () => {
+    const outline = await read("case_outline", { hwnd: currentHwnd }, (result) => {
+      assert.equal(result.backend, "qt");
+      assert.deepEqual([result.count, result.pages.length], [result.total, result.total]);
+      assert.equal(result.pages.filter((page) => page.path === result.current).length, 1, "Die offene Seite steht in der Gliederung.");
+      assert.deepEqual(result.pages.filter((page) => page.note), [], "Der Musterfall traegt keine Notizen.");
+      assert.equal(result.summary.notes, 0);
+      assert(result.summary.sections > 0);
+      assert(result.summary.visitedSections <= result.summary.sections);
+    });
+    const tablePage = outline.pages.find((page) => page.caption === tableProfile.heading);
+    assert(tablePage, "Die Gliederung nennt die profilierte Tabellenseite.");
+    tablePath = tablePage.path;
+    await read("scroll", { navigationPath: tablePage.navigationPath, hwnd: currentHwnd }, (result) => {
+      assert.deepEqual([result.mode, result.scrolledTo, result.verified, result.physicalInputUsed],
+        ["intoview", tablePage.caption, true, false]);
+    });
+    const notePage = outline.pages.find((page) => page.navigationPath.length === 1 && page.kind === "page"
+      && page.content === "dialog" && !page.gesperrt && page.path !== outline.current);
+    assert(notePage, "Der Musterfall bietet eine freie Formularseite auf oberster Ebene.");
+    caseNote.path = notePage.path;
+    await read("case_read", { paths: [tablePage.path, notePage.path], hwnd: currentHwnd }, (result) => {
+      assert.deepEqual(result.pages.map((page) => page.path), [tablePage.path, notePage.path]);
+      assert.equal(result.current, outline.current, "Lesen aus dem Modell oeffnet keine Seite.");
+      assert(result.pages[0].tables.some((table) => table.columns.some((column) => column.caption === tableProfile.amountColumn)));
+      assert.deepEqual(result.pages.map((page) => "note" in page), [false, false]);
+    });
+    await read("case_checker", { hwnd: currentHwnd }, (result) => {
+      assert.equal(result.messages.length, result.count);
+      const ofType = (type) => result.messages.filter((message) => message.type === type).length;
+      assert.deepEqual([ofType("error"), ofType("warning"), ofType("info")],
+        [outline.summary.errors, outline.summary.warnings, outline.summary.infos]);
+    });
+    await read("case_changes", { hwnd: currentHwnd }, (result) => {
+      assert.deepEqual([result.canUndo, result.canRedo, result.count, result.changes], [false, false, 0, []]);
+    });
+    await mutateAndRead(
+      "case-goto-path",
+      { casePath: notePage.path, hwnd: currentHwnd },
+      (result) => assert.deepEqual([result.erreicht, result.schritte, result.physicalInputUsed], [true, 1, false]),
+      { under: notePage.path, hwnd: currentHwnd },
+      (result) => assert.equal(result.current, notePage.path),
+    );
+    await mutateAndRead(
+      "case-note-set",
+      { casePath: notePage.path, text: caseNote.text, hwnd: currentHwnd },
+      (result) => assert.deepEqual([result.changed, result.note, result.physicalInputUsed], [true, caseNote.text, false]),
+      { paths: [notePage.path], hwnd: currentHwnd },
+      (result) => assert.equal(result.pages[0].note, caseNote.text),
+    );
+    await read("case_outline", { withNote: true, hwnd: currentHwnd }, (result) => {
+      assert.deepEqual([result.pages.map((page) => page.path), result.summary.notes], [[notePage.path], 1]);
+    }, "case_outline:with-note");
   });
 
   let gewHash;
@@ -796,6 +862,40 @@ try {
     );
     await mutateAndRead(
       "save-table-clean",
+      { caseRef: fixtures.gew.targetRef, expectedHashBefore: gewHash, hwnd: currentHwnd },
+      (result) => assert.equal(result.verified, true),
+      { ref: fixtures.gew.targetRef },
+      (result) => {
+        assert.notEqual(result.sha256, gewHash);
+        gewHash = result.sha256;
+      },
+    );
+  });
+
+  // The note was saved with the table row and survived the reopen; it is removed and the copy saved clean again.
+  await phase("case-note-persisted", async () => {
+    await read("case_outline", { withNote: true, hwnd: currentHwnd }, (result) => {
+      assert.deepEqual([result.pages.map((page) => page.path), result.summary.notes], [[caseNote.path], 1]);
+    }, "case_outline:persisted-note");
+    await read("case_read", { paths: [caseNote.path], hwnd: currentHwnd }, (result) => {
+      assert.equal(result.pages[0].note, caseNote.text);
+    }, "case_read:persisted-note");
+    await mutateAndRead(
+      "case-note-goto",
+      { casePath: caseNote.path, hwnd: currentHwnd },
+      (result) => assert.deepEqual([result.erreicht, result.physicalInputUsed], [true, false]),
+      { under: caseNote.path, hwnd: currentHwnd },
+      (result) => assert.equal(result.current, caseNote.path),
+    );
+    await mutateAndRead(
+      "case-note-clear",
+      { casePath: caseNote.path, text: "", hwnd: currentHwnd },
+      (result) => assert.deepEqual([result.changed, result.previous, "note" in result], [true, caseNote.text, false]),
+      { withNote: true, hwnd: currentHwnd },
+      (result) => assert.deepEqual([result.count, result.summary.notes], [0, 0]),
+    );
+    await mutateAndRead(
+      "save-note-clean",
       { caseRef: fixtures.gew.targetRef, expectedHashBefore: gewHash, hwnd: currentHwnd },
       (result) => assert.equal(result.verified, true),
       { ref: fixtures.gew.targetRef },
@@ -1081,7 +1181,164 @@ try {
     "Nach menu alle=true ist noch ein Menue-Popup sichtbar."), "menu-all:windows");
   });
 
-  await phase("est-and-collect", async () => {
+  // The checker, several table rows at once, a scenario and a second file, all from the open sample copy.
+  let savedAsHash;
+  await phase("checker-and-extras", async () => {
+    let tableStart;
+    await mutateAndRead(
+      "extras-goto-table",
+      { casePath: tablePath, hwnd: currentHwnd },
+      (result) => assert.deepEqual([result.erreicht, result.ueberschrift, result.physicalInputUsed], [true, tableProfile.heading, false]),
+      { sumLabel: tableProfile.sumLabel, sumOccurrence: tableProfile.sumOccurrence, noKeys: true, hwnd: currentHwnd },
+      (result) => {
+        tableStart = result;
+        assert(result.kopf.includes(tableProfile.amountColumn));
+      },
+    );
+    // With this page open the topic tree is longer than its window, so it must really move:
+    // down away from its first node and back to exactly that node.
+    const treeStart = await read("tree_top", { hwnd: currentHwnd }, (result) => {
+      assert.deepEqual([result.gerollt, result.physicalInputUsed, result.backend], ["oben", false, "qt"]);
+      assert(result.ersterKnoten, "Der Themenbaum nennt seinen ersten Knoten.");
+    }, "tree_top:start");
+    await read("tree_scroll", { direction: "down", steps: 3, hwnd: currentHwnd }, (result) => {
+      assert.deepEqual([result.gerollt, result.bewegt, result.physicalInputUsed], ["down", true, false]);
+      assert.notEqual(result.ersterKnoten, treeStart.ersterKnoten, "Der aufgeklappte Themenbaum ist laenger als sein Fenster und rollt.");
+    });
+    await read("tree_top", { hwnd: currentHwnd }, (result) => {
+      assert.deepEqual([result.gerollt, result.bewegt, result.ersterKnoten], ["oben", true, treeStart.ersterKnoten]);
+    }, "tree_top:back");
+    let checkerEntry;
+    await mutateAndRead(
+      "checker-run",
+      { hwnd: currentHwnd },
+      (result) => {
+        assert.deepEqual([result.gestartet, result.konsistent], [true, true]);
+        const entries = [...result.fragenWarnungen, ...result.tippsZusatzinfos];
+        assert.equal(entries.length + result.sonstige.length, result.gesamt);
+        assert(entries.length > 0, "Der Musterfall liefert mindestens eine Pruefermeldung.");
+        checkerEntry = entries[0].text;
+      },
+      { hwnd: currentHwnd },
+      (result, changed) => assert.deepEqual([result.aktiv, result.gesamt, result.aufgeklappt], [true, changed.gesamt, []]),
+    );
+    await mutateAndRead(
+      "checker-open",
+      { name: checkerEntry, hwnd: currentHwnd },
+      (result) => {
+        assert.deepEqual([result.meldung, result.resultingState], [checkerEntry, "detail-verified"]);
+        assert(result.text.length > 0, "Die Detailkarte nennt ihren Wortlaut.");
+      },
+      { hwnd: currentHwnd },
+      (result) => assert.deepEqual(result.aufgeklappt, [checkerEntry]),
+    );
+    await read("checker_detail", { name: checkerEntry, hwnd: currentHwnd }, (result) => {
+      assert.deepEqual([result.meldung, result.strukturiertOk, result.ocrVerwendet, result.physicalInputUsed],
+        [checkerEntry, true, false, false]);
+      assert(result.text.length > 0, "Die offene Detailkarte ist lesbar.");
+    });
+    await mutateAndRead(
+      "checker-reset",
+      { hwnd: currentHwnd },
+      (result) => assert.deepEqual([result.geschlossen, result.ohneOffeneKarten], [[checkerEntry], true]),
+      { hwnd: currentHwnd },
+      (result) => assert.deepEqual([result.aktiv, result.aufgeklappt], [true, []]),
+    );
+    await mutateAndRead(
+      "checker-close",
+      { hwnd: currentHwnd },
+      (result) => assert.deepEqual([result.closed, result.verified, result.dirtyAfter], [true, true, result.dirtyBefore]),
+      { hwnd: currentHwnd },
+      (result) => assert.deepEqual([result.steuerpruefer.aktiv, result.seite, result.backend], [false, tableProfile.heading, "qt"]),
+    );
+    const rowAmounts = ["0,21", "0,23"];
+    const existing = tableStart.zeilen.flat().map((value) => String(value ?? ""));
+    assert(rowAmounts.every((amount) => !existing.includes(amount)));
+    const sumAfterRows = formatCents(rowAmounts.reduce((sum, amount) => sum + parseCents(amount), parseCents(tableStart.summe)));
+    await mutateAndRead(
+      "table-add-rows",
+      {
+        expectedPage: tableProfile.heading,
+        zeilen: rowAmounts.map((amount) => ({
+          werte: tableStart.kopf.map((column) => column === tableProfile.amountColumn ? amount : ""),
+        })),
+        sumLabel: tableProfile.sumLabel, sumOccurrence: tableProfile.sumOccurrence,
+        expectedBefore: tableStart.summe, expectedAfter: sumAfterRows, hwnd: currentHwnd,
+      },
+      (result) => assert.deepEqual([result.verified, result.requestedCount, result.completedCount, result.sumAfter],
+        [true, rowAmounts.length, rowAmounts.length, sumAfterRows]),
+      { sumLabel: tableProfile.sumLabel, sumOccurrence: tableProfile.sumOccurrence, noKeys: true, hwnd: currentHwnd },
+      (result) => {
+        assert.equal(result.summe, sumAfterRows);
+        const cells = result.zeilen.flat().map(String);
+        assert(rowAmounts.every((amount) => cells.includes(amount)));
+      },
+    );
+    const scenarioText = `${JSON.stringify({
+      schemaVersion: 2, name: "api mega scenario", resultFile: "api-mega-scenario-result.json",
+      steps: [
+        { id: "seite", operation: "page", args: { hwnd: currentHwnd }, capture: ["ueberschrift"] },
+        { id: "zeilen", operation: "read_page", args: { hwnd: currentHwnd }, capture: ["heading"] },
+      ],
+      finally: [{ id: "abschluss", operation: "page", args: { hwnd: currentHwnd }, capture: ["ok"] }],
+    })}\n`;
+    await mutateAndRead(
+      "scenario-file",
+      { ref: "workspace:api-mega-scenario.json", text: scenarioText },
+      (result) => assert(result.bytes > 0),
+      { ref: "workspace:api-mega-scenario.json" },
+      (result) => assert.equal(result.text, scenarioText),
+    );
+    await mutateAndRead(
+      "scenario-run",
+      { scenarioRef: "workspace:api-mega-scenario.json", resultRef: "results:api-mega-scenario-result.json" },
+      (result) => {
+        assert.deepEqual([result.result.status, result.result.mainOk, result.result.cleanupOk], ["ok", true, true]);
+        assert.deepEqual(result.result.steps.map((step) => [step.id, step.ok]), [["seite", true], ["zeilen", true]]);
+        assert.deepEqual([result.result.steps[0].values.ueberschrift, result.result.steps[1].values.heading],
+          [tableProfile.heading, tableProfile.heading]);
+      },
+      { ref: "results:api-mega-scenario-result.json" },
+      (result) => assert.deepEqual([JSON.parse(result.text).status, JSON.parse(result.text).steps.length], ["ok", 2]),
+    );
+    await mutateAndRead(
+      "result-details-reopen",
+      { openIfNeeded: true, hwnd: currentHwnd },
+      (result) => assert.equal(result.vollstaendig, true),
+      {},
+      (result) => assert(findWindow(result, (entry) => String(entry.title ?? "").startsWith("Werte-Info:"), "Werte-Info vor dismiss")),
+    );
+    await mutateAndRead(
+      "dismiss-tool-windows",
+      { hwnd: currentHwnd },
+      (result) => {
+        assert(result.geschlossen >= 1, "Das offene Hilfsfenster wurde geschlossen.");
+        assert.deepEqual(result.stehenGelassen, []);
+      },
+      {},
+      (result) => assert.deepEqual((result.windows ?? []).filter((entry) =>
+        entry.pid === currentPid && String(entry.title ?? "").startsWith("Werte-Info:")), []),
+      { mutationTimeoutMs: 120_000 },
+    );
+    const savedAsRef = `cases:${savedAsName}`;
+    await mutateAndRead(
+      "save-as-gew",
+      { sourceRef: fixtures.gew.targetRef, expectedSourceHash: gewHash, targetRef: savedAsRef, hwnd: currentHwnd },
+      (result) => {
+        assert.deepEqual([result.savedAs, result.verified, result.attachedPath, result.transmitted], [true, true, savedAsRef, false]);
+        assert.equal(result.sourceHash.toUpperCase(), gewHash.toUpperCase());
+        savedAsHash = result.targetHash;
+      },
+      { ref: savedAsRef },
+      (result) => {
+        assert.equal(result.sha256.toUpperCase(), savedAsHash.toUpperCase());
+        assert.notEqual(result.sha256.toUpperCase(), gewHash.toUpperCase(), "Die zweite Datei traegt die neuen Tabellenzeilen.");
+      },
+      { mutationTimeoutMs: 180_000 },
+    );
+    await read("case_hash", { ref: fixtures.gew.targetRef },
+      (result) => assert.equal(result.sha256.toUpperCase(), gewHash.toUpperCase(), "Speichern unter laesst die Ausgangsdatei unveraendert."),
+      "case_hash:save-as-source");
     await mutateAndRead(
       "close-gew",
       { pid: currentPid, hwnd: currentHwnd, discardChanges: true },
@@ -1091,6 +1348,195 @@ try {
       { mutationTimeoutMs: 180_000 },
     );
     currentHwnd = 0; currentPid = 0;
+  });
+
+  // A newly created case: master data by typed paths, a choice that must reach the program's own model,
+  // a checkbox, an income position and the program's search box.
+  let createdHash;
+  await phase("created-case", async () => {
+    const createdRef = `cases:${createdName}`, createdBackupRef = `backups:${createdName}`;
+    const masterPage = "gew_erfass.allgemeine_angaben_unternehmen", masterHeading = "Allgemeine Angaben zum Unternehmen";
+    const vatPage = "gew_erfass.themenfilter_umsatzsteuer", vatHeading = "Themenfilter/Angaben zur Umsatzsteuer";
+    const incomeHeading = "Übersicht Betriebseinnahmen", overviewHeading = "Erlöse Lieferungen/Leistungen";
+    const incomeKind = ".AngabenUnternehmen.GruppeNichtInModusKonsUSt.Einkunftsart.Combobox", positionName = "Beratung";
+    await mutateAndRead(
+      "case-create",
+      { targetRef: createdRef, mode: "einurvor" },
+      (result) => {
+        assert.deepEqual([result.created, result.caseRef, result.heading, result.effects.submissionPerformed],
+          [true, createdRef, masterHeading, false]);
+        assert(Number.isInteger(result.pid) && result.pid > 0 && Number.isInteger(result.hwnd) && result.hwnd > 0);
+        currentPid = result.pid; currentHwnd = result.hwnd; createdHash = result.sha256;
+        ownedLaunchPids.add(currentPid);
+      },
+      { ref: createdRef },
+      (result) => assert.equal(result.sha256.toUpperCase(), createdHash.toUpperCase()),
+      { mutationTimeoutMs: 300_000 },
+    );
+    const binding = { pid: currentPid, hwnd: currentHwnd, expectedCaseRef: createdRef, expectedCaseHash: createdHash };
+    await mutateAndRead(
+      "created-backup",
+      { sourceRef: createdRef, targetRef: createdBackupRef, expectedSourceHash: createdHash },
+      (result) => assert.equal(result.verified, true),
+      { ref: "backups:.", includeHashes: true },
+      (result) => assert.equal(result.files.find((entry) => entry.ref === createdBackupRef).sha256.toUpperCase(), createdHash.toUpperCase()),
+    );
+    const createdOutline = await read("case_outline", { hwnd: currentHwnd }, (result) => {
+      assert.equal(result.pages.find((page) => page.path === result.current).caption, masterHeading);
+    }, "case_outline:created");
+    await mutateAndRead(
+      "tracked-name",
+      { ...binding, pageId: masterPage, fieldId: "name_unternehmer", expectedBefore: "", value: "Muster", expectedAfter: "Muster" },
+      (result) => assert.deepEqual([result.verified, result.feld.nachher, result.ungespeichert, result.commitDetails.physicalInputUsed],
+        [true, "Muster", true, false]),
+      { pageId: masterPage, hwnd: currentHwnd },
+      (result) => assert.equal(fieldMap(result).get("name_unternehmer"), "Muster"),
+      { mutationTimeoutMs: 180_000 },
+    );
+    await mutateAndRead(
+      "combo-income-kind",
+      { ...binding, expectedPage: masterHeading, aid: incomeKind, expectedCurrent: "", value: "Gewerbebetrieb", expectedAfter: "Gewerbebetrieb" },
+      (result) => assert.deepEqual([result.verified, result.after, result.method, result.physicalInputUsed],
+        [true, "Gewerbebetrieb", "qt-combo-activated", false]),
+      { paths: [createdOutline.current], hwnd: currentHwnd },
+      // The list on the page alone proves nothing: the program's own model must hold the choice.
+      (result) => assert.equal(result.pages[0].fields.find((field) => field.path === `/${incomeKind}`).value, "Gewerbebetrieb"),
+    );
+    let wageTax;
+    await mutateAndRead(
+      "created-vat-page",
+      { aid: "AngabenUnternehmen.Steuerarten.Button", hwnd: currentHwnd, expectedPageBefore: masterHeading, expectedPageAfter: vatHeading, waitMs: 9_000 },
+      // Leaving the master page raises a warning when the model lacks the kind of income.
+      (result) => assert.deepEqual([result.verified, result.ueberschriftNachher, result.dialoge], [true, vatHeading, []]),
+      { pageId: vatPage, hwnd: currentHwnd },
+      (result) => {
+        assert.equal(result.onExpectedPage, true);
+        assert.match(String(fieldMap(result).get("lohnsteueranmeldungen")), /^(?:True|False)$/u);
+        wageTax = fieldMap(result).get("lohnsteueranmeldungen") === "True";
+      },
+    );
+    await mutateAndRead(
+      "toggle-wage-tax",
+      { ...binding, expectedPage: vatHeading, aid: ".WeitereAngabenUnternehmen.Lohnsteuer", expectedBefore: wageTax, value: !wageTax, expectedAfter: !wageTax },
+      (result) => assert.deepEqual([result.verified, result.before, result.after, result.method], [true, wageTax, !wageTax, "qt-checkbox-click"]),
+      { pageId: vatPage, hwnd: currentHwnd },
+      (result) => assert.equal(String(fieldMap(result).get("lohnsteueranmeldungen")).toLowerCase(), String(!wageTax)),
+    );
+    const incomePage = createdOutline.pages.find((page) => page.caption === "Betriebseinnahmen" && page.content === "dialog");
+    assert(incomePage, "Die Gliederung des neuen Falls nennt die Betriebseinnahmen.");
+    await mutateAndRead(
+      "created-goto-income",
+      { casePath: incomePage.path, hwnd: currentHwnd },
+      (result) => assert.deepEqual([result.erreicht, result.ueberschrift, result.physicalInputUsed], [true, incomeHeading, false]),
+      { hwnd: currentHwnd },
+      (result) => assert.equal(result.unterseiten.filter((entry) => entry.aid.endsWith(".BE.Einnahmen.Button")).length, 1),
+    );
+    await mutateAndRead(
+      "created-open-positions",
+      { aid: ".BE.Einnahmen.Button", hwnd: currentHwnd, expectedPageBefore: incomeHeading, expectedPageAfter: overviewHeading, waitMs: 9_000 },
+      (result) => assert.deepEqual([result.verified, result.ueberschriftNachher], [true, overviewHeading]),
+      { hwnd: currentHwnd },
+      (result) => assert.deepEqual(result.positionen, []),
+    );
+    await mutateAndRead(
+      "position-create",
+      { hwnd: currentHwnd, expectedCaseRef: createdRef, expectedCaseHash: createdHash, backupRef: createdBackupRef, name: positionName, expectedPositions: [] },
+      (result) => assert.deepEqual([result.verified, result.page, result.afterPositions, result.physicalInputUsed],
+        [true, `Einnahmen: ${positionName}`, [{ name: positionName, net: "0,00" }], false]),
+      { sumLabel: "Summe der Einnahmen (netto)", sumOccurrence: 1, noKeys: true, hwnd: currentHwnd },
+      (result) => assert.deepEqual([result.summe, result.zeilen], ["0,00", []]),
+      { mutationTimeoutMs: 180_000 },
+    );
+    await mutateAndRead(
+      "position-back",
+      { name: "Zurück", hwnd: currentHwnd, expectedPageBefore: `Einnahmen: ${positionName}`, expectedPageAfter: overviewHeading, waitMs: 3_000 },
+      (result) => assert.deepEqual([result.verified, result.ueberschriftNachher], [true, overviewHeading]),
+      { hwnd: currentHwnd },
+      (result) => assert.deepEqual(result.positionen, [positionName]),
+    );
+    // The program's search box is the one field the plain setter may write. Its result list stays open,
+    // so this is the last step before the case is closed without saving.
+    const searchFields = (await read("find", { type: "Edit", hwnd: currentHwnd }, null, "find:search-box")).hits
+      .filter((hit) => hit.aid.endsWith(".SearchSSE.QLineEdit"));
+    assert.equal(searchFields.length, 1, "Das Programm zeigt genau ein Suchfeld.");
+    await mutateAndRead(
+      "search-box-set",
+      { rid: searchFields[0].rid, expectedBefore: "", value: "Umsatz", expectedAfter: "Umsatz", hwnd: currentHwnd },
+      (result) => assert.deepEqual([result.verified, result.after, result.physicalInputUsed], [true, "Umsatz", false]),
+      { rid: searchFields[0].rid, hwnd: currentHwnd },
+      (result) => assert.equal(result.value, "Umsatz"),
+    );
+    await mutateAndRead(
+      "close-created",
+      { pid: currentPid, hwnd: currentHwnd, discardChanges: true },
+      (result) => assert.equal(result.stillRunning, false),
+      {},
+      (result) => assert.equal(result.running, false),
+      { mutationTimeoutMs: 180_000 },
+    );
+    currentHwnd = 0; currentPid = 0;
+  });
+
+  // The sample copy once more, on the program's hidden desktop: started, read and stopped without a visible window.
+  await phase("hidden-desktop", async () => {
+    let hidden;
+    await mutateAndRead(
+      "desktop-start",
+      { caseRef: fixtures.gew.targetRef, mode: fixtures.gew.mode },
+      (result) => {
+        assert(Number.isInteger(result.pid) && result.pid > 0, "Der versteckte Start nennt seinen Prozess.");
+        assert.equal(typeof result.desktop, "string");
+        hidden = result;
+      },
+      {},
+      (result, changed) => assert.deepEqual([result.aktiv, result.sseLaeuft, result.pid, result.desktop],
+        [true, true, changed.pid, changed.desktop]),
+      { mutationTimeoutMs: 180_000 },
+    );
+    const hiddenInstances = await read("instances", {}, (result) => {
+      assert.deepEqual([result.count, result.instances[0].pid, result.instances[0].foreground], [1, hidden.pid, false]);
+    }, "instances:hidden-desktop");
+    await read("page", { hwnd: hiddenInstances.instances[0].hwnd }, (result) => assert(result.ueberschrift), "page:hidden-desktop");
+    await mutateAndRead(
+      "desktop-stop",
+      { discardChanges: true },
+      (result) => assert.deepEqual([result.processExited, result.desktopMarkeEntfernt, result.hartBeendet], [true, true, false]),
+      {},
+      (result) => assert.deepEqual([result.aktiv, result.sseLaeuft], [false, false]),
+      { mutationTimeoutMs: 180_000 },
+    );
+    await read("health", {}, (result) => assert.equal(result.running, false), "health:after-hidden-desktop");
+  });
+
+  // Both files of this run leave the case folder. The archive wants the whole folder named, including the
+  // backup the program wrote beside the saved sample copy; every file that stays is named with its hash.
+  await phase("archive", async () => {
+    const archived = [createdName, savedAsName];
+    const caseFiles = (listing) => listing.files.map((entry) => ({ name: entry.ref.slice("cases:".length), sha256: entry.sha256 }))
+      .filter((entry) => !entry.name.includes("/"));
+    const before = caseFiles(await read("workspace_file_list", { ref: "cases:.", includeHashes: true }, null, "workspace_file_list:before-archive"));
+    assert.deepEqual(archived.map((name) => before.filter((entry) => entry.name === name).length), [1, 1]);
+    const remaining = before.filter((entry) => !archived.includes(entry.name))
+      .map((entry) => ({ name: entry.name, expectedSha256: entry.sha256 }));
+    await mutateAndRead(
+      "archive-cases",
+      {
+        destinationRef: "backups:api-mega-archive",
+        cases: [{ name: createdName, expectedSha256: createdHash }, { name: savedAsName, expectedSha256: savedAsHash }],
+        expectedRemaining: remaining,
+      },
+      (result) => assert.deepEqual([result.archived, result.verified, result.recoverable, result.remaining.length],
+        [archived.length, true, true, remaining.length]),
+      { ref: "cases:.", includeHashes: true },
+      (result) => assert.deepEqual(caseFiles(result).map((entry) => entry.name).sort(), remaining.map((entry) => entry.name).sort()),
+      { mutationTimeoutMs: 180_000 },
+    );
+    await read("list_cases", {}, (result) => {
+      assert.deepEqual(archived.map((name) => result.cases.filter((entry) => entry.name === name).length), [0, 0]);
+    }, "list_cases:after-archive");
+  });
+
+  await phase("est-and-collect", async () => {
     const launchedEst = await mutateAndRead(
       "launch-est",
       { caseRef: fixtures.est.targetRef, mode: fixtures.est.mode },
@@ -1196,6 +1642,11 @@ try {
     const temporaryValue = originalValue === "17,00" ? "18,00" : "17,00";
     const correctedValue = ["19,00", "20,00"].find((value) => value !== originalValue && value !== temporaryValue);
     assert(correctedValue, "Kein eindeutiger synthetischer Korrekturwert verfuegbar.");
+    // The field cycle binds the exact unsaved ESt copy, as every case-changing call should.
+    const estCaseBinding = {
+      expectedCaseRef: fixtures.est.targetRef,
+      expectedCaseHash: (await read("case_hash", { ref: fixtures.est.targetRef })).sha256,
+    };
     let afterWrite;
     await mutateAndRead(
       "known-field-write",
@@ -1203,10 +1654,15 @@ try {
         pageId,
         fields: [{ fieldId, expectedBefore: originalValue, value: temporaryValue, expectedAfter: temporaryValue }],
         expectedEpoch: fieldState.epoch, stopOnError: true, rollback: "best-effort", finalReadback: true, hwnd: currentHwnd,
+        ...estCaseBinding,
       },
       (result) => {
         assert.equal(result.resultingState, "completed-verified");
         assert.equal(result.finalReadbackVerified, true);
+        // A visible write compares the Werte-Info by default and leaves no comparison window of its own open.
+        const step = result.completed[0].result;
+        assert.deepEqual([step.ergebnisVerfolgt, step.ergebnisVollstaendig, step.ergebnisFensterGeschlossen], [true, true, true]);
+        assert(Array.isArray(step.ergebnisDiff));
       },
       { pageId, hwnd: currentHwnd },
       (result) => {
@@ -1221,6 +1677,7 @@ try {
         pageId,
         fields: [{ fieldId, expectedBefore: temporaryValue, value: correctedValue, expectedAfter: correctedValue }],
         expectedEpoch: afterWrite.epoch, stopOnError: true, rollback: "best-effort", finalReadback: true, hwnd: currentHwnd,
+        ...estCaseBinding,
       },
       (result) => assert.equal(result.finalReadbackVerified, true),
       { pageId, hwnd: currentHwnd },
@@ -1235,6 +1692,7 @@ try {
         pageId,
         fields: [{ fieldId, expectedBefore: correctedValue, value: originalValue, expectedAfter: originalValue }],
         expectedEpoch: afterCorrection.epoch, stopOnError: true, rollback: "best-effort", finalReadback: true, hwnd: currentHwnd,
+        ...estCaseBinding,
       },
       (result) => assert.equal(result.finalReadbackVerified, true),
       { pageId, hwnd: currentHwnd },
@@ -1707,6 +2165,13 @@ try {
   const failureCleanupStartedAt = performance.now();
   try {
     cleanup.attempted = true;
+    // A case left on the hidden desktop is stopped through its own operation before anything else is judged.
+    const hiddenDesktop = await call("desktop_status", {}, 30_000, "failure-cleanup-desktop-status");
+    if (hiddenDesktop.result.aktiv) {
+      const stopped = await call("desktop_stop", { discardChanges: true }, 180_000, "failure-cleanup-desktop-stop");
+      assert.equal(stopped.result.processExited, true, "Der versteckte Wegwerfprozess liess sich nicht beenden.");
+      cleanup.hiddenDesktopStopped = true;
+    }
     const health = await call("health", {}, 30_000, "failure-cleanup-health");
     if (health.result.running) {
       const discovered = await call("instances", { includeHash: true }, 120_000, "failure-cleanup-instances");

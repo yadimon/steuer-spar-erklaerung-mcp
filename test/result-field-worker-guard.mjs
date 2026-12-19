@@ -79,7 +79,12 @@ for (const field of RECEIPT_FOREGROUND_BLOCK_FIELDS) {
  */
 const API_INTERNAL_OPERATIONS = [
   "capabilities",
+  "case_changes",
+  "case_checker",
+  "case_note_set",
   "case_create",
+  "case_outline",
+  "case_read",
   "checker_open",
   "fill_fields",
   "scenario_run",

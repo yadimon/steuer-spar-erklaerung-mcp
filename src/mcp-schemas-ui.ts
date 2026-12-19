@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { NAVIGATION_PATH } from "./operation-schema-goto.js";
+import { GOTO_CASE_PATH, NAVIGATION_PATH } from "./operation-schema-goto.js";
 import {
   RESULT_REF,
   SSE_OPERATION_LIMITS,
@@ -57,6 +57,7 @@ export const SSE_MCP_UI_SCHEMAS = {
   }).strict(),
   "sse_goto": z.object({
     navigationPath: NAVIGATION_PATH.optional(),
+    casePath: GOTO_CASE_PATH.optional(),
     name: z.string().optional().describe("Ueberschrift der Zielseite, z. B. 'Einnahmen: Freiberufler'"),
     pageId: z.string().min(1).max(200).optional().describe(
       "Bevorzugte stabile pageId aus sse_page_objects; erkennt auch dynamische nummerierte Ueberschriften",

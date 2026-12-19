@@ -224,6 +224,8 @@ int main(int argc, char **argv) {
         if (!_wcsicmp(base.c_str(), L"SSE.exe")) {
             if (sha256(imagePath) != SSE_NATIVE_EXE_SHA256) throw std::runtime_error("Unsupported SSE image");
             if (sha256(module(config.processId, L"Dm.dll").szExePath) != SSE_NATIVE_DM_SHA256) throw std::runtime_error("Unsupported Dm image");
+            if (sha256(module(config.processId, L"DMBasicServices.dll").szExePath) != SSE_NATIVE_DM_BASIC_SHA256)
+                throw std::runtime_error("Unsupported DMBasicServices image");
         }
         if (sha256(module(config.processId, L"Qt6Core.dll").szExePath) != SSE_NATIVE_QT_CORE_SHA256
             || sha256(module(config.processId, L"Qt6Gui.dll").szExePath) != SSE_NATIVE_QT_GUI_SHA256

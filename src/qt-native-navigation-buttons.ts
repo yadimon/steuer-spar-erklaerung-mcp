@@ -1,12 +1,13 @@
 import { setTimeout as delay } from "node:timers/promises";
 import type { WorkerResult } from "./api-contract.js";
+import { CASE_CREATE_WIZARDS } from "./case-create-state.js";
 import type { ProductProfile } from "./product-profiles.js";
 import { destructiveAction } from "./qt-native-action-policy.js";
 import { QtNativeAcknowledgmentError, QtNativeTransportError } from "./qt-native-client.js";
 import type { QtNativeExecutorDependencies } from "./qt-native-executor.js";
 import { PageRead } from "./qt-native-extra-common.js";
 import { qtNativeHeading, qtNativeKnownHeading } from "./qt-native-pages.js";
-import { dirtyState, isSystemOverlay, transmissionName } from "./qt-native-projections.js";
+import { dirtyState, isSystemOverlay, TIPS_TITLE, transmissionName } from "./qt-native-projections.js";
 import { verifyQtCaseBinding } from "./qt-native-ustva-case.js";
 import { classifyUstvaPageHeading, USTVA_SECTIONS } from "./ustva.js";
 
@@ -17,28 +18,42 @@ const links = [
   { aid: ".AngabenUnternehmen.GotosFAundMitwirk.AngabenFA.Button", page: "gew_erfass.steuernummer_finanzamt" },
 ];
 
-/** Navigation only. A free button, a text selector or a partial route cannot authorize a press. */
+/** SSE's "Zurück" returns to the previously shown page of the session, so only both bound headings authorize it. */
+const BACK = "Zurück";
+
+/**
+ * Navigation only. A free button, a text selector or a partial route cannot authorize a press.
+ * The case wizard adds its two own controls: the mode choice, which stays on its page and is
+ * proven by the following step, and "Weiter" from that page to the master data.
+ */
 function route(args: Args, profile: ProductProfile) {
   const { expectedPageBefore: from, expectedPageAfter: to } = args;
-  if (profile.id !== "2025" || typeof args.aid !== "string" || typeof from !== "string" || typeof to !== "string"
-    || !from || !to || args.rid || args.name || args.contains || args.acknowledgeDestructive
-    || (args.pattern && args.pattern !== "invoke") || (args.type && args.type !== "Button")
-    || transmissionName(from) || transmissionName(to)) return;
+  if (profile.id !== "2025" || typeof from !== "string" || !from || args.rid || args.contains || args.acknowledgeDestructive
+    || (args.pattern && args.pattern !== "invoke") || (args.type && args.type !== "Button") || transmissionName(from)) return;
+  const wizard = Object.values(CASE_CREATE_WIZARDS).find(item => item.modeChoiceHeading === from);
+  if (wizard && to === undefined && args.name === undefined && args.aid === wizard.modeChoiceAid)
+    return { aid: "." + wizard.modeChoiceAid, name: null, from, to: from, destination: null, wizard: true };
+  if (typeof to !== "string" || !to || from === to || transmissionName(to)) return;
+  if (args.aid === undefined && args.name === BACK) return { aid: null, name: BACK, from, to, destination: null, wizard: false };
+  if (args.aid === undefined && wizard && args.name === wizard.nextButton && to === wizard.masterDataHeading)
+    return { aid: null, name: wizard.nextButton, from, to, destination: null, wizard: true };
+  if (typeof args.aid !== "string" || args.name) return;
   const aid = args.aid.startsWith(".") ? args.aid : "." + args.aid;
   const pages = profile.pageObjectsCatalog.pages;
   const link = links.find(item => item.aid === aid);
   if (link && pages[company]?.heading === from && pages[link.page]?.heading === to)
-    return { aid, from, to, destination: link.page };
+    return { aid, name: null, from, to, destination: link.page, wizard: false };
   if (classifyUstvaPageHeading(from) === "overview" && Object.values(USTVA_SECTIONS).some(s => s.aid === aid && s.targetPage === to))
-    return { aid, from, to, destination: null };
+    return { aid, name: null, from, to, destination: null, wizard: false };
   return undefined;
 }
 
-function requireProof(condition: unknown, kind: string, message: string): asserts condition {
+export function requireProof(condition: unknown, kind: string, message: string): asserts condition {
   if (!condition) throw new QtNativeTransportError(message, kind);
 }
 
-async function observe(read: PageRead, title: string) {
+/** Heading, save state and peer windows of the bound case window, read together. */
+export async function observe(read: PageRead, title: string) {
   const { main, inventory } = await read.windows();
   requireProof(main.title === title && !main.hung, "interference", "Das Fallfenster hat sich geändert.");
   const snapshot = await read.snapshot();
@@ -46,9 +61,19 @@ async function observe(read: PageRead, title: string) {
   const dirty = dirtyState(snapshot.nodes);
   requireProof(heading && typeof dirty === "boolean" && snapshot.nodes.filter(n => n.aid.endsWith(".MainToolBar.tb_sichern")).length === 1,
     "native-incomplete", "Seite und Speicherzustand müssen eindeutig lesbar sein.");
-  const peers = JSON.stringify(inventory.windows.filter(w => !isSystemOverlay(w)).map(
+  return { heading, dirty, peers: peerWindows(inventory.windows, read.client.binding.pid), nodes: snapshot.nodes, stats: snapshot.stats };
+}
+
+type Peer = { hwnd: number; pid: number; title: string; class: string; x: number; y: number; w: number; h: number; minimized: boolean };
+
+/**
+ * The other top-level windows as one comparable value. The product opens and
+ * closes its own small tips window when a page changes; that is no interference.
+ */
+export function peerWindows(windows: readonly Peer[], pid: number) {
+  const tips = (w: Peer) => w.pid === pid && w.title === TIPS_TITLE && /^Qt\d+QWindow(Icon)?$/u.test(w.class) && w.w <= 850 && w.h <= 650;
+  return JSON.stringify(windows.filter(w => !isSystemOverlay(w) && !tips(w)).map(
     w => [w.hwnd, w.pid, w.title, w.class, w.x, w.y, w.w, w.h, w.minimized]));
-  return { heading, dirty, peers, nodes: snapshot.nodes };
 }
 
 export async function tryQtNativePageButton(
@@ -64,12 +89,16 @@ export async function tryQtNativePageButton(
     const identity = await verifyQtCaseBinding(client, args, read.budget(), signal, profile);
     read.nativeDurationMs += identity.nativeDurationMs;
     const { title } = identity;
-    if (link.destination ? !/\.GewErfass2026$/iu.test(title) : !/\.(?:Gew2025|GewErfass2026)$/iu.test(title)) return;
+    // A case that is still in its wizard has no file in the title.
+    if (link.aid && !link.wizard && (link.destination ? !/\.GewErfass2026$/iu.test(title) : !/\.(?:Gew2025|GewErfass2026)$/iu.test(title))) return;
     const before = await observe(read, title);
     const pages = profile.pageObjectsCatalog.pages;
     requireProof(before.heading === link.from && (!link.destination || qtNativeKnownHeading(before.nodes, profile, pages[company]!) === link.from),
       "precondition-failed", "Die erwartete Ausgangsseite ist nicht aktiv.");
-    const matches = before.nodes.filter(n => n.aid.endsWith(link.aid));
+    const { aid } = link;
+    const matches = before.nodes.filter(n => aid ? n.aid.endsWith(aid) : n.type === "Button" && n.name === link.name && n.on && n.w > 0 && n.h > 0);
+    // The worker may still resolve a hidden or repeated footer button. Nothing has been dispatched here.
+    if (!aid && matches.length !== 1) return;
     const button = matches[0];
     requireProof(button && matches.length === 1, matches.length ? "ambiguous" : "not-found", "Navigationsziel nicht eindeutig.");
     requireProof(button.type === "Button" && button.on && button.w > 0 && button.h > 0
@@ -96,8 +125,10 @@ export async function tryQtNativePageButton(
     "interference", "Eingabe, Fenster oder Speicherzustand hat sich bei der Navigation geändert.");
     requireProof(after.heading === link.to && (!link.destination || qtNativeKnownHeading(after.nodes, profile, pages[link.destination]!) === link.to),
       after.heading === link.from ? "navigation-blocked" : "postcondition-failed", "Zielseite nicht bestätigt. Zustand vor weiterer Navigation lesen.");
-    return { ok: true, backend: "qt", verified: true, clicked: button.name, node: button, pattern: "invoke", kandidaten: 1,
-      ueberschriftVorher: before.heading, ueberschriftNachher: after.heading, navigiert: true, method: "qt-accessible-press", dialoge: [],
+    // A press that stays on its page has no state of its own to read back.
+    const moved = link.to !== link.from;
+    return { ok: true, backend: "qt", verified: moved ? true : null, clicked: button.name, node: button, pattern: "invoke", kandidaten: 1,
+      ueberschriftVorher: before.heading, ueberschriftNachher: after.heading, navigiert: moved, method: "qt-accessible-press", dialoge: [],
       ungespeichertVorher: before.dirty, ungespeichertNachher: after.dirty, nativeDurationMs: read.nativeDurationMs,
       inputDispatched: false, physicalInputUsed: false, mutationStarted: true, outcomeUnknown: false };
   } catch (error) {

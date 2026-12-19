@@ -266,6 +266,8 @@ export async function executeQtNativeSubpages(
       + "Zurueck ueber sse_click name='Zurück'; es fuehrt zur zuvor angezeigten Seite, nicht zum Vorgaenger im Blaetterpfad." };
 }
 
+const POSITION_OVERVIEW_READS = 20;
+
 /** Read the catalogue overview's visible position links without a worker. */
 export async function executeQtNativePositions(
   client: QtNativeClient, args: Readonly<Record<string, unknown>>, timeoutMs: number, signal?: AbortSignal, profile?: ProductProfile,
@@ -297,10 +299,11 @@ export async function executeQtNativePositions(
       return { ok: true, backend: "qt", positionen, anzahl: positionen.length,
         hinweis: positionen.length ? null : "Die vollstaendig gelesene Uebersicht enthaelt keine Positionen.", nativeDurationMs };
     }
-    // Qt can expose the new heading before its queued overview body. Only
-    // reread that same page; incomplete trees and navigation remain failures.
+    // Qt can expose the new heading before its queued overview body, which was seen to take
+    // longer than two short pauses. Only reread that same page, for about half a second;
+    // incomplete trees and navigation remain failures.
     incomplete = fail("position-inventory-incomplete", inventory.error);
-    if (attempt === 3 || result.stats.truncated || !POSITION_OVERVIEW_HEADINGS.some(value => value === currentHeading)
+    if (attempt === POSITION_OVERVIEW_READS || result.stats.truncated || !POSITION_OVERVIEW_HEADINGS.some(value => value === currentHeading)
       || timeoutMs - (performance.now() - started) < MIN_READ_RETRY_BUDGET_MS + 75) return incomplete;
     if (signal?.aborted) throw new QtNativeTransportError("Position inventory read cancelled.", "aborted");
     try { await delay(25, undefined, { signal }); }

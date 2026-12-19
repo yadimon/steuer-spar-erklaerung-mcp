@@ -3,7 +3,11 @@ import { SSE_API_OPERATIONS, type SseApiOperation } from "./api-contract.js";
 export const SSE_READ_ONLY_OPERATIONS = [
   "accessibility_probe",
   "capabilities",
+  "case_changes",
+  "case_checker",
   "case_hash",
+  "case_outline",
+  "case_read",
   "center_cases",
   "checker_results",
   "dialog_list",
@@ -43,6 +47,7 @@ export const SSE_DESTRUCTIVE_OPERATIONS = [
   "position_create",
   "archive_cases",
   "case_create",
+  "case_note_set",
   "click",
   "click_point",
   "close",
@@ -97,10 +102,15 @@ export const SSE_CLEANUP_OPERATIONS = [
   "window_close",
 ] as const satisfies readonly SseApiOperation[];
 
+/** Operationen, die es nur mit dem Qt-Backend gibt; der Worker hat fuer sie keinen Weg. */
+export const SSE_QT_ONLY_OPERATIONS = ["case_changes", "case_checker", "case_note_set", "case_outline", "case_read"] as const satisfies
+  readonly SseApiOperation[];
+
 /** UI-/Steuerfallmutationen, die bei einem nicht erneut verifizierten SSE-Build fail-closed stoppen. */
 export const SSE_BUILD_DRIFT_BLOCKED_OPERATIONS = [
   "position_create",
   "case_create",
+  "case_note_set",
   "checker_run",
   "click",
   "click_point",

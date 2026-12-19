@@ -14,9 +14,9 @@ var __esm = (fn, res, err) => function __init() {
     throw err = [e], e;
   }
 };
-var __export = (target2, all) => {
+var __export = (target3, all) => {
   for (var name2 in all)
-    __defProp(target2, name2, { get: all[name2], enumerable: true });
+    __defProp(target3, name2, { get: all[name2], enumerable: true });
 };
 
 // src/atomic-files.ts
@@ -81,7 +81,12 @@ var init_api_contract = __esm({
       "archive_cases",
       "backup_cases",
       "case_create",
+      "case_changes",
+      "case_checker",
       "case_hash",
+      "case_note_set",
+      "case_outline",
+      "case_read",
       "center_cases",
       "center_refresh",
       "check",
@@ -218,14 +223,14 @@ var init_bounded_files = __esm({
 // src/json-files.ts
 function parseJsonBytesStrict(bytes, label2, source) {
   const suffix = source ? `: ${source}` : "";
-  let text5;
+  let text7;
   try {
-    text5 = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    text7 = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   } catch {
     throw new Error(`${label2} ist kein gueltiges UTF-8${suffix}`);
   }
   try {
-    return JSON.parse(text5);
+    return JSON.parse(text7);
   } catch {
     throw new Error(`${label2} ist kein gueltiges JSON${suffix}`);
   }
@@ -402,8 +407,8 @@ function defineLazy(object2, key, getter) {
 function objectClone(obj) {
   return Object.create(Object.getPrototypeOf(obj), Object.getOwnPropertyDescriptors(obj));
 }
-function assignProp(target2, prop, value) {
-  Object.defineProperty(target2, prop, {
+function assignProp(target3, prop, value) {
+  Object.defineProperty(target3, prop, {
     value,
     writable: true,
     enumerable: true,
@@ -417,8 +422,8 @@ function rawShape(def) {
 function sourceShape(schema) {
   return rawShape(schema._zod.def) ?? schema._zod.def.shape;
 }
-function deferProp(target2, key, getter) {
-  Object.defineProperty(target2, key, {
+function deferProp(target3, key, getter) {
+  Object.defineProperty(target3, key, {
     get() {
       const value = getter();
       assignProp(this, key, value);
@@ -428,36 +433,36 @@ function deferProp(target2, key, getter) {
     configurable: true
   });
 }
-function putProp(target2, key, value) {
-  if (key in target2)
-    assignProp(target2, key, value);
+function putProp(target3, key, value) {
+  if (key in target3)
+    assignProp(target3, key, value);
   else
-    target2[key] = value;
+    target3[key] = value;
 }
-function mirrorShape(target2, source, keys, wrap) {
+function mirrorShape(target3, source, keys, wrap) {
   const raw = sourceShape(source);
   for (const key of keys) {
     const desc = Object.getOwnPropertyDescriptor(raw, key);
     if (!desc.enumerable)
       continue;
     if (desc.get) {
-      deferProp(target2, key, () => {
+      deferProp(target3, key, () => {
         const value = source._zod.def.shape[key];
         return wrap ? wrap(value, key) : value;
       });
     } else
-      putProp(target2, key, wrap ? wrap(desc.value, key) : desc.value);
+      putProp(target3, key, wrap ? wrap(desc.value, key) : desc.value);
   }
 }
-function mirrorProps(target2, source) {
+function mirrorProps(target3, source) {
   for (const key of Reflect.ownKeys(source)) {
     const desc = Object.getOwnPropertyDescriptor(source, key);
     if (!desc.enumerable)
       continue;
     if (desc.get)
-      deferProp(target2, key, () => source[key]);
+      deferProp(target3, key, () => source[key]);
     else
-      putProp(target2, key, desc.value);
+      putProp(target3, key, desc.value);
   }
 }
 function mergeDefs(...defs) {
@@ -566,35 +571,35 @@ function normalizeParams(_params) {
   return params;
 }
 function createTransparentProxy(getter) {
-  let target2;
+  let target3;
   return new Proxy({}, {
     get(_, prop, receiver) {
-      target2 ?? (target2 = getter());
-      return Reflect.get(target2, prop, receiver);
+      target3 ?? (target3 = getter());
+      return Reflect.get(target3, prop, receiver);
     },
     set(_, prop, value, receiver) {
-      target2 ?? (target2 = getter());
-      return Reflect.set(target2, prop, value, receiver);
+      target3 ?? (target3 = getter());
+      return Reflect.set(target3, prop, value, receiver);
     },
     has(_, prop) {
-      target2 ?? (target2 = getter());
-      return Reflect.has(target2, prop);
+      target3 ?? (target3 = getter());
+      return Reflect.has(target3, prop);
     },
     deleteProperty(_, prop) {
-      target2 ?? (target2 = getter());
-      return Reflect.deleteProperty(target2, prop);
+      target3 ?? (target3 = getter());
+      return Reflect.deleteProperty(target3, prop);
     },
     ownKeys(_) {
-      target2 ?? (target2 = getter());
-      return Reflect.ownKeys(target2);
+      target3 ?? (target3 = getter());
+      return Reflect.ownKeys(target3);
     },
     getOwnPropertyDescriptor(_, prop) {
-      target2 ?? (target2 = getter());
-      return Reflect.getOwnPropertyDescriptor(target2, prop);
+      target3 ?? (target3 = getter());
+      return Reflect.getOwnPropertyDescriptor(target3, prop);
     },
     defineProperty(_, prop, descriptor2) {
-      target2 ?? (target2 = getter());
-      return Reflect.defineProperty(target2, prop, descriptor2);
+      target3 ?? (target3 = getter());
+      return Reflect.defineProperty(target3, prop, descriptor2);
     }
   });
 }
@@ -1161,10 +1166,10 @@ function $constructor(name2, initializer3, proto, params) {
       let up = own2;
       while (up && up !== ctorProto)
         up = Object.getPrototypeOf(up);
-      const target2 = up ?? own2;
-      if (!initialized.has(target2)) {
-        initialized.add(target2);
-        members(target2, protoMembers);
+      const target3 = up ?? own2;
+      if (!initialized.has(target3)) {
+        initialized.add(target3);
+        members(target3, protoMembers);
       }
     }
     const proto2 = _.prototype;
@@ -3672,14 +3677,14 @@ var init_schemas = __esm({
         const shape = zod.def.shape;
         const propValues = {};
         for (const key in shape) {
-          const field2 = shape[key]._zod;
-          if (field2.values) {
+          const field3 = shape[key]._zod;
+          if (field3.values) {
             if (!Object.prototype.hasOwnProperty.call(propValues, key)) {
               assignProp(propValues, key, /* @__PURE__ */ new Set());
             }
-            for (const v of field2.values)
+            for (const v of field3.values)
               propValues[key].add(v);
-            if (field2.optin !== void 0)
+            if (field3.optin !== void 0)
               propValues[key].add(void 0);
           }
         }
@@ -3737,8 +3742,8 @@ var init_schemas = __esm({
       const _normalized = cached(() => normalizeDef(def));
       const memo2 = globalConfig.memoizer;
       const generateFastpass = (shape) => {
-        const normalized4 = _normalized.value;
-        const syms = normalized4.symbolKeys;
+        const normalized6 = _normalized.value;
+        const syms = normalized6.symbolKeys;
         const doc = new Doc(["payload", "ctx"], { shape, inst, memo: memo2, syms });
         const parseStr = (k) => `shape[${k}]._zod.run({ value: input[${k}], issues: [] }, ctx)`;
         const prefixStr = (id3, k) => `
@@ -3756,11 +3761,11 @@ var init_schemas = __esm({
         doc.write(`const input = payload.value;`);
         const ids = /* @__PURE__ */ Object.create(null);
         let counter = 0;
-        for (const key of normalized4.allKeys) {
+        for (const key of normalized6.allKeys) {
           ids[key] = `key_${counter++}`;
         }
         doc.write(memo2 ? `const newResult = memo.alloc(inst, payload, {}, ctx);` : `const newResult = {};`);
-        for (const key of normalized4.allKeys) {
+        for (const key of normalized6.allKeys) {
           if (key === "__proto__")
             continue;
           const id3 = ids[key];
@@ -4786,7 +4791,7 @@ function isRef(value) {
 function cloneIssues(issues) {
   return issues.map((iss) => iss.path ? { ...iss, path: iss.path.slice() } : { ...iss });
 }
-function isRecursive(inst, stack, resolve18) {
+function isRecursive(inst, stack, resolve19) {
   const cached2 = recursive.get(inst);
   if (cached2 !== void 0)
     return cached2 ? PROVEN : NONE;
@@ -4794,9 +4799,9 @@ function isRecursive(inst, stack, resolve18) {
     return PROVEN;
   stack.add(inst);
   let result = NONE;
-  const check4 = (child) => {
+  const check6 = (child) => {
     if (result !== PROVEN && child?._zod) {
-      const answer = isRecursive(child, stack, resolve18);
+      const answer = isRecursive(child, stack, resolve19);
       if (answer > result)
         result = answer;
     }
@@ -4807,7 +4812,7 @@ function isRecursive(inst, stack, resolve18) {
       const desc = Object.getOwnPropertyDescriptor(sh, key);
       if (spread && !desc.enumerable)
         continue;
-      const child = desc.get ? ASSUMED : desc.value?._zod ? isRecursive(desc.value, stack, resolve18) : NONE;
+      const child = desc.get ? ASSUMED : desc.value?._zod ? isRecursive(desc.value, stack, resolve19) : NONE;
       if (child > answer)
         answer = child;
     }
@@ -4823,32 +4828,32 @@ function isRecursive(inst, stack, resolve18) {
     case "object": {
       const raw = rawShape(def);
       merge2(raw ? shape(raw, true) : ASSUMED);
-      check4(def.catchall);
+      check6(def.catchall);
       break;
     }
     case "array":
-      check4(def.element);
+      check6(def.element);
       break;
     case "tuple":
       for (const el of def.items)
-        check4(el);
-      check4(def.rest);
+        check6(el);
+      check6(def.rest);
       break;
     case "record":
     case "map":
-      check4(def.keyType);
-      check4(def.valueType);
+      check6(def.keyType);
+      check6(def.valueType);
       break;
     case "set":
-      check4(def.valueType);
+      check6(def.valueType);
       break;
     case "union":
       for (const el of def.options)
-        check4(el);
+        check6(el);
       break;
     case "intersection":
-      check4(def.left);
-      check4(def.right);
+      check6(def.left);
+      check6(def.right);
       break;
     case "optional":
     case "nullable":
@@ -4859,19 +4864,19 @@ function isRecursive(inst, stack, resolve18) {
     case "nonoptional":
     case "promise":
     case "success":
-      check4(def.innerType);
+      check6(def.innerType);
       break;
     case "pipe":
-      check4(def.in);
-      check4(def.out);
+      check6(def.in);
+      check6(def.out);
       break;
     case "function":
-      check4(def.input);
-      check4(def.output);
+      check6(def.input);
+      check6(def.output);
       break;
     // `$ZodLazy` caches its inner on the def, so a resolved edge is followed exactly
     case "lazy": {
-      const inner = def._cachedInner ?? (resolve18 ? inst._zod.innerType : void 0);
+      const inner = def._cachedInner ?? (resolve19 ? inst._zod.innerType : void 0);
       merge2(inner ? isRecursive(inner, stack, false) : ASSUMED);
       break;
     }
@@ -4908,10 +4913,10 @@ function isRecursive(inst, stack, resolve18) {
         if (!value || typeof value !== "object")
           continue;
         if (value._zod)
-          check4(value);
+          check6(value);
         else if (Array.isArray(value))
           for (const el of value)
-            check4(el);
+            check6(el);
       }
     }
   }
@@ -7688,8 +7693,8 @@ var init_he = __esm({
           case "invalid_union":
             return "קלט לא תקין";
           case "invalid_element": {
-            const place = withDefinite(issue2.origin ?? "array");
-            return `ערך לא תקין ב${place}`;
+            const place2 = withDefinite(issue2.origin ?? "array");
+            return `ערך לא תקין ב${place2}`;
           }
           default:
             return `קלט לא תקין`;
@@ -8074,12 +8079,12 @@ var init_hu = __esm({
 function getArmenianPlural(count, one, many) {
   return Math.abs(count) === 1 ? one : many;
 }
-function withDefiniteArticle(word) {
-  if (!word)
+function withDefiniteArticle(word2) {
+  if (!word2)
     return "";
   const vowels = ["ա", "ե", "ը", "ի", "ո", "ու", "օ"];
-  const lastChar = word[word.length - 1];
-  return word + (vowels.includes(lastChar) ? "ն" : "ը");
+  const lastChar = word2[word2.length - 1];
+  return word2 + (vowels.includes(lastChar) ? "ն" : "ը");
 }
 function hy_default() {
   return {
@@ -9234,8 +9239,8 @@ var capitalizeFirstCharacter, error33;
 var init_lt = __esm({
   "node_modules/zod/v4/locales/lt.js"() {
     init_util();
-    capitalizeFirstCharacter = (text5) => {
-      return text5.charAt(0).toUpperCase() + text5.slice(1);
+    capitalizeFirstCharacter = (text7) => {
+      return text7.charAt(0).toUpperCase() + text7.slice(1);
     };
     error33 = () => {
       const Sizable = {
@@ -13176,8 +13181,8 @@ function withParser(schema, parser) {
     installCompiledUserMethods(clone2, schema, parser);
   return clone2;
 }
-function installCompiledUserMethods(target2, source, parser) {
-  const targetAny = target2;
+function installCompiledUserMethods(target3, source, parser) {
+  const targetAny = target3;
   const sourceAny = source;
   if (typeof sourceAny.safeParse === "function") {
     const originalSafeParse = sourceAny.safeParse;
@@ -13298,8 +13303,8 @@ function generateChecks(doc, ctx, schema, accessor) {
   if (!schemaChecks || schemaChecks.length === 0)
     return accessor;
   let currentAccessor = accessor;
-  for (const check4 of schemaChecks) {
-    const def = check4._zod.def;
+  for (const check6 of schemaChecks) {
+    const def = check6._zod.def;
     if (def.when && !WHEN_DEFAULTED_CHECKS.has(def.check)) {
       throw new ZodCompileUnsupportedError(`check with a custom "when" condition`);
     }
@@ -13347,7 +13352,7 @@ function generateChecks(doc, ctx, schema, accessor) {
         currentAccessor = generateStringFormatCheck(doc, ctx, def, currentAccessor);
         break;
       case "custom":
-        currentAccessor = generateCustomRefineCheck(doc, ctx, check4, currentAccessor);
+        currentAccessor = generateCustomRefineCheck(doc, ctx, check6, currentAccessor);
         break;
       case "bigint_format":
         generateBigIntFormatCheck(doc, def, currentAccessor);
@@ -13363,7 +13368,7 @@ function generateChecks(doc, ctx, schema, accessor) {
         break;
       case "overwrite": {
         const newAccessor = newVar(ctx);
-        generateOverwriteCheck(doc, ctx, check4, currentAccessor, newAccessor);
+        generateOverwriteCheck(doc, ctx, check6, currentAccessor, newAccessor);
         currentAccessor = newAccessor;
         break;
       }
@@ -13486,8 +13491,8 @@ function generatePropertyCheck(doc, ctx, def, accessor) {
   const propAccessor = `${accessor}[${JSON.stringify(def.property)}]`;
   generateCheck(doc, ctx, def.schema, propAccessor);
 }
-function generateOverwriteCheck(doc, ctx, check4, currentAccessor, newAccessor) {
-  const tx = check4._zod.def.tx;
+function generateOverwriteCheck(doc, ctx, check6, currentAccessor, newAccessor) {
+  const tx = check6._zod.def.tx;
   if (!tx) {
     throw new ZodCompileUnsupportedError("overwrite check without a transform function");
   }
@@ -13503,8 +13508,8 @@ function throwAsync() {
 function pushIssue(issue2) {
   this.issues.push(issue2);
 }
-function generateCustomRefineCheck(doc, ctx, check4, accessor) {
-  const def = check4._zod.def;
+function generateCustomRefineCheck(doc, ctx, check6, accessor) {
+  const def = check6._zod.def;
   if (def.fn) {
     if (isAsyncFunction(def.fn)) {
       throw new ZodCompileAsyncError("z.compile: async .refine() predicates are not supported");
@@ -13517,11 +13522,11 @@ function generateCustomRefineCheck(doc, ctx, check4, accessor) {
     doc.write(`if (!${resVar}) return INVALID;`);
     return accessor;
   }
-  if (check4._zod.check) {
-    if (isAsyncFunction(check4._zod.check)) {
+  if (check6._zod.check) {
+    if (isAsyncFunction(check6._zod.check)) {
       throw new ZodCompileAsyncError("z.compile: async .superRefine() / check functions are not supported");
     }
-    const checkFn = check4._zod.check;
+    const checkFn = check6._zod.check;
     const helperFn = (value) => {
       const fakePayload = { value, issues: [], addIssue: pushIssue };
       const result = checkFn(fakePayload);
@@ -14117,8 +14122,8 @@ function generateNullableCheck(doc, ctx, schema, accessor, buildsValue = true) {
   return outputVar;
 }
 function generateSizeGate(doc, schema, size) {
-  for (const [max, check4] of sizeCaps(schema._zod.def.checks)) {
-    doc.write(`if (${size} > ${numericOperand(max, check4._zod.def.check)}) return INVALID;`);
+  for (const [max, check6] of sizeCaps(schema._zod.def.checks)) {
+    doc.write(`if (${size} > ${numericOperand(max, check6._zod.def.check)}) return INVALID;`);
   }
 }
 function generateArrayCheck(doc, ctx, schema, accessor, buildsValue = true) {
@@ -15815,26 +15820,26 @@ var init_api = __esm({
 });
 
 // node_modules/zod/v4/core/to-json-schema.js
-function assignProps(target2, ...sources) {
+function assignProps(target3, ...sources) {
   for (const source of sources) {
     for (const key of Reflect.ownKeys(source)) {
       if (Object.prototype.propertyIsEnumerable.call(source, key)) {
-        assignProp(target2, key, source[key]);
+        assignProp(target3, key, source[key]);
       }
     }
   }
-  return target2;
+  return target3;
 }
 function initializeContext(params) {
-  let target2 = params?.target ?? "draft-2020-12";
-  if (target2 === "draft-4")
-    target2 = "draft-04";
-  if (target2 === "draft-7")
-    target2 = "draft-07";
+  let target3 = params?.target ?? "draft-2020-12";
+  if (target3 === "draft-4")
+    target3 = "draft-04";
+  if (target3 === "draft-7")
+    target3 = "draft-07";
   return {
     processors: params.processors ?? {},
     metadataRegistry: params?.metadata ?? globalRegistry,
-    target: target2,
+    target: target3,
     unrepresentable: params?.unrepresentable ?? "throw",
     override: params?.override ?? (() => {
     }),
@@ -16342,8 +16347,8 @@ var init_to_json_schema = __esm({
       return finalize(ctx, schema);
     };
     createStandardJSONSchemaMethod = (schema, io, processors = {}) => (params) => {
-      const { libraryOptions, target: target2 } = params ?? {};
-      const ctx = initializeContext({ ...libraryOptions ?? {}, target: target2, io, processors });
+      const { libraryOptions, target: target3 } = params ?? {};
+      const ctx = initializeContext({ ...libraryOptions ?? {}, target: target3, io, processors });
       processSchema(schema, ctx);
       extractDefs(ctx, schema);
       return finalize(ctx, schema);
@@ -16820,8 +16825,8 @@ var init_json_schema_processors = __esm({
       }
       const requiredKeys = [];
       for (const key of Object.keys(shape)) {
-        const field2 = def.shape[key];
-        if (ctx.io === "input" ? inputOptin(field2) === void 0 : field2._zod.optout === void 0) {
+        const field3 = def.shape[key];
+        if (ctx.io === "input" ? inputOptin(field3) === void 0 : field3._zod.optout === void 0) {
           requiredKeys.push(key);
         }
       }
@@ -18368,8 +18373,8 @@ var init_schemas2 = __esm({
         reg.add(this, meta3);
         return this;
       },
-      refine(check4, params) {
-        return this.check(refine(check4, params));
+      refine(check6, params) {
+        return this.check(refine(check6, params));
       },
       superRefine(refinement, params) {
         return this.check(superRefine(refinement, params));
@@ -18413,8 +18418,8 @@ var init_schemas2 = __esm({
       catch(params) {
         return _catch2(this, params);
       },
-      pipe(target2) {
-        return pipe(this, target2);
+      pipe(target3) {
+        return pipe(this, target3);
       },
       readonly() {
         return readonly(this);
@@ -19987,23 +19992,23 @@ function fromJSONSchema(schema, params) {
   if (typeof schema === "boolean") {
     return schema ? z.any() : z.never();
   }
-  let normalized4;
+  let normalized6;
   try {
-    normalized4 = JSON.parse(JSON.stringify(schema));
+    normalized6 = JSON.parse(JSON.stringify(schema));
   } catch {
     throw new Error("fromJSONSchema input is not valid JSON (possibly cyclic); use $defs/$ref for recursive schemas");
   }
-  const version3 = detectVersion(normalized4, params?.defaultTarget);
-  const defs = normalized4.$defs || normalized4.definitions || {};
+  const version3 = detectVersion(normalized6, params?.defaultTarget);
+  const defs = normalized6.$defs || normalized6.definitions || {};
   const ctx = {
     version: version3,
     defs,
     refs: /* @__PURE__ */ new Map(),
     processing: /* @__PURE__ */ new Set(),
-    rootSchema: normalized4,
+    rootSchema: normalized6,
     registry: params?.registry ?? globalRegistry
   };
-  return convertSchema(normalized4, ctx);
+  return convertSchema(normalized6, ctx);
 }
 var z, RECOGNIZED_KEYS, SCHEMA_KEYWORDS, SCHEMA_MAP_KEYWORDS, fullTime;
 var init_from_json_schema = __esm({
@@ -20711,13 +20716,13 @@ function readApiConfigFile(configPath) {
       `API-Konfiguration enthaelt das entfallene Feld 'token': ${configPath}. Zeile loeschen - die API braucht kein Token mehr.`
     );
   }
-  const unknownFields = Object.keys(file2).filter((field2) => !CONFIG_FIELDS.has(field2));
+  const unknownFields = Object.keys(file2).filter((field3) => !CONFIG_FIELDS.has(field3));
   if (unknownFields.length) {
     throw new Error(`Unbekanntes Feld in API-Konfiguration: '${unknownFields.sort()[0]}'.`);
   }
-  for (const field2 of STRING_CONFIG_FIELDS) {
-    if (file2[field2] !== void 0 && typeof file2[field2] !== "string") {
-      throw new Error(`API-Konfigurationsfeld '${field2}' muss eine Zeichenkette sein.`);
+  for (const field3 of STRING_CONFIG_FIELDS) {
+    if (file2[field3] !== void 0 && typeof file2[field3] !== "string") {
+      throw new Error(`API-Konfigurationsfeld '${field3}' muss eine Zeichenkette sein.`);
     }
   }
   if (file2.port !== void 0 && typeof file2.port !== "number") {
@@ -20801,7 +20806,7 @@ var init_api_config_file = __esm({
       "qtNativeRuntime"
     ]);
     STRING_CONFIG_FIELDS = [...CONFIG_FIELDS].filter(
-      (field2) => field2 !== "port" && field2 !== "operateExperimental" && field2 !== "qtNativeRuntime"
+      (field3) => field3 !== "port" && field3 !== "operateExperimental" && field3 !== "qtNativeRuntime"
     );
   }
 });
@@ -20871,11 +20876,11 @@ function pageBindingFieldIds(page2) {
   return ids;
 }
 function bindGotoTarget(args, catalog) {
-  const { ziel, ...route2 } = args;
+  const { ziel, ...route3 } = args;
   if (typeof ziel !== "string" || args.viaSuche === false) return args;
   const matchingPages = Object.entries(catalog.pages).filter(([, page2]) => page2.heading === ziel || page2.navigationTreeItemName === ziel);
   const match = matchingPages[0];
-  return matchingPages.length === 1 && match?.[1].navigationTreeItemName ? { ...route2, pageId: match[0] } : args;
+  return matchingPages.length === 1 && match?.[1].navigationTreeItemName ? { ...route3, pageId: match[0] } : args;
 }
 function resolvePageObjectDefinition(catalog, pageId) {
   if (Object.hasOwn(catalog.pages, pageId)) {
@@ -21189,33 +21194,33 @@ function assertDisjoint(leftName, left, rightName, right) {
   }
 }
 function assertApiResourceTopology(topology) {
-  const children = [
+  const children2 = [
     ["documents", topology.documentsDir],
     ["results", topology.resultDir],
     ["backups", topology.backupsDir]
   ];
   for (const [name2, path3] of [
     ["workspace", topology.workspaceDir],
-    ...children,
+    ...children2,
     ...topology.caseDir ? [["cases", topology.caseDir]] : []
   ]) {
     if (existsSync4(path3) && !statSync(path3).isDirectory()) {
       throw new Error(`Ressourcenbereich '${name2}' muss ein Ordner sein.`);
     }
   }
-  for (const [name2, path3] of children) {
+  for (const [name2, path3] of children2) {
     if (pathInside(path3, topology.workspaceDir)) {
       throw new Error(`Ressourcenbereich '${name2}' darf den Bereich 'workspace' weder enthalten noch ersetzen.`);
     }
   }
-  for (let index = 0; index < children.length; index++) {
-    for (let other = index + 1; other < children.length; other++) {
-      assertDisjoint(children[index][0], children[index][1], children[other][0], children[other][1]);
+  for (let index = 0; index < children2.length; index++) {
+    for (let other = index + 1; other < children2.length; other++) {
+      assertDisjoint(children2[index][0], children2[index][1], children2[other][0], children2[other][1]);
     }
   }
   if (topology.caseDir) {
     assertDisjoint("cases", topology.caseDir, "workspace", topology.workspaceDir);
-    for (const [name2, path3] of children) assertDisjoint("cases", topology.caseDir, name2, path3);
+    for (const [name2, path3] of children2) assertDisjoint("cases", topology.caseDir, name2, path3);
   }
 }
 function loadApiServerConfig(env = process.env) {
@@ -21341,7 +21346,7 @@ var init_execution_telemetry = __esm({
 });
 
 // src/operation-schema-primitives.ts
-var SSE_START_MODES, SSE_CLICK_PATTERNS, SSE_API_CLICK_PATTERNS, SSE_DIALOG_BUTTONS, SSE_START_MODE, WINDOWS_DEVICE_SEGMENT, RESOURCE_PATH, PRODUCT_LETTER_NAME, PRODUCT_LETTER_FILENAME, PRODUCT_LETTER_REF, RESOURCE_REF, CASE_REF, CASE_COPY_TARGET_REF, RESULT_REF, WORKSPACE_REF, TEXT_WRITE_REF, BACKUP_REF, BARE_RESOURCE_REF, VERIFY_SOURCE_REF, SHA256, SSE_OPERATION_LIMITS, WINDOW_HANDLE, PROCESS_ID, UI_WAIT_MS, UI_OCCURRENCE, UI_COORDINATE, GOTO_MAX_STEPS, TABLE_MAX_ROWS, SNAPSHOT_MAX_NODES, USTVA_PERIOD_KEY;
+var SSE_START_MODES, SSE_CLICK_PATTERNS, SSE_API_CLICK_PATTERNS, SSE_DIALOG_BUTTONS, SSE_START_MODE, WINDOWS_DEVICE_SEGMENT, RESOURCE_PATH, PRODUCT_LETTER_NAME, PRODUCT_LETTER_FILENAME, PRODUCT_LETTER_REF, RESOURCE_REF, CASE_REF, CASE_COPY_TARGET_REF, RESULT_REF, WORKSPACE_REF, TEXT_WRITE_REF, BACKUP_REF, BARE_RESOURCE_REF, VERIFY_SOURCE_REF, SHA256, SSE_OPERATION_LIMITS, WINDOW_HANDLE, PROCESS_ID, UI_WAIT_MS, UI_OCCURRENCE, UI_COORDINATE, CASE_PAGE_PATH, CASE_SEARCH_TEXT, CASE_NOTE_TEXT, GOTO_MAX_STEPS, TABLE_MAX_ROWS, SNAPSHOT_MAX_NODES, USTVA_PERIOD_KEY;
 var init_operation_schema_primitives = __esm({
   "src/operation-schema-primitives.ts"() {
     "use strict";
@@ -21442,6 +21447,9 @@ var init_operation_schema_primitives = __esm({
     UI_WAIT_MS = external_exports.number().int("Wartezeit muss eine ganze Zahl sein.").min(SSE_OPERATION_LIMITS.uiWaitMs.min).max(SSE_OPERATION_LIMITS.uiWaitMs.max).describe("Wartezeit nach der UI-Aktion in Millisekunden");
     UI_OCCURRENCE = external_exports.number().int("Vorkommen muss eine ganze Zahl sein.").min(1).max(SSE_OPERATION_LIMITS.occurrence).describe("1-basierte Position bei mehreren gleich benannten Treffern");
     UI_COORDINATE = external_exports.number().int("Koordinate muss eine ganze Zahl sein.").min(-SSE_OPERATION_LIMITS.coordinateAbsolute).max(SSE_OPERATION_LIMITS.coordinateAbsolute).describe("Absolute virtuelle Windows-Bildschirmkoordinate");
+    CASE_PAGE_PATH = external_exports.string().max(512).regex(/^(?:@\([01]\))?\/\.[\x21-\x7e]{1,506}$/u, "Seitenpfad des Fallmodells erwartet");
+    CASE_SEARCH_TEXT = external_exports.string().min(2).max(100).regex(/^[^\s\p{Cc}][^\p{Cc}]*[^\s\p{Cc}]$/u, "Eine Zeile ohne Steuerzeichen und ohne Rand-Leerraum erwartet");
+    CASE_NOTE_TEXT = external_exports.string().max(4e3).regex(/^(?:[^\p{Cc}]|[\n\t])*$/u, "Text ohne Steuerzeichen ausser Zeilenvorschub und Tabulator erwartet");
     GOTO_MAX_STEPS = external_exports.number().int("maxSteps muss eine ganze Zahl sein.").min(1).max(SSE_OPERATION_LIMITS.gotoSteps).describe("Harte Obergrenze der Navigationsschritte");
     TABLE_MAX_ROWS = external_exports.number().int("maxRows muss eine ganze Zahl sein.").min(1).max(SSE_OPERATION_LIMITS.tableRows).describe("Harte Obergrenze der zu lesenden Tabellenzeilen");
     SNAPSHOT_MAX_NODES = external_exports.number().int("maxNodes muss eine ganze Zahl sein.").min(1).max(SSE_OPERATION_LIMITS.snapshotNodes).describe("Harte Obergrenze der UIA-Knoten im Snapshot");
@@ -21542,6 +21550,26 @@ var init_mcp_schemas_desktop = __esm({
       }).strict(),
       "sse_desktop_status": external_exports.object({}).strict(),
       "sse_page": external_exports.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
+      "sse_case_outline": external_exports.object({
+        under: CASE_PAGE_PATH.optional().describe("Nur diese Seite und ihre Unterseiten, als Pfad aus einer frueheren Gliederung"),
+        withData: external_exports.boolean().optional().describe("true: nur Seiten, die laut Programm Daten enthalten"),
+        withNote: external_exports.boolean().optional().describe("true: nur Seiten, die eine Notiz tragen"),
+        text: CASE_SEARCH_TEXT.optional().describe(
+          "Nur Seiten, auf denen dieser Text steht: in einer Beschriftung oder in einem eingetragenen Wert. Gross-/Kleinschreibung ist egal"
+        ),
+        hwnd: WINDOW_HANDLE.optional()
+      }).strict(),
+      "sse_case_read": external_exports.object({
+        paths: external_exports.array(CASE_PAGE_PATH).min(1).max(20).describe("1 bis 20 verschiedene Seitenpfade aus sse_case_outline"),
+        hwnd: WINDOW_HANDLE.optional()
+      }).strict(),
+      "sse_case_checker": external_exports.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
+      "sse_case_changes": external_exports.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
+      "sse_case_note_set": external_exports.object({
+        casePath: CASE_PAGE_PATH.describe("Pfad der offenen Seite aus sse_case_outline; eine andere Seite zuerst mit sse_goto und casePath oeffnen"),
+        text: CASE_NOTE_TEXT.describe("Neuer Notiztext im Zeichensatz des Programms (Windows-1252), Zeilen mit Zeilenvorschub; leer entfernt die Notiz"),
+        hwnd: WINDOW_HANDLE.optional()
+      }).strict(),
       "sse_positions": external_exports.object({
         aktion: external_exports.literal("list").optional().describe("Vorgabe und einzig zugelassene Aktion: 'list'"),
         hwnd: WINDOW_HANDLE.optional()
@@ -21729,12 +21757,15 @@ var init_mcp_schemas_diagnostics = __esm({
 });
 
 // src/operation-schema-goto.ts
-var NAVIGATION_PATH, SSE_API_GOTO_SCHEMA;
+var GOTO_CASE_PATH, NAVIGATION_PATH, SSE_API_GOTO_SCHEMA;
 var init_operation_schema_goto = __esm({
   "src/operation-schema-goto.ts"() {
     "use strict";
     init_zod();
     init_operation_schema_primitives();
+    GOTO_CASE_PATH = CASE_PAGE_PATH.describe(
+      "Seitenpfad aus sse_case_outline. Nur mit Qt: öffnet genau diese Seite, auch Listen, Einträge und Zusammenfassungen."
+    );
     NAVIGATION_PATH = external_exports.array(external_exports.string().min(1).max(1024)).min(1).max(24).describe(
       "Exakte Folge der Knotennamen aus sse_find mit scope=navigation. Nur mit Qt, ohne Such- oder Blätterweg."
     );
@@ -21745,6 +21776,7 @@ var init_operation_schema_goto = __esm({
         "Stabile Page-Object-ID; bindet dynamische Ueberschriften und Pflichtfelder semantisch"
       ),
       navigationPath: NAVIGATION_PATH.optional(),
+      casePath: GOTO_CASE_PATH.optional(),
       maxSteps: GOTO_MAX_STEPS.optional(),
       direction: external_exports.enum(["Weiter", "Zurück"]).optional().describe(
         "Feste Richtung: 'Weiter' folgt dem Blaetterpfad, 'Zurück' dem Seitenverlauf"
@@ -21757,8 +21789,14 @@ var init_operation_schema_goto = __esm({
         context.addIssue({ code: external_exports.ZodIssueCode.custom, message: "navigationPath ist nicht mit Blätteroptionen kombinierbar." });
       }
       const hasHeading = value.name !== void 0 || value.ziel !== void 0;
+      if (value.casePath !== void 0) {
+        if (hasHeading || Object.entries(value).some(([key, given]) => given !== void 0 && key !== "casePath" && key !== "hwnd")) {
+          context.addIssue({ code: external_exports.ZodIssueCode.custom, message: "casePath ist nur mit hwnd kombinierbar." });
+        }
+        return;
+      }
       if (hasHeading === (value.pageId !== void 0)) {
-        context.addIssue({ code: external_exports.ZodIssueCode.custom, message: "Genau pageId oder name/ziel ist erforderlich." });
+        context.addIssue({ code: external_exports.ZodIssueCode.custom, message: "Genau pageId, name/ziel oder casePath ist erforderlich." });
       }
       if (value.name !== void 0 && value.ziel !== void 0 && value.name !== value.ziel) {
         context.addIssue({ code: external_exports.ZodIssueCode.custom, message: "'name' und 'ziel' widersprechen sich." });
@@ -21915,7 +21953,7 @@ var init_mcp_schemas_interaction = __esm({
             "Optionale Summenvertraege fuer diesen einzelnen Feldschritt"
           )
         }).strict()).min(1).max(20).refine(
-          (fields2) => new Set(fields2.map((field2) => field2.fieldId)).size === fields2.length,
+          (fields2) => new Set(fields2.map((field3) => field3.fieldId)).size === fields2.length,
           "Jede fieldId darf im Plan nur einmal vorkommen."
         ).describe("Ein bis 20 katalogisierte Felder derselben bereits geoeffneten Seite"),
         expectedEpoch: SHA256().optional().describe(
@@ -22371,6 +22409,7 @@ var init_mcp_schemas_ui = __esm({
       }).strict(),
       "sse_goto": external_exports.object({
         navigationPath: NAVIGATION_PATH.optional(),
+        casePath: GOTO_CASE_PATH.optional(),
         name: external_exports.string().optional().describe("Ueberschrift der Zielseite, z. B. 'Einnahmen: Freiberufler'"),
         pageId: external_exports.string().min(1).max(200).optional().describe(
           "Bevorzugte stabile pageId aus sse_page_objects; erkennt auch dynamische nummerierte Ueberschriften"
@@ -22753,10 +22792,10 @@ function argumentLimitError(path3, message) {
   throw new external_exports.ZodError([{ code: external_exports.ZodIssueCode.custom, path: path3, message }]);
 }
 function assertApiArgumentBudget(operation, args, initialPath = []) {
-  let nodes = 0;
+  let nodes2 = 0;
   const visit2 = (value, path3, depth) => {
-    nodes += 1;
-    if (nodes > MAX_API_ARGUMENT_NODES) {
+    nodes2 += 1;
+    if (nodes2 > MAX_API_ARGUMENT_NODES) {
       argumentLimitError(path3, `Operationsargumente duerfen hoechstens ${MAX_API_ARGUMENT_NODES} Werte enthalten.`);
     }
     if (depth > MAX_API_ARGUMENT_DEPTH) {
@@ -22913,6 +22952,11 @@ var init_operation_catalog = __esm({
       "sse_scroll": "scroll",
       "sse_launch": "launch",
       "sse_case_create": "case_create",
+      "sse_case_outline": "case_outline",
+      "sse_case_read": "case_read",
+      "sse_case_checker": "case_checker",
+      "sse_case_note_set": "case_note_set",
+      "sse_case_changes": "case_changes",
       "sse_save": "save",
       "sse_file_dialog_select": "file_dialog_select",
       "sse_fill_fields": "fill_fields",
@@ -23150,7 +23194,7 @@ function operationAnnotations(operation) {
     openWorldHint: false
   };
 }
-var SSE_READ_ONLY_OPERATIONS, SSE_DESTRUCTIVE_OPERATIONS, READ_ONLY_SET, DESTRUCTIVE_SET, SSE_STATEFUL_OPERATIONS, SSE_NON_DESTRUCTIVE_STATEFUL_OPERATIONS, SSE_CLEANUP_OPERATIONS, SSE_BUILD_DRIFT_BLOCKED_OPERATIONS;
+var SSE_READ_ONLY_OPERATIONS, SSE_DESTRUCTIVE_OPERATIONS, READ_ONLY_SET, DESTRUCTIVE_SET, SSE_STATEFUL_OPERATIONS, SSE_NON_DESTRUCTIVE_STATEFUL_OPERATIONS, SSE_CLEANUP_OPERATIONS, SSE_QT_ONLY_OPERATIONS, SSE_BUILD_DRIFT_BLOCKED_OPERATIONS;
 var init_operation_traits = __esm({
   "src/operation-traits.ts"() {
     "use strict";
@@ -23158,7 +23202,11 @@ var init_operation_traits = __esm({
     SSE_READ_ONLY_OPERATIONS = [
       "accessibility_probe",
       "capabilities",
+      "case_changes",
+      "case_checker",
       "case_hash",
+      "case_outline",
+      "case_read",
       "center_cases",
       "checker_results",
       "dialog_list",
@@ -23197,6 +23245,7 @@ var init_operation_traits = __esm({
       "position_create",
       "archive_cases",
       "case_create",
+      "case_note_set",
       "click",
       "click_point",
       "close",
@@ -23244,9 +23293,11 @@ var init_operation_traits = __esm({
       "menu_close",
       "window_close"
     ];
+    SSE_QT_ONLY_OPERATIONS = ["case_changes", "case_checker", "case_note_set", "case_outline", "case_read"];
     SSE_BUILD_DRIFT_BLOCKED_OPERATIONS = [
       "position_create",
       "case_create",
+      "case_note_set",
       "checker_run",
       "click",
       "click_point",
@@ -23492,6 +23543,16 @@ var init_capabilities = __esm({
         rule: "Passendes Spezialwerkzeug mit frischem Vorwert und Readback verwenden. Native Tabellenmutationen positionieren ihr Ziel selbst; keinen vollen Cursorlauf zur Schreibvorbereitung anfordern. Interne gebundene Positionierung bleibt Teil der Transaktion."
       },
       {
+        intent: "Ganzen Fall ueberblicken oder Seiten lesen, ohne sie zu oeffnen",
+        operations: ["case_outline", "case_read", "case_checker", "case_changes"],
+        rule: "Gliederung, Seiteninhalt, Pruefhinweise und Rueckgaengig-Liste kommen aus dem Datenmodell des Programms; nichts wird angeklickt. Zum Aendern die Seite mit goto und casePath oeffnen."
+      },
+      {
+        intent: "Notiz an einer Seite hinterlassen, lesen oder entfernen",
+        operations: ["case_outline", "case_read", "goto", "case_note_set"],
+        rule: "case_outline kennzeichnet Seiten mit Notiz (note, Filter withNote), case_read liefert den Text. Zum Schreiben die Seite mit goto und casePath oeffnen, dann case_note_set; ein leerer Text entfernt die Notiz. Die Aenderung gilt erst nach save als gespeichert."
+      },
+      {
         intent: "Unbekannte Controls entdecken",
         operations: ["snapshot", "find", "positions"],
         rule: "Erst lesen; AutomationId oder RuntimeId aus demselben frischen Zustand uebernehmen."
@@ -23637,10 +23698,10 @@ function abortError() {
 }
 function abortable(operation, signal, cleanupLateResult) {
   return new Promise((resolvePromise, rejectPromise) => {
-    let settled = false;
+    let settled2 = false;
     const finish = () => {
-      if (settled) return false;
-      settled = true;
+      if (settled2) return false;
+      settled2 = true;
       signal.removeEventListener("abort", onAbort);
       return true;
     };
@@ -23950,11 +24011,11 @@ async function listCaseFiles(directoryInput, profile, options = {}) {
     };
     const cases = [];
     for (let offset = 0; offset < names.length; offset += CASE_HEADER_READ_CONCURRENCY) {
-      const settled = await Promise.allSettled(
+      const settled2 = await Promise.allSettled(
         names.slice(offset, offset + CASE_HEADER_READ_CONCURRENCY).map(readCase)
       );
       if (controller.signal.aborted) throw abortError();
-      for (const result of settled) {
+      for (const result of settled2) {
         if (result.status === "rejected") throw result.reason;
         cases.push(result.value);
       }
@@ -24165,6 +24226,375 @@ var init_checker_executor = __esm({
     "use strict";
     CHECKER_OPEN_WORKER_OPERATION = "checker_open_plan";
     CHECKER_OPEN_PLAN_KIND = "checker-open";
+  }
+});
+
+// src/receipt-bulk-upsert.ts
+function rowTitle(row) {
+  if (Object.hasOwn(row, "primaryText")) return String(row.primaryText ?? "");
+  const cells = Array.isArray(row.cells) ? row.cells : [];
+  const named = cells.find((cell) => String(cell?.name ?? ""));
+  return named ? String(named.name) : "";
+}
+function isoDate(value) {
+  const text7 = String(value ?? "").trim();
+  const german = /^(\d{2})\.(\d{2})\.(\d{4})$/u.exec(text7);
+  return german ? `${german[3]}-${german[2]}-${german[1]}` : text7;
+}
+function canonicalAmount(value) {
+  let text7 = String(value ?? "").trim().replace(/\s+/gu, "");
+  if (text7.includes(",")) text7 = text7.replaceAll(".", "").replace(",", ".");
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/u.test(text7)) return text7;
+  return Number(text7).toFixed(2);
+}
+function identityMatches(values3, identity5) {
+  if (!values3 || String(values3.title ?? "") !== identity5.exactTitle) return false;
+  if (identity5.documentNumber !== void 0) return String(values3.documentNumber ?? "") === identity5.documentNumber;
+  return isoDate(values3.date) === identity5.date && canonicalAmount(values3.amount) === canonicalAmount(identity5.amount);
+}
+function rows(list) {
+  return Array.isArray(list.rows) ? list.rows : [];
+}
+function listComplete(list) {
+  return list.ok === true && list.rowsComplete === true;
+}
+async function executeReceiptBulkUpsertComposite(args, timeoutMs, signal, execute) {
+  const items = args.items;
+  const waitMs = typeof args.waitMs === "number" ? args.waitMs : 3500;
+  const common2 = args.hwnd === void 0 ? {} : { hwnd: args.hwnd };
+  const started = performance.now();
+  const internalTimings = [];
+  let immediateReadbackCount = 0;
+  let fullUiReadbackCount = 0;
+  const remaining = () => timeoutMs === void 0 ? void 0 : Math.max(1, Math.floor(timeoutMs - (performance.now() - started)));
+  const step = async (operation, input2) => {
+    const watch = performance.now();
+    let result;
+    try {
+      result = await execute(operation, { ...input2, ...common2 }, remaining(), signal);
+    } catch (error62) {
+      result = { ok: false, kind: "bad-args", error: error62 instanceof Error ? error62.message : String(error62) };
+    }
+    internalTimings.push({ index: internalTimings.length, operation, ms: Math.round(performance.now() - watch) });
+    return result;
+  };
+  const performanceBlock = () => ({
+    workerProcessCount: 0,
+    internalOperationCount: internalTimings.length,
+    immediateReadbackCount,
+    fullUiReadbackCount,
+    affectedItemReadbackCount: 0,
+    foregroundRaiseCount: 0,
+    sseActionMs: internalTimings.reduce((sum, entry2) => sum + entry2.ms, 0),
+    internalTimings,
+    planMs: Math.round(performance.now() - started),
+    composition: "public-operations"
+  });
+  const skippedFrom = (first) => items.slice(first).map((item3, offset) => ({
+    index: first + offset,
+    resourceRef: item3.resourceRef,
+    identity: item3.identity,
+    status: "skipped"
+  }));
+  const initialList = await step("receipt_manager_list", {});
+  immediateReadbackCount++;
+  if (!listComplete(initialList)) {
+    return {
+      ok: false,
+      kind: initialList.kind ? String(initialList.kind) : "precondition-failed",
+      error: "Beleg-Bulk konnte die vollstaendige Ausgangsliste nicht lesen.",
+      schemaVersion: 1,
+      planKind: "receipt-manager-bulk-upsert",
+      requestedCount: items.length,
+      completedCount: 0,
+      completed: [],
+      failedIndex: 0,
+      failedAction: { index: 0, stage: "initial-list", result: initialList },
+      skipped: skippedFrom(0),
+      rollback: { mode: "best-effort", attempted: false, ok: null, entries: [] },
+      cleanupRequired: false,
+      finalReadback: initialList,
+      finalReadbackVerified: false,
+      resultingState: "unknown",
+      verified: false,
+      performance: performanceBlock()
+    };
+  }
+  let currentList = initialList;
+  const completed = [];
+  let failedIndex = null;
+  let failedAction = null;
+  let failureCleanupRequired = false;
+  const fail15 = (index, stage, result, cleanup = false, resourceRef) => {
+    failedIndex = index;
+    failedAction = { index, stage, ...resourceRef === void 0 ? {} : { resourceRef }, result };
+    failureCleanupRequired = cleanup;
+  };
+  for (let index = 0; index < items.length; index++) {
+    const item3 = items[index];
+    const candidates = rows(currentList).filter((row2) => rowTitle(row2) === item3.identity.exactTitle);
+    const matches = [];
+    for (const row2 of candidates) {
+      if (!String(row2.rowRid ?? "") || !SHA2562.test(String(row2.rowFingerprint ?? "").toUpperCase())) {
+        fail15(index, "identity-binding", { ok: false, kind: "stale", error: "Titel-Treffer besitzt keine frische Zeilenbindung." });
+        break;
+      }
+      const read = await step("receipt_manager_read", {
+        rowRid: String(row2.rowRid),
+        rowFingerprint: String(row2.rowFingerprint),
+        expectedListFingerprint: String(currentList.listFingerprint),
+        waitMs
+      });
+      immediateReadbackCount++;
+      if (read.ok !== true || !read.values) {
+        fail15(index, "identity-read", read);
+        break;
+      }
+      if (identityMatches(read.values, item3.identity)) matches.push({ row: row2, read });
+    }
+    if (failedAction) break;
+    if (matches.length > 1) {
+      fail15(index, "identity-ambiguous", {
+        ok: false,
+        kind: "ambiguous",
+        error: `${matches.length} Belege passen exakt zur fachlichen Identitaet; force ist gesperrt.`
+      });
+      break;
+    }
+    let action = "imported";
+    let imported = null;
+    let boundRow;
+    let bound;
+    if (matches.length === 1) {
+      const existing = matches[0];
+      const onExisting = item3.onExisting ?? "update";
+      if (onExisting === "error") {
+        fail15(index, "existing", { ok: false, kind: "already-exists", error: "Der fachlich identische Beleg ist bereits vorhanden." });
+        break;
+      }
+      if (onExisting === "skip") {
+        completed.push({
+          ok: true,
+          index,
+          action: "skipped",
+          resourceRef: item3.resourceRef,
+          identity: item3.identity,
+          row: existing.row,
+          verified: true
+        });
+        if (index < items.length - 1) {
+          currentList = await step("receipt_manager_list", {});
+          immediateReadbackCount++;
+          if (!listComplete(currentList)) {
+            fail15(index, "list-between-items", currentList);
+            break;
+          }
+        }
+        continue;
+      }
+      action = "updated";
+      const readRow = existing.read.row;
+      boundRow = readRow && String(readRow.rowRid ?? "") ? readRow : existing.row;
+      bound = { listFingerprint: String(existing.read.listFingerprint), detailFingerprint: String(existing.read.detailFingerprint) };
+    } else {
+      imported = await step("receipt_manager_import", {
+        resourceRef: item3.resourceRef,
+        expectedHash: item3.expectedHash,
+        expectedListFingerprint: String(currentList.listFingerprint),
+        expectedCountBefore: Number(currentList.count),
+        acknowledgeImport: true,
+        waitMs
+      });
+      immediateReadbackCount++;
+      if (imported.ok !== true || !imported.importedRow || !String(imported.detailFingerprint ?? "")) {
+        fail15(index, "import", imported, imported.cleanupRequired === void 0 ? true : imported.cleanupRequired === true, item3.resourceRef);
+        break;
+      }
+      const importedRow = imported.importedRow;
+      const read = await step("receipt_manager_read", {
+        rowRid: String(importedRow.rowRid),
+        rowFingerprint: String(importedRow.rowFingerprint),
+        expectedListFingerprint: String(imported.listFingerprintAfter),
+        waitMs
+      });
+      immediateReadbackCount++;
+      if (read.ok !== true || !read.detailFingerprint) {
+        fail15(index, "import-read", read, true, item3.resourceRef);
+        break;
+      }
+      const readRow = read.row;
+      boundRow = readRow && String(readRow.rowRid ?? "") ? readRow : importedRow;
+      bound = { listFingerprint: String(read.listFingerprint), detailFingerprint: String(read.detailFingerprint) };
+    }
+    const updated = await step("receipt_manager_update", {
+      rowRid: String(boundRow.rowRid),
+      rowFingerprint: String(boundRow.rowFingerprint),
+      expectedListFingerprint: bound.listFingerprint,
+      expectedDetailFingerprint: bound.detailFingerprint,
+      values: item3.values,
+      acknowledgeUpdate: true,
+      waitMs
+    });
+    immediateReadbackCount++;
+    if (updated.ok !== true || !updated.rowAfter) {
+      fail15(index, "update", updated, action === "imported" || updated.cleanupRequired === true, item3.resourceRef);
+      break;
+    }
+    let row = updated.rowAfter;
+    let classification = null;
+    if (item3.classification) {
+      classification = await step("receipt_manager_classify", {
+        rowRid: String(row.rowRid),
+        rowFingerprint: String(row.rowFingerprint),
+        expectedListFingerprint: String(updated.listFingerprintAfter),
+        expectedDetailFingerprint: String(updated.detailFingerprintAfter),
+        values: item3.classification,
+        acknowledgeClassification: true,
+        waitMs
+      });
+      immediateReadbackCount++;
+      if (classification.ok !== true || !classification.rowAfter) {
+        fail15(index, "classify", classification, true, item3.resourceRef);
+        break;
+      }
+      row = classification.rowAfter;
+    }
+    completed.push({
+      ok: true,
+      index,
+      action,
+      resourceRef: item3.resourceRef,
+      sha256: item3.expectedHash.toUpperCase(),
+      identity: item3.identity,
+      import: imported,
+      update: updated,
+      classification,
+      row,
+      verified: true
+    });
+    if (index < items.length - 1) {
+      currentList = await step("receipt_manager_list", {});
+      immediateReadbackCount++;
+      if (!listComplete(currentList)) {
+        fail15(index, "list-between-items", currentList);
+        break;
+      }
+    }
+  }
+  const skipped = failedIndex === null ? [] : skippedFrom(failedIndex + 1);
+  const rollbackEntries = [];
+  let rollbackOk = true;
+  if (failedIndex !== null) {
+    for (const entry2 of [...completed].reverse()) {
+      if (entry2.action === "skipped") continue;
+      if (entry2.action !== "imported") {
+        rollbackOk = false;
+        rollbackEntries.push({
+          index: entry2.index,
+          action: entry2.action,
+          attempted: false,
+          ok: false,
+          reason: "Ein bereits vorhandener Beleg hat keinen katalogisierten planweiten Reverse-Upsert; Zustand bleibt im Abschlussreadback sichtbar."
+        });
+        continue;
+      }
+      const list = await step("receipt_manager_list", {});
+      const bound = rows(list).filter((row) => String(row.rowRid) === String(entry2.row.rowRid));
+      if (!listComplete(list) || bound.length !== 1) {
+        rollbackOk = false;
+        rollbackEntries.push({
+          index: entry2.index,
+          action: "imported",
+          attempted: false,
+          ok: false,
+          reason: "Importierte Zeile ist fuer den best-effort Rollback nicht mehr eindeutig gebunden.",
+          list
+        });
+        continue;
+      }
+      const deleted = await step("receipt_manager_delete", {
+        rowRid: String(bound[0].rowRid),
+        rowFingerprint: String(bound[0].rowFingerprint),
+        expectedListFingerprint: String(list.listFingerprint),
+        expectedCountBefore: Number(list.count),
+        acknowledgeDelete: true,
+        waitMs
+      });
+      const ok2 = deleted.ok === true && deleted.verified === true;
+      if (!ok2) rollbackOk = false;
+      rollbackEntries.push({ index: entry2.index, action: "imported", attempted: true, ok: ok2, result: deleted });
+    }
+  }
+  const finalList = await step("receipt_manager_list", {});
+  fullUiReadbackCount++;
+  const affected = [];
+  let finalVerified = listComplete(finalList);
+  if (finalVerified && failedIndex === null) {
+    for (const entry2 of completed) {
+      const item3 = items[entry2.index];
+      let found = rows(finalList).filter((row) => String(row.rowRid) === String(entry2.row.rowRid));
+      if (found.length !== 1) {
+        const title = item3.values.title !== void 0 ? String(item3.values.title) : item3.identity.exactTitle;
+        const documentNumber = item3.values.documentNumber !== void 0 ? String(item3.values.documentNumber) : item3.identity.documentNumber ?? "";
+        found = rows(finalList).filter((row) => rowTitle(row) === title && (!documentNumber || String(row.documentNumber ?? "") === documentNumber));
+      }
+      const expected = String(entry2.row.contentFingerprint ?? "").toUpperCase();
+      const actual = found.length === 1 ? String(found[0].contentFingerprint ?? "").toUpperCase() : "";
+      const verified = found.length === 1 && SHA2562.test(expected) && actual === expected;
+      if (!verified) finalVerified = false;
+      affected.push({
+        index: entry2.index,
+        action: entry2.action,
+        verified,
+        row: found.length === 1 ? found[0] : null,
+        expectedContentFingerprint: expected,
+        actualContentFingerprint: actual
+      });
+    }
+  }
+  const initialCount = Number(initialList.count);
+  const resultingState = !finalVerified ? "unknown" : failedIndex === null ? "completed-verified" : !completed.length && !failureCleanupRequired && Number(finalList.count) === initialCount ? "unchanged" : rollbackOk && rollbackEntries.length > 0 && rollbackEntries.every((entry2) => entry2.ok === true) && Number(finalList.count) === initialCount ? "rolled-back-verified" : "partially-mutated-verified";
+  const ok = failedIndex === null && finalVerified;
+  const failure10 = failedAction;
+  return {
+    ok,
+    ...ok ? {} : {
+      kind: resultingState === "unknown" ? "state-unknown" : failure10?.result.kind ? String(failure10.result.kind) : "partial-failure",
+      error: resultingState === "unknown" ? "Beleg-Bulk oder Abschlussreadback ist unklar; vor einem Retry zuerst separat lesen." : `Beleg-Bulk stoppte bei Eintrag ${Number(failedIndex) + 1} in Phase '${failure10?.stage}'.`
+    },
+    schemaVersion: 1,
+    planKind: "receipt-manager-bulk-upsert",
+    pid: finalList.pid,
+    hwnd: finalList.hwnd,
+    mainHwnd: finalList.mainHwnd,
+    managerHwnd: finalList.managerHwnd,
+    requestedCount: items.length,
+    completedCount: completed.length,
+    completed,
+    items: completed,
+    failedIndex,
+    failedAction: failure10,
+    failure: failure10,
+    skipped,
+    rollback: {
+      mode: "best-effort",
+      attempted: rollbackEntries.length > 0,
+      ok: rollbackEntries.length ? rollbackOk : null,
+      entries: rollbackEntries
+    },
+    cleanupRequired: failureCleanupRequired || resultingState === "partially-mutated-verified" || resultingState === "unknown",
+    finalReadback: { list: finalList, affected, stabilizationList: null, verified: finalVerified },
+    finalReadbackVerified: finalVerified,
+    resultingState,
+    verified: resultingState !== "unknown",
+    performance: performanceBlock()
+  };
+}
+var SHA2562;
+var init_receipt_bulk_upsert = __esm({
+  "src/receipt-bulk-upsert.ts"() {
+    "use strict";
+    SHA2562 = /^[A-F0-9]{64}$/u;
   }
 });
 
@@ -24387,18 +24817,18 @@ async function executeFillFieldsPlan(args, timeoutMs, signal, dependencies) {
     "expectedCaseRef",
     "expectedCaseHash"
   ];
-  const actions = fields2.map((field2, index) => {
-    const fieldId = String(field2.fieldId);
+  const actions = fields2.map((field3, index) => {
+    const fieldId = String(field3.fieldId);
     if (!Object.hasOwn(pageFields2, fieldId)) {
       throw new ExecutorArgumentError(`Unbekannte fieldId '${fieldId}' auf Page-Object '${pageId}'.`);
     }
     const child = {
       pageId,
       fieldId,
-      expectedBefore: field2.expectedBefore,
-      value: field2.value,
-      expectedAfter: field2.expectedAfter,
-      ...field2.sumChecks === void 0 ? {} : { sumChecks: field2.sumChecks },
+      expectedBefore: field3.expectedBefore,
+      value: field3.value,
+      expectedAfter: field3.expectedAfter,
+      ...field3.sumChecks === void 0 ? {} : { sumChecks: field3.sumChecks },
       ...index === 0 && args.expectedEpoch !== void 0 ? { expectedEpoch: args.expectedEpoch } : {}
     };
     for (const key of sharedKeys) {
@@ -24539,7 +24969,7 @@ function getStartupDialogFailure(inventory2, pid7) {
   const dialogs = Array.isArray(inventory2.dialogs) ? inventory2.dialogs : [];
   const windows = Array.isArray(inventory2.windows) ? inventory2.windows : [];
   const ownDialogs = dialogs.filter((dialog2) => ownWindow(dialog2) && ["native-dialog", "qt-dialog"].includes(String(dialog2.kind)) && windows.some((window) => ownWindow(window) && window.hwnd === dialog2.hwnd && window.kind === dialog2.kind));
-  const completeInventory = Array.isArray(inventory2.dialogs) && Array.isArray(inventory2.windows) && Number.isInteger(inventory2.count) && inventory2.count === windows.length && windows.every((window) => ownWindow(window) && typeof window.kind === "string" && window.kind.length > 0) && ownDialogs.length === dialogs.length && windows.every((window) => !["native-dialog", "qt-dialog"].includes(String(window.kind)) || ownDialogs.some((dialog2) => dialog2.hwnd === window.hwnd && dialog2.kind === window.kind)) && ["cleanupRequired", "reconciliationRequired", "outcomeUnknown", "processPreserved"].every((flag) => inventory2[flag] === void 0 || inventory2[flag] === false) && !windows.some((window) => ownWindow(window) && (["uiaReadOk", "msaaReadOk"].some((flag) => window[flag] !== void 0 && typeof window[flag] !== "boolean") || (window.uiaError || window.msaaError) && window.uiaReadOk !== true && window.msaaReadOk !== true));
+  const completeInventory = Array.isArray(inventory2.dialogs) && Array.isArray(inventory2.windows) && Number.isInteger(inventory2.count) && inventory2.count === windows.length && windows.every((window) => ownWindow(window) && typeof window.kind === "string" && window.kind.length > 0) && ownDialogs.length === dialogs.length && windows.every((window) => !["native-dialog", "qt-dialog"].includes(String(window.kind)) || ownDialogs.some((dialog2) => dialog2.hwnd === window.hwnd && dialog2.kind === window.kind)) && ["cleanupRequired", "reconciliationRequired", "outcomeUnknown", "processPreserved"].every((flag2) => inventory2[flag2] === void 0 || inventory2[flag2] === false) && !windows.some((window) => ownWindow(window) && (["uiaReadOk", "msaaReadOk"].some((flag2) => window[flag2] !== void 0 && typeof window[flag2] !== "boolean") || (window.uiaError || window.msaaError) && window.uiaReadOk !== true && window.msaaReadOk !== true));
   if (ownDialogs.length > 0 || !completeInventory) {
     return {
       ...inventory2,
@@ -24635,7 +25065,7 @@ async function executeCaseCreate(args, timeoutMs, signal, dependencies) {
   let hwnd4 = 0;
   let launchDispatched = false;
   let startupWindowUnconfirmed = false;
-  let target2;
+  let target3;
   let uiaRootFailures = 0;
   let uiaRootPinnedHwnd;
   let lastUiaRootFailure;
@@ -24666,17 +25096,17 @@ async function executeCaseCreate(args, timeoutMs, signal, dependencies) {
     }
     return result;
   };
-  const wait = dependencies.wait ?? ((ms) => new Promise((resolve18) => setTimeout(resolve18, ms)));
+  const wait = dependencies.wait ?? ((ms) => new Promise((resolve19) => setTimeout(resolve19, ms)));
   try {
     const mode2 = String(args.mode ?? "");
     const wizard = CASE_CREATE_WIZARDS[mode2] ?? fail("bad-args", `Startmodus '${mode2}' besitzt keinen live verifizierten Assistentenweg fuer neue Faelle.`);
-    target2 = dependencies.resolveTarget(args);
+    target3 = dependencies.resolveTarget(args);
     const { suffix, taxYear } = expectedFileSuffix(dependencies.profile, mode2, wizard);
-    const fileName = basename3(target2.path);
+    const fileName = basename3(target3.path);
     if (!fileName.endsWith(suffix) || fileName.length <= suffix.length) {
       fail("bad-args", `Zieldatei muss auf '${suffix}' enden und einen Namen davor tragen; '${fileName}' passt nicht.`);
     }
-    if (existsSync7(target2.path)) fail("target-exists", "Zieldatei existiert bereits; case_create ueberschreibt niemals.");
+    if (existsSync7(target3.path)) fail("target-exists", "Zieldatei existiert bereits; case_create ueberschreibt niemals.");
     const instances = await step("instances", {});
     if (Number(instances.count) !== 0) {
       fail("confirmation-required", "Es ist bereits eine SSE-Instanz offen. case_create startet nur ohne offene Instanz; den offenen Fall zuerst bewusst schliessen oder sichern.");
@@ -24847,9 +25277,12 @@ async function executeCaseCreate(args, timeoutMs, signal, dependencies) {
       if (signal?.aborted) fail("aborted", "API-Client hat die Fallanlage abgebrochen.");
       await wait(START_PAGE_POLL_MS);
     }
-    const subpages = await step("subpages", { hwnd: hwnd4 }, budgetMs, dependencies.worker);
-    const begin = asArray(subpages.unterseiten).filter((entry2) => String(entry2.schalter ?? "") === wizard.beginLink && entry2.typ === "Hyperlink" && entry2.aktiviert === true);
-    if (begin.length !== 1) fail("wizard-page", `Der Startlink '${wizard.beginLink}' ist auf '${startHeading}' nicht eindeutig aktiv gebunden.`);
+    const named = (read) => asArray(read.unterseiten).filter((entry2) => String(entry2.schalter ?? "") === wizard.beginLink);
+    let links2 = named(await step("subpages", { hwnd: hwnd4 }));
+    if (!links2.length) links2 = named(await step("subpages", { hwnd: hwnd4 }, budgetMs, dependencies.worker));
+    if (links2.length !== 1 || links2[0].typ !== "Hyperlink" || links2[0].aktiviert !== true) {
+      fail("wizard-page", `Der Startlink '${wizard.beginLink}' ist auf '${startHeading}' nicht eindeutig aktiv gebunden.`);
+    }
     const began = await step("click", {
       name: wizard.beginLink,
       type: "Hyperlink",
@@ -24886,7 +25319,7 @@ async function executeCaseCreate(args, timeoutMs, signal, dependencies) {
       assertCaseCreateSaveDialog(opened, wizard.saveDialogTitle);
       saveDialogOpened = true;
       const dialogDeadline = Math.min(deadline, now() + 5e3);
-      for (; ; ) {
+      while (opened.backend !== "qt") {
         const dialogs = await step("dialog_list", { pid: pid7 });
         const saveDialogs = asArray(dialogs.dialogs).filter((dialog2) => String(dialog2.kind ?? "") === "native-dialog" && String(dialog2.title ?? "") === wizard.saveDialogTitle);
         if (saveDialogs.length === 1) break;
@@ -24922,7 +25355,7 @@ async function executeCaseCreate(args, timeoutMs, signal, dependencies) {
     }
     const saved = await step("file_dialog_select", {
       expectedDialogTitle: wizard.saveDialogTitle,
-      expectedPath: target2.path,
+      expectedPath: target3.path,
       waitMs: 15e3
     });
     const sha2562 = String(saved.sha256 ?? "");
@@ -24944,7 +25377,7 @@ async function executeCaseCreate(args, timeoutMs, signal, dependencies) {
       await wait(100);
     }
     const instanceHash = typeof bound.caseSha256 === "string" ? bound.caseSha256.toUpperCase() : null;
-    const diskHash = instanceHash ?? createHash2("sha256").update(readFileSync(target2.path)).digest("hex").toUpperCase();
+    const diskHash = instanceHash ?? createHash2("sha256").update(readFileSync(target3.path)).digest("hex").toUpperCase();
     if (diskHash !== sha2562.toUpperCase()) {
       throw new StepFailure(operationError("Der Dateihash nach dem Speichern weicht vom Dialog-Readback ab.", "postcondition-failed"));
     }
@@ -24952,7 +25385,7 @@ async function executeCaseCreate(args, timeoutMs, signal, dependencies) {
       ok: true,
       created: true,
       ...rootDiagnostics(),
-      caseRef: target2.ref || target2.path,
+      caseRef: target3.ref || target3.path,
       sha256: sha2562.toUpperCase(),
       pid: pid7,
       hwnd: Number(bound.hwnd),
@@ -25002,7 +25435,7 @@ async function executeCaseCreate(args, timeoutMs, signal, dependencies) {
         retryable: false
       };
     }
-    const created = target2 !== void 0 && existsSync7(target2.path);
+    const created = target3 !== void 0 && existsSync7(target3.path);
     if (pid7 > 0 && !created && failure10.processPreserved !== true) {
       const cleanupState = await cleanupStartedProcess(dependencies.worker, pid7);
       return { ...failure10, created: false, steps, pid: pid7, ...cleanupState };
@@ -25012,7 +25445,7 @@ async function executeCaseCreate(args, timeoutMs, signal, dependencies) {
       created,
       steps,
       ...pid7 > 0 ? { pid: pid7, processStillRunning: failure10.processPreserved === true ? typeof failure10.processStillRunning === "boolean" ? failure10.processStillRunning : null : true } : {},
-      ...created ? { caseRef: target2.ref || target2.path } : {}
+      ...created ? { caseRef: target3.ref || target3.path } : {}
     };
   }
 }
@@ -25109,7 +25542,7 @@ async function executeLaunchOperation(args, timeoutMs, signal, worker, nativePro
       effectiveTimeoutMs: launchBudgetMs
     };
   }
-  const startedBeforeMs = Date.now();
+  const startedBeforeMs = Date.now() + WALL_CLOCK_TICK_MS;
   const pid7 = Number(started.pid);
   if (!Number.isInteger(pid7) || pid7 <= 0) {
     return {
@@ -25303,9 +25736,9 @@ async function executeLaunchOperation(args, timeoutMs, signal, worker, nativePro
   }
 }
 function waitForNextProbe() {
-  return new Promise((resolve18) => setTimeout(resolve18, 250));
+  return new Promise((resolve19) => setTimeout(resolve19, 250));
 }
-var MINIMUM_LAUNCH_TIMEOUT_MS, MAXIMUM_LAUNCH_TIMEOUT_MS, LAUNCH_PROBE_HANDOVER_ALLOWANCE_MS, MAXIMUM_LAUNCH_PROBE_HANDOVER_RETRIES, RECOVERED_STATE_TITLE, MIN_MAIN_WINDOW_WIDTH, PRESERVED_LAUNCH_NOTICE;
+var MINIMUM_LAUNCH_TIMEOUT_MS, MAXIMUM_LAUNCH_TIMEOUT_MS, LAUNCH_PROBE_HANDOVER_ALLOWANCE_MS, MAXIMUM_LAUNCH_PROBE_HANDOVER_RETRIES, WALL_CLOCK_TICK_MS, RECOVERED_STATE_TITLE, MIN_MAIN_WINDOW_WIDTH, PRESERVED_LAUNCH_NOTICE;
 var init_launch_executor = __esm({
   "src/launch-executor.ts"() {
     "use strict";
@@ -25315,6 +25748,7 @@ var init_launch_executor = __esm({
     MAXIMUM_LAUNCH_TIMEOUT_MS = 3e5;
     LAUNCH_PROBE_HANDOVER_ALLOWANCE_MS = 1e3;
     MAXIMUM_LAUNCH_PROBE_HANDOVER_RETRIES = 3;
+    WALL_CLOCK_TICK_MS = 16;
     RECOVERED_STATE_TITLE = /\(Wiederhergestellt\)/iu;
     MIN_MAIN_WINDOW_WIDTH = 900;
     PRESERVED_LAUNCH_NOTICE = "Ein moeglicherweise gestarteter SSE-Prozess wird nicht automatisch geschlossen oder verworfen. Vor weiteren Aktionen PID, Fenster und einen moeglichen Wiederherstellungszustand frisch lesen; den Start nicht wiederholen.";
@@ -25878,9 +26312,9 @@ function readWorkspaceText(root, ref) {
   const { info, buffer } = readWorkspaceBytes(root, ref);
   return { info, text: decodeWorkspaceUtf8(buffer) };
 }
-function writeWorkspaceText(root, ref, text5) {
-  if (typeof text5 !== "string") throw new Error("'text' muss eine Zeichenkette sein.");
-  const buffer = Buffer.from(text5, "utf8");
+function writeWorkspaceText(root, ref, text7) {
+  if (typeof text7 !== "string") throw new Error("'text' muss eine Zeichenkette sein.");
+  const buffer = Buffer.from(text7, "utf8");
   if (buffer.length > MAX_TEXT_FILE_BYTES) throw new Error(`Textdatei ist groesser als ${MAX_TEXT_FILE_BYTES} Bytes.`);
   validateWorkspaceTextWrite(root, ref);
   const path3 = resolveWorkspacePath(root, ref, true);
@@ -26160,10 +26594,10 @@ function recordedError(error62) {
 function compactStepRecord(record2) {
   const compacted = { ...record2 };
   const omittedDetails = {};
-  for (const field2 of ["values", "expectationFailures"]) {
-    if (field2 in compacted) {
-      omittedDetails[field2] = summarizedValue(compacted[field2], true);
-      delete compacted[field2];
+  for (const field3 of ["values", "expectationFailures"]) {
+    if (field3 in compacted) {
+      omittedDetails[field3] = summarizedValue(compacted[field3], true);
+      delete compacted[field3];
     }
   }
   if (typeof compacted.error === "string") compacted.error = recordedError(compacted.error);
@@ -26492,14 +26926,14 @@ var init_scenario = __esm({
         });
       }
       const budgetOperation = isSseApiOperation(step.operation) ? step.operation : "health";
-      for (const [field2, value] of [["args", step.args], ["expect", step.expect]]) {
+      for (const [field3, value] of [["args", step.args], ["expect", step.expect]]) {
         if (value === void 0) continue;
         try {
-          assertApiArgumentBudget(budgetOperation, value, [field2]);
+          assertApiArgumentBudget(budgetOperation, value, [field3]);
         } catch (error62) {
           context.addIssue({
             code: external_exports.ZodIssueCode.custom,
-            path: [field2],
+            path: [field3],
             message: error62 instanceof external_exports.ZodError ? formatOperationArgumentError(error62) : String(error62)
           });
         }
@@ -26704,7 +27138,7 @@ async function extractWorkspaceDocument(buffer, format, pageNumber, timeoutMs, s
   if (format === "pdf-ocr" && buffer.subarray(0, 5).toString("latin1") !== "%PDF-") {
     throw new Error("Die Datei hat keinen PDF-Kopf.");
   }
-  const output2 = await new Promise((resolve18, reject2) => {
+  const output2 = await new Promise((resolve19, reject2) => {
     let inputFailed = false;
     const child = execFile(resolveWindowsPowerShell(), [
       "-NoLogo",
@@ -26727,7 +27161,7 @@ async function extractWorkspaceDocument(buffer, format, pageNumber, timeoutMs, s
       if (format === "pdf-ocr" && error62?.code === 3) return reject2(new Error("Windows-OCR ist fuer die installierten Sprachen nicht verfuegbar."));
       if (error62) return reject2(new Error("Dokument ist geschuetzt, unlesbar oder ueberschreitet das Ausgabelimit."));
       if (inputFailed) return reject2(new Error("Dokumenteingabe konnte nicht uebertragen werden."));
-      resolve18(stdout.toString("utf8"));
+      resolve19(stdout.toString("utf8"));
     });
     child.stdin.on("error", () => {
       inputFailed = true;
@@ -27120,25 +27554,25 @@ function decimalFromNormalized(value) {
   return { coefficient: negative ? -coefficient : coefficient, scale };
 }
 function parseTableNumber(value) {
-  let text5 = trimDotNet(value);
-  text5 = text5.replace(/^(?:€|EUR)\s*/iu, "");
-  text5 = text5.replace(/\s*(?:€|EUR|%)$/iu, "");
-  text5 = removeDotNetWhitespace(text5);
-  if (!text5) return null;
-  let normalized4;
-  if (/^-?[0-9]+$/u.test(text5)) {
-    normalized4 = text5;
-  } else if (/^-?(?:[0-9]{1,3}(?:\.[0-9]{3})+|[0-9]+),[0-9]+$/u.test(text5)) {
-    normalized4 = text5.replaceAll(".", "").replace(",", ".");
-  } else if (/^-?[0-9]+\.[0-9]+$/u.test(text5)) {
-    const fraction = text5.replace(/^-/, "").split(".", 2)[1] ?? "";
-    normalized4 = fraction.length === 3 ? text5.replace(".", "") : text5;
-  } else if (/^-?[0-9]{1,3}(?:\.[0-9]{3}){2,}$/u.test(text5)) {
-    normalized4 = text5.replaceAll(".", "");
+  let text7 = trimDotNet(value);
+  text7 = text7.replace(/^(?:€|EUR)\s*/iu, "");
+  text7 = text7.replace(/\s*(?:€|EUR|%)$/iu, "");
+  text7 = removeDotNetWhitespace(text7);
+  if (!text7) return null;
+  let normalized6;
+  if (/^-?[0-9]+$/u.test(text7)) {
+    normalized6 = text7;
+  } else if (/^-?(?:[0-9]{1,3}(?:\.[0-9]{3})+|[0-9]+),[0-9]+$/u.test(text7)) {
+    normalized6 = text7.replaceAll(".", "").replace(",", ".");
+  } else if (/^-?[0-9]+\.[0-9]+$/u.test(text7)) {
+    const fraction = text7.replace(/^-/, "").split(".", 2)[1] ?? "";
+    normalized6 = fraction.length === 3 ? text7.replace(".", "") : text7;
+  } else if (/^-?[0-9]{1,3}(?:\.[0-9]{3}){2,}$/u.test(text7)) {
+    normalized6 = text7.replaceAll(".", "");
   } else {
     return null;
   }
-  return decimalFromNormalized(normalized4);
+  return decimalFromNormalized(normalized6);
 }
 function decimalEqual(left, right) {
   const scale = Math.max(left.scale, right.scale);
@@ -27214,10 +27648,10 @@ function compareValues(actual, expected) {
   if (actualText === void 0 || expectedText === void 0) return "worker-fallback";
   return { equal: actualText === expectedText, difference: null };
 }
-function failureStatus(kind, target2) {
-  if (kind === "missing") return target2 === "page" ? "Seite fehlt" : "Feld fehlt";
-  if (kind === "ambiguous") return target2 === "page" ? "Seite mehrdeutig" : "Feld mehrdeutig";
-  return target2 === "page" ? "Seiten-Occurrence ungueltig" : "Feld-Occurrence ungueltig";
+function failureStatus(kind, target3) {
+  if (kind === "missing") return target3 === "page" ? "Seite fehlt" : "Feld fehlt";
+  if (kind === "ambiguous") return target3 === "page" ? "Seite mehrdeutig" : "Feld mehrdeutig";
+  return target3 === "page" ? "Seiten-Occurrence ungueltig" : "Feld-Occurrence ungueltig";
 }
 function compareCollectExpectations(source, expectations, allowIncompleteSource, sourceHash) {
   const document = objectValue(source);
@@ -27308,15 +27742,15 @@ function compareCollectExpectations(source, expectations, allowIncompleteSource,
       });
       continue;
     }
-    const field2 = fieldMatch.item;
-    if (typeof field2.label !== "string" || typeof field2.wert !== "string") return { kind: "worker-fallback" };
-    const comparison = compareValues(field2.wert, expectedValue);
+    const field3 = fieldMatch.item;
+    if (typeof field3.label !== "string" || typeof field3.wert !== "string") return { kind: "worker-fallback" };
+    const comparison = compareValues(field3.wert, expectedValue);
     if (comparison === "worker-fallback") return { kind: "worker-fallback" };
     results.push({
       seite: page2.ueberschrift,
-      label: field2.label,
+      label: field3.label,
       soll: expectedValue,
-      ist: field2.wert,
+      ist: field3.wert,
       differenz: comparison.difference,
       pageMatchMode: pageMatch.mode,
       matchMode: fieldMatch.mode,
@@ -28035,11 +28469,11 @@ function withResourceIdentity3(result, refs) {
 }
 function csvManifest(hashes) {
   const quote = (value) => `"${value.replaceAll('"', '""')}"`;
-  const rows = [
+  const rows2 = [
     `${quote("file")},${quote("sha256")}`,
     ...hashes.map((entry2) => `${quote(entry2.file)},${quote(entry2.sha256)}`)
   ];
-  return Buffer.concat([Buffer.from([239, 187, 191]), Buffer.from(`${rows.join("\r\n")}\r
+  return Buffer.concat([Buffer.from([239, 187, 191]), Buffer.from(`${rows2.join("\r\n")}\r
 `, "utf8")]);
 }
 async function handleContainsExactBytes(handle, expected) {
@@ -28210,14 +28644,14 @@ async function executeLocalBackup(options) {
         throw new LocalFileError("Fallbestand wurde waehrend der Sicherung veraendert.", "postcondition-failed");
       }
       const source = join9(directory, name2);
-      const target2 = join9(destination, name2);
+      const target3 = join9(destination, name2);
       const sourceHash = await readCaseFileSha256(source, options.profile, {
         timeoutMs: remainingMs(),
         ...options.signal ? { signal: options.signal } : {}
       });
       let targetIdentity;
       const copy = await executeLocalWorkingCopy({
-        args: { source, target: target2, expectedSourceHash: sourceHash },
+        args: { source, target: target3, expectedSourceHash: sourceHash },
         resourceRefs: {},
         profile: options.profile,
         timeoutMs: remainingMs(),
@@ -28238,13 +28672,13 @@ async function executeLocalBackup(options) {
       }
       const record2 = {
         name: name2,
-        path: target2,
+        path: target3,
         sha256: sourceHash,
         bytes: Number(targetIdentity.size),
         identity: targetIdentity
       };
       copied.push(record2);
-      await options.afterFileCopied?.({ source, target: target2, sha256: record2.sha256 });
+      await options.afterFileCopied?.({ source, target: target3, sha256: record2.sha256 });
     }
     for (const file2 of copied) {
       checkStopped();
@@ -28461,13 +28895,13 @@ async function removeOwnedCopyPrefix(path3, identity5, source, writtenBytes) {
     await handle?.close().catch(() => void 0);
   }
 }
-async function copyOpenFileToArchive(source, target2, expectedHash, expectedBytes, signal, timestamps) {
+async function copyOpenFileToArchive(source, target3, expectedHash, expectedBytes, signal, timestamps) {
   let targetHandle;
   let targetIdentity;
   let writtenBytes = 0;
   const intended = createHash10("sha256");
   try {
-    targetHandle = await open7(target2, "wx+");
+    targetHandle = await open7(target3, "wx+");
     targetIdentity = await targetHandle.stat({ bigint: true });
     const buffer = Buffer.allocUnsafe(HASH_CHUNK_BYTES2);
     let position3 = 0;
@@ -28495,19 +28929,19 @@ async function copyOpenFileToArchive(source, target2, expectedHash, expectedByte
       throw new LocalFileError("Quellfall wich waehrend der Archivkopie vom erwarteten Hash ab.", "postcondition-failed");
     }
     await targetHandle.sync();
-    if (timestamps) await utimes(target2, timestamps.atime, timestamps.mtime);
+    if (timestamps) await utimes(target3, timestamps.atime, timestamps.mtime);
     const before = await targetHandle.stat({ bigint: true });
-    const pathState = await stat7(target2, { bigint: true });
+    const pathState = await stat7(target3, { bigint: true });
     const targetHash = await hashOpenFile(targetHandle);
     const after = await targetHandle.stat({ bigint: true });
-    const pathAfter = await stat7(target2, { bigint: true });
+    const pathAfter = await stat7(target3, { bigint: true });
     if (!sameFileIdentity(targetIdentity, before) || !sameFileState(before, after) || !sameFileState(after, pathState) || !sameFileState(after, pathAfter) || after.size !== BigInt(expectedBytes) || targetHash !== expectedHash) {
       throw new LocalFileError("Archivkopie wurde waehrend der Verifikation veraendert.", "postcondition-failed");
     }
     return { handle: targetHandle, identity: targetIdentity };
   } catch (error62) {
     await targetHandle?.close().catch(() => void 0);
-    if (targetIdentity) await removeOwnedCopyPrefix(target2, targetIdentity, source, writtenBytes);
+    if (targetIdentity) await removeOwnedCopyPrefix(target3, targetIdentity, source, writtenBytes);
     throw error62;
   }
 }
@@ -28635,9 +29069,9 @@ async function caseInventory(directory, profile) {
   }
   return { names, byLowerName, collision };
 }
-async function writeVerifiedManifest(destination, rows, writeManifest) {
+async function writeVerifiedManifest(destination, rows2, writeManifest) {
   const path3 = join11(destination, "pruefsummen.csv");
-  const content = csvManifest(rows);
+  const content = csvManifest(rows2);
   const sha2562 = createHash11("sha256").update(content).digest("hex").toUpperCase();
   const handle = await open8(path3, "wx+");
   const identity5 = await handle.stat({ bigint: true });
@@ -28650,7 +29084,7 @@ async function writeVerifiedManifest(destination, rows, writeManifest) {
     complete: false
   };
   try {
-    await (writeManifest ?? ((target2, bytes) => target2.writeFile(bytes)))(handle, content);
+    await (writeManifest ?? ((target3, bytes) => target3.writeFile(bytes)))(handle, content);
     await handle.sync();
     const afterHandle = await handle.stat({ bigint: true });
     const afterPath = await stat8(path3, { bigint: true });
@@ -28840,10 +29274,10 @@ async function executeLocalArchive(options) {
       if (!await sourcePathStillBound(file2)) {
         throw new LocalFileError(`Fall '${file2.actualName}' wurde vor dem Verschieben veraendert.`, "postcondition-failed");
       }
-      const target2 = join11(destination, file2.actualName);
+      const target3 = join11(destination, file2.actualName);
       const copied = await copyOpenFileToArchive(
         file2.handle,
-        target2,
+        target3,
         file2.expectedSha256,
         file2.bytes,
         options.signal,
@@ -28851,12 +29285,12 @@ async function executeLocalArchive(options) {
       );
       if (!await sourcePathStillBound(file2)) {
         await copied.handle.close();
-        await removeOwnedFile(target2, copied.identity, file2.bytes, file2.expectedSha256);
+        await removeOwnedFile(target3, copied.identity, file2.bytes, file2.expectedSha256);
         throw new LocalFileError(`Fall '${file2.actualName}' wurde vor dem Entfernen veraendert.`, "postcondition-failed");
       }
       if (await processIsRunning()) {
         await copied.handle.close();
-        await removeOwnedFile(target2, copied.identity, file2.bytes, file2.expectedSha256);
+        await removeOwnedFile(target3, copied.identity, file2.bytes, file2.expectedSha256);
         throw new LocalFileError(
           "SteuerSparErklaerung wurde waehrend der Archivvorbereitung gestartet; NICHTS weiter verschoben.",
           "precondition-failed"
@@ -28866,7 +29300,7 @@ async function executeLocalArchive(options) {
         await (options.removeSource ?? unlink3)(file2.source);
       } catch (error62) {
         await copied.handle.close();
-        const removed = await removeOwnedFile(target2, copied.identity, file2.bytes, file2.expectedSha256);
+        const removed = await removeOwnedFile(target3, copied.identity, file2.bytes, file2.expectedSha256);
         if (!removed.removed) {
           throw new LocalFileError(
             `Quellfall '${file2.actualName}' konnte nicht entfernt werden; verifiziertes Archivziel blieb erhalten.`,
@@ -28875,7 +29309,7 @@ async function executeLocalArchive(options) {
         }
         throw error62;
       }
-      const movedFile = { ...file2, target: target2, targetIdentity: copied.identity };
+      const movedFile = { ...file2, target: target3, targetIdentity: copied.identity };
       moved.push(movedFile);
       await copied.handle.close();
       const sourceStillVisible = await pathExists3(file2.source).catch((error62) => {
@@ -28888,7 +29322,7 @@ async function executeLocalArchive(options) {
           "postcondition-failed"
         );
       }
-      await options.afterFileMoved?.({ source: file2.source, target: target2, sha256: file2.expectedSha256 });
+      await options.afterFileMoved?.({ source: file2.source, target: target3, sha256: file2.expectedSha256 });
     }
     checkStopped();
     const remainingFiles = bound.slice(archiveArguments.length);
@@ -29098,7 +29532,21 @@ var init_qt_native_client = __esm({
       }
       socket;
       binding;
-      extensions = Object.freeze({ checkerCard: false, menuTrigger: false });
+      extensions = Object.freeze({
+        checkerCard: false,
+        menuTrigger: false,
+        csvExport: false,
+        exportFolder: false,
+        saveAs: false,
+        webLink: false,
+        exportLink: false,
+        caseModel: false,
+        caseGoto: false,
+        caseInsight: false,
+        caseText: false,
+        caseSummary: false,
+        caseNote: false
+      });
       get extensionsAvailable() {
         return this.extensions;
       }
@@ -29115,7 +29563,7 @@ var init_qt_native_client = __esm({
         validateQtNativeBinding(binding, timeoutMs);
         const socket = createConnection(binding.pipe);
         const client = new _QtNativeClient(socket, Object.freeze({ ...binding }));
-        await new Promise((resolve18, reject2) => {
+        await new Promise((resolve19, reject2) => {
           const timer = setTimeout(() => {
             cleanup();
             const error62 = client.fail("Native connection deadline exceeded.", "native-connect-timeout");
@@ -29129,7 +29577,7 @@ var init_qt_native_client = __esm({
           };
           const connected = () => {
             cleanup();
-            resolve18();
+            resolve19();
           };
           const failed = () => {
             cleanup();
@@ -29172,12 +29620,26 @@ var init_qt_native_client = __esm({
             result.creationTime !== binding.creationTime ? "creationTime" : void 0,
             result.bridgeProtocol !== 1 ? "bridgeProtocol" : void 0,
             result.guiThread !== true ? "guiThread" : void 0
-          ].filter((field2) => field2 !== void 0);
+          ].filter((field3) => field3 !== void 0);
           if (mismatches.length) {
             throw new QtNativeTransportError(`Native peer mismatch: ${mismatches.join(", ")}.`, "native-peer");
           }
           const offered = result.capabilities;
-          this.extensions = Object.freeze({ checkerCard: offered?.checkerCardProtocol === 1, menuTrigger: offered?.menuTriggerProtocol === 1 });
+          this.extensions = Object.freeze({
+            checkerCard: offered?.checkerCardProtocol === 1,
+            menuTrigger: offered?.menuTriggerProtocol === 1,
+            csvExport: offered?.menuTriggerProtocol === 1 && offered?.csvExportTriggerProtocol === 1,
+            exportFolder: offered?.exportFolderProtocol === 1,
+            saveAs: offered?.menuTriggerProtocol === 1 && offered?.saveAsProtocol === 1,
+            webLink: offered?.webLinkProtocol === 1,
+            exportLink: offered?.webLinkProtocol === 1 && offered?.exportLinkProtocol === 1,
+            caseModel: offered?.caseModelProtocol === 1,
+            caseGoto: offered?.caseModelProtocol === 1 && offered?.caseGotoProtocol === 1,
+            caseInsight: offered?.caseModelProtocol === 1 && offered?.caseInsightProtocol === 1,
+            caseText: offered?.caseModelProtocol === 1 && offered?.caseTextProtocol === 2,
+            caseSummary: offered?.caseModelProtocol === 1 && offered?.caseSummaryProtocol === 1,
+            caseNote: offered?.caseModelProtocol === 1 && offered?.caseNoteProtocol === 1
+          });
           return this;
         } catch (error62) {
           this.close();
@@ -29231,7 +29693,7 @@ var init_qt_native_client = __esm({
       }
       requestFrame(operation, args, timeoutMs, signal) {
         if (this.failure) return Promise.reject(this.failure);
-        if (!/^[a-z][a-z0-9_]{0,63}$/u.test(operation) || !Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 3e5 || ["id", "op", "nonce"].some((field2) => Object.hasOwn(args, field2))) {
+        if (!/^[a-z][a-z0-9_]{0,63}$/u.test(operation) || !Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 3e5 || ["id", "op", "nonce"].some((field3) => Object.hasOwn(args, field3))) {
           return Promise.reject(new QtNativeTransportError("Invalid native request envelope.", "native-request"));
         }
         if (signal?.aborted) return Promise.reject(new QtNativeTransportError("Native request cancelled before submission.", "aborted"));
@@ -29249,13 +29711,13 @@ var init_qt_native_client = __esm({
         if (signal?.aborted) return Promise.reject(new QtNativeTransportError("Native request cancelled before submission.", "aborted"));
         const header = Buffer.allocUnsafe(4);
         header.writeUInt32LE(payload.byteLength);
-        return new Promise((resolve18, reject2) => {
+        return new Promise((resolve19, reject2) => {
           const abort = () => this.fail("Native request cancelled after submission; completion must be checked before retry.", "aborted", true);
           const timer = setTimeout(() => {
             this.fail("Native response deadline exceeded; completion must be checked before retry.", "native-timeout", true);
           }, timeoutMs);
           this.pending.set(id3, {
-            resolve: resolve18,
+            resolve: resolve19,
             reject: reject2,
             timer,
             startedAt: performance10.now(),
@@ -29371,8 +29833,8 @@ function validName(value) {
 function validPid(value) {
   return Number.isSafeInteger(value) && Number(value) > 0 && Number(value) <= 4294967295;
 }
-function parseDesktopMarker(text5) {
-  const raw = text5.trim();
+function parseDesktopMarker(text7) {
+  const raw = text7.trim();
   if (!raw) return invalidMarker();
   if (!raw.startsWith("{")) {
     if (!validName(raw)) return invalidMarker();
@@ -29463,15 +29925,15 @@ var init_native_tips_window = __esm({
 });
 
 // src/qt-native-action-policy.ts
-function destructiveAction(text5) {
-  const label2 = comparableForm(text5);
+function destructiveAction(text7) {
+  const label2 = comparableForm(text7);
   return destructiveStems.some((stem) => label2.includes(stem));
 }
 var comparableForm, destructiveStems;
 var init_qt_native_action_policy = __esm({
   "src/qt-native-action-policy.ts"() {
     "use strict";
-    comparableForm = (text5) => text5.replaceAll("…", "").replaceAll("...", "").replaceAll("&", "").toLowerCase().replaceAll("ä", "a").replaceAll("ö", "o").replaceAll("ü", "u").replaceAll("ß", "ss").replace(/[^\p{L}\p{N}]/gu, "");
+    comparableForm = (text7) => text7.replaceAll("…", "").replaceAll("...", "").replaceAll("&", "").toLowerCase().replaceAll("ä", "a").replaceAll("ö", "o").replaceAll("ü", "u").replaceAll("ß", "ss").replace(/[^\p{L}\p{N}]/gu, "");
     destructiveStems = [
       "losch",
       "entfernen",
@@ -29489,19 +29951,19 @@ var init_qt_native_action_policy = __esm({
 
 // src/qt-native-projections.ts
 import { createHash as createHash12 } from "node:crypto";
-function qtNativeFieldCaption(field2, texts) {
-  const separator = field2.aid.lastIndexOf(".");
+function qtNativeFieldCaption(field3, texts) {
+  const separator = field3.aid.lastIndexOf(".");
   if (separator > 0) {
-    const aid = field2.aid.slice(0, separator) + ".Caption";
-    const siblings = texts.filter((text5) => text5.aid === aid);
+    const aid = field3.aid.slice(0, separator) + ".Caption";
+    const siblings = texts.filter((text7) => text7.aid === aid);
     if (siblings.length) {
       if (siblings.length !== 1) return "";
       const caption = siblings[0];
-      if (field2.p !== caption.p || caption.w <= 0 || caption.h <= 0 || Math.abs(caption.y - field2.y) > 14 || caption.x >= field2.x) return "";
+      if (field3.p !== caption.p || caption.w <= 0 || caption.h <= 0 || Math.abs(caption.y - field3.y) > 14 || caption.x >= field3.x) return "";
       return caption.name;
     }
   }
-  const candidates = texts.filter((text5) => text5.w > 0 && text5.h > 0 && Math.abs(text5.y - field2.y) <= 14 && text5.x < field2.x && text5.x + text5.w <= field2.x).sort((a, b) => field2.x - (a.x + a.w) - (field2.x - (b.x + b.w)));
+  const candidates = texts.filter((text7) => text7.w > 0 && text7.h > 0 && Math.abs(text7.y - field3.y) <= 14 && text7.x < field3.x && text7.x + text7.w <= field3.x).sort((a, b) => field3.x - (a.x + a.w) - (field3.x - (b.x + b.w)));
   if (!candidates.length) return "";
   if (candidates.length > 1 && candidates[0].x + candidates[0].w === candidates[1].x + candidates[1].w) return "";
   return candidates[0].name;
@@ -29516,42 +29978,42 @@ function powershellCompactJson(value) {
 }
 function transmissionName(name2) {
   if (!name2) return false;
-  const normalized4 = comparableForm(name2);
-  if (!normalized4) return false;
-  if (VERSAND_FORMS.has(normalized4)) return true;
-  return ["elster", "versend", "versand", "ubermittl", "ubermittel", "abschick", "nachreich", "abschliess", "datenubertrag", "transfer"].some((stem) => normalized4.includes(stem)) || normalized4.startsWith("senden");
+  const normalized6 = comparableForm(name2);
+  if (!normalized6) return false;
+  if (VERSAND_FORMS.has(normalized6)) return true;
+  return ["elster", "versend", "versand", "ubermittl", "ubermittel", "abschick", "nachreich", "abschliess", "datenubertrag", "transfer"].some((stem) => normalized6.includes(stem)) || normalized6.startsWith("senden");
 }
-function findContainerNode(nodes, aidSuffix, containerType = "") {
+function findContainerNode(nodes2, aidSuffix, containerType = "") {
   if (!aidSuffix) return null;
-  const hits = nodes.filter((node2) => (!containerType || node2.type === containerType) && node2.aid && node2.aid.endsWith(aidSuffix));
+  const hits = nodes2.filter((node2) => (!containerType || node2.type === containerType) && node2.aid && node2.aid.endsWith(aidSuffix));
   return hits.length === 1 ? hits[0] : null;
 }
-function containerDescendants(nodes, aidSuffix, childType, containerType = "") {
-  const container = findContainerNode(nodes, aidSuffix, containerType);
+function containerDescendants(nodes2, aidSuffix, childType, containerType = "") {
+  const container = findContainerNode(nodes2, aidSuffix, containerType);
   if (!container) return [];
   const inSubtree = /* @__PURE__ */ new Set([container.i]);
   const hits = [];
-  for (const node2 of nodes) {
+  for (const node2 of nodes2) {
     if (node2.i === container.i || !inSubtree.has(node2.p)) continue;
     inSubtree.add(node2.i);
     if (node2.type === childType) hits.push(node2);
   }
   return hits.sort(byPosition);
 }
-function navigationSelection(nodes) {
-  const selected = nodes.filter((node2) => node2.type === "TreeItem" && node2.selected === true);
+function navigationSelection(nodes2) {
+  const selected = nodes2.filter((node2) => node2.type === "TreeItem" && node2.selected === true);
   return selected.length === 1 ? selected[0].name : null;
 }
-function dirtyState(nodes) {
-  const save = nodes.find((node2) => node2.type === "Button" && node2.aid.endsWith(".MainToolBar.tb_sichern"));
+function dirtyState(nodes2) {
+  const save = nodes2.find((node2) => node2.type === "Button" && node2.aid.endsWith(".MainToolBar.tb_sichern"));
   return save ? save.on : null;
 }
-function splitWindowScope(nodes, keepRid = "") {
+function splitWindowScope(nodes2, keepRid = "") {
   const rootOf = /* @__PURE__ */ new Map();
   const foreignRoots = /* @__PURE__ */ new Map();
   const order = [];
   const own2 = [];
-  for (const node2 of nodes) {
+  for (const node2 of nodes2) {
     const parentForeign = rootOf.has(node2.p);
     const foreignWindow = node2.type === "Window" && (!keepRid || node2.rid !== keepRid);
     if (!parentForeign && !foreignWindow) {
@@ -29570,13 +30032,13 @@ function splitWindowScope(nodes, keepRid = "") {
   }
   return { own: own2, foreign: order.map((index) => foreignRoots.get(index)) };
 }
-function checkerTreeItems(nodes) {
-  return containerDescendants(nodes, CHECKER_TREE_SUFFIX, "TreeItem", "Tree").filter((node2) => node2.name);
+function checkerTreeItems(nodes2) {
+  return containerDescendants(nodes2, CHECKER_TREE_SUFFIX, "TreeItem", "Tree").filter((node2) => node2.name);
 }
-function checkerResults(nodes) {
-  const checkerTree = findContainerNode(nodes, CHECKER_TREE_SUFFIX, "Tree");
-  const allItems = containerDescendants(nodes, CHECKER_TREE_SUFFIX, "TreeItem", "Tree");
-  const raw = checkerTreeItems(nodes).sort(byPosition);
+function checkerResults(nodes2) {
+  const checkerTree = findContainerNode(nodes2, CHECKER_TREE_SUFFIX, "Tree");
+  const allItems = containerDescendants(nodes2, CHECKER_TREE_SUFFIX, "TreeItem", "Tree");
+  const raw = checkerTreeItems(nodes2).sort(byPosition);
   if (!raw.length) {
     return {
       aktiv: checkerTree !== null,
@@ -29643,38 +30105,38 @@ function checkerResultComplete(result, snapshot2) {
   if (result.fragenWarnungenAngekuendigt !== result.fragenWarnungen.length || result.tippsAngekuendigt !== result.tippsZusatzinfos.length) return false;
   if (result.fragenWarnungenGruppeGesehen && result.tippsGruppeGesehen) return true;
   if (result.fragenWarnungenGruppeGesehen === result.tippsGruppeGesehen || result.sonstige.length || !snapshot2) return false;
-  const { stats, nodes } = snapshot2;
+  const { stats, nodes: nodes2 } = snapshot2;
   if (stats.truncated !== false || stats.depthLimited !== false || stats.err !== 0 || stats.cyc !== 0 || stats.valErr !== 0 || stats.scrollErr !== 0) return false;
-  const items = containerDescendants(nodes, CHECKER_TREE_SUFFIX, "TreeItem", "Tree");
+  const items = containerDescendants(nodes2, CHECKER_TREE_SUFFIX, "TreeItem", "Tree");
   if (items.some((node2) => !node2.name)) return false;
   const headers2 = items.filter((node2) => /^(?:\d+\s+Fragen oder Warnungen|1\s+Frage oder Warnung|\d+\s+Tipps oder Zusatzinformationen|1\s+Tipp oder Zusatzinformation)\n?$/iu.test(node2.name));
   return headers2.length === 1;
 }
 function comparableDecimalText(value) {
   if (value === null || value === void 0) return null;
-  const text5 = String(value).replace(/\s+/gu, "").replaceAll(".", "").replaceAll(",", ".").replace(/[^0-9+\-.]/gu, "");
-  if (!text5 || ["+", "-", "."].includes(text5)) return null;
-  return Number.isFinite(Number(text5)) ? text5 : null;
+  const text7 = String(value).replace(/\s+/gu, "").replaceAll(".", "").replaceAll(",", ".").replace(/[^0-9+\-.]/gu, "");
+  if (!text7 || ["+", "-", "."].includes(text7)) return null;
+  return Number.isFinite(Number(text7)) ? text7 : null;
 }
-function scaledDecimal(text5, scale) {
-  const negative = text5.startsWith("-");
-  const [whole = "", fraction = ""] = text5.replace(/^[+-]/u, "").split(".");
+function scaledDecimal(text7, scale) {
+  const negative = text7.startsWith("-");
+  const [whole = "", fraction = ""] = text7.replace(/^[+-]/u, "").split(".");
   const magnitude = BigInt(`${whole || "0"}${fraction.padEnd(scale, "0").slice(0, scale)}`);
   return negative ? -magnitude : magnitude;
 }
 function comparisonInvariantResidual(actual, held, difference) {
-  const scale = Math.max(...[actual, held, difference].map((text5) => (text5.split(".")[1] ?? "").length));
+  const scale = Math.max(...[actual, held, difference].map((text7) => (text7.split(".")[1] ?? "").length));
   const residual = scaledDecimal(actual, scale) - scaledDecimal(held, scale) - scaledDecimal(difference, scale);
   const digits = (residual < 0n ? -residual : residual).toString().padStart(scale + 1, "0");
   const whole = digits.slice(0, digits.length - scale), fraction = digits.slice(digits.length - scale);
   return Number(`${residual < 0n ? "-" : ""}${whole}${scale ? `.${fraction}` : ""}`);
 }
-function resultDetailsFromNodes(nodes, stats, windowKnownOpen = false, modelRows2) {
-  const allData = containerDescendants(nodes, RESULT_TABLE_SUFFIX, "DataItem", "Table");
+function resultDetailsFromNodes(nodes2, stats, windowKnownOpen = false, modelRows2) {
+  const allData = containerDescendants(nodes2, RESULT_TABLE_SUFFIX, "DataItem", "Table");
   const unpositioned = modelRows2 ? [] : allData.filter((node2) => node2.w <= 0 || node2.h <= 0);
   const data2 = allData.filter((node2) => node2.w > 0 && node2.h > 0).sort(byPosition);
-  const headers2 = containerDescendants(nodes, RESULT_TABLE_SUFFIX, "Header", "Table").filter((node2) => node2.w > 0 && node2.h > 0).sort((a, b) => a.x - b.x).map((node2) => node2.name);
-  const table3 = findContainerNode(nodes, RESULT_TABLE_SUFFIX, "Table");
+  const headers2 = containerDescendants(nodes2, RESULT_TABLE_SUFFIX, "Header", "Table").filter((node2) => node2.w > 0 && node2.h > 0).sort((a, b) => a.x - b.x).map((node2) => node2.name);
+  const table3 = findContainerNode(nodes2, RESULT_TABLE_SUFFIX, "Table");
   const scrollIncomplete = !modelRows2 && table3 !== null && table3.scroll !== null;
   const windowOpen = table3 !== null || windowKnownOpen;
   if (!data2.length && !modelRows2?.length) {
@@ -29697,7 +30159,7 @@ function resultDetailsFromNodes(nodes, stats, windowKnownOpen = false, modelRows
   }
   const groups = /* @__PURE__ */ new Map();
   for (const node2 of data2) groups.set(node2.y, [...groups.get(node2.y) ?? [], node2]);
-  const rows = [], malformed = [], invariantErrors = [];
+  const rows2 = [], malformed = [], invariantErrors = [];
   let invariantChecked = 0;
   const values3 = modelRows2 ?? [...groups.keys()].sort((a, b) => a - b).flatMap((y) => {
     const cells = [...groups.get(y)].sort((a, b) => a.x - b.x).map((cell) => cell.name);
@@ -29715,7 +30177,7 @@ function resultDetailsFromNodes(nodes, stats, windowKnownOpen = false, modelRows
       festgehalten: cells[2],
       differenz: cells[3]
     };
-    rows.push(row);
+    rows2.push(row);
     const actual = comparableDecimalText(row.aktuell), held = comparableDecimalText(row.festgehalten);
     const difference = comparableDecimalText(row.differenz);
     if (actual !== null && held !== null && difference !== null) {
@@ -29723,14 +30185,14 @@ function resultDetailsFromNodes(nodes, stats, windowKnownOpen = false, modelRows
       if (Math.abs(comparisonInvariantResidual(actual, held, difference)) > 0.011) invariantErrors.push({ ...row });
     }
   }
-  const complete = rows.length > 0 && !malformed.length && !unpositioned.length && headers2.length === 4 && !scrollIncomplete && !invariantErrors.length && !stats.truncated && !stats.cyc && !stats.err && !stats.depthLimited && !stats.valErr && !stats.scrollErr;
-  const fingerprintBody = powershellCompactJson(rows.length === 1 ? rows[0] : rows);
+  const complete = rows2.length > 0 && !malformed.length && !unpositioned.length && headers2.length === 4 && !scrollIncomplete && !invariantErrors.length && !stats.truncated && !stats.cyc && !stats.err && !stats.depthLimited && !stats.valErr && !stats.scrollErr;
+  const fingerprintBody = powershellCompactJson(rows2.length === 1 ? rows2[0] : rows2);
   return {
-    verfuegbar: rows.length > 0,
+    verfuegbar: rows2.length > 0,
     fensterOffen: windowOpen,
-    anzahl: rows.length,
+    anzahl: rows2.length,
     vollstaendig: complete,
-    zeilen: rows,
+    zeilen: rows2,
     unvollstaendigeZeilen: malformed,
     nichtPositionierteZellenAnzahl: unpositioned.length,
     uiaKopfzeilen: headers2,
@@ -29738,7 +30200,7 @@ function resultDetailsFromNodes(nodes, stats, windowKnownOpen = false, modelRows
     vergleichsInvariantGeprueft: invariantChecked,
     vergleichsInvariantFehler: invariantErrors,
     vertikalUnvollstaendig: scrollIncomplete,
-    fingerprint: rows.length ? textSha256(fingerprintBody) : null,
+    fingerprint: rows2.length ? textSha256(fingerprintBody) : null,
     hinweis: "Aktuell ist der gegenwaertige Wert; festgehalten ist der Vergleichsstand; Differenz ist die Wirkung gegen diesen Stand."
   };
 }
@@ -29792,7 +30254,7 @@ var init_qt_native_projections = __esm({
     init_qt_native_client();
     byPosition = (a, b) => a.y - b.y || a.x - b.x;
     psEquals = (left, right) => left.toLowerCase() === right.toLowerCase();
-    textSha256 = (text5) => createHash12("sha256").update(text5, "utf8").digest("hex").toUpperCase();
+    textSha256 = (text7) => createHash12("sha256").update(text7, "utf8").digest("hex").toUpperCase();
     VERSAND = [
       "ELSTER",
       "Anmeldungen versenden",
@@ -29912,26 +30374,26 @@ function parseNativeDesktopStatus(value, marker, options) {
     throw failure2("Native status returned a different ownership binding.", "native-binding");
   let identity5 = null;
   if (status.process) {
-    const process2 = status.process, name2 = win322.basename(process2.image), folder = win322.basename(win322.dirname(process2.image));
+    const process2 = status.process, name2 = win322.basename(process2.image), folder2 = win322.basename(win322.dirname(process2.image));
     if (!marker.pid || !win322.isAbsolute(process2.image)) throw failure2("Native process identity is invalid.");
     const fallbackMajor = /^\s*(\d+)/u.exec(process2.fileVersion)?.[1];
     const major = process2.fileMajor || (fallbackMajor ? Number(fallbackMajor) : null);
     const fileNameOk = name2.toLowerCase() === profile.executable.name.toLowerCase();
-    const folderOk = folder.toLowerCase() === profile.executable.installationFolderName.toLowerCase();
-    const supported = fileNameOk && folderOk && major === profile.engineFileMajor;
-    const reason = !fileNameOk ? `Dateiname '${name2}' ist nicht ${profile.executable.name}.` : !folderOk ? `Installationsordner '${folder}' ist nicht ${profile.executable.installationFolderName}.` : major !== profile.engineFileMajor ? `Engine-Hauptversion '${major ?? ""}' ist nicht ${profile.engineFileMajor}.` : `${profile.product} verifiziert.`;
+    const folderOk = folder2.toLowerCase() === profile.executable.installationFolderName.toLowerCase();
+    const supported2 = fileNameOk && folderOk && major === profile.engineFileMajor;
+    const reason = !fileNameOk ? `Dateiname '${name2}' ist nicht ${profile.executable.name}.` : !folderOk ? `Installationsordner '${folder2}' ist nicht ${profile.executable.installationFolderName}.` : major !== profile.engineFileMajor ? `Engine-Hauptversion '${major ?? ""}' ist nicht ${profile.engineFileMajor}.` : `${profile.product} verifiziert.`;
     identity5 = {
       pid: marker.pid,
       processName: win322.basename(name2, win322.extname(name2)),
       path: process2.image,
-      supported,
+      supported: supported2,
       reason,
       fileMajor: major,
       fileMajorSource: process2.fileMajor ? "FileMajorPart" : "FileVersion-fallback",
       fileVersion: process2.fileVersion,
-      folder,
+      folder: folder2,
       productName: process2.productName,
-      taxYear: supported ? profile.taxYear : null
+      taxYear: supported2 ? profile.taxYear : null
     };
   }
   const running = identity5?.supported === true;
@@ -29958,7 +30420,7 @@ function parseNativeDesktopStatus(value, marker, options) {
   };
 }
 async function readNativeStatus(marker, options) {
-  return new Promise((resolve18, reject2) => {
+  return new Promise((resolve19, reject2) => {
     const child = execFile3(options.package.loaderPath, ["--stdin"], {
       windowsHide: true,
       encoding: "buffer",
@@ -29981,7 +30443,7 @@ async function readNativeStatus(marker, options) {
         return;
       }
       try {
-        resolve18(parseNativeDesktopStatus(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(stdout)), marker, options));
+        resolve19(parseNativeDesktopStatus(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(stdout)), marker, options));
       } catch (error63) {
         reject2(error63 instanceof QtNativeTransportError ? error63 : failure2("Native status returned an invalid result."));
       }
@@ -30095,13 +30557,13 @@ function checkWindows(reply, binding, dialog2, closed) {
   if (!simple || !Array.isArray(simple.windows)) throw fail2("dialog-unreadable", "Ein weiteres Fenster ist nicht sicher zugeordnet.");
   return { windows, peers: simple.windows };
 }
-function providerDecision(data2, nodes, hwnd4) {
+function providerDecision(data2, nodes2, hwnd4) {
   const caption = "42." + (hwnd4 | 0) + ".3.-2147483647." + (hwnd4 | 0) + ".-2.5";
   const all = provider.parse(data2);
   const items = all.filter((n) => !(n.type === "Button" && n.aid === "Close" && n.rid === caption));
-  const canonical = (node2) => JSON.stringify([node2.type, ["Button", "Pane"].includes(node2.type) ? node2.name : normalized(node2.name), node2.on, node2.rid, node2.aid]);
-  const qt = nodes.filter((n) => n.name && ["Button", "Pane", "Text", "TreeItem"].includes(n.type));
-  if (new Set(all.map((n) => n.rid)).size !== all.length || JSON.stringify(items.map(canonical).sort()) !== JSON.stringify(qt.map(canonical).sort()))
+  const canonical4 = (node2) => JSON.stringify([node2.type, ["Button", "Pane"].includes(node2.type) ? node2.name : normalized(node2.name), node2.on, node2.rid, node2.aid]);
+  const qt = nodes2.filter((n) => n.name && ["Button", "Pane", "Text", "TreeItem"].includes(n.type));
+  if (new Set(all.map((n) => n.rid)).size !== all.length || JSON.stringify(items.map(canonical4).sort()) !== JSON.stringify(qt.map(canonical4).sort()))
     throw fail2("dialog-unreadable", "Qt und UI Automation liefern unterschiedliche Texte oder Aktionen des Prüfhinweises.");
   const buttons = items.flatMap((node2) => {
     if (node2.type !== "Button" && node2.type !== "Pane") return [];
@@ -30168,22 +30630,22 @@ function descriptor(windows, peers2, dialog2, decision, fingerprint) {
   });
   return { ok: true, windows: entries, count: entries.length, dialogs: entries.filter((w) => w.kind === "qt-dialog") };
 }
-async function warningTransaction(read, mode2, args, binding, dialog2, nodes, content) {
+async function warningTransaction(read, mode2, args, binding, dialog2, nodes2, content) {
   const identity5 = { expectedRootHwnd: binding.main.hwnd, expectedPid: binding.main.pid, hwnd: dialog2.hwnd, title: dialog2.title };
-  const treeDigest = textSha256(JSON.stringify(nodes.map((n) => [n.i, n.p, n.d, n.type, n.name, n.on, n.aid, n.rid, n.x, n.y, n.w, n.h])));
+  const treeDigest = textSha256(JSON.stringify(nodes2.map((n) => [n.i, n.p, n.d, n.type, n.name, n.on, n.aid, n.rid, n.x, n.y, n.w, n.h])));
   const ocr = mode2 !== "list", includeImage = mode2 === "read" && args.includeImage === true;
   const raw = await observe(read, "warning_capture", identity5, { treeDigest, ocr, includeImage, readDirty: mode2 === "answer" });
   if (raw.closed || raw.treeDigest !== treeDigest || raw.ocr !== ocr || raw.includeImage !== includeImage || raw.readDirty !== (mode2 === "answer"))
     throw fail2("native-contract", "Die Prüfung des Warnfensters ist unvollständig.");
   const inputTick = tick.parse(raw.inputTick);
   const { windows, peers: peers2 } = checkWindows(raw, binding, dialog2, false);
-  const decision = providerDecision(raw.provider, nodes, dialog2.hwnd);
+  const decision = providerDecision(raw.provider, nodes2, dialog2.hwnd);
   const imageDigest = ocr ? digest.parse(raw.imageDigest) : external_exports.literal("").parse(raw.imageDigest);
   const image2 = pngImage(raw, includeImage);
   const proof2 = { treeDigest, imageDigest, ocr };
   if (mode2 !== "answer") {
-    const check4 = await observe(read, "warning_check", identity5, proof2);
-    if (check4.closed || check4.treeDigest !== treeDigest || check4.imageDigest !== imageDigest)
+    const check6 = await observe(read, "warning_check", identity5, proof2);
+    if (check6.closed || check6.treeDigest !== treeDigest || check6.imageDigest !== imageDigest)
       throw fail2("stale-window", "Die Warnung hat sich während des Lesens geändert.");
   }
   if (mode2 === "list") return descriptor(windows, peers2, dialog2, decision, content.fingerprint);
@@ -30225,25 +30687,25 @@ async function warningTransaction(read, mode2, args, binding, dialog2, nodes, co
     hwnd: dialog2.hwnd,
     mutationAttempted: false
   };
-  if ([dialog2.title, body.text, ...nodes.map((node2) => node2.name)].some(transmissionName))
+  if ([dialog2.title, body.text, ...nodes2.map((node2) => node2.name)].some(transmissionName))
     throw fail2("blocked", "Der Prüfhinweis enthält einen Übermittlungsbezug.");
-  const targets = nodes.filter((n) => (n.type === "Button" || n.type === "Pane") && psEquals(n.name, "Jetzt ignorieren"));
-  const target2 = targets[0];
-  if (targets.length !== 1 || !target2 || target2.type !== "Button" || target2.name !== "Jetzt ignorieren" || !target2.on || !target2.aid || target2.w <= 0 || target2.h <= 0) throw fail2("ambiguous", "Die passive Warnungsaktion ist nicht eindeutig gebunden.");
+  const targets = nodes2.filter((n) => (n.type === "Button" || n.type === "Pane") && psEquals(n.name, "Jetzt ignorieren"));
+  const target3 = targets[0];
+  if (targets.length !== 1 || !target3 || target3.type !== "Button" || target3.name !== "Jetzt ignorieren" || !target3.on || !target3.aid || target3.w <= 0 || target3.h <= 0) throw fail2("ambiguous", "Die passive Warnungsaktion ist nicht eindeutig gebunden.");
   const before = external_exports.boolean().parse(raw.dirty);
-  const command = { ...identity5, ...proof2, button: target2.name, aid: target2.aid, rid: target2.rid, expectedInputTick: inputTick };
+  const command = { ...identity5, ...proof2, button: target3.name, aid: target3.aid, rid: target3.rid, expectedInputTick: inputTick };
   if (read.budget() <= 200) throw fail2("native-timeout", "Für die Kontrolle der Antwort fehlt die Zeit.");
   const reply = await read.client.requestAcknowledged("warning_dismiss", command, read.budget(), read.signal);
   read.nativeDurationMs += reply.durationMs;
   const result = reply.result;
   read.actionStarted = result.mutationAttempted === true;
   verifyReply(result, identity5, true);
-  if (reply.receiptAcknowledged !== true || result.warningDismissProtocol !== 1 || result.treeDigest !== treeDigest || result.imageDigest !== imageDigest || result.rid !== target2.rid || result.aid !== target2.aid || result.button !== target2.name || result.inputTick !== inputTick)
+  if (reply.receiptAcknowledged !== true || result.warningDismissProtocol !== 1 || result.treeDigest !== treeDigest || result.imageDigest !== imageDigest || result.rid !== target3.rid || result.aid !== target3.aid || result.button !== target3.name || result.inputTick !== inputTick)
     throw new QtNativeTransportError("Die Aktion wurde nicht eindeutig bestätigt. Keine Wiederholung.", "native-contract", true);
   const after = await readAfterDismissal(read, identity5, Number(args.waitMs ?? 900), binding, dialog2);
   return {
     ok: true,
-    answered: target2.name,
+    answered: target3.name,
     requestedAnswer: args.button,
     method: "Qt QAbstractButton::click",
     hwnd: dialog2.hwnd,
@@ -30270,7 +30732,7 @@ var init_qt_native_dialog_proof = __esm({
     init_operation_schema_primitives();
     init_qt_native_client();
     init_qt_native_projections();
-    normalized = (text5) => text5.replace(/[\s\u0085]+/gu, " ").trim();
+    normalized = (text7) => text7.replace(/[\s\u0085]+/gu, " ").trim();
     fail2 = (kind, message) => new QtNativeTransportError(message, kind);
     digest = external_exports.string().regex(/^[A-F0-9]{64}$/u);
     positive = external_exports.number().int().positive().safe();
@@ -30399,7 +30861,7 @@ function qtSnapshotArguments(args, profile) {
 async function executeQtNativeSnapshot(client, args, timeoutMs, signal) {
   const result = await readQtNativeSnapshot(client, args, timeoutMs, signal);
   const types = Array.isArray(args.types) ? args.types.map((value) => String(value).toLowerCase()) : [];
-  const nodes = result.nodes.filter((node2) => (!types.length || types.includes(node2.type.toLowerCase())) && (!args.namedOnly || node2.name));
+  const nodes2 = result.nodes.filter((node2) => (!types.length || types.includes(node2.type.toLowerCase())) && (!args.namedOnly || node2.name));
   return {
     ok: true,
     backend: "qt",
@@ -30407,8 +30869,8 @@ async function executeQtNativeSnapshot(client, args, timeoutMs, signal) {
     toolWindow: args.toolWindow ?? "",
     canaryMs: null,
     stats: result.stats,
-    count: nodes.length,
-    nodes,
+    count: nodes2.length,
+    nodes: nodes2,
     nativeDurationMs: result.nativeDurationMs,
     scope: result.scope,
     responsivenessCheck: "bounded-gui-thread"
@@ -30418,9 +30880,9 @@ async function executeQtSnapshotGetValue(client, args, timeoutMs, signal) {
   const result = await readQtNativeSnapshot(client, { hwnd: args.hwnd, maxNodes: 5e3 }, timeoutMs, signal);
   if (!result.windowEnabled || result.modalBlocked) return fail3("window-obstructed", "The native window is disabled or blocked by a modal dialog.");
   if (result.stats.truncated) return fail3("native-incomplete", "The current tree exceeds the native read bound.");
-  const nodes = result.nodes.filter((node3) => node3.rid === args.rid && (!args.aid || node3.aid.endsWith(String(args.aid))) && (!args.type || node3.type.toLowerCase() === String(args.type).toLowerCase()) && (!args.name || (args.contains ? node3.name.toLowerCase().includes(String(args.name).toLowerCase()) : node3.name.toLowerCase() === String(args.name).toLowerCase())));
-  if (nodes.length !== 1) return fail3("not-found", "The current native tree does not contain the selected runtime ID.");
-  const node2 = nodes[0];
+  const nodes2 = result.nodes.filter((node3) => node3.rid === args.rid && (!args.aid || node3.aid.endsWith(String(args.aid))) && (!args.type || node3.type.toLowerCase() === String(args.type).toLowerCase()) && (!args.name || (args.contains ? node3.name.toLowerCase().includes(String(args.name).toLowerCase()) : node3.name.toLowerCase() === String(args.name).toLowerCase())));
+  if (nodes2.length !== 1) return fail3("not-found", "The current native tree does not contain the selected runtime ID.");
+  const node2 = nodes2[0];
   if (node2.val === null) return fail3("no-readable-value", "The selected control does not expose a readable text value.");
   return {
     ok: true,
@@ -30568,7 +31030,7 @@ function ownedWindowNode(window, root, rect3, index) {
 }
 async function readOwnedWindowSubtrees(client, owned, maxNodes2, subject, firstIndex, budget, signal) {
   const scopes = [];
-  const nodes = [];
+  const nodes2 = [];
   let durationMs = 0;
   for (const window of owned) {
     let tool;
@@ -30589,11 +31051,11 @@ async function readOwnedWindowSubtrees(client, owned, maxNodes2, subject, firstI
       return { failure: fail4("native-incomplete", `${nativeTreeBoundReason(tool.stats, "Der native Baum eines Nebenfensters")}; ${subject} nicht gelesen.`) };
     }
     if (!tool.root) throw new QtNativeTransportError("The owned window snapshot carries no root identity.", "native-contract");
-    const root = ownedWindowNode(window, tool.root, tool.windowRect, firstIndex + nodes.length);
-    nodes.push(root, ...tool.nodes);
+    const root = ownedWindowNode(window, tool.root, tool.windowRect, firstIndex + nodes2.length);
+    nodes2.push(root, ...tool.nodes);
     scopes.push({ rid: root.rid, name: root.name, aid: root.aid, x: root.x, y: root.y, w: root.w, h: root.h, nodeCount: tool.nodes.length + 1 });
   }
-  return { subtrees: { scopes, nodes, durationMs } };
+  return { subtrees: { scopes, nodes: nodes2, durationMs } };
 }
 var fail4;
 var init_qt_native_owned_windows = __esm({
@@ -30683,8 +31145,8 @@ var init_qt_native_extra_common = __esm({
         if (!toolTitle && !snapshot2.nodes.length) throw new QtNativeTransportError("Der native Seitenbaum ist leer.", "native-incomplete");
         return snapshot2;
       }
-      async change(operation, target2) {
-        const reply = await this.client.requestAcknowledged(operation, target2, this.budget(), this.signal);
+      async change(operation, target3) {
+        const reply = await this.client.requestAcknowledged(operation, target3, this.budget(), this.signal);
         this.nativeDurationMs += reply.durationMs;
         const { result } = reply;
         this.actionStarted ||= result.mutationAttempted === true;
@@ -30726,7 +31188,7 @@ async function receiptDetailSnapshot(client, policy3, timeoutMs, signal) {
     aidSuffixes: [.../* @__PURE__ */ new Set([
       ...receiptToolAidSuffixes(policy3),
       policy3.controls.detailClose.automationIdSuffix,
-      ...Object.values(policy3.controls.editableFields).map((field2) => field2.automationIdSuffix)
+      ...Object.values(policy3.controls.editableFields).map((field3) => field3.automationIdSuffix)
     ])],
     aidContains: [".widget_detailPanel."]
   }, timeoutMs, signal, { tableProofAidSuffix: policy3.list.tableAutomationIdSuffix });
@@ -30757,14 +31219,14 @@ async function receiptWindowSet(client, timeoutMs, signal) {
   }));
   return { windows, fingerprint: receiptFingerprint(windows), durationMs: measured.durationMs };
 }
-function receiptState(nodes, hwnd4, policy3) {
-  const visible = nodes.filter((node2) => node2.w > 0 && node2.h > 0);
+function receiptState(nodes2, hwnd4, policy3) {
+  const visible3 = nodes2.filter((node2) => node2.w > 0 && node2.h > 0);
   const requirements = Object.entries(policy3.states).map(([name2, state2]) => ({
     name: name2,
     required: state2.requiredAutomationIdSuffixes
   }));
   const matched = requirements.filter((state2) => state2.required.every((suffix) => {
-    const matches = visible.filter((node2) => node2.aid.endsWith(suffix));
+    const matches = visible3.filter((node2) => node2.aid.endsWith(suffix));
     return matches.length === 1 && matches[0].on;
   }));
   if (matched.length !== 1) return { error: fail5("state-unknown", `BelegManager state is not unique (${matched.length} matches).`) };
@@ -30772,7 +31234,7 @@ function receiptState(nodes, hwnd4, policy3) {
     ...requirements.flatMap((state2) => state2.required),
     ...Object.values(policy3.actions).flatMap((action) => action.automationIdSuffix ? [action.automationIdSuffix] : [])
   ]);
-  const stableNodes = visible.filter((node2) => [...suffixes].some((suffix) => node2.aid.endsWith(suffix))).sort((left, right) => left.aid.localeCompare(right.aid)).map((node2) => ({
+  const stableNodes = visible3.filter((node2) => [...suffixes].some((suffix) => node2.aid.endsWith(suffix))).sort((left, right) => left.aid.localeCompare(right.aid)).map((node2) => ({
     aid: node2.aid,
     name: node2.name,
     type: node2.type,
@@ -30793,10 +31255,10 @@ function toggleState(node2) {
   if (node2.checked === false) return "Off";
   return null;
 }
-function receiptList(nodes, policy3, proof2) {
+function receiptList(nodes2, policy3, proof2) {
   const tableSuffix = policy3.list.tableAutomationIdSuffix;
-  const visible = nodes.filter((node2) => node2.w > 0 && node2.h > 0);
-  const tables = visible.filter((node2) => node2.type === "Table" && node2.aid.endsWith(tableSuffix) && node2.on);
+  const visible3 = nodes2.filter((node2) => node2.w > 0 && node2.h > 0);
+  const tables = visible3.filter((node2) => node2.type === "Table" && node2.aid.endsWith(tableSuffix) && node2.on);
   if (tables.length !== 1) return { error: fail5("profile-contract", `${tables.length} visible receipt tables found.`) };
   const table3 = tables[0];
   if (!proof2 || proof2.tableAid !== table3.aid || proof2.tableRid !== table3.rid)
@@ -30806,7 +31268,7 @@ function receiptList(nodes, policy3, proof2) {
     return { error: fail5("profile-contract", "The complete receipt model lacks a profiled identity column.") };
   const countLabels = [];
   for (const [index, suffix] of policy3.list.countLabelAutomationIdSuffixes.entries()) {
-    const matches = visible.filter((node2) => node2.aid.endsWith(suffix));
+    const matches = visible3.filter((node2) => node2.aid.endsWith(suffix));
     if (matches.length > 1 || index === 0 && matches.length !== 1) {
       return { error: fail5("profile-contract", `${matches.length} receipt count labels '${suffix}' found.`) };
     }
@@ -30816,13 +31278,13 @@ function receiptList(nodes, policy3, proof2) {
   const countMatch = /MEINE BELEGE\s*\((?:\d+\s+von\s+)?(?<total>\d+)\)/u.exec(countText);
   if (!countMatch?.groups?.total) return { error: fail5("profile-contract", `Unknown receipt count format: '${countText}'.`) };
   const count = Number.parseInt(countMatch.groups.total, 10);
-  const headers2 = visible.filter((node2) => ["Header", "HeaderItem"].includes(node2.type) && node2.aid === table3.aid).sort((left, right) => left.x - right.x).map((node2) => node2.name);
+  const headers2 = visible3.filter((node2) => ["Header", "HeaderItem"].includes(node2.type) && node2.aid === table3.aid).sort((left, right) => left.x - right.x).map((node2) => node2.name);
   const modelCells = new Map(proof2.rows.flatMap((row) => row.rids.map((rid5, column) => [rid5, row.names[column]])));
-  const visibleCells = nodes.filter((node2) => node2.type === "DataItem" && node2.aid === table3.aid);
+  const visibleCells = nodes2.filter((node2) => node2.type === "DataItem" && node2.aid === table3.aid);
   if (proof2.complete && (new Set(visibleCells.map((node2) => node2.rid)).size !== visibleCells.length || visibleCells.some((node2) => modelCells.get(node2.rid) !== node2.name)))
     return { error: fail5("native-contract", "The visible receipt cells contradict the complete model.") };
   const byRid = new Map(visibleCells.map((node2) => [node2.rid, node2]));
-  const rows = proof2.rows.map((row, offset) => {
+  const rows2 = proof2.rows.map((row, offset) => {
     const cells = row.names.map((name2, column) => {
       const rid5 = row.rids[column], node2 = byRid.get(rid5);
       return {
@@ -30854,21 +31316,21 @@ function receiptList(nodes, policy3, proof2) {
       selected: cells.some((cell) => cell.selected === true)
     };
   });
-  const listFingerprint = receiptFingerprint({ count, rows: rows.map((row) => row.rowFingerprint) });
+  const listFingerprint = receiptFingerprint({ count, rows: rows2.map((row) => row.rowFingerprint) });
   return {
     count,
     countSource: "info-label",
     countText,
     headers: headers2,
-    rows,
-    draftCount: rows.filter((row) => row.draft).length,
+    rows: rows2,
+    draftCount: rows2.filter((row) => row.draft).length,
     listFingerprint,
-    rowsComplete: proof2.complete && proof2.hiddenRows.length === 0 && rows.length === count,
-    gridProjectionError: !proof2.complete ? proof2.incompleteReason : proof2.hiddenRows.length ? "Receipt rows are explicitly hidden." : rows.length !== count ? "The receipt count differs from the complete model." : null
+    rowsComplete: proof2.complete && proof2.hiddenRows.length === 0 && rows2.length === count,
+    gridProjectionError: !proof2.complete ? proof2.incompleteReason : proof2.hiddenRows.length ? "Receipt rows are explicitly hidden." : rows2.length !== count ? "The receipt count differs from the complete model." : null
   };
 }
-function receiptDetailFields(nodes) {
-  return nodes.filter((node2) => node2.aid.includes(".widget_detailPanel.") && node2.w > 0 && node2.h > 0 && (["Edit", "Spinner", "CheckBox", "ComboBox", "Button"].includes(node2.type) || node2.name || node2.val !== null)).sort((left, right) => left.aid.localeCompare(right.aid)).map((node2) => ({
+function receiptDetailFields(nodes2) {
+  return nodes2.filter((node2) => node2.aid.includes(".widget_detailPanel.") && node2.w > 0 && node2.h > 0 && (["Edit", "Spinner", "CheckBox", "ComboBox", "Button"].includes(node2.type) || node2.name || node2.val !== null)).sort((left, right) => left.aid.localeCompare(right.aid)).map((node2) => ({
     automationId: node2.aid,
     name: node2.name,
     type: node2.type,
@@ -30883,29 +31345,29 @@ function receiptVatRate(value) {
   if (value === "") return "0";
   return /^[\s\u0085\uFEFF]*(0|7|19)(?:[.,]0+)?(?:[\s\u0085\uFEFF]*%)?[\s\u0085\uFEFF]*$/u.exec(value)?.[1] ?? null;
 }
-function receiptReadableFieldNode(nodes, field2) {
-  const matches = nodes.filter((node3) => node3.aid.endsWith(field2.automationIdSuffix) && node3.type === field2.controlType && node3.w > 0 && node3.h > 0 && node3.on);
+function receiptReadableFieldNode(nodes2, field3) {
+  const matches = nodes2.filter((node3) => node3.aid.endsWith(field3.automationIdSuffix) && node3.type === field3.controlType && node3.w > 0 && node3.h > 0 && node3.on);
   if (matches.length !== 1) return null;
   const node2 = matches[0];
-  return (field2.valueKind === "boolean" ? typeof node2.checked === "boolean" : typeof node2.val === "string") ? node2 : null;
+  return (field3.valueKind === "boolean" ? typeof node2.checked === "boolean" : typeof node2.val === "string") ? node2 : null;
 }
-function receiptEditableValues(nodes, policy3) {
+function receiptEditableValues(nodes2, policy3) {
   const values3 = {};
-  for (const [name2, field2] of Object.entries(policy3.controls.editableFields)) {
-    const node2 = receiptReadableFieldNode(nodes, field2);
+  for (const [name2, field3] of Object.entries(policy3.controls.editableFields)) {
+    const node2 = receiptReadableFieldNode(nodes2, field3);
     if (!node2) return { complete: false, values: null };
-    if (field2.valueKind === "boolean") {
+    if (field3.valueKind === "boolean") {
       if (typeof node2.checked !== "boolean") return { complete: false, values: null };
       values3[name2] = node2.checked;
       continue;
     }
     if (typeof node2.val !== "string") return { complete: false, values: null };
     let value = node2.val;
-    if (field2.valueKind === "date") {
+    if (field3.valueKind === "date") {
       const match = /^(?<day>\d{2})\.(?<month>\d{2})\.(?<year>\d{4})$/u.exec(value.trim());
       if (match?.groups) value = `${match.groups.year}-${match.groups.month}-${match.groups.day}`;
       else value = value.trim();
-    } else if (field2.valueKind === "vat-rate") {
+    } else if (field3.valueKind === "vat-rate") {
       const rate = receiptVatRate(value);
       if (rate === null) return { complete: false, values: null };
       value = rate;
@@ -30942,8 +31404,8 @@ function sameReceiptRows(before, after) {
   }
   return remaining.length === 0;
 }
-function exactDetailClose(nodes, policy3) {
-  return nodes.filter((node2) => node2.type === "Button" && node2.aid.endsWith(policy3.controls.detailClose.automationIdSuffix) && node2.name === policy3.controls.detailClose.expectedName && node2.w > 0 && node2.h > 0 && node2.on);
+function exactDetailClose(nodes2, policy3) {
+  return nodes2.filter((node2) => node2.type === "Button" && node2.aid.endsWith(policy3.controls.detailClose.automationIdSuffix) && node2.name === policy3.controls.detailClose.expectedName && node2.w > 0 && node2.h > 0 && node2.on);
 }
 function detailIdentityMatches(values3, row, policy3) {
   return Boolean(values3 && values3.title === receiptDetailTitle(row, policy3) && (!row.documentNumber || values3.documentNumber === row.documentNumber));
@@ -31084,8 +31546,8 @@ var init_qt_native_receipts = __esm({
 });
 
 // src/qt-native-receipt-link-projection.ts
-function exactLinkControl(nodes, suffix, name2) {
-  const matches = nodes.filter((node2) => node2.aid.endsWith(suffix) && node2.w > 0 && node2.h > 0 && node2.on && (name2 === void 0 || node2.name === name2));
+function exactLinkControl(nodes2, suffix, name2) {
+  const matches = nodes2.filter((node2) => node2.aid.endsWith(suffix) && node2.w > 0 && node2.h > 0 && node2.on && (name2 === void 0 || node2.name === name2));
   if (matches.length !== 1) throw new ReceiptLinkError("The exact catalogue-bound link control is not unique and enabled.", "stale");
   return matches[0];
 }
@@ -31128,8 +31590,8 @@ function linkTimestampTransition(before, after, item3, policy3, commitStartedMs)
   const oldStamp = receiptModifiedTimestamp(before, previous, policy3), newStamp = receiptModifiedTimestamp(after, next, policy3);
   if (!oldStamp || !newStamp || oldStamp.value === newStamp.value || newStamp.time < oldStamp.time || newStamp.time < commitStartedMs - 1e3 || newStamp.time > Date.now() + 1e3) return null;
   const restored = { ...next, cells: next.cells.map((cell, index) => index === oldStamp.column ? { ...cell, name: oldStamp.value } : cell) };
-  const normalized4 = { ...after.list, rows: after.list.rows.map((row) => row === next ? restored : row) };
-  if (linkListIdentity(normalized4, policy3) !== linkListIdentity(before.list, policy3)) return null;
+  const normalized6 = { ...after.list, rows: after.list.rows.map((row) => row === next ? restored : row) };
+  if (linkListIdentity(normalized6, policy3) !== linkListIdentity(before.list, policy3)) return null;
   const oldKey = linkRowIdentity(previous, policy3), newKey = linkRowIdentity(next, policy3);
   const rekey = (states) => {
     if (states.get(oldKey)?.length !== 1 || states.has(newKey)) return null;
@@ -31145,7 +31607,7 @@ function resolveLinkRow(mode2, item3) {
   if (matches.length !== 1) throw new ReceiptLinkError("The exact receipt title/document/content selector is missing or ambiguous.", matches.length ? "ambiguous" : "stale");
   return matches[0];
 }
-function projectLinkMode(snapshot2, policy3, target2) {
+function projectLinkMode(snapshot2, policy3, target3) {
   if (!snapshot2.windowEnabled || snapshot2.modalBlocked || snapshot2.stats.truncated)
     throw new ReceiptLinkError("The bound receipt link window is obstructed or incomplete.", "window-obstructed");
   const state = receiptState(snapshot2.nodes, snapshot2.hwnd, policy3);
@@ -31160,7 +31622,7 @@ function projectLinkMode(snapshot2, policy3, target2) {
   if (!Number.isSafeInteger(footerCount) || footerCount < 0 || footerCount > list.count)
     throw new ReceiptLinkError("The receipt link footer count exceeds the complete list.", "profile-contract");
   const footer = exactLinkControl(snapshot2.nodes, link2.footerTextAutomationIdSuffix);
-  const expectedFooter = `${footerCount === 1 ? "Beleg" : "Belege"} mit "${target2}" verknüpft`;
+  const expectedFooter = `${footerCount === 1 ? "Beleg" : "Belege"} mit "${target3}" verknüpft`;
   if (footer.name.normalize("NFC") !== expectedFooter.normalize("NFC"))
     throw new ReceiptLinkError("The receipt link footer differs from the acknowledged target and count.", "stale");
   const states = /* @__PURE__ */ new Map();
@@ -31225,12 +31687,12 @@ var init_qt_native_receipt_link_projection = __esm({
 
 // src/qt-native-receipt-link-dialog.ts
 import { setTimeout as delay3 } from "node:timers/promises";
-function receiptLinkDialogFingerprint(title, nodes) {
-  const observed = [...new Set(nodes.filter((node2) => ["Button", "Pane"].includes(node2.type) && node2.name).map((node2) => normalized2(node2.name)))];
-  const canonical = (name2) => SSE_DIALOG_BUTTONS.find((button) => button.toLowerCase() === name2.toLowerCase());
-  const buttons = nodes.filter((node2) => ["Button", "Pane"].includes(node2.type) && canonical(node2.name)).map((node2) => `${canonical(node2.name)}=${node2.on ? 1 : 0}`);
-  const unsupported = observed.filter((name2) => !canonical(name2));
-  const texts = [...new Set(nodes.filter((node2) => ["Text", "TreeItem"].includes(node2.type) && node2.name).map((node2) => normalized2(node2.name)).filter(Boolean))];
+function receiptLinkDialogFingerprint(title, nodes2) {
+  const observed = [...new Set(nodes2.filter((node2) => ["Button", "Pane"].includes(node2.type) && node2.name).map((node2) => normalized2(node2.name)))];
+  const canonical4 = (name2) => SSE_DIALOG_BUTTONS.find((button) => button.toLowerCase() === name2.toLowerCase());
+  const buttons = nodes2.filter((node2) => ["Button", "Pane"].includes(node2.type) && canonical4(node2.name)).map((node2) => `${canonical4(node2.name)}=${node2.on ? 1 : 0}`);
+  const unsupported = observed.filter((name2) => !canonical4(name2));
+  const texts = [...new Set(nodes2.filter((node2) => ["Text", "TreeItem"].includes(node2.type) && node2.name).map((node2) => normalized2(node2.name)).filter(Boolean))];
   return textSha256([normalized2(title), sorted(buttons).join("|"), sorted(unsupported).join("|"), sorted(texts).join("|")].join("\0"));
 }
 async function cancelKnownReceiptLinkTransfer(client, policy3, waitMs, budget, press, measured, signal) {
@@ -31280,21 +31742,21 @@ var init_qt_native_receipt_link_dialog = __esm({
     init_qt_native_projections();
     init_qt_native_snapshot();
     init_qt_native_receipt_link_projection();
-    normalized2 = (text5) => text5.replace(/[\s\u0085]+/gu, " ").trim();
+    normalized2 = (text7) => text7.replace(/[\s\u0085]+/gu, " ").trim();
     sorted = (values3) => [...values3].sort((left, right) => left.localeCompare(right, "de", { sensitivity: "accent" }));
   }
 });
 
 // src/qt-native-warning.ts
-function warningContent(dialog2, nodes) {
-  const warnings = [...new Set(nodes.filter((node2) => node2.type === "TreeItem").map((node2) => normalized3(node2.name)).filter(Boolean))];
+function warningContent(dialog2, nodes2) {
+  const warnings = [...new Set(nodes2.filter((node2) => node2.type === "TreeItem").map((node2) => normalized3(node2.name)).filter(Boolean))];
   const actions = /* @__PURE__ */ new Set();
-  for (const node2 of nodes) {
+  for (const node2 of nodes2) {
     if (!node2.on || node2.type !== "Button" && node2.type !== "Pane") continue;
     const name2 = SSE_DIALOG_BUTTONS.find((label2) => psEquals(label2, node2.name));
     if (name2) actions.add(name2);
   }
-  if (!warnings.length || !actions.size || nodes.some((node2) => node2.type === "Window"))
+  if (!warnings.length || !actions.size || nodes2.some((node2) => node2.type === "Window"))
     throw new QtNativeTransportError("Die Warnungstitel oder Aktionen sind nicht eindeutig lesbar.", "dialog-unreadable");
   return {
     ok: true,
@@ -31302,7 +31764,7 @@ function warningContent(dialog2, nodes) {
     hwnd: dialog2.hwnd,
     pid: dialog2.pid,
     title: dialog2.title,
-    fingerprint: receiptLinkDialogFingerprint(dialog2.title, nodes),
+    fingerprint: receiptLinkDialogFingerprint(dialog2.title, nodes2),
     warnings,
     actions: [...actions],
     leseweg: "qt-title-actions",
@@ -31356,8 +31818,8 @@ async function tryQtNativeWarning(args, dependencies, budget, signal, profile, m
     const snapshot2 = await readQtNativeSnapshot(client, dialog2 ? { toolTitle: dialog2.title, maxNodes: 1200, withValues: false } : { hwnd: main2.hwnd, aidSuffixes: [".MainToolBar"], withValues: false }, read.budget(), signal);
     read.nativeDurationMs += snapshot2.nativeDurationMs;
     read.budget();
-    const target2 = dialog2 ?? main2;
-    if (snapshot2.hwnd !== target2.hwnd || snapshot2.root?.name !== target2.title)
+    const target3 = dialog2 ?? main2;
+    if (snapshot2.hwnd !== target3.hwnd || snapshot2.root?.name !== target3.title)
       throw new QtNativeTransportError("Das Fenster hat sich während der Prüfung geändert.", "stale-window");
     if (snapshot2.stats.truncated || !snapshot2.windowEnabled || snapshot2.modalBlocked || snapshot2.activeModalHwnd !== 0 && (!dialog2 || snapshot2.activeModalHwnd !== dialog2.hwnd))
       throw new QtNativeTransportError("Der gebundene Fensterzustand ist unvollständig oder blockiert.", "dialog-unreadable");
@@ -31407,35 +31869,694 @@ var init_qt_native_warning = __esm({
     init_qt_native_receipt_link_dialog();
     init_qt_native_snapshot();
     warningTitle = (title) => /^Die Prüfung hat ergeben/iu.test(title);
-    normalized3 = (text5) => text5.replace(/[\s\u0085]+/gu, " ").trim();
+    normalized3 = (text7) => text7.replace(/[\s\u0085]+/gu, " ").trim();
   }
 });
 
-// src/qt-native-dialog-answer.ts
-async function tryQtNativeDialogAnswer(args, dependencies, budget, signal, profile) {
-  if (profile.status !== "supported" || profile.operationAccess !== "full" || profile.id !== "2025" || args.button !== "Jetzt ignorieren" || !Number.isSafeInteger(args.hwnd) || Object.keys(args).some((key) => !["hwnd", "fingerprint", "bodyFingerprint", "button", "waitMs"].includes(key)) || ![args.fingerprint, args.bodyFingerprint].every((value) => typeof value === "string" && /^[a-f0-9]{64}$/iu.test(value)) || args.waitMs !== void 0 && (!Number.isInteger(args.waitMs) || Number(args.waitMs) < 200 || Number(args.waitMs) > 1e4)) return void 0;
-  return tryQtNativeWarning(args, dependencies, budget, signal, profile, "answer");
+// src/qt-native-menu-session.ts
+import { setTimeout as delay4 } from "node:timers/promises";
+function requireMenu(value, kind, message) {
+  if (!value) throw new QtNativeTransportError(message, kind);
 }
-async function tryQtNativeDialogList(args, dependencies, budget, signal, profile) {
-  if (Object.keys(args).some((key) => key !== "pid")) return void 0;
-  return tryQtNativeWarning(args, dependencies, budget, signal, profile, "list");
-}
-var init_qt_native_dialog_answer = __esm({
-  "src/qt-native-dialog-answer.ts"() {
+var id, rid, name, item, menu, snapshot, MenuSession;
+var init_qt_native_menu_session = __esm({
+  "src/qt-native-menu-session.ts"() {
     "use strict";
-    init_qt_native_warning();
+    init_zod();
+    init_qt_native_client();
+    init_qt_native_projections();
+    id = external_exports.number().int().positive().safe();
+    rid = external_exports.string().regex(/^42\.-?\d+\.4\.-?\d+$/u);
+    name = external_exports.string().min(1).max(16384);
+    item = external_exports.object({ name, rid, on: external_exports.boolean(), commandId: id.optional() });
+    menu = item.extend({ barId: id, actionId: id, menuId: id, x: external_exports.number().int() });
+    snapshot = external_exports.object({
+      ok: external_exports.literal(true),
+      controllerBound: external_exports.literal(true),
+      mutationAttempted: external_exports.literal(false),
+      menuProtocol: external_exports.literal(1),
+      foregroundReady: external_exports.boolean(),
+      menus: external_exports.array(menu).min(1).max(64),
+      activeRid: external_exports.string(),
+      popupHwnd: external_exports.number().int().nonnegative().safe(),
+      popupCount: external_exports.number().int().min(0).max(32),
+      entries: external_exports.array(item).max(599).optional()
+    });
+    MenuSession = class {
+      constructor(read, title, inputTick) {
+        this.read = read;
+        const binding = read.client.binding;
+        this.context = {
+          expectedRootHwnd: binding.hwnd,
+          expectedPid: binding.pid,
+          expectedWindowTitle: title,
+          expectedInputTick: binding.desktop ? null : inputTick
+        };
+      }
+      read;
+      menus;
+      context;
+      cleanupRequired = false;
+      async observe(target3, all = false) {
+        const { client, budget, signal } = this.read;
+        const reply = await client.request("menu_state", {
+          ...this.context,
+          ...this.menus && { expectedMenus: this.menus },
+          ...target3 && { rid: target3.rid, all }
+        }, budget(), signal);
+        this.read.nativeDurationMs += reply.durationMs;
+        const result = reply.result;
+        if (!result.ok || result.outcomeUnknown === true) throw new QtNativeTransportError(
+          String(result.error ?? "Menüzustand unbestätigt."),
+          String(result.code ?? "native-contract"),
+          result.outcomeUnknown === true
+        );
+        const parsed = snapshot.safeParse(result);
+        requireMenu(parsed.success, "native-contract", "Unvollständiger nativer Menüzustand.");
+        const state = parsed.data;
+        const { menus, activeRid, popupCount, popupHwnd, entries } = state;
+        requireMenu(new Set(menus.map((m) => m.barId)).size === 1 && new Set(menus.map((m) => m.rid)).size === menus.length && new Set(menus.map((m) => m.menuId)).size === menus.length && new Set(menus.map((m) => m.actionId)).size === menus.length && (activeRid ? popupCount > 0 && popupCount <= 2 && popupHwnd > 0 && popupHwnd !== this.read.client.binding.hwnd && menus.some((m) => m.rid === activeRid) : popupCount === 0 && popupHwnd === 0), "native-contract", "Menüleiste oder Popup ist nicht eindeutig gebunden.");
+        requireMenu(!this.menus || JSON.stringify(menus) === JSON.stringify(this.menus), "stale", "Menüleiste wurde ersetzt.");
+        if (entries) requireMenu(
+          target3?.rid === activeRid && entries.length < (all ? 400 : 600) && entries.every((entry2) => entry2.rid.startsWith(`42.${popupHwnd | 0}.4.`)) && new Set(entries.map((entry2) => entry2.rid)).size === entries.length,
+          "native-contract",
+          "Einträge gehören nicht eindeutig zum offenen Popup."
+        );
+        this.menus ??= menus;
+        return state;
+      }
+      async trigger(target3, state, entry2, expectedDirty) {
+        await this.change("menu_trigger", target3, state.popupHwnd, { entry: entry2, expectedDirty });
+      }
+      async change(operation, target3, hwnd4, command) {
+        const { client, budget, signal } = this.read;
+        const reply = await client.requestAcknowledged(operation, {
+          ...this.context,
+          expectedMenus: this.menus,
+          rid: target3.rid,
+          expectedPopupHwnd: hwnd4,
+          ...command
+        }, budget(), signal);
+        this.read.nativeDurationMs += reply.durationMs;
+        const result = reply.result;
+        this.read.actionStarted ||= result.mutationAttempted === true;
+        if (!result.ok) throw new QtNativeTransportError(String(result.error), String(result.code), result.outcomeUnknown === true);
+        const confirmed = command && item.safeParse(result.entry);
+        if (confirmed && (!confirmed.success || JSON.stringify(confirmed.data) !== JSON.stringify(command.entry)))
+          throw new QtNativeTransportError("Die Aktion ist nicht an den Menüeintrag gebunden.", "native-contract", true);
+        if (!reply.receiptAcknowledged || result.mutationAttempted !== true || result.controllerBound !== true || result.menuProtocol !== 1 || result.action !== operation || result.rid !== target3.rid || result.menuId !== target3.menuId)
+          throw new QtNativeTransportError("Die einmalige Menüaktion ist nicht bestätigt.", "native-contract", true);
+      }
+      async close(target3, before) {
+        requireMenu(
+          before.activeRid === target3.rid && before.popupHwnd > 0,
+          "stale",
+          "Kein eindeutig gebundenes Popup zum Schließen."
+        );
+        await this.change("menu_close", target3, before.popupHwnd);
+        return this.observeClosure(performance.now() + 500, before);
+      }
+      /** After trigger only a transient native shadow may delay observation.
+       * An explicit close can also wait for the same popup to disappear. */
+      async observeClosure(end2, before) {
+        do {
+          try {
+            const after = await this.observe();
+            if (!before || !after.popupCount || performance.now() >= end2 || after.popupHwnd !== before.popupHwnd || after.activeRid !== before.activeRid) return after;
+          } catch (error62) {
+            if (!(error62 instanceof QtNativeTransportError && error62.kind === "menu-transition" && !error62.outcomeUnknown) || performance.now() >= end2) throw error62;
+          }
+          await delay4(Math.min(25, this.read.budget()), void 0, { signal: this.read.signal });
+        } while (true);
+      }
+      async opened(target3, all) {
+        const end2 = performance.now() + 700;
+        do {
+          try {
+            const after = await this.observe(target3, all);
+            if (after.popupCount) {
+              requireMenu(
+                after.foregroundReady && after.activeRid === target3.rid && after.entries?.length,
+                "postcondition-failed",
+                "Das geöffnete Menü ist nicht vollständig lesbar."
+              );
+              return { after, entries: after.entries };
+            }
+          } catch (error62) {
+            if (!(error62 instanceof QtNativeTransportError && error62.kind === "menu-transition")) throw error62;
+          }
+          await delay4(Math.min(25, this.read.budget()), void 0, { signal: this.read.signal });
+        } while (performance.now() < end2);
+        throw new QtNativeTransportError("Das Menü wurde nicht als geöffnet bestätigt.", "postcondition-failed");
+      }
+      async entries(target3, all, existing) {
+        requireMenu(target3.on && !transmissionName(target3.name), "blocked", "Dieses Hauptmenü darf nicht geöffnet werden.");
+        if (existing) {
+          const current3 = await this.opened(target3, all);
+          requireMenu(current3.after.popupHwnd === existing.popupHwnd, "stale", "Das offene Menü wurde ersetzt.");
+          return current3;
+        }
+        requireMenu(this.read.budget() > 1250, "timeout", "Zu wenig Zeit für Öffnung, Prüfung und sicheres Schließen.");
+        try {
+          await this.change("menu_open", target3, 0);
+        } catch (error62) {
+          this.cleanupRequired = error62 instanceof QtNativeTransportError && error62.outcomeUnknown;
+          throw error62;
+        }
+        this.cleanupRequired = true;
+        let current2;
+        try {
+          current2 = await this.opened(target3, all);
+        } catch (error62) {
+          const live = await this.observe();
+          if (live.activeRid === target3.rid) this.cleanupRequired = (await this.close(target3, live)).popupCount !== 0;
+          throw error62;
+        }
+        if (all) {
+          const after = await this.close(target3, current2.after);
+          requireMenu(!after.popupCount, "postcondition-failed", "Das Menü-Popup ist nach dem Schließen noch sichtbar.");
+        }
+        this.cleanupRequired = false;
+        return current2;
+      }
+    };
+  }
+});
+
+// src/qt-native-ustva-case.ts
+import { performance as performance12 } from "node:perf_hooks";
+import { win32 as win323 } from "node:path";
+function matchesCaseTitle(title, expected, exactLaunch) {
+  const observed = /[a-z]:\\.*$/iu.exec(title.replaceAll("/", "\\"))?.[0].toLowerCase();
+  const path3 = expected.replaceAll("/", "\\").toLowerCase();
+  if (!observed || /wiederhergestellt|recovered/iu.test(title)) return false;
+  if (observed === path3) return true;
+  const parts = observed.split(/\.{3}|…/u);
+  return exactLaunch && parts.length === 2 && path3.startsWith(parts[0]) && path3.endsWith(parts[1]) && parts[1].endsWith("\\" + win323.basename(path3)) && parts[0].length + parts[1].length <= path3.length;
+}
+async function verifyQtCaseBinding(client, args, timeoutMs, signal, profile) {
+  const started = performance12.now();
+  if (args.hwnd !== void 0 && args.hwnd !== client.binding.hwnd || args.pid !== void 0 && args.pid !== client.binding.pid) {
+    throw new QtNativeTransportError("Die angeforderte Instanz stimmt nicht mit der Qt-Sitzung überein.", "stale-window");
+  }
+  const path3 = args.expectedCasePath, hash5 = args.expectedCaseHash;
+  if (path3 !== void 0 || hash5 !== void 0 || args.expectedCaseRef !== void 0) {
+    if (typeof path3 !== "string" || !win323.isAbsolute(path3) || !isProfileCaseFileName(path3, profile, false) || typeof hash5 !== "string" || !/^[a-f0-9]{64}$/iu.test(hash5)) {
+      throw new QtNativeTransportError("Die Bindung an Falldatei und Disk-Hash ist unvollständig.", "bad-args");
+    }
+    const diskHash = await readCaseFileSha256(path3, profile, { timeoutMs, ...signal ? { signal } : {} }).catch(() => void 0);
+    if (diskHash !== hash5.toUpperCase()) {
+      throw new QtNativeTransportError(
+        "Der aktuelle Disk-Hash der Falldatei ist nicht bestätigt.",
+        signal?.aborted ? "aborted" : performance12.now() - started >= timeoutMs ? "timeout" : "case-mismatch"
+      );
+    }
+  }
+  const remaining = Math.floor(timeoutMs - (performance12.now() - started));
+  if (remaining < 1) throw new QtNativeTransportError("Zeitbudget für Fallbindung erschöpft.", "timeout");
+  const measured = await client.request("window_context", { fieldContext: true, expectedCasePath: path3 }, remaining, signal);
+  const context = fieldContext.safeParse(measured.result);
+  if (!context.success || context.data.windows.filter((w) => w.pid === client.binding.pid && w.hwnd === client.binding.hwnd).length !== 1 || args.hwnd === void 0 && args.pid === void 0 && (!context.data.unique || context.data.windows.length !== 1)) {
+    throw new QtNativeTransportError("Das aktuelle Qt-Hauptfenster ist nicht eindeutig gebunden.", "stale-window");
+  }
+  const { title, inputTick, exactLaunchCase, windowCaseMatch } = context.data;
+  if (typeof path3 === "string" && (windowCaseMatch === false || !matchesCaseTitle(title, path3, windowCaseMatch === true || exactLaunchCase))) {
+    throw new QtNativeTransportError("Der offene Steuerfall stimmt nicht mit der Dateibindung überein.", "case-mismatch");
+  }
+  const currentCase = typeof path3 === "string" && (windowCaseMatch === true || matchesCaseTitle(title, path3, false));
+  return { title, inputTick, currentCase, nativeDurationMs: measured.durationMs };
+}
+var fieldContext;
+var init_qt_native_ustva_case = __esm({
+  "src/qt-native-ustva-case.ts"() {
+    "use strict";
+    init_zod();
+    init_case_file();
+    init_qt_native_client();
+    fieldContext = external_exports.object({
+      ok: external_exports.literal(true),
+      boundMain: external_exports.literal(true),
+      unique: external_exports.boolean(),
+      windows: external_exports.array(external_exports.object({ pid: external_exports.number().int().positive(), hwnd: external_exports.number().int().positive() })).min(1).max(64),
+      title: external_exports.string().min(1).max(4094),
+      inputTick: external_exports.number().int().min(0).max(4294967295),
+      exactLaunchCase: external_exports.boolean(),
+      windowCaseMatch: external_exports.boolean().nullable()
+    });
+  }
+});
+
+// src/qt-native-csv-export.ts
+import { existsSync as existsSync10, readdirSync as readdirSync3 } from "node:fs";
+import { setTimeout as delay5 } from "node:timers/promises";
+function psInt(value) {
+  const floor = Math.floor(value), fraction = value - floor;
+  return fraction > 0.5 || fraction === 0.5 && floor % 2 !== 0 ? floor + 1 : floor;
+}
+function csvExportDescriptor(window, nodes2) {
+  return csvExportProbe(window, nodes2)?.dialog;
+}
+function csvExportProbe(window, nodes2) {
+  if (!isCsvExportTitle(window.title) || !/^Qt/u.test(window.class) || window.minimized || window.w <= 400 || window.w > 850 || window.h <= 250 || window.h > 650) return void 0;
+  const hits = [];
+  for (const [rx, ry] of [[0.3, 0.53], [0.9, 0.91]]) {
+    const px = psInt(window.x + window.w * rx), py = psInt(window.y + window.h * ry);
+    const at = nodes2.filter((node2) => node2.type === "Button" && node2.w > 0 && node2.h > 0 && px >= node2.x && py >= node2.y && px < node2.x + node2.w && py < node2.y + node2.h);
+    if (at.length !== 1 || !canonical(at[0].name)) return void 0;
+    hits.push(at[0]);
+  }
+  const names = hits.map((node2) => canonical(node2.name));
+  if (new Set(names).size !== 2 || !names.includes(CSV_EXPORT_BUTTON) || !names.includes(CLOSE_BUTTON)) return void 0;
+  const buttons = hits.map((node2, index) => ({
+    name: names[index],
+    enabled: node2.on,
+    rid: null,
+    type: "Button",
+    source: "qt-accessibility",
+    path: null,
+    x: node2.x,
+    y: node2.y,
+    w: node2.w,
+    h: node2.h
+  }));
+  const decisions = buttons.map((button) => `${button.name}=${button.enabled ? 1 : 0}`).sort((left, right) => left.localeCompare(right, "de", { sensitivity: "accent" }));
+  const dialog2 = {
+    hwnd: window.hwnd,
+    pid: window.pid,
+    cls: window.class,
+    title: window.title,
+    kind: "qt-dialog",
+    buttons,
+    texts: [],
+    fingerprint: textSha256([normalized4(window.title), decisions.join("|"), "", ""].join("\0"))
+  };
+  return { dialog: dialog2, nodes: hits };
+}
+function existingCsvCount(dir) {
+  if (typeof dir !== "string" || !existsSync10(dir)) return 0;
+  return readdirSync3(dir, { withFileTypes: true }).filter((entry2) => entry2.isFile() && /\.csv$/iu.test(entry2.name)).length;
+}
+async function tryQtNativeCsvExport(args, dependencies, budget, signal, profile) {
+  if (profile.status !== "supported" || profile.operationAccess !== "full" || Object.keys(args).some((key) => key !== "dir" && key !== "hwnd")) return void 0;
+  const started = performance.now();
+  let read, session;
+  let triggered = false, dialogShown = false;
+  try {
+    const client = dependencies.qtNativeClient ?? await dependencies.qtNativeClientFor(args, budget, signal);
+    if (!client.extensionsAvailable?.csvExport) return void 0;
+    read = new PageRead(client, profile, budget - (performance.now() - started), signal);
+    const context = await verifyQtCaseBinding(client, args, read.budget(), signal, profile);
+    read.nativeDurationMs += context.nativeDurationMs;
+    const { binding } = client;
+    const windowsBefore = await readProcessWindowInventory(client, read.budget(), signal);
+    read.nativeDurationMs += windowsBefore.durationMs;
+    const others = windowsBefore.windows.filter((window2) => window2.hwnd !== binding.hwnd);
+    if (!windowsBefore.windows.some((window2) => window2.hwnd === binding.hwnd && !window2.minimized && !window2.hung) || windowsBefore.windows.some((window2) => window2.pid !== binding.pid || window2.hung) || others.some((window2) => window2.title !== TIPS_TITLE && window2.title !== WERTE_INFO_TITLE) || windowsBefore.untitledWindows.some((window2) => !isSystemOverlay(window2))) return void 0;
+    const filesBefore = existingCsvCount(args.dir);
+    session = new MenuSession(read, context.title, context.inputTick);
+    let before;
+    try {
+      before = await session.observe();
+    } catch (error62) {
+      if (error62 instanceof QtNativeTransportError && !error62.outcomeUnknown && (error62.kind === "menu-unsupported" || error62.kind === "UNSUPPORTED_OPERATION")) return void 0;
+      throw error62;
+    }
+    const menus = before.menus.filter((menu3) => menu3.name === "Datei");
+    if (!before.foregroundReady || before.popupCount || menus.length !== 1 || !menus[0].on) return void 0;
+    const { own: own2 } = splitWindowScope((await read.snapshot()).nodes);
+    const dirty = findContainerNode(own2, ".MainToolBar.tb_sichern", "Button")?.on;
+    if (typeof dirty !== "boolean") return void 0;
+    if (read.budget() <= OPEN_WAIT_MS + 2500) return void 0;
+    const menu2 = menus[0];
+    const { after, entries } = await session.entries(menu2, false);
+    session.cleanupRequired = true;
+    const matches = entries.filter((entry2) => entry2.name === CSV_EXPORT_LABEL);
+    if (matches.length !== 1 || !matches[0].on || !matches[0].commandId) {
+      const closed = await session.close(menu2, after);
+      session.cleanupRequired = closed.popupCount !== 0;
+      requireMenu(matches.length, "not-found", `Menueeintrag '${CSV_EXPORT_LABEL}' nicht gefunden.`);
+      requireMenu(matches.length === 1, "ambiguous", "CSV-Exporteintrag ist nicht eindeutig. Nichts angeklickt.");
+      requireMenu(false, "precondition-failed", "CSV-Exporteintrag ist nicht eindeutig identifiziert und aktiv.");
+    }
+    triggered = true;
+    await session.trigger(menu2, after, matches[0], dirty);
+    const until = performance.now() + OPEN_WAIT_MS;
+    let popupClosed = false;
+    let dialog2;
+    let window;
+    for (; ; ) {
+      const inventory2 = await readProcessWindowInventory(client, read.budget(), signal);
+      read.nativeDurationMs += inventory2.durationMs;
+      const listed2 = [...inventory2.windows, ...inventory2.untitledWindows];
+      popupClosed = listed2.length === inventory2.visibleWindowCount && listed2.every((entry2) => !/Popup|Shadow/iu.test(entry2.class));
+      const exports = inventory2.windows.filter((candidate) => isCsvExportTitle(candidate.title));
+      requireMenu(exports.length <= 1, "ambiguous", "Exporteintrag fuehrte nicht zu genau einem CSV-Exportdialog.");
+      window = exports[0];
+      if (popupClosed && window && window.pid === binding.pid && window.hwnd !== binding.hwnd) {
+        try {
+          const snapshot2 = await readQtNativeSnapshot(client, { toolTitle: window.title, maxNodes: 1200 }, read.budget(), signal);
+          read.nativeDurationMs += snapshot2.nativeDurationMs;
+          if (snapshot2.hwnd === window.hwnd && snapshot2.windowEnabled && !snapshot2.stats.truncated)
+            dialog2 = csvExportDescriptor(window, snapshot2.nodes);
+        } catch (error62) {
+          if (!(error62 instanceof QtNativeTransportError) || error62.outcomeUnknown) throw error62;
+        }
+        if (dialog2) break;
+      }
+      if (performance.now() >= until) break;
+      await delay5(Math.min(40, Math.max(1, until - performance.now())), void 0, { signal });
+    }
+    session.cleanupRequired = !popupClosed;
+    if (!dialog2) {
+      dialogShown = !!window && popupClosed;
+      throw new QtNativeTransportError(window ? "CSV-Exportfenster wurde geoeffnet, ist aber nicht sicher als fingerprintgebundener Dialog lesbar." : "Exporteintrag fuehrte nicht zu genau einem CSV-Exportdialog.", window ? "dialog-unreadable" : "postcondition-failed", !window);
+    }
+    return {
+      ok: true,
+      ausgeloest: CSV_EXPORT_LABEL,
+      invokeReportedError: null,
+      dialog: dialog2,
+      offeneDialoge: 1,
+      dateienVorher: filesBefore,
+      hinweis: "Der Exportdialog ist direkt fingerprintgebunden zurueckgegeben. Dessen Export-Schalter bewusst mit sse_dialog_answer beantworten; den danach gemeldeten Ordnerdialog separat behandeln.",
+      method: "qt-action-trigger",
+      physicalInputUsed: false,
+      backend: "qt",
+      nativeDurationMs: read.nativeDurationMs
+    };
+  } catch (error62) {
+    const known = error62 instanceof QtNativeTransportError;
+    const attempted = read?.actionStarted === true || error62 instanceof QtNativeAcknowledgmentError && error62.mutationResult.mutationAttempted === true;
+    const unknown2 = !dialogShown && (known && error62.outcomeUnknown || triggered || session?.cleanupRequired === true);
+    return {
+      ok: false,
+      backend: "qt",
+      nativeDurationMs: read?.nativeDurationMs ?? 0,
+      kind: signal?.aborted ? "aborted" : known ? error62.kind : "native-contract",
+      error: known ? error62.message : "Der native CSV-Export konnte nicht bestätigt werden.",
+      outcomeUnknown: unknown2,
+      reconciliationRequired: unknown2,
+      retryable: false,
+      ...(unknown2 || dialogShown) && { cleanupRequired: true },
+      ...attempted || !unknown2 ? { mutationStarted: attempted, mutationAttempted: attempted } : {},
+      resultingState: unknown2 ? "unknown" : dialogShown ? "dialog-open" : "unchanged"
+    };
+  }
+}
+var CSV_EXPORT_LABEL, CSV_EXPORT_BUTTON, CLOSE_BUTTON, OPEN_WAIT_MS, isCsvExportTitle, normalized4, canonical, listed, settled;
+var init_qt_native_csv_export = __esm({
+  "src/qt-native-csv-export.ts"() {
+    "use strict";
+    init_operation_schema_primitives();
+    init_qt_native_client();
+    init_qt_native_extra_common();
+    init_qt_native_menu_session();
+    init_qt_native_projections();
+    init_qt_native_snapshot();
+    init_qt_native_ustva_case();
+    CSV_EXPORT_LABEL = "Export für das Finanzamt (CSV-Dateien)";
+    CSV_EXPORT_BUTTON = "Klicken Sie hier, um Ihre Daten zu exportieren";
+    CLOSE_BUTTON = "Schließen";
+    OPEN_WAIT_MS = 3e3;
+    isCsvExportTitle = (title) => /^Export für das Finanzamt \(.*\.csv\).*$/isu.test(title);
+    normalized4 = (text7) => text7.replace(/[\s\u0085]+/gu, " ").trim();
+    canonical = (name2) => SSE_DIALOG_BUTTONS.find((button) => button.toLowerCase() === name2.toLowerCase());
+    listed = (inventory2) => [...inventory2.windows, ...inventory2.untitledWindows];
+    settled = (inventory2, pid7) => listed(inventory2).length === inventory2.visibleWindowCount && listed(inventory2).every((window) => window.pid === pid7 && !window.hung && !/Popup|Shadow/iu.test(window.class)) && inventory2.untitledWindows.every(isSystemOverlay);
+  }
+});
+
+// src/qt-native-csv-export-list.ts
+function noticeDescriptor(window, nodes2) {
+  const actions = nodes2.filter((node2) => node2.name && ["Button", "Pane"].includes(node2.type) && canonical2(node2.name));
+  if (!actions.length || nodes2.some((node2) => node2.type === "Window")) return void 0;
+  const texts = [...new Set(nodes2.filter((node2) => ["Text", "TreeItem"].includes(node2.type) && node2.name).map((node2) => normalized5(node2.name)).filter(Boolean))];
+  return {
+    ...frame(window, window.title, "qt-dialog"),
+    buttons: actions.map((node2) => ({
+      name: canonical2(node2.name),
+      enabled: node2.on,
+      rid: node2.rid,
+      type: node2.type,
+      source: "qt-accessibility",
+      path: null
+    })),
+    texts,
+    fingerprint: receiptLinkDialogFingerprint(window.title, nodes2),
+    ...QT_READ
+  };
+}
+function exportScope(inventory2, client, bound, profile) {
+  const { windows, untitledWindows, visibleWindowCount, productWindowCount } = inventory2, { pid: pid7, hwnd: hwnd4 } = client.binding;
+  const all = [...windows, ...untitledWindows];
+  if (all.length !== visibleWindowCount || !bound && productWindowCount !== visibleWindowCount || new Set(all.map((window) => window.hwnd)).size !== all.length || all.some((window) => window.pid !== pid7 || window.hung) || untitledWindows.some((window) => !isSystemOverlay(window)) || windows.some((window) => window.title.length === 4095)) return void 0;
+  const main2 = windows.filter((window) => window.hwnd === hwnd4);
+  const exports = windows.filter((window) => isCsvExportTitle(window.title));
+  const notices = windows.filter((window) => window.title === CSV_EXPORT_SUCCESS_TITLE);
+  const dialogs = [...exports, ...notices];
+  if (main2.length !== 1 || exports.length !== 1 || notices.length > 1 || dialogs.includes(main2[0]) || dialogs.some((window) => window.minimized || window.w <= 0 || window.h <= 0 || !/^Qt\d+QWindow(?:Icon)?$/u.test(window.class)) || windows.some((window) => window !== main2[0] && !dialogs.includes(window) && auxiliaryWindowKind(window, profile) !== "steuer-tipps")) return void 0;
+  return { main: main2[0], exported: exports[0], notice: notices[0] };
+}
+async function tryQtNativeCsvExportDialogList(args, dependencies, budget, signal, profile) {
+  if (profile.status !== "supported" || profile.operationAccess !== "full" || Object.keys(args).some((key) => key !== "pid")) return void 0;
+  const started = performance.now();
+  const left = () => {
+    const value = Math.floor(budget - (performance.now() - started));
+    if (value < 1) throw new QtNativeTransportError("Zeitbudget für die Dialogliste abgelaufen.", "native-timeout");
+    return value;
+  };
+  let nativeDurationMs = 0;
+  try {
+    const client = dependencies.qtNativeClient ?? await dependencies.qtNativeClientFor({}, budget, signal);
+    if (args.pid !== void 0 && args.pid !== client.binding.pid) return void 0;
+    const inventory2 = async () => {
+      const read = await readProcessWindowInventory(client, left(), signal);
+      nativeDurationMs += read.durationMs;
+      return read;
+    };
+    const tree2 = async (window) => {
+      const snapshot2 = await readQtNativeSnapshot(client, { toolTitle: window.title, maxNodes: 1200 }, left(), signal);
+      nativeDurationMs += snapshot2.nativeDurationMs;
+      return snapshot2.hwnd === window.hwnd && !snapshot2.stats.truncated ? snapshot2 : void 0;
+    };
+    const before = await inventory2();
+    const scope = exportScope(before, client, args.pid !== void 0, profile);
+    if (!scope) return void 0;
+    const exportTree = await tree2(scope.exported);
+    const exported = exportTree && csvExportDescriptor(scope.exported, exportTree.nodes);
+    if (!exported) return void 0;
+    let notice;
+    if (scope.notice) {
+      const noticeTree = await tree2(scope.notice);
+      if (!noticeTree?.windowEnabled || noticeTree.modalBlocked || noticeTree.activeModalHwnd !== scope.notice.hwnd || exportTree.activeModalHwnd !== scope.notice.hwnd) return void 0;
+      notice = noticeDescriptor(scope.notice, noticeTree.nodes);
+      if (!notice) return void 0;
+    } else if (!exportTree.windowEnabled || exportTree.modalBlocked || exportTree.activeModalHwnd !== scope.exported.hwnd) return void 0;
+    if (!same2(before, await inventory2())) return void 0;
+    const described = new Map([
+      [scope.exported.hwnd, {
+        ...frame(scope.exported, scope.exported.title, "qt-dialog"),
+        buttons: exported.buttons,
+        texts: exported.texts,
+        fingerprint: exported.fingerprint,
+        ...QT_READ
+      }],
+      ...notice ? [[scope.notice.hwnd, notice]] : []
+    ]);
+    const listed2 = [...before.windows, ...before.untitledWindows.map((window) => ({ ...window, title: "" }))].sort((first, second) => second.w * second.h - first.w * first.h || first.order - second.order);
+    const windows = listed2.map((window) => described.get(window.hwnd) ?? { ...frame(window, window.title, window === scope.main ? "main" : window.title ? "tips" : "shadow"), ...UNREAD });
+    return {
+      ok: true,
+      count: windows.length,
+      dialogs: windows.filter((window) => window.kind === "qt-dialog"),
+      windows,
+      backend: "qt",
+      nativeDurationMs,
+      physicalInputUsed: false
+    };
+  } catch (error62) {
+    if (error62 instanceof QtNativeTransportError && !signal?.aborted) return void 0;
+    throw error62;
+  }
+}
+var CSV_EXPORT_SUCCESS_TITLE, normalized5, canonical2, QT_READ, UNREAD, frame, counted, same2;
+var init_qt_native_csv_export_list = __esm({
+  "src/qt-native-csv-export-list.ts"() {
+    "use strict";
+    init_operation_schema_primitives();
+    init_qt_native_client();
+    init_qt_native_csv_export();
+    init_qt_native_projections();
+    init_qt_native_receipt_link_dialog();
+    init_qt_native_snapshot();
+    CSV_EXPORT_SUCCESS_TITLE = "Export erfolgreich durchgeführt!";
+    normalized5 = (text7) => text7.replace(/[\s\u0085]+/gu, " ").trim();
+    canonical2 = (name2) => SSE_DIALOG_BUTTONS.find((button) => button.toLowerCase() === name2.toLowerCase());
+    QT_READ = {
+      recoveryPrompt: false,
+      requiresCaseBinding: false,
+      updatePrompt: false,
+      qtReadOk: true,
+      uiaReadOk: false,
+      uiaError: null,
+      msaaReadOk: false,
+      msaaError: null
+    };
+    UNREAD = {
+      buttons: [],
+      texts: [],
+      fingerprint: null,
+      recoveryPrompt: false,
+      requiresCaseBinding: false,
+      updatePrompt: false,
+      uiaReadOk: false,
+      uiaError: null,
+      msaaReadOk: false,
+      msaaError: null
+    };
+    frame = ({ hwnd: hwnd4, pid: pid7, class: cls, x, y, w, h, minimized }, title, kind) => ({ hwnd: hwnd4, pid: pid7, cls, title, kind, x, y, w, h, minimiert: minimized });
+    counted = (inventory2) => JSON.stringify([
+      inventory2.windows,
+      inventory2.untitledWindows,
+      inventory2.visibleWindowCount,
+      inventory2.productWindowCount
+    ]);
+    same2 = (left, right) => counted(left) === counted(right);
+  }
+});
+
+// src/qt-native-export-folder.ts
+import { readdirSync as readdirSync4, statSync as statSync5 } from "node:fs";
+import { win32 as win324 } from "node:path";
+import { setTimeout as delay6 } from "node:timers/promises";
+function emptyFolder(path3) {
+  try {
+    return statSync5(path3).isDirectory() && readdirSync4(path3).length === 0;
+  } catch {
+    return false;
+  }
+}
+async function tryQtNativeExportFolder(args, dependencies, budget, signal, profile) {
+  const waitMs = args.waitMs ?? 1800;
+  if (profile.status !== "supported" || profile.operationAccess !== "full" || Object.keys(args).some((key) => !ARGUMENTS.has(key)) || args.expectedDialogTitle !== EXPORT_FOLDER_TITLE || typeof args.expectedPath !== "string" || !Number.isInteger(waitMs) || Number(waitMs) < 200 || Number(waitMs) > 3e4) return void 0;
+  const path3 = win324.resolve(args.expectedPath);
+  if (!ENTERABLE.test(path3) || !emptyFolder(path3)) return void 0;
+  const started = performance.now();
+  const left = () => {
+    const value = Math.floor(budget - (performance.now() - started));
+    if (value < 1) throw new QtNativeTransportError("Zeitbudget für die Ordnerauswahl abgelaufen.", "native-timeout");
+    return value;
+  };
+  let client, nativeDurationMs = 0, entered = false, dispatched = false;
+  const inventory2 = async () => {
+    const read = await readProcessWindowInventory(client, left(), signal);
+    nativeDurationMs += read.durationMs;
+    return read;
+  };
+  try {
+    client = dependencies.qtNativeClient ?? await dependencies.qtNativeClientFor({}, budget, signal);
+    if (!client.extensionsAvailable.exportFolder) return void 0;
+    const { binding } = client;
+    const before = await inventory2();
+    const main2 = before.windows.find((window) => window.hwnd === binding.hwnd);
+    const dialogs = before.windows.filter((window) => window.title === EXPORT_FOLDER_TITLE);
+    const exports = before.windows.filter((window) => isCsvExportTitle(window.title));
+    const dialog2 = dialogs[0], requester = exports[0];
+    if (!main2 || main2.minimized || !dialog2 || !requester || dialogs.length !== 1 || exports.length !== 1 || dialog2.class !== "#32770" || dialog2.minimized || !settled(before, binding.pid) || before.windows.some((window) => ![main2, dialog2, requester].includes(window) && window.title !== TIPS_TITLE && window.title !== WERTE_INFO_TITLE) || left() < Number(waitMs) + 500) return void 0;
+    entered = true;
+    const reply = await client.requestAcknowledged("file_dialog_open", {
+      expectedTitle: EXPORT_FOLDER_TITLE,
+      expectedOwnerTitle: main2.title,
+      expectedOwnerHwnd: main2.hwnd,
+      expectedRequesterHwnd: requester.hwnd,
+      path: path3
+    }, left(), signal);
+    nativeDurationMs += reply.durationMs;
+    const { result } = reply;
+    if (result.ok !== true && result.mutationAttempted === false && result.outcomeUnknown === false) return void 0;
+    if (result.ok !== true) throw new QtNativeTransportError(
+      String(result.error ?? "Die Ordnerauswahl wurde abgelehnt."),
+      String(result.code ?? "native-action"),
+      result.mutationAttempted === true || result.outcomeUnknown === true
+    );
+    dispatched = true;
+    if (result.dialogHwnd !== dialog2.hwnd || result.pathShown !== true || result.openPosted !== true)
+      throw new QtNativeTransportError("Die Quittung bestätigt Ordnerpfad und Auswahl nicht.", "native-contract", true);
+    const deadline = performance.now() + Number(waitMs);
+    for (; ; ) {
+      const after = await inventory2();
+      if (!after.windows.some((window) => window.hwnd === dialog2.hwnd)) break;
+      if (performance.now() >= deadline) {
+        return {
+          ok: false,
+          backend: "qt",
+          kind: "postcondition-failed",
+          physicalInputUsed: false,
+          nativeDurationMs,
+          error: "Ordnerdialog ist nach der Auswahl noch vorhanden; keine Wiederholung.",
+          dialogTitle: EXPORT_FOLDER_TITLE,
+          expectedPath: path3,
+          mutationAttempted: true,
+          outcomeUnknown: true,
+          resultingState: "unknown",
+          retryable: false
+        };
+      }
+      await delay6(Math.min(50, Math.max(1, deadline - performance.now())), void 0, { signal });
+    }
+    return {
+      ok: true,
+      selected: path3,
+      sha256: null,
+      dialogTitle: EXPORT_FOLDER_TITLE,
+      mode: "select-folder",
+      dialogClosed: true,
+      verified: true,
+      method: "qt-file-dialog",
+      backend: "qt",
+      physicalInputUsed: false,
+      nativeDurationMs
+    };
+  } catch (error62) {
+    const known = error62 instanceof QtNativeTransportError;
+    const attempted = dispatched || entered && (!known || error62.outcomeUnknown || error62 instanceof QtNativeAcknowledgmentError && error62.mutationResult.mutationAttempted === true);
+    return {
+      ok: false,
+      backend: "qt",
+      nativeDurationMs,
+      kind: signal?.aborted ? "aborted" : known ? error62.kind : "native-contract",
+      error: known ? error62.message : "Die native Ordnerauswahl konnte nicht bestätigt werden.",
+      outcomeUnknown: attempted,
+      reconciliationRequired: attempted,
+      retryable: false,
+      mutationAttempted: attempted,
+      resultingState: attempted ? "unknown" : "unchanged",
+      physicalInputUsed: false
+    };
+  }
+}
+var EXPORT_FOLDER_TITLE, ARGUMENTS, ENTERABLE;
+var init_qt_native_export_folder = __esm({
+  "src/qt-native-export-folder.ts"() {
+    "use strict";
+    init_qt_native_client();
+    init_qt_native_csv_export();
+    init_qt_native_projections();
+    EXPORT_FOLDER_TITLE = "Ausgabe-Verzeichnis wählen";
+    ARGUMENTS = /* @__PURE__ */ new Set(["expectedDialogTitle", "expectedPath", "waitMs"]);
+    ENTERABLE = /^[A-Za-z]:\\[^"*?<>|%\u0000-\u001f]{1,1020}$/u;
   }
 });
 
 // src/position-inventory.ts
-function readPositionInventory(nodes, stats, heading2, allowedHeadings = POSITION_OVERVIEW_HEADINGS) {
+function readPositionInventory(nodes2, stats, heading2, allowedHeadings = POSITION_OVERVIEW_HEADINGS) {
   const fail15 = (error62) => ({ ok: false, error: error62 });
   if (!stats || stats.truncated || stats.err || stats.cyc || stats.valErr || stats.depthLimited || heading2 === null || !allowedHeadings.includes(heading2)) {
     return fail15("Die vollstaendig geladene Positionenuebersicht wird erwartet; aktuellen Seitenzustand frisch lesen.");
   }
   const guideSuffix = ".ClientFrameSSE.GuideViewer";
-  const links2 = containerDescendants(nodes, guideSuffix, "Hyperlink", "Group");
-  const texts = containerDescendants(nodes, guideSuffix, "Text", "Group");
+  const links2 = containerDescendants(nodes2, guideSuffix, "Hyperlink", "Group");
+  const texts = containerDescendants(nodes2, guideSuffix, "Text", "Group");
   const edits = links2.flatMap((node2) => {
     const match = /^»(.*)« bearbeiten$/u.exec(node2.name);
     return match ? [{ node: node2, label: match[1] }] : [];
@@ -31452,19 +32573,19 @@ function readPositionInventory(nodes, stats, heading2, allowedHeadings = POSITIO
   if (names.size !== edits.length || deleteNames.size !== deletes.length || deletes.some((row) => !names.has(row.label))) {
     return fail15("Positionsnamen oder Zeilenaktionen sind nicht eindeutig und vollstaendig zugeordnet.");
   }
-  const rows = [];
+  const rows2 = [];
   for (const row of edits) {
     const amounts = texts.filter((node2) => node2.on && Math.abs(node2.y - row.node.y) < 10 && /^-?(?:[0-9]{1,3}(?:\.[0-9]{3})*|[0-9]+),[0-9]{2}$/u.test(node2.name));
     if (amounts.length !== 1) return fail15("Eine Positionssumme fehlt oder ist mehrdeutig; kein vollstaendiges Inventar.");
-    rows.push({ name: row.label, net: amounts[0].name });
+    rows2.push({ name: row.label, net: amounts[0].name });
   }
   const empty2 = texts.filter((node2) => node2.on && node2.name === "Sie haben noch keine Angaben erfasst");
-  const createCaption = rows.length ? "Weitere Position erfassen" : "Position erfassen";
+  const createCaption = rows2.length ? "Weitere Position erfassen" : "Position erfassen";
   const commands2 = links2.filter((node2) => node2.on && ["Position erfassen", "Weitere Position erfassen"].includes(node2.name));
-  if (empty2.length !== (rows.length ? 0 : 1) || commands2.length !== 1 || commands2[0].name !== createCaption) {
+  if (empty2.length !== (rows2.length ? 0 : 1) || commands2.length !== 1 || commands2[0].name !== createCaption) {
     return fail15("Positionsinventar und Erfassungsbefehl sind nicht vollstaendig geladen und eindeutig gebunden.");
   }
-  return { ok: true, rows, createCaption };
+  return { ok: true, rows: rows2, createCaption };
 }
 var POSITION_OVERVIEW_HEADINGS;
 var init_position_inventory = __esm({
@@ -31477,17 +32598,17 @@ var init_position_inventory = __esm({
 
 // src/qt-native-pages.ts
 import { createHash as createHash14 } from "node:crypto";
-import { setTimeout as delay4 } from "node:timers/promises";
+import { setTimeout as delay7 } from "node:timers/promises";
 function roundEven(value) {
   const floor = Math.floor(value);
   return value - floor === 0.5 ? floor + Math.abs(floor) % 2 : Math.round(value);
 }
-function contentBounds(nodes, rect3) {
-  const nav = nodes.filter((node2) => node2.type === "Tree" && node2.w > 100).sort((a, b) => a.x - b.x)[0];
+function contentBounds(nodes2, rect3) {
+  const nav = nodes2.filter((node2) => node2.type === "Tree" && node2.w > 100).sort((a, b) => a.x - b.x)[0];
   let minX = nav ? nav.x + nav.w + 5 : roundEven(rect3.x + rect3.w * 0.28);
-  const help = nodes.filter((node2) => ["eingabehilfe", "steuertipps"].includes(node2.name.toLowerCase()) && node2.x > minX).sort((a, b) => a.x - b.x)[0];
+  const help = nodes2.filter((node2) => ["eingabehilfe", "steuertipps"].includes(node2.name.toLowerCase()) && node2.x > minX).sort((a, b) => a.x - b.x)[0];
   let maxX = help ? help.x - 10 : roundEven(rect3.x + rect3.w * 0.79);
-  const helpFrames = nodes.filter((node2) => node2.aid.endsWith(".centralWidget.SearchSplitter.TopLevelHSplitter.LibraryFrameSSE"));
+  const helpFrames = nodes2.filter((node2) => node2.aid.endsWith(".centralWidget.SearchSplitter.TopLevelHSplitter.LibraryFrameSSE"));
   if (helpFrames.length > 1) throw new QtNativeTransportError("The help column identity is ambiguous.", "native-incomplete");
   const helpFrame = helpFrames[0];
   if (helpFrame) {
@@ -31496,7 +32617,7 @@ function contentBounds(nodes, rect3) {
     }
     if (helpFrame.w > 0 && helpFrame.h > 0) {
       const clientAid = helpFrame.aid.slice(0, -".SearchSplitter.TopLevelHSplitter.LibraryFrameSSE".length);
-      const clients = nodes.filter((node2) => node2.aid === clientAid);
+      const clients = nodes2.filter((node2) => node2.aid === clientAid);
       const client = clients[0];
       if (clients.length !== 1 || client?.type !== "Group" || client.w <= 0 || client.h <= 0) {
         throw new QtNativeTransportError("The help column client geometry is unavailable.", "native-incomplete");
@@ -31510,14 +32631,14 @@ function contentBounds(nodes, rect3) {
   }
   return { minX, maxX, winX: rect3.x, winW: rect3.w, navErkannt: !!nav };
 }
-function heading(nodes, profile, visibleOnly = false) {
+function heading(nodes2, profile, visibleOnly = false) {
   const parsed = external_exports.object({ headingContainerAutomationIdSuffix: external_exports.string().min(1) }).safeParse(profile?.pageObjectsCatalog.windows.main);
   if (!parsed.success) throw new QtNativeTransportError("Page catalogue has no heading container selector.", "invalid-catalog");
-  const containers2 = nodes.filter((node2) => node2.aid.endsWith(parsed.data.headingContainerAutomationIdSuffix));
+  const containers2 = nodes2.filter((node2) => node2.aid.endsWith(parsed.data.headingContainerAutomationIdSuffix));
   if (containers2.length !== 1) return null;
   const descendants2 = /* @__PURE__ */ new Set([containers2[0].i]);
   const texts = [];
-  for (const node2 of nodes) {
+  for (const node2 of nodes2) {
     if (descendants2.has(node2.p)) {
       descendants2.add(node2.i);
       if (node2.type === "Text" && (!visibleOnly || node2.w > 0 && node2.h > 0)) texts.push(node2);
@@ -31525,10 +32646,10 @@ function heading(nodes, profile, visibleOnly = false) {
   }
   return texts.sort(byPosition2)[0]?.name ?? null;
 }
-function qtNativeKnownHeading(nodes, profile, page2) {
+function qtNativeKnownHeading(nodes2, profile, page2) {
   const relativeAid = typeof page2.headingAutomationIdRelative === "string" ? page2.headingAutomationIdRelative : "";
-  if (!relativeAid) return heading(nodes, profile);
-  const matches = nodes.filter((node2) => node2.type === "Text" && node2.on && node2.w > 0 && node2.h > 0 && (node2.aid === relativeAid || node2.aid.endsWith(relativeAid)));
+  if (!relativeAid) return heading(nodes2, profile);
+  const matches = nodes2.filter((node2) => node2.type === "Text" && node2.on && node2.w > 0 && node2.h > 0 && (node2.aid === relativeAid || node2.aid.endsWith(relativeAid)));
   return matches.length === 1 ? matches[0].name : null;
 }
 function knownHeadingMatches(actual, page2) {
@@ -31588,7 +32709,7 @@ async function executeQtNativeKnownPageState(client, args, timeoutMs, signal, pr
     const value = node2 ? knownFieldValue(node2, controlType2) : null;
     const enabled2 = node2?.on ?? false;
     const readOnly = node2?.ro ?? null;
-    const field2 = {
+    const field3 = {
       fieldId,
       label: String(definition.label ?? ""),
       controlType: controlType2,
@@ -31604,8 +32725,8 @@ async function executeQtNativeKnownPageState(client, args, timeoutMs, signal, pr
       w: node2?.w ?? 0,
       h: node2?.h ?? 0
     };
-    fields2.push(field2);
-    epochFields.push({ id: fieldId, value, enabled: enabled2, readOnly, x: field2.x, y: field2.y, w: field2.w, h: field2.h });
+    fields2.push(field3);
+    epochFields.push({ id: fieldId, value, enabled: enabled2, readOnly, x: field3.x, y: field3.y, w: field3.w, h: field3.h });
   }
   const dirtyNode = result.nodes.find((node2) => node2.type === "Button" && node2.aid.endsWith(".MainToolBar.tb_sichern"));
   const dirty = dirtyNode?.on ?? null;
@@ -31644,12 +32765,12 @@ async function executeQtNativeReadPage(client, args, timeoutMs, signal, profile)
     nativeDurationMs: result.nativeDurationMs
   };
 }
-function qtNativePageLines(nodes, minX, maxX) {
+function qtNativePageLines(nodes2, minX, maxX) {
   const keep = /* @__PURE__ */ new Set(["Text", "DataItem", "Edit", "CheckBox", "Header", "RadioButton", "Button", "Hyperlink", "ComboBox"]);
-  const rows = nodes.filter((node2) => (node2.name || node2.val?.trim()) && node2.x >= minX && node2.x <= maxX && keep.has(node2.type)).sort(byPosition2);
+  const rows2 = nodes2.filter((node2) => (node2.name || node2.val?.trim()) && node2.x >= minX && node2.x <= maxX && keep.has(node2.type)).sort(byPosition2);
   const lines = [];
   let anchor2;
-  for (const node2 of rows) {
+  for (const node2 of rows2) {
     const overlap = anchor2 ? Math.min(node2.y + node2.h, anchor2.y + anchor2.h) - Math.max(node2.y, anchor2.y) : 0;
     if (!anchor2 || Math.abs(node2.y - anchor2.y) > 12 && overlap <= Math.max(1, Math.min(node2.h, anchor2.h)) / 2) {
       anchor2 = node2;
@@ -31660,8 +32781,8 @@ function qtNativePageLines(nodes, minX, maxX) {
   return lines;
 }
 function transmissionName2(name2) {
-  const normalized4 = name2.toLowerCase().replaceAll("ä", "a").replaceAll("ö", "o").replaceAll("ü", "u").replaceAll("ß", "ss").replace(/[^\p{L}\p{N}]/gu, "");
-  return ["elster", "versend", "versand", "ubermittl", "ubermittel", "abschick", "nachreich", "abschliess", "datenubertrag", "transfer"].some((stem) => normalized4.includes(stem)) || normalized4.startsWith("senden");
+  const normalized6 = name2.toLowerCase().replaceAll("ä", "a").replaceAll("ö", "o").replaceAll("ü", "u").replaceAll("ß", "ss").replace(/[^\p{L}\p{N}]/gu, "");
+  return ["elster", "versend", "versand", "ubermittl", "ubermittel", "abschick", "nachreich", "abschliess", "datenubertrag", "transfer"].some((stem) => normalized6.includes(stem)) || normalized6.startsWith("senden");
 }
 async function executeQtNativeSubpages(client, args, timeoutMs, signal) {
   const result = await readQtNativeSnapshot(client, args, timeoutMs, signal);
@@ -31735,10 +32856,10 @@ async function executeQtNativePositions(client, args, timeoutMs, signal, profile
       };
     }
     incomplete = fail6("position-inventory-incomplete", inventory2.error);
-    if (attempt === 3 || result.stats.truncated || !POSITION_OVERVIEW_HEADINGS.some((value) => value === currentHeading) || timeoutMs - (performance.now() - started) < MIN_READ_RETRY_BUDGET_MS + 75) return incomplete;
+    if (attempt === POSITION_OVERVIEW_READS || result.stats.truncated || !POSITION_OVERVIEW_HEADINGS.some((value) => value === currentHeading) || timeoutMs - (performance.now() - started) < MIN_READ_RETRY_BUDGET_MS + 75) return incomplete;
     if (signal?.aborted) throw new QtNativeTransportError("Position inventory read cancelled.", "aborted");
     try {
-      await delay4(25, void 0, { signal });
+      await delay7(25, void 0, { signal });
     } catch (error62) {
       if (signal?.aborted) throw new QtNativeTransportError("Position inventory read cancelled.", "aborted");
       throw error62;
@@ -31746,7 +32867,7 @@ async function executeQtNativePositions(client, args, timeoutMs, signal, profile
     if (timeoutMs - (performance.now() - started) < MIN_READ_RETRY_BUDGET_MS + 50) return incomplete;
   }
 }
-var byPosition2, fail6;
+var byPosition2, fail6, POSITION_OVERVIEW_READS;
 var init_qt_native_pages = __esm({
   "src/qt-native-pages.ts"() {
     "use strict";
@@ -31757,2037 +32878,7 @@ var init_qt_native_pages = __esm({
     init_position_inventory();
     byPosition2 = (a, b) => a.y - b.y || a.x - b.x;
     fail6 = (kind, error62) => ({ ok: false, backend: "qt", kind, error: error62 });
-  }
-});
-
-// src/qt-native-ustva-case.ts
-import { performance as performance12 } from "node:perf_hooks";
-import { win32 as win323 } from "node:path";
-function matchesCaseTitle(title, expected, exactLaunch) {
-  const observed = /[a-z]:\\.*$/iu.exec(title.replaceAll("/", "\\"))?.[0].toLowerCase();
-  const path3 = expected.replaceAll("/", "\\").toLowerCase();
-  if (!observed || /wiederhergestellt|recovered/iu.test(title)) return false;
-  if (observed === path3) return true;
-  const parts = observed.split(/\.{3}|…/u);
-  return exactLaunch && parts.length === 2 && path3.startsWith(parts[0]) && path3.endsWith(parts[1]) && parts[1].endsWith("\\" + win323.basename(path3)) && parts[0].length + parts[1].length <= path3.length;
-}
-async function verifyQtCaseBinding(client, args, timeoutMs, signal, profile) {
-  const started = performance12.now();
-  if (args.hwnd !== void 0 && args.hwnd !== client.binding.hwnd || args.pid !== void 0 && args.pid !== client.binding.pid) {
-    throw new QtNativeTransportError("Die angeforderte Instanz stimmt nicht mit der Qt-Sitzung überein.", "stale-window");
-  }
-  const path3 = args.expectedCasePath, hash5 = args.expectedCaseHash;
-  if (path3 !== void 0 || hash5 !== void 0 || args.expectedCaseRef !== void 0) {
-    if (typeof path3 !== "string" || !win323.isAbsolute(path3) || !isProfileCaseFileName(path3, profile, false) || typeof hash5 !== "string" || !/^[a-f0-9]{64}$/iu.test(hash5)) {
-      throw new QtNativeTransportError("Die Bindung an Falldatei und Disk-Hash ist unvollständig.", "bad-args");
-    }
-    const diskHash = await readCaseFileSha256(path3, profile, { timeoutMs, ...signal ? { signal } : {} }).catch(() => void 0);
-    if (diskHash !== hash5.toUpperCase()) {
-      throw new QtNativeTransportError(
-        "Der aktuelle Disk-Hash der Falldatei ist nicht bestätigt.",
-        signal?.aborted ? "aborted" : performance12.now() - started >= timeoutMs ? "timeout" : "case-mismatch"
-      );
-    }
-  }
-  const remaining = Math.floor(timeoutMs - (performance12.now() - started));
-  if (remaining < 1) throw new QtNativeTransportError("Zeitbudget für Fallbindung erschöpft.", "timeout");
-  const measured = await client.request("window_context", { fieldContext: true, expectedCasePath: path3 }, remaining, signal);
-  const context = fieldContext.safeParse(measured.result);
-  if (!context.success || context.data.windows.filter((w) => w.pid === client.binding.pid && w.hwnd === client.binding.hwnd).length !== 1 || args.hwnd === void 0 && args.pid === void 0 && (!context.data.unique || context.data.windows.length !== 1)) {
-    throw new QtNativeTransportError("Das aktuelle Qt-Hauptfenster ist nicht eindeutig gebunden.", "stale-window");
-  }
-  const { title, inputTick, exactLaunchCase, windowCaseMatch } = context.data;
-  if (typeof path3 === "string" && (windowCaseMatch === false || !matchesCaseTitle(title, path3, windowCaseMatch === true || exactLaunchCase))) {
-    throw new QtNativeTransportError("Der offene Steuerfall stimmt nicht mit der Dateibindung überein.", "case-mismatch");
-  }
-  const currentCase = typeof path3 === "string" && (windowCaseMatch === true || matchesCaseTitle(title, path3, false));
-  return { title, inputTick, currentCase, nativeDurationMs: measured.durationMs };
-}
-var fieldContext;
-var init_qt_native_ustva_case = __esm({
-  "src/qt-native-ustva-case.ts"() {
-    "use strict";
-    init_zod();
-    init_case_file();
-    init_qt_native_client();
-    fieldContext = external_exports.object({
-      ok: external_exports.literal(true),
-      boundMain: external_exports.literal(true),
-      unique: external_exports.boolean(),
-      windows: external_exports.array(external_exports.object({ pid: external_exports.number().int().positive(), hwnd: external_exports.number().int().positive() })).min(1).max(64),
-      title: external_exports.string().min(1).max(4094),
-      inputTick: external_exports.number().int().min(0).max(4294967295),
-      exactLaunchCase: external_exports.boolean(),
-      windowCaseMatch: external_exports.boolean().nullable()
-    });
-  }
-});
-
-// src/qt-native-checker-run.ts
-import { setTimeout as delay5 } from "node:timers/promises";
-function requireProof(condition, kind, message) {
-  if (!condition) throw new QtNativeTransportError(message, kind);
-}
-function businessCase(title, profile) {
-  const path3 = /[A-Za-z]:\\.*$/u.exec(title)?.[0];
-  const type = path3 && /\.(Gew|GewErfass)\d{4}$/u.exec(path3)?.[1];
-  if (!type) return false;
-  requireProof(!/Wiederhergestellt|recovered/iu.test(title), "recovered-case", "Kein Prüferstart in einem wiederhergestellten Fall.");
-  requireProof(isProfileCaseFileName(path3, profile, false), "case-unbound", "Das Falljahr gehört nicht zum Produktprofil.");
-  const policies = profile.pageObjectsCatalog.checkerStartBindings?.filter((entry2) => entry2.documentTypes.some((item3) => item3 === type));
-  const policy3 = policies?.[0];
-  requireProof(
-    policies?.length === 1 && policy3?.id === "business_checker_toolbar" && policy3.automationIdSuffix === COMMAND && policy3.name === LABEL && policy3.controlType === "CheckBox" && policy3.pattern === "Invoke" && policy3.expectedToggleState === "Off" && policy3.heading === void 0,
-    "invalid-catalog",
-    "Die Fallart hat keinen eindeutigen profilierten Prüferbefehl."
-  );
-  return true;
-}
-async function observe2(read) {
-  const snapshot2 = await read.snapshot();
-  const { own: own2 } = splitWindowScope(snapshot2.nodes);
-  const dirty = findContainerNode(own2, ".MainToolBar.tb_sichern", "Button")?.on;
-  requireProof(
-    dirty !== void 0 && own2.filter((node2) => node2.type === "Tree" && node2.aid.endsWith(CHECKER_TREE_SUFFIX)).length <= 1,
-    "checker-incomplete",
-    "Speicherzustand oder Prüferbaum ist nicht eindeutig."
-  );
-  const result = checkerResults(own2);
-  const complete = checkerResultComplete(result, { nodes: own2, stats: snapshot2.stats });
-  return { snapshot: snapshot2, own: own2, result, complete, dirty };
-}
-function toolbarCommand(state) {
-  const root = state.snapshot.root?.aid;
-  const bars = state.own.filter((node2) => node2.aid === root + ".MainToolBar");
-  const bar = bars[0];
-  const commands2 = state.own.filter((node2) => node2.aid.endsWith(COMMAND));
-  const button = commands2[0];
-  requireProof(
-    root && bars.length === 1 && bar?.type === "ToolBar" && bar.p === -1 && bar.on && bar.w && bar.h && commands2.length === 1 && button?.aid === root + COMMAND && button.p === bar.i && button.type === "CheckBox" && (button.name === LABEL || button.name === "") && !transmissionName(button.name) && button.on && button.w && button.h,
-    "precondition-failed",
-    "Der profilierte Prüferbefehl ist nicht eindeutig an die Hauptsymbolleiste gebunden."
-  );
-  return button;
-}
-function report(after, before, started) {
-  const { fragenWarnungenAngekuendigt, tippsAngekuendigt, fragenWarnungen, tippsZusatzinfos, sonstige, gesamt } = after.result;
-  return {
-    ok: true,
-    gestartet: started,
-    ...!started ? { bereitsAktiv: true } : {},
-    fragenWarnungenAngekuendigt,
-    tippsAngekuendigt,
-    fragenWarnungen,
-    tippsZusatzinfos,
-    sonstige,
-    gesamt,
-    konsistent: after.complete,
-    navigationSchritte: 0,
-    fokusVerwendet: false,
-    technischeFokusKarten: [],
-    ungespeichertVorher: before,
-    ungespeichertNachher: after.dirty,
-    ungespeichertEingefuehrt: !before && after.dirty,
-    hinweis: started ? "Dies ist nur die Softwarepruefung. Kein Abschluss und keine Uebermittlung wurden ausgeloest." : "Der globale Steuerpruefer war bereits aktiv und wurde nicht erneut umgeschaltet."
-  };
-}
-async function run(read, title, inputTick) {
-  const { main: main2 } = await read.windows();
-  requireProof(main2.title === title && !main2.hung, "stale-window", "Das Fallfenster hat sich vor dem Prüferstart geändert.");
-  const before = await observe2(read);
-  if (before.result.aktiv) return report(before, before.dirty, false);
-  requireProof(before.snapshot.checkerStartProtocol === 1, "unsupported", "Die Qt-Brücke unterstützt keinen gesicherten Prüferstart.");
-  const button = toolbarCommand(before);
-  const heading2 = heading(before.own, read.profile, true);
-  requireProof(
-    heading2 && button.checked === false && !before.own.some((node2) => node2.aid.endsWith(".PrueferWidgetSSE.FrameTitle")),
-    "precondition-failed",
-    "Seite oder ausgeschalteter Prüfer ist nicht eindeutig belegt."
-  );
-  requireProof(read.budget() > 900, "timeout", "Das Zeitbudget reicht für den Prüferstart mit Rücklesung nicht aus.");
-  const receipt5 = await read.change("accessibility_action", {
-    action: "press",
-    rid: button.rid,
-    aid: button.aid,
-    expectedName: button.name,
-    expectedChecked: false,
-    expectedRootHwnd: main2.hwnd,
-    expectedPid: main2.pid,
-    expectedWindowTitle: title,
-    expectedPage: heading2,
-    expectedInputTick: read.client.binding.desktop ? null : inputTick
-  });
-  requireProof(
-    receipt5.action === "press" && receipt5.rid === button.rid && receipt5.aid === button.aid && receipt5.name === button.name && receipt5.checkerWasOff === true,
-    "native-contract",
-    "Die Quittung belegt den ausgeschalteten Prüferbefehl nicht."
-  );
-  const deadline = performance.now() + Math.min(read.budget(), 25e3);
-  do {
-    await delay5(Math.min(700, read.budget()), void 0, { signal: read.signal });
-    const after = await observe2(read);
-    if (!after.result.aktiv) continue;
-    const end2 = await read.windows();
-    requireProof(
-      end2.main.title === title && !end2.main.hung && toolbarCommand(after).checked === true,
-      "postcondition-failed",
-      "Die aktive Prüferleiste gehört nicht eindeutig zum gebundenen Fall."
-    );
-    return report(after, before.dirty, true);
-  } while (performance.now() < deadline);
-  throw new QtNativeTransportError("Prüferstart ohne Ergebnisbaum innerhalb des Zeitbudgets. Nicht wiederholen.", "timeout", true);
-}
-async function startCheckerForOpen(read, title, inputTick) {
-  if (!businessCase(title, read.profile)) return void 0;
-  return run(read, title, inputTick);
-}
-async function tryQtNativeCheckerRun(args, dependencies, timeoutMs, signal, profile) {
-  const started = performance.now();
-  let read;
-  try {
-    const client = dependencies.qtNativeClient ?? await dependencies.qtNativeClientFor(args, timeoutMs, signal);
-    read = new PageRead(client, profile, timeoutMs - (performance.now() - started), signal);
-    const context = await verifyQtCaseBinding(client, args, read.budget(), signal, profile);
-    read.nativeDurationMs += context.nativeDurationMs;
-    if (!businessCase(context.title, profile)) return;
-    return { ...await run(read, context.title, context.inputTick), backend: "qt", nativeDurationMs: read.nativeDurationMs };
-  } catch (error62) {
-    const known = error62 instanceof QtNativeTransportError;
-    const attempted = read?.actionStarted === true || error62 instanceof QtNativeAcknowledgmentError && error62.mutationResult.mutationAttempted === true;
-    const unknown2 = attempted || known && error62.outcomeUnknown;
-    return {
-      ok: false,
-      backend: "qt",
-      nativeDurationMs: read?.nativeDurationMs ?? 0,
-      kind: signal?.aborted ? "aborted" : known ? error62.kind : "native-contract",
-      error: known ? error62.message : "Der native Prüferstart konnte nicht bestätigt werden.",
-      outcomeUnknown: unknown2,
-      reconciliationRequired: unknown2,
-      retryable: false,
-      ...attempted || !unknown2 ? { mutationStarted: attempted, mutationAttempted: attempted } : {},
-      resultingState: unknown2 ? "unknown" : "unchanged"
-    };
-  }
-}
-var COMMAND, LABEL;
-var init_qt_native_checker_run = __esm({
-  "src/qt-native-checker-run.ts"() {
-    "use strict";
-    init_case_file();
-    init_qt_native_client();
-    init_qt_native_extra_common();
-    init_qt_native_pages();
-    init_qt_native_projections();
-    init_qt_native_ustva_case();
-    COMMAND = ".MainToolBar.tb_pruefer";
-    LABEL = "Prüfer";
-  }
-});
-
-// src/qt-native-checker-session.ts
-import { setTimeout as delay6 } from "node:timers/promises";
-function requireChecker(ok, kind, message) {
-  if (!ok) throw new QtNativeTransportError(message, kind);
-}
-async function checkerPage(read) {
-  const { main: main2, inventory: inventory2 } = await read.windows();
-  requireChecker(!main2.hung, "hung", "Das Hauptfenster antwortet nicht.");
-  const snapshot2 = await read.snapshot();
-  read.budget();
-  requireChecker(snapshot2.root?.name === main2.title, "stale-window", "Das Fallfenster hat sich während der Prüfung geändert.");
-  requireChecker(!snapshot2.activeModalHwnd, "dialog-open", "Ein Dialog blockiert den Prüfer.");
-  const { own: own2 } = splitWindowScope(snapshot2.nodes);
-  const trees = own2.filter((node2) => node2.type === "Tree" && node2.aid.endsWith(CHECKER_TREE_SUFFIX));
-  requireChecker(trees.length <= 1, "ambiguous", "Der Prüferbaum ist nicht eindeutig.");
-  const result = checkerResults(own2);
-  const items = containerDescendants(own2, CHECKER_TREE_SUFFIX, "TreeItem", "Tree");
-  const left = Math.min(...items.map((item3) => item3.x));
-  const details = items.filter((item3) => item3.x > left + 6);
-  const messages = [...result.fragenWarnungen, ...result.tippsZusatzinfos, ...result.sonstige];
-  const complete = checkerResultComplete(result, { nodes: own2, stats: snapshot2.stats }) && items.every((item3) => item3.name.trim() && item3.w && item3.h) && details.every((item3) => item3.h >= 70 && messages.some((m) => m.text === item3.name)) && details.length === result.aufgeklappt.length;
-  const dirty = findContainerNode(own2, ".MainToolBar.tb_sichern", "Button")?.on;
-  const heading2 = heading(own2, read.profile, true);
-  const peers2 = JSON.stringify([inventory2.windows, inventory2.untitledWindows, inventory2.visibleWindowCount]);
-  const list = JSON.stringify(items.filter((n) => n.x <= left + 6).map((n) => [n.name, n.on]));
-  return { title: main2.title, tree: trees[0], messages, items, details, result, complete, dirty, heading: heading2, peers: peers2, list };
-}
-async function checkerContext(read, args) {
-  const identity5 = await verifyQtCaseBinding(read.client, args, read.budget(), read.signal, read.profile);
-  read.nativeDurationMs += identity5.nativeDurationMs;
-  return {
-    expectedWindowTitle: identity5.title,
-    expectedInputTick: read.client.binding.desktop ? null : identity5.inputTick,
-    expectedRootHwnd: read.client.binding.hwnd,
-    expectedPid: read.client.binding.pid
-  };
-}
-async function inspectCard(read, page2, name2, context, readText) {
-  const { tree: tree2, dirty, heading: heading2, messages, details } = page2;
-  requireChecker(page2.title === context.expectedWindowTitle, "stale-window", "Das Fallfenster wurde gewechselt.");
-  requireChecker(tree2?.on && tree2.w && tree2.h && tree2.aid.endsWith("." + CHECKER_TREE_SUFFIX) && heading2 && dirty !== void 0 && page2.complete, "checker-incomplete", "Der Prüferbaum ist nicht vollständig gebunden.");
-  const matches = messages.filter((message2) => message2.text === name2);
-  const message = matches[0];
-  requireChecker(message && matches.length === 1, matches.length ? "ambiguous" : "checker-message", "Meldung nicht eindeutig im Prüfer gefunden.");
-  const detail2 = details.find((item3) => item3.name === name2);
-  const row = page2.items.find((item3) => item3.rid === message.rid);
-  requireChecker(
-    message.aktiviert && row && message.aufgeklappt === !!detail2 && (!detail2 || detail2.y > row.y),
-    "checker-incomplete",
-    "Die Meldung oder ihre Detailzeile ist nicht eindeutig gebunden."
-  );
-  const params = {
-    ...context,
-    expectedPage: heading2,
-    expectedDirty: dirty,
-    expectedName: name2,
-    expectedExpanded: !!detail2,
-    treeAid: tree2.aid,
-    treeRid: tree2.rid,
-    rid: row.rid,
-    detailRid: detail2?.rid ?? null
-  };
-  const { result, durationMs } = await read.client.request("checker_card", { ...params, readText }, read.budget(), read.signal);
-  read.nativeDurationMs += durationMs;
-  if (!result.ok) throw new QtNativeTransportError(
-    String(result.error ?? "Prüferkarte nicht lesbar."),
-    String(result.code ?? "native-contract"),
-    result.outcomeUnknown === true
-  );
-  const card = identity.safeParse(result.card);
-  requireChecker(
-    result.controllerBound === true && result.mutationAttempted === false && result.checkerProtocol === 1 && result.action === "checker_card" && result.name === name2 && result.rid === row.rid && result.expanded === !!detail2 && card.success && card.data.rows === page2.items.length - details.length && card.data.row < card.data.rows,
-    "native-contract",
-    "Der Modellnachweis gehört nicht zur gebundenen Prüferkarte."
-  );
-  const text5 = readText && typeof result.text === "string" ? result.text.trim() : "";
-  if (readText) requireChecker(text5 && text5 !== name2 && text5.length <= 16384, "checker-unsupported", "Kein eindeutiger Kartentext.");
-  return { params, card: card.data, text: text5 };
-}
-async function changeCard(read, page2, proof2) {
-  const { params, card } = proof2;
-  const opening = !params.expectedExpanded;
-  const operation = opening ? "checker_expand" : "checker_collapse";
-  requireChecker(read.budget() > 500, "timeout", "Zu wenig Zeit für Änderung und Rücklesung der Karte.");
-  const reply = await read.client.requestAcknowledged(operation, { ...params, card }, read.budget(), read.signal);
-  read.nativeDurationMs += reply.durationMs;
-  const result = reply.result;
-  read.actionStarted ||= result.mutationAttempted === true;
-  if (!result.ok) throw new QtNativeTransportError(
-    String(result.error ?? "Prüferkarte nicht geändert."),
-    String(result.code ?? "native-contract"),
-    result.outcomeUnknown === true
-  );
-  const bound = identity.safeParse(result.card);
-  if (!reply.receiptAcknowledged || result.controllerBound !== true || result.mutationAttempted !== true || result.checkerProtocol !== 1 || result.action !== operation || result.name !== params.expectedName || result.rid !== params.rid || result.expanded !== opening || !bound.success || JSON.stringify(bound.data) !== JSON.stringify(card))
-    throw new QtNativeTransportError("Die einmalige Kartenänderung ist nicht bestätigt.", "native-contract", true);
-  const deadline = performance.now() + Math.min(read.budget(), 1200);
-  const changed = opening ? [...page2.result.aufgeklappt, params.expectedName] : page2.result.aufgeklappt.filter((n) => n !== params.expectedName);
-  do {
-    await delay6(45, void 0, { signal: read.signal });
-    const after = await checkerPage(read);
-    requireChecker(
-      after.peers === page2.peers && after.heading === page2.heading && after.dirty === page2.dirty && after.tree?.rid === page2.tree?.rid && after.tree?.aid === page2.tree?.aid,
-      "interference",
-      "Fenster, Seite oder Speicherzustand hat sich geändert."
-    );
-    if (after.complete && after.list === page2.list && JSON.stringify([...after.result.aufgeklappt].sort()) === JSON.stringify(changed.sort())) return after;
-  } while (performance.now() < deadline);
-  throw new QtNativeTransportError("Änderung der Prüferkarte nicht bestätigt. Keine Wiederholung.", "postcondition-failed", true);
-}
-function checkerFailure(error62, read, signal) {
-  const known = error62 instanceof QtNativeTransportError;
-  const attempted = read?.actionStarted === true || error62 instanceof QtNativeAcknowledgmentError && error62.mutationResult.mutationAttempted === true;
-  const unknown2 = attempted || known && error62.outcomeUnknown;
-  return {
-    ok: false,
-    backend: "qt",
-    nativeDurationMs: read?.nativeDurationMs ?? 0,
-    kind: signal?.aborted ? "aborted" : known ? error62.kind : "native-contract",
-    error: known ? error62.message : "Die Prüferkarte konnte nicht sicher gelesen werden.",
-    outcomeUnknown: unknown2,
-    reconciliationRequired: unknown2,
-    retryable: false,
-    cleanupRequired: unknown2,
-    ...attempted || !unknown2 ? { mutationStarted: attempted, mutationAttempted: attempted } : {},
-    resultingState: unknown2 ? "unknown" : "unchanged"
-  };
-}
-var id, identity;
-var init_qt_native_checker_session = __esm({
-  "src/qt-native-checker-session.ts"() {
-    "use strict";
-    init_zod();
-    init_qt_native_client();
-    init_qt_native_pages();
-    init_qt_native_projections();
-    init_qt_native_ustva_case();
-    id = external_exports.number().int().positive().safe();
-    identity = external_exports.object({ treeId: id, modelId: id, labelId: id, rows: id.max(1500), row: external_exports.number().int().nonnegative() });
-  }
-});
-
-// src/qt-native-checker-card.ts
-function destructive(name2) {
-  const form = name2.toLowerCase().replaceAll("ä", "a").replaceAll("ö", "o").replaceAll("ü", "u").replaceAll("ß", "ss").replace(/[^\p{L}\p{N}]/gu, "");
-  return /losch|entfernen|zurucksetz|verwerf|datenubernahm|datenubernehm|datenimport|importier|uberschreib|ersetzen/u.test(form);
-}
-async function detail(read, operation, args, steps) {
-  const name2 = args.name;
-  requireChecker(typeof name2 === "string" && name2.trim(), "bad-args", "Der exakte Meldungstext ist erforderlich.");
-  const context = await checkerContext(read, args);
-  let page2 = await checkerPage(read);
-  steps.push("checker_results");
-  requireChecker(page2.title === context.expectedWindowTitle, "stale-window", "Das Fallfenster wurde gewechselt.");
-  if (!page2.tree) {
-    requireChecker(operation === "checker_open", "precondition-failed", "Der globale Steuerprüfer ist nicht offen.");
-    if (!page2.heading || page2.dirty === void 0) return;
-    const start = await startCheckerForOpen(read, page2.title, context.expectedInputTick ?? 0);
-    if (!start) return;
-    steps.push("checker_run");
-    const active = await checkerPage(read);
-    requireChecker(start.gestartet && start.konsistent && active.complete && active.tree && active.peers === page2.peers && active.dirty === page2.dirty && active.heading === page2.heading, "checker-incomplete", "Der Prüferstart ist nicht eindeutig bestätigt.");
-    page2 = active;
-  }
-  if (!page2.complete && !read.actionStarted) return;
-  requireChecker(page2.complete, "checker-incomplete", "Die Meldungsliste ist unvollständig.");
-  const rows = page2.messages.filter((m) => m.text === name2);
-  if (!rows.length && operation === "checker_open") {
-    const end3 = await checkerContext(read, args);
-    requireChecker(JSON.stringify(context) === JSON.stringify(end3), "interference", "Die Fensterbindung hat sich geändert.");
-    return {
-      ok: false,
-      kind: "checker-message",
-      error: "Meldung nicht exakt im aktuellen Steuerprüfer gefunden.",
-      cleanupRequired: false,
-      retryable: false,
-      outcomeUnknown: false,
-      resultingState: "checker-active"
-    };
-  }
-  requireChecker(rows.length === 1, rows.length ? "ambiguous" : "precondition-failed", "Keine eindeutige Meldung im Prüfer.");
-  const expanded = rows[0].aufgeklappt;
-  requireChecker(expanded || operation === "checker_open", "precondition-failed", "Die Detailkarte ist nicht aufgeklappt.");
-  requireChecker(expanded || !destructive(name2), "blocked", "Diese Meldung ist für den Prüferaufruf gesperrt.");
-  const before = await inspectCard(read, page2, name2, context, true);
-  if (!expanded) {
-    steps.push("checker_expand");
-    page2 = await changeCard(read, page2, before);
-    const after = await inspectCard(read, page2, name2, context, true);
-    requireChecker(
-      after.params.expectedExpanded && JSON.stringify(after.card) === JSON.stringify(before.card) && after.text === before.text,
-      "postcondition-failed",
-      "Der aufgeklappte Text stimmt nicht mit der gebundenen Prüferkarte überein."
-    );
-  }
-  steps.push("checker_detail");
-  const end2 = await checkerContext(read, args);
-  requireChecker(JSON.stringify(context) === JSON.stringify(end2), "interference", "Eingabe oder Fallfenster hat sich geändert.");
-  return {
-    ok: true,
-    meldung: name2,
-    bildBase64: null,
-    leseweg: "accessibility",
-    strukturiertOk: true,
-    ocrVerwendet: false,
-    ocrOk: null,
-    strukturQuellen: ["Qt.SteuerPrueferDetailItemTextBrowser"],
-    zeilen: before.text.split(/\r?\n/u).length,
-    text: before.text,
-    inAnsichtGerollt: false,
-    ungespeichert: page2.dirty
-  };
-}
-async function tryQtNativeCheckerCard(operation, args, dependencies, budget, signal, profile) {
-  const started = performance.now(), steps = [];
-  let read;
-  const finish = (result) => ({
-    backend: "qt",
-    physicalInputUsed: false,
-    nativeDurationMs: read?.nativeDurationMs ?? 0,
-    ...result.ok && { mutationStarted: !!read?.actionStarted, outcomeUnknown: false },
-    ...operation === "checker_open" && {
-      schemaVersion: 1,
-      planKind: "checker-open",
-      ...result.ok && { resultingState: "detail-verified", cleanupRequired: false, kontrollbildEnthalten: false },
-      performance: {
-        workerProcessCount: 0,
-        internalOperationCount: steps.length,
-        internalTimings: [],
-        reusedReadbackCount: 0,
-        foregroundRaiseCount: 0,
-        planMs: Math.round(performance.now() - started)
-      }
-    },
-    ...result
-  });
-  try {
-    const client = dependencies.qtNativeClient ?? await dependencies.qtNativeClientFor(args, budget, signal);
-    if (!client.extensionsAvailable?.checkerCard) return;
-    read = new PageRead(client, profile, budget - (performance.now() - started), signal);
-    const result = await detail(read, operation, args, steps);
-    return result && finish(result);
-  } catch (error62) {
-    const failure10 = checkerFailure(error62, read, signal);
-    if (!failure10.outcomeUnknown && failure10.kind === "checker-unsupported") return;
-    return finish(failure10);
-  }
-}
-var init_qt_native_checker_card = __esm({
-  "src/qt-native-checker-card.ts"() {
-    "use strict";
-    init_qt_native_checker_run();
-    init_qt_native_checker_session();
-    init_qt_native_extra_common();
-  }
-});
-
-// src/qt-native-accessibility-probe.ts
-function proof(condition) {
-  if (!condition) throw new QtNativeTransportError("Qt und UI Automation bestätigen nicht dieselbe Elementbindung.", "native-contract");
-}
-function project(snapshot2, node2, pid7, observed, includeRaw, includePatterns) {
-  const { control: c, order } = observed;
-  const { ancestors, patternIds, rect: rect3 } = c;
-  proof(observed.title === snapshot2.root?.name && order.length === snapshot2.nodes.length && snapshot2.nodes.every((n, i) => order[i] === n.rid));
-  proof(ancestors.length === node2.d + 2 && c.enabled === node2.on && c.name.replace(/[\r\n\t]/gu, " ").trim() === node2.name && rect3.x === node2.x && rect3.y === node2.y && rect3.w === node2.w && rect3.h === node2.h && c.rawLeaf === (includeRaw ? true : null));
-  let index = node2.i;
-  for (const [depth, ancestor] of ancestors.entries()) {
-    proof(ancestor.processId === pid7 && ancestor.depth === depth);
-    if (depth === ancestors.length - 1) {
-      proof(index === -1 && ancestor.type === "Window" && ancestor.nativeWindowHandle === snapshot2.hwnd && ancestor.rid === "42." + snapshot2.hwnd && ancestor.aid === snapshot2.root.aid);
-    } else {
-      const current2 = snapshot2.nodes[index];
-      proof(current2 && current2.aid === ancestor.aid && current2.type === ancestor.type && current2.rid === ancestor.rid);
-      index = current2.p;
-    }
-  }
-  const wanted = [...patterns.keys()].filter((id3) => patternIds.includes(id3));
-  proof((includePatterns || !patternIds.length) && wanted.length === patternIds.length && wanted.every((id3, i) => patternIds[i] === id3) && patternIds.includes(10002) === (c.valueText !== void 0) && patternIds.includes(10014) === (c.documentText !== void 0));
-  const texts = [];
-  function add(source, value) {
-    const text5 = value?.trim();
-    if (text5 && !texts.some((item3) => psEquals(item3.text, text5))) texts.push({ source, text: text5 });
-  }
-  add("Current.Name", c.name);
-  add("Current.HelpText", c.helpText);
-  add("Current.ItemStatus", c.itemStatus);
-  add("ValuePattern.Value", c.valueText);
-  add("TextPattern.DocumentRange", c.documentText);
-  const textCandidates = texts.map((item3) => ({ ...item3, source: "UIA." + item3.source }));
-  const uia = {
-    ...ancestors[0],
-    name: c.name,
-    localizedType: c.localizedType,
-    rect: rect3,
-    offscreen: c.offscreen,
-    keyboardFocusable: c.keyboardFocusable,
-    hasKeyboardFocus: c.hasKeyboardFocus,
-    patterns: patternIds.map((id3) => patterns.get(id3) + "PatternIdentifiers.Pattern"),
-    texts,
-    ownRootAncestry: { source: "uia-control-view-own-root", nodes: ancestors, bound: true, complete: true, stopReason: "exact-bound-main-window" }
-  };
-  return {
-    ok: true,
-    hwnd: snapshot2.hwnd,
-    node: node2,
-    uia,
-    rawDescendants: [],
-    rawTruncated: false,
-    msaaOverlaps: [],
-    textCandidates,
-    fazit: texts.some((item3) => !psEquals(item3.text, node2.name)) ? "Zusaetzlicher strukturierter Text gefunden; OCR ist fuer dieses Element moeglicherweise entbehrlich." : "Kein zusaetzlicher strukturierter Text gefunden; OCR bleibt fuer dieses Element erforderlich."
-  };
-}
-async function observe3(read, args) {
-  if (args.hwnd !== void 0 && args.hwnd !== read.client.binding.hwnd)
-    throw new QtNativeTransportError("Das gebundene Hauptfenster stimmt nicht überein.", "stale-window");
-  const { main: main2, inventory: inventory2 } = await read.windows();
-  if (main2.hung) throw new QtNativeTransportError("Das Hauptfenster reagiert nicht.", "hung");
-  const peers2 = [...inventory2.windows.filter((window) => window.hwnd !== main2.hwnd), ...inventory2.untitledWindows];
-  if (main2.hwnd > 2147483647 || inventory2.visibleWindowCount !== peers2.length + 1 || peers2.some((window) => !isSystemOverlay(window))) return;
-  const snapshot2 = await readQtNativeSnapshot(read.client, { maxNodes: 5e3, withValues: false }, read.budget(), read.signal);
-  read.nativeDurationMs += snapshot2.nativeDurationMs;
-  if (snapshot2.modalBlocked || !snapshot2.windowEnabled || snapshot2.activeModalHwnd)
-    throw new QtNativeTransportError("Ein Dialog blockiert das gebundene Fenster.", "dialog-open");
-  if (snapshot2.stats.truncated || snapshot2.nodes.length >= 5e3 || !snapshot2.root?.aid || snapshot2.nodes.some((n) => n.p === -1 && n.type === "TitleBar")) return;
-  proof(snapshot2.root.name === main2.title && !!main2.title && main2.title.length < 4095);
-  const node2 = snapshot2.nodes.find((n) => n.rid === args.rid);
-  if (!node2) throw new QtNativeTransportError("Keine aktuelle UIA-RuntimeId gefunden.", "not-found");
-  if (!["Button", "MenuItem"].includes(node2.type) || !node2.aid || !node2.w || !node2.h) return;
-  const includePatterns = args.includePatterns !== false, includeRaw = args.includeRaw !== false;
-  const timeoutMs = Math.min(5e3, read.budget() - 1500);
-  if (timeoutMs < 500) return;
-  const { result, durationMs } = await read.client.request("accessibility_probe", {
-    expectedWindowTitle: main2.title,
-    expectedRootHwnd: main2.hwnd,
-    expectedPid: main2.pid,
-    targetRid: node2.rid,
-    includePatterns,
-    includeRaw,
-    timeoutMs
-  }, read.budget(), read.signal);
-  read.nativeDurationMs += durationMs;
-  read.budget();
-  if (result.ok === false && result.code === "UNSUPPORTED_OPERATION" && result.controllerBound === true && result.mutationAttempted === false && result.outcomeUnknown !== true) return;
-  if (!result.ok && result.code !== "probe-unsupported") throw new QtNativeTransportError(
-    String(result.error ?? "Die UIA-Prüfung ist unvollständig."),
-    String(result.code ?? "native-contract")
-  );
-  proof(result.controllerBound === true && result.mutationAttempted === false && result.outcomeUnknown !== true && result.accessibilityProbeProtocol === 1 && result.targetRid === node2.rid && result.includePatterns === includePatterns && result.includeRaw === includeRaw && result.timeoutMs === timeoutMs && result.hwnd === main2.hwnd && result.pid === main2.pid);
-  if (result.code === "probe-unsupported") {
-    proof(result.ok === false && result.provider === void 0 && typeof result.error === "string" && result.error.length);
-    return;
-  }
-  proof(result.ok === true);
-  return project(snapshot2, node2, main2.pid, provider2.parse(result.provider), includeRaw, includePatterns);
-}
-async function tryQtNativeAccessibilityProbe(args, dependencies, budget, signal, profile) {
-  if (!rid.safeParse(args.rid).success || args.aid || args.type || args.name || args.contains || args.includeMsaa) return;
-  const started = performance.now();
-  const meta3 = { backend: "qt", providerBackend: "win32-uia", mutationAttempted: false, physicalInputUsed: false };
-  let read;
-  try {
-    const client = dependencies.qtNativeClient ?? await dependencies.qtNativeClientFor(args, budget, signal);
-    read = new PageRead(client, profile, budget - (performance.now() - started), signal);
-    const result = await observe3(read, args);
-    return result && { ...result, ...meta3, nativeDurationMs: read.nativeDurationMs };
-  } catch (error62) {
-    const known = error62 instanceof QtNativeTransportError;
-    return {
-      ok: false,
-      ...meta3,
-      nativeDurationMs: read?.nativeDurationMs ?? 0,
-      retryable: false,
-      kind: signal?.aborted ? "aborted" : known ? error62.kind : "native-contract",
-      error: known ? error62.message : "Die Windows-Zugänglichkeitsdaten konnten nicht bestätigt werden."
-    };
-  }
-}
-var number4, rid, text2, identity2, provider2, patterns;
-var init_qt_native_accessibility_probe = __esm({
-  "src/qt-native-accessibility-probe.ts"() {
-    "use strict";
-    init_zod();
-    init_qt_native_client();
-    init_qt_native_extra_common();
-    init_qt_native_projections();
-    init_qt_native_snapshot();
-    number4 = external_exports.number().int().safe();
-    rid = external_exports.string().regex(/^42\.-?\d+(?:\.4\.-?\d+)?$/u).max(128);
-    text2 = external_exports.string().max(4096);
-    identity2 = external_exports.object({
-      depth: number4.nonnegative(),
-      rid,
-      aid: text2.min(1).max(2048),
-      type: text2.min(1).max(64),
-      processId: number4.positive(),
-      nativeWindowHandle: number4
-    }).strict();
-    provider2 = external_exports.object({
-      title: text2.min(1),
-      order: external_exports.array(rid).min(1).max(5e3),
-      control: external_exports.object({
-        name: text2,
-        localizedType: text2,
-        enabled: external_exports.boolean(),
-        offscreen: external_exports.boolean(),
-        keyboardFocusable: external_exports.boolean(),
-        hasKeyboardFocus: external_exports.boolean(),
-        rect: external_exports.object({ x: number4, y: number4, w: number4.positive(), h: number4.positive() }).strict(),
-        ancestors: external_exports.array(identity2).min(2).max(32),
-        rawLeaf: external_exports.literal(true).nullable(),
-        patternIds: external_exports.array(number4).max(21),
-        helpText: text2,
-        itemStatus: text2,
-        valueText: text2.optional(),
-        documentText: text2.optional()
-      }).strict()
-    }).strict();
-    patterns = /* @__PURE__ */ new Map([
-      [1e4, "Invoke"],
-      [10001, "Selection"],
-      [10002, "Value"],
-      [10003, "RangeValue"],
-      [10004, "Scroll"],
-      [10005, "ExpandCollapse"],
-      [10006, "Grid"],
-      [10007, "GridItem"],
-      [10008, "MultipleView"],
-      [10009, "Window"],
-      [10010, "SelectionItem"],
-      [10011, "Dock"],
-      [10012, "Table"],
-      [10013, "TableItem"],
-      [10014, "Text"],
-      [10015, "Toggle"],
-      [10016, "Transform"],
-      [10017, "ScrollItem"],
-      [10021, "SynchronizedInput"],
-      [10020, "VirtualizedItem"],
-      [10019, "ItemContainer"]
-    ]);
-  }
-});
-
-// src/qt-native-navigation.ts
-function navigationResult(result, name2, navigationPath) {
-  if (!result.ok || result.outcomeUnknown === true)
-    throw new QtNativeTransportError(
-      String(result.error ?? "The navigation lookup was not confirmed."),
-      String(result.code ?? "native-read"),
-      result.outcomeUnknown === true
-    );
-  const { candidate, complete, hits, visited, selected, pathProtocol } = navigationMatch.parse(result);
-  if (navigationPath && (pathProtocol !== 1 || typeof selected !== "boolean"))
-    throw new QtNativeTransportError("The bridge cannot verify an exact navigation path.", "native-contract");
-  if (hits > visited || candidate && (candidate.path.length > visited || candidate.path.some((node2) => node2.row >= visited)))
-    throw new QtNativeTransportError("The navigation model returned inconsistent row counts.", "native-contract");
-  if (candidate) {
-    if (!complete || hits !== 1 || candidate.path.at(-1)?.label !== name2)
-      throw new QtNativeTransportError("The exact navigation path could not be verified.", "native-contract");
-    if (candidate.path.some((node2) => transmissionName(node2.label)))
-      throw new QtNativeTransportError("A transmission branch may not be activated.", "blocked");
-    if (navigationPath && (navigationPath.length !== candidate.path.length || candidate.path.some((node2, i) => node2.label !== navigationPath[i])))
-      throw new QtNativeTransportError("The bound branch has changed.", "navigation-model-stale");
-  } else {
-    if (!complete) throw new QtNativeTransportError("The navigation model could not be read completely.", "native-incomplete");
-    if (hits > 1) throw new QtNativeTransportError("The requested navigation target occurs more than once.", "ambiguous");
-    if (hits !== 0) throw new QtNativeTransportError("The navigation target is hidden, disabled or not selectable.", "navigation-blocked");
-    if (navigationPath) throw new QtNativeTransportError("The exact navigation path was not found.", "not-found");
-  }
-  return { candidate, selected };
-}
-var navigationMatch;
-var init_qt_native_navigation = __esm({
-  "src/qt-native-navigation.ts"() {
-    "use strict";
-    init_zod();
-    init_qt_native_client();
-    init_qt_native_projections();
-    navigationMatch = external_exports.object({
-      ok: external_exports.literal(true),
-      controllerBound: external_exports.literal(true),
-      mutationAttempted: external_exports.literal(false),
-      pathProtocol: external_exports.literal(1).optional(),
-      selected: external_exports.boolean().optional(),
-      complete: external_exports.boolean(),
-      hits: external_exports.number().int().nonnegative(),
-      visited: external_exports.number().int().min(0).max(4096),
-      candidate: external_exports.object({
-        treeId: external_exports.number().int().positive().safe(),
-        modelId: external_exports.number().int().positive().safe(),
-        path: external_exports.array(external_exports.object({ row: external_exports.number().int().nonnegative(), label: external_exports.string().min(1) })).min(1).max(24)
-      }).nullable()
-    });
-  }
-});
-
-// src/qt-native-reveal.ts
-import { isDeepStrictEqual as isDeepStrictEqual2 } from "node:util";
-var viewport, revealNavigation;
-var init_qt_native_reveal = __esm({
-  "src/qt-native-reveal.ts"() {
-    "use strict";
-    init_zod();
-    init_qt_native_client();
-    init_qt_native_extra_common();
-    init_qt_native_navigation();
-    init_qt_native_pages();
-    init_qt_native_projections();
-    init_qt_native_ustva_case();
-    viewport = external_exports.object({
-      visible: external_exports.boolean(),
-      selection: external_exports.string().regex(/^[a-f0-9]{64}$/u),
-      viewId: external_exports.number().int().positive().safe(),
-      selectionId: external_exports.number().int().positive().safe()
-    }).strict();
-    revealNavigation = pageReader(async (read, args) => {
-      const path3 = args.navigationPath;
-      if (!Array.isArray(path3) || !path3.length || (args.mode ?? "intoview") !== "intoview" || args.contains || args.vPercent !== void 0 || args.hPercent !== void 0 || args.name !== void 0 && args.name !== path3.at(-1))
-        throw new QtNativeTransportError("navigationPath braucht den exakten Pfad ohne Prozentangaben.", "bad-args");
-      if (path3.some(transmissionName)) throw new QtNativeTransportError("Gesperrter Navigationszweig.", "blocked");
-      const { client, signal, profile } = read;
-      const { hwnd: hwnd4, pid: pid7, desktop } = client.binding;
-      const context = await verifyQtCaseBinding(client, args, read.budget(), signal, profile);
-      read.nativeDurationMs += context.nativeDurationMs;
-      const snapshot2 = await read.snapshot();
-      const trees = snapshot2.nodes.filter((n) => n.type === "Tree" && n.aid.endsWith("NavWidgetSSE"));
-      const heading2 = heading(snapshot2.nodes, profile, true);
-      const tree2 = trees[0];
-      if (!heading2 || !tree2?.on || trees.length !== 1 || snapshot2.root?.name !== context.title || snapshot2.navigationModelProtocol !== 1)
-        throw new QtNativeTransportError("Kein eindeutig gebundener Navigationsbaum.", "native-incomplete");
-      const name2 = path3.at(-1);
-      const request = {
-        expectedRootHwnd: hwnd4,
-        expectedPid: pid7,
-        title: context.title,
-        heading: heading2,
-        aid: tree2.aid,
-        rid: tree2.rid,
-        name: name2,
-        navigationPath: path3,
-        inspectView: true,
-        expectedInputTick: desktop ? null : context.inputTick
-      };
-      const lookup = async () => {
-        const reply = await client.request("navigation_lookup", request, read.budget(), signal);
-        read.nativeDurationMs += reply.durationMs;
-        read.budget();
-        const { candidate, selected } = navigationResult(reply.result, name2, path3);
-        if (!candidate) throw new QtNativeTransportError("Knoten nicht gefunden.", "not-found");
-        return { candidate, selected, view: viewport.parse(reply.result.view) };
-      };
-      const before = await lookup();
-      const moved = !before.view.visible;
-      if (moved) {
-        const result = await read.change("navigation_reveal", { ...request, ...before });
-        if (result.dispatch !== "qt-navigation-reveal" || result.physicalInputUsed !== false || result.outcomeUnknown === true)
-          throw new QtNativeTransportError("Die Baumbewegung ist nicht bestätigt.", "native-contract", true);
-        const after = await lookup();
-        if (!isDeepStrictEqual2(after, { ...before, view: { ...before.view, visible: true } }))
-          throw new QtNativeTransportError("Ziel, Auswahl oder Sichtbarkeit nach dem Scrollen unbestätigt.", "postcondition-failed", true);
-      }
-      return { ok: true, mode: "intoview", scrolledTo: name2, verified: true, mutationAttempted: moved, physicalInputUsed: false };
-    });
-  }
-});
-
-// src/qt-native-find.ts
-function nativeWildcard(pattern) {
-  const tokens = [];
-  const literal3 = (value) => tokens.push((character) => character.toLowerCase() === value.toLowerCase());
-  for (let index = 0; index < pattern.length; ++index) {
-    const character = pattern[index];
-    if (character === "`") {
-      if (index + 1 < pattern.length) literal3(pattern[++index]);
-      else if (pattern.length > 1) literal3("`");
-    } else if (character === "*") {
-      if (tokens.at(-1) !== "*") tokens.push("*");
-    } else if (character === "?") tokens.push(() => true);
-    else if (character === "[") {
-      const contents = [];
-      let closed = false, first = true;
-      while (++index < pattern.length) {
-        let value = pattern[index], escaped = false;
-        if (value === "]" && !first) {
-          closed = true;
-          break;
-        }
-        if (value === "`") {
-          first = false;
-          if (++index >= pattern.length) break;
-          value = pattern[index];
-          escaped = true;
-        }
-        contents.push({ value, dash: value === "-" && !escaped });
-        first = false;
-      }
-      if (!closed) throw invalid();
-      const matchers = [];
-      for (let part = 0; part < contents.length; ++part) {
-        const lower = contents[part].value;
-        if (part + 2 < contents.length && contents[part + 1].dash) {
-          const upper = contents[part + 2].value;
-          part += 2;
-          if (lower > upper) throw invalid();
-          const hex3 = (value) => `\\u${value.charCodeAt(0).toString(16).padStart(4, "0")}`;
-          const range = new RegExp(`[${hex3(lower)}-${hex3(upper)}]`, "i");
-          matchers.push((value) => range.test(value));
-        } else matchers.push((value) => value.toLowerCase() === lower.toLowerCase());
-      }
-      tokens.push((value) => matchers.some((match) => match(value)));
-    } else literal3(character);
-  }
-  let budget = 1e7;
-  return (text5) => {
-    let current2 = new Uint8Array(tokens.length + 1);
-    current2[0] = 1;
-    const closure = (states) => {
-      for (let index = 0; index < tokens.length; ++index) if (states[index] && tokens[index] === "*") states[index + 1] = 1;
-    };
-    closure(current2);
-    for (let offset = 0; offset < text5.length; ++offset) {
-      budget -= tokens.length;
-      if (budget < 0) throw new QtNativeTransportError("Wildcard evaluation exceeds the bounded selector budget.", "native-selector-limit");
-      const next = new Uint8Array(tokens.length + 1);
-      for (let index = 0; index < tokens.length; ++index) {
-        if (!current2[index]) continue;
-        const token = tokens[index];
-        if (token === "*") next[index] = 1;
-        else if (token(text5[offset])) next[index + 1] = 1;
-      }
-      closure(next);
-      current2 = next;
-    }
-    return current2[tokens.length] === 1;
-  };
-}
-async function executeQtNativeFind(client, args, timeoutMs, signal) {
-  const name2 = typeof args.name === "string" ? args.name : "", aid = typeof args.aid === "string" ? args.aid : "";
-  const type = typeof args.type === "string" ? args.type : "";
-  if (!name2 && !aid && !type || args.contains && !name2) throw new QtNativeTransportError("find requires name, aid or type; contains requires name.", "bad-args");
-  const nameMatch = args.contains ? nativeWildcard(`*${name2}*`) : void 0;
-  const aidMatch = nativeWildcard(`*${aid}`);
-  const equalitySelectors = { ...name2 && !args.contains ? { name: name2 } : {}, ...aid ? { aid } : {}, ...type ? { type } : {} };
-  const result = await readQtNativeSnapshot(client, { ...args, withValues: false, equalitySelectors }, timeoutMs, signal);
-  const exactName = new Set(result.exactMatches.name), exactAid = new Set(result.exactMatches.aid), exactType = new Set(result.exactMatches.type);
-  const hits = result.nodes.filter((node2) => (!name2 || (nameMatch ? nameMatch(node2.name) : exactName.has(node2.i))) && (!aid || exactAid.has(node2.i) || aidMatch(node2.aid)) && (!type || exactType.has(node2.i)));
-  return {
-    ok: true,
-    backend: "qt",
-    count: hits.length,
-    hits,
-    stats: result.stats,
-    incomplete: result.stats.truncated,
-    note: result.stats.truncated ? 'ACHTUNG: Der Baumlauf wurde abgeschnitten. "Nicht gefunden" ist hier KEIN Beweis fuer Abwesenheit.' : null,
-    nativeDurationMs: result.nativeDurationMs
-  };
-}
-var invalid;
-var init_qt_native_find = __esm({
-  "src/qt-native-find.ts"() {
-    "use strict";
-    init_qt_native_client();
-    init_qt_native_snapshot();
-    invalid = () => new QtNativeTransportError("Invalid PowerShell wildcard expression.", "bad-args");
-  }
-});
-
-// src/qt-native-scroll.ts
-function requireBinding(ok) {
-  if (!ok) throw new QtNativeTransportError("Qt-Baum und Windows-Scrollmuster stimmen nicht eindeutig überein.", "native-contract");
-}
-function project2(nodes, target2, probe2) {
-  requireBinding(nodes.length === probe2.order.length && nodes.every((node2, i) => node2.rid === probe2.order[i]));
-  const expected = target2 ? [target2] : nodes.filter((node2) => containers.includes(node2.type));
-  requireBinding(probe2.tested.length === expected.length);
-  const list = [];
-  for (const [index, match] of probe2.tested.entries()) {
-    const node2 = expected[index];
-    requireBinding(match.rid === node2.rid && match.type === (target2 ? void 0 : node2.type) && !!match.values === (!target2 && match.present));
-    if (target2 || match.present) {
-      requireBinding(match.aid === node2.aid && match.name?.replace(/[\r\n\t]/gu, " ").trim() === node2.name);
-    }
-    if (!match.values) continue;
-    const { type, name: name2, aid, x, y, w, h, rid: rid5 } = node2;
-    list.push({ node: { type, name: name2, aid, x, y, w, h, rid: rid5 }, ...match.values });
-  }
-  return list;
-}
-async function observe4(read, args) {
-  if (args.hwnd !== void 0 && args.hwnd !== read.client.binding.hwnd)
-    throw new QtNativeTransportError("Das gebundene Hauptfenster stimmt nicht überein.", "stale-window");
-  const mode2 = args.mode ?? "intoview", item3 = mode2 === "intoview";
-  const { main: main2, inventory: inventory2 } = await read.windows();
-  if (main2.hung) throw new QtNativeTransportError("Das gebundene Hauptfenster antwortet nicht.", "hung");
-  const peers2 = [...inventory2.windows.filter((window) => window.hwnd !== main2.hwnd), ...inventory2.untitledWindows];
-  if (inventory2.visibleWindowCount !== peers2.length + 1 || peers2.some((window) => !isSystemOverlay(window))) return;
-  const name2 = typeof args.name === "string" ? args.name : "";
-  const match = item3 && args.contains && name2 ? nativeWildcard("*" + name2 + "*") : void 0;
-  const snapshot2 = await readQtNativeSnapshot(
-    read.client,
-    { maxNodes: 4e3, withValues: false, ...item3 && name2 && !match && { equalitySelectors: { name: name2 } } },
-    read.budget(),
-    read.signal
-  );
-  read.nativeDurationMs += snapshot2.nativeDurationMs;
-  if (snapshot2.modalBlocked || !snapshot2.windowEnabled || snapshot2.activeModalHwnd)
-    throw new QtNativeTransportError("Ein Dialog blockiert das gebundene Fenster.", "dialog-open");
-  if (snapshot2.stats.truncated || snapshot2.nodes.length >= 4e3 || !snapshot2.nodes.length)
-    throw new QtNativeTransportError("Der Scrollbereich ist nicht vollständig lesbar.", "native-incomplete");
-  if (snapshot2.nodes.some((node2) => node2.p === -1 && node2.type === "TitleBar")) return;
-  requireBinding(snapshot2.root?.name === main2.title && main2.title.length < 4095);
-  const target2 = item3 ? snapshot2.nodes.find((n) => match ? match(n.name) : snapshot2.exactMatches.name?.includes(n.i)) : void 0;
-  if (item3 && !target2) throw new QtNativeTransportError("name eines Elements noetig, das sichtbar werden soll.", "bad-args");
-  const targetRid = target2?.rid ?? "";
-  const timeoutMs = Math.min(5e3, read.budget() - 1500);
-  if (timeoutMs < 500) return;
-  const { result, durationMs } = await read.client.request("scroll_probe", {
-    expectedWindowTitle: main2.title,
-    expectedRootHwnd: main2.hwnd,
-    expectedPid: main2.pid,
-    targetRid,
-    timeoutMs
-  }, read.budget(), read.signal);
-  read.nativeDurationMs += durationMs;
-  read.budget();
-  if (result.ok === false && result.code === "UNSUPPORTED_OPERATION" && result.controllerBound === true && result.mutationAttempted === false && result.outcomeUnknown !== true) return;
-  if (!result.ok && result.code !== "scroll-unsupported") throw new QtNativeTransportError(
-    String(result.error ?? "Scrollprüfung fehlgeschlagen."),
-    String(result.code ?? "native-contract"),
-    result.outcomeUnknown === true
-  );
-  requireBinding(result.controllerBound === true && result.mutationAttempted === false && result.scrollProbeProtocol === 1 && result.pid === main2.pid && result.hwnd === main2.hwnd && result.targetRid === targetRid && result.timeoutMs === timeoutMs && result.outcomeUnknown !== true);
-  if (result.code === "scroll-unsupported") {
-    requireBinding(result.ok === false && result.provider === void 0 && typeof result.error === "string" && result.error.length);
-    return;
-  }
-  const observed = provider3.parse(result.provider);
-  requireBinding(observed.title === main2.title);
-  const scrollables = project2(snapshot2.nodes, target2, observed);
-  if (mode2 === "list") return { ok: true, count: scrollables.length, scrollables };
-  if (item3 ? observed.tested[0].present : scrollables.some((s) => s.vScrollable)) return;
-  return {
-    ok: false,
-    kind: "no-scroll-pattern",
-    retryable: false,
-    outcomeUnknown: false,
-    error: item3 ? "Element bietet kein ScrollItemPattern." : "Kein scrollbarer Container gefunden."
-  };
-}
-async function tryQtNativeScroll(args, dependencies, budget, signal, profile) {
-  const started = performance.now();
-  const meta3 = {
-    backend: "qt",
-    ...args.navigationPath === void 0 ? { patternBackend: "win32-uia" } : {},
-    mutationAttempted: false,
-    physicalInputUsed: false
-  };
-  let read;
-  try {
-    const client = dependencies.qtNativeClient ?? await dependencies.qtNativeClientFor(args, budget, signal);
-    if (args.navigationPath !== void 0)
-      return await revealNavigation(client, args, budget - (performance.now() - started), signal, profile);
-    read = new PageRead(client, profile, budget - (performance.now() - started), signal);
-    const result = await observe4(read, args);
-    return result && { ...result, ...meta3, nativeDurationMs: read.nativeDurationMs };
-  } catch (error62) {
-    const known = error62 instanceof QtNativeTransportError;
-    return {
-      ok: false,
-      ...meta3,
-      nativeDurationMs: read?.nativeDurationMs ?? 0,
-      retryable: false,
-      kind: signal?.aborted ? "aborted" : known ? error62.kind : "native-contract",
-      error: known ? error62.message : "Die Bindung für die Scrollaktion konnte nicht bestätigt werden."
-    };
-  }
-}
-var containers, rid2, values, provider3;
-var init_qt_native_scroll = __esm({
-  "src/qt-native-scroll.ts"() {
-    "use strict";
-    init_zod();
-    init_qt_native_client();
-    init_qt_native_reveal();
-    init_qt_native_extra_common();
-    init_qt_native_find();
-    init_qt_native_projections();
-    init_qt_native_snapshot();
-    containers = ["Pane", "Custom", "Group", "Table", "List", "Tree", "Document"];
-    rid2 = external_exports.string().regex(/^42\.-?\d+(?:\.4\.-?\d+)?$/u);
-    values = external_exports.object({
-      vScrollable: external_exports.boolean(),
-      hScrollable: external_exports.boolean(),
-      vPercent: external_exports.union([external_exports.literal(-1), external_exports.number().min(0).max(100)]),
-      vView: external_exports.number().min(0).max(100)
-    }).strict();
-    provider3 = external_exports.object({
-      title: external_exports.string().min(1).max(4094),
-      order: external_exports.array(rid2).min(1).max(4e3),
-      tested: external_exports.array(external_exports.object({
-        rid: rid2,
-        present: external_exports.boolean(),
-        type: external_exports.string().optional(),
-        name: external_exports.string().optional(),
-        aid: external_exports.string().optional(),
-        values: values.optional()
-      }).strict()).max(4e3)
-    }).strict();
-  }
-});
-
-// src/qt-native-diagnostic-file.ts
-import { createHash as createHash15, randomUUID as randomUUID3 } from "node:crypto";
-import { link, lstat as lstat4, open as open9, realpath as realpath2, stat as stat9 } from "node:fs/promises";
-import { basename as basename8, dirname as dirname11, extname as extname4, isAbsolute as isAbsolute8, join as join13 } from "node:path";
-async function diagnosticDestination(args, extension) {
-  if ("expectedOutputHashBefore" in args) throw failure3("Überschreiben ist für Diagnose-Segmente gesperrt.", "blocked");
-  if ("resultRef" in args) throw failure3("Unaufgelöste resultRef.", "bad-args");
-  if (args.path === void 0) return;
-  const path3 = args.path;
-  if (typeof path3 !== "string" || !isAbsolute8(path3) || extname4(path3).toLowerCase() !== extension)
-    throw failure3(`Das Ziel muss eine ${extension}-Datei sein.`, "bad-args");
-  const directory = await realpath2(dirname11(path3)).catch(() => void 0);
-  if (!directory) throw failure3("Der Zielordner wurde nicht gefunden.", "not-found");
-  const identity5 = await stat9(directory, { bigint: true });
-  if (!identity5.isDirectory()) throw failure3("Der Zielordner wurde nicht gefunden.", "not-found");
-  const occupied = await lstat4(path3).catch((error62) => {
-    if (error62.code !== "ENOENT") throw failure3("Das Ziel lässt sich nicht prüfen.");
-    return void 0;
-  });
-  if (occupied) throw exists();
-  return { path: join13(directory, basename8(path3)), directory, identity: identity5 };
-}
-async function publishDiagnostic(target2, bytes, budget) {
-  if (bytes.length > MAX_JSON_FILE_BYTES) throw failure3("Die Datei überschreitet die Prüfgrenze.", "output-limit");
-  const { directory, identity: identity5, path: path3 } = target2;
-  const verifyParent = async () => {
-    const current2 = await lstat4(directory, { bigint: true });
-    if (!current2.isDirectory() || !sameFileIdentity(identity5, current2) || await realpath2(directory) !== directory)
-      throw failure3("Der Zielordner wurde ersetzt.");
-  };
-  const temporary = join13(directory, `.sse-diagnostic-${randomUUID3()}.tmp`);
-  const expected = hash3(bytes);
-  let owned, published = false;
-  try {
-    await verifyParent();
-    budget();
-    const stage = await open9(temporary, "wx+", 384);
-    try {
-      owned = await stage.stat({ bigint: true });
-      await stage.writeFile(bytes);
-      await stage.sync();
-    } finally {
-      await stage.close();
-    }
-    await verifyParent();
-    const ready = await lstat4(temporary, { bigint: true });
-    if (!ready.isFile() || !sameFileIdentity(ready, owned) || ready.size !== BigInt(bytes.length))
-      throw failure3("Die vorbereitete Datei wurde verändert.");
-    budget();
-    await link(temporary, path3);
-    published = true;
-    const output2 = await open9(path3, "r");
-    try {
-      const before = await output2.stat({ bigint: true });
-      if (!before.isFile() || !sameFileIdentity(owned, before) || before.size !== BigInt(bytes.length))
-        throw failure3("Die Datei wurde ersetzt.", "output-changed", true);
-      const content = Buffer.alloc(bytes.length);
-      let offset = 0;
-      while (offset < bytes.length) {
-        const { bytesRead } = await output2.read(content, offset, bytes.length - offset, offset);
-        if (!bytesRead) break;
-        offset += bytesRead;
-      }
-      if (offset !== bytes.length || hash3(content) !== expected || !sameFileState(before, await output2.stat({ bigint: true })) || !sameFileState(before, await lstat4(path3, { bigint: true })))
-        throw failure3("Die gespeicherte Datei ist nicht stabil.", "output-changed", true);
-    } finally {
-      await output2.close();
-    }
-    return expected;
-  } catch (error62) {
-    if (error62 instanceof QtNativeTransportError) throw error62;
-    if (error62.code === "EEXIST" && !published) throw exists();
-    throw failure3("Diagnoseartefakt konnte nicht sicher geschrieben werden.", "write-failed", published);
-  } finally {
-    if (owned && !(await removeOwnedFilePrefix(temporary, owned, bytes)).removed)
-      throw failure3("Die temporäre Datei konnte nicht sicher entfernt werden.", "write-failed", published);
-  }
-}
-var failure3, exists, hash3;
-var init_qt_native_diagnostic_file = __esm({
-  "src/qt-native-diagnostic-file.ts"() {
-    "use strict";
-    init_file_identity();
-    init_json_files();
-    init_owned_file();
-    init_qt_native_client();
-    failure3 = (message, kind = "write-failed", published = false) => new QtNativeTransportError(message, kind, published);
-    exists = () => failure3("Zieldatei existiert bereits. Für jedes Segment eine neue resultRef verwenden.", "exists");
-    hash3 = (bytes) => createHash15("sha256").update(bytes).digest("hex").toUpperCase();
-  }
-});
-
-// src/qt-native-screenshot.ts
-async function tryQtNativeScreenshot(args, dependencies, budget, signal) {
-  const started = performance.now();
-  const remaining = () => {
-    const ms = Math.floor(budget - (performance.now() - started));
-    if (ms < 1 || signal?.aborted) throw fail7(signal?.aborted ? "aborted" : "timeout", "Zeitbudget für das Kontrollbild erschöpft.");
-    return ms;
-  };
-  let client;
-  try {
-    const output2 = await diagnosticDestination(args, ".png");
-    if (!output2) return;
-    client = dependencies.qtNativeClient ?? await dependencies.qtNativeClientFor(args, remaining(), signal);
-    const { pid: pid7, hwnd: hwnd4 } = client.binding;
-    if (args.hwnd !== void 0 && hwnd4 !== args.hwnd) throw fail7("stale-window", "Das gebundene Fenster stimmt nicht überein.");
-    const { result, durationMs } = await client.request("window_png", { expectedRootHwnd: hwnd4, expectedPid: pid7 }, remaining(), signal);
-    if (!result.ok && result.code === "UNSUPPORTED_OPERATION" && result.mutationAttempted === false) return;
-    if (!result.ok) throw fail7("capture-failed", "Das gebundene Fenster konnte nicht aufgenommen werden.");
-    const { image: image2, w, h } = result;
-    if (result.screenshotProtocol !== 1 || result.controllerBound !== true || result.mutationAttempted !== false || result.hwnd !== hwnd4 || result.pid !== pid7 || typeof w !== "number" || typeof h !== "number" || !(w > 0 && h > 0 && w <= 16384 && h <= 16384 && w * h <= 16777216) || typeof image2 !== "string" || image2.length > 16 * 1024 * 1024)
-      throw fail7("native-contract", "Unvollständige Fensterbindung oder Bildabmessungen.");
-    const bytes = Buffer.from(image2, "base64");
-    if (bytes.length < 45 || bytes.length > 11 * 1024 * 1024 || bytes.toString("base64") !== image2 || !bytes.subarray(0, png.length).equals(png) || !bytes.subarray(-end.length).equals(end) || bytes.readUInt32BE(16) !== w || bytes.readUInt32BE(20) !== h)
-      throw fail7("native-contract", "Die Aufnahme passt nicht zum angekündigten PNG.");
-    remaining();
-    await publishDiagnostic(output2, bytes, remaining);
-    return {
-      ok: true,
-      backend: "qt",
-      nativeDurationMs: durationMs,
-      hwnd: hwnd4,
-      shot: { ok: true, path: output2.path, w, h },
-      ...args.includeImage === true ? { imageBase64: image2 } : {}
-    };
-  } catch (error62) {
-    const known = error62 instanceof QtNativeTransportError;
-    if (!client && args.hwnd !== void 0 && known && error62.kind === "no-window" && !error62.outcomeUnknown) return;
-    return {
-      ok: false,
-      backend: "qt",
-      kind: known ? error62.kind : "capture-failed",
-      error: known ? error62.message : "Das Kontrollbild konnte nicht sicher erstellt werden.",
-      outcomeUnknown: known && error62.outcomeUnknown,
-      retryable: false
-    };
-  }
-}
-var fail7, png, end;
-var init_qt_native_screenshot = __esm({
-  "src/qt-native-screenshot.ts"() {
-    "use strict";
-    init_qt_native_client();
-    init_qt_native_diagnostic_file();
-    fail7 = (kind, message) => new QtNativeTransportError(message, kind);
-    png = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex");
-    end = Buffer.from("0000000049454e44ae426082", "hex");
-  }
-});
-
-// src/qt-native-collect-page.ts
-function table(nodes) {
-  const headers2 = [];
-  for (const node2 of nodes.filter((n) => n.type === "Header" && n.name && n.w > 0).sort((a, b) => a.x - b.x)) {
-    if (!headers2.length || node2.x - headers2.at(-1).x > 8) headers2.push(node2);
-  }
-  const rows = [];
-  let y = 0, row;
-  const flush = () => {
-    if (row?.some((value) => value.trim() && value !== "0,00")) rows.push(row);
-  };
-  for (const cell of nodes.filter((n) => n.type === "DataItem" && n.w > 0).sort(byPosition)) {
-    if (!row || Math.abs(cell.y - y) > 10) {
-      flush();
-      y = cell.y;
-      row = Array(Math.max(1, headers2.length)).fill("");
-    }
-    let best = 0, distance = Infinity;
-    for (const [index, header] of headers2.entries()) {
-      const current2 = Math.abs(cell.x - header.x);
-      if (current2 < distance) {
-        best = index;
-        distance = current2;
-      }
-    }
-    row[best] = cell.name;
-  }
-  flush();
-  return rows.length ? { kopf: headers2.map((n) => n.name), zeilen: rows } : null;
-}
-function collectPage(nr, nodes, excluded, rect3, profile) {
-  const { minX, maxX } = contentBounds(nodes, rect3);
-  const within = (node2) => node2.x >= minX && node2.x <= maxX;
-  const texts = nodes.filter((n) => n.type === "Text" && n.name && within(n));
-  const felder = [];
-  for (const field2 of nodes.filter((n) => (n.type === "Edit" || n.type === "ComboBox") && within(n)).sort(byPosition)) {
-    const label2 = qtNativeFieldCaption(field2, texts);
-    if (label2) felder.push({ label: label2, wert: field2.val, ro: field2.ro });
-  }
-  for (const label2 of texts.sort(byPosition)) {
-    const right = texts.filter((n) => Math.abs(n.y - label2.y) <= 12 && n.x > label2.x);
-    if (right.length === 1 && new RegExp("^-?[\\p{Nd}.]+,\\p{Nd}{2}$", "u").test(right[0].name)) {
-      felder.push({ label: label2.name, wert: right[0].name, ro: true });
-    }
-  }
-  const heading2 = heading(nodes, profile);
-  return {
-    nr,
-    ueberschrift: heading2 || `(ohne Ueberschrift ${nr})`,
-    ueberschriftQuelle: heading2 === null ? "nicht-gefunden" : "clientHeader",
-    ausgeschlosseneFenster: excluded,
-    felder,
-    tabelle: table(nodes)
-  };
-}
-function collectForward(nodes, rootAid, heading2) {
-  const buttons = nodes.filter((n) => n.type === "Button" && psEquals(n.name, "Weiter"));
-  const next = buttons[0];
-  if (!buttons.some((n) => n.on)) return void 0;
-  const footers = nodes.filter((n) => n.aid === rootAid + footerPath);
-  const footer = footers[0];
-  if (!rootAid || !heading2 || !next || !next.on || buttons.length !== 1 || next.name !== "Weiter" || !next.w || !next.h || footers.length !== 1 || !footer?.on || footer.type !== "Group" || next.p !== footer.i || next.aid !== footer.aid + ".HoverButton" || [next.aid, next.name, heading2].some((text5) => transmissionName(text5) || destructiveAction(text5))) {
-    throw new QtNativeTransportError("Weiter ist nicht eindeutig an die freigegebene Fußleiste gebunden.", "stale-navigation");
-  }
-  return next;
-}
-var footerPath;
-var init_qt_native_collect_page = __esm({
-  "src/qt-native-collect-page.ts"() {
-    "use strict";
-    init_qt_native_action_policy();
-    init_qt_native_client();
-    init_qt_native_pages();
-    init_qt_native_projections();
-    footerPath = ".centralWidget.SearchSplitter.TopLevelHSplitter.RedThreadContent.ClientFrameSSE.ClientFooterSSE";
-  }
-});
-
-// src/qt-native-collect-session.ts
-var sample, maxNodes, CollectSession;
-var init_qt_native_collect_session = __esm({
-  "src/qt-native-collect-session.ts"() {
-    "use strict";
-    init_zod();
-    init_qt_native_client();
-    init_qt_native_extra_common();
-    init_qt_native_owned_windows();
-    init_qt_native_pages();
-    init_qt_native_projections();
-    init_qt_native_snapshot();
-    init_qt_native_ustva_case();
-    sample = external_exports.object({
-      ok: external_exports.literal(true),
-      collectProtocol: external_exports.literal(1),
-      pid: external_exports.number().int().positive(),
-      hwnd: external_exports.number().int().positive().safe(),
-      probe: external_exports.boolean(),
-      controllerBound: external_exports.literal(true),
-      mutationAttempted: external_exports.literal(false),
-      privateBytes: external_exports.number().int().positive().safe(),
-      inputTick: external_exports.number().int().min(0).max(4294967295),
-      canaryOk: external_exports.boolean().nullish(),
-      canaryMs: external_exports.number().finite().nonnegative().nullish()
-    });
-    maxNodes = 4e3;
-    CollectSession = class extends PageRead {
-      inputGuard = { aktiv: false, baseline: null, beobachtet: null, eingriffErkannt: false };
-      resourceGuard = {
-        privateStartBytes: 0,
-        privateLastBytes: 0,
-        privateAbsoluteLimitBytes: 1536 * 1024 * 1024,
-        privateDeltaLimitBytes: 512 * 1024 * 1024
-      };
-      title;
-      rootAid;
-      async sample(probe2) {
-        const { hwnd: hwnd4, pid: pid7 } = this.client.binding;
-        const reply = await this.client.request(
-          "collect_guard",
-          { expectedRootHwnd: hwnd4, expectedPid: pid7, probe: probe2 },
-          this.budget(),
-          this.signal
-        );
-        this.nativeDurationMs += reply.durationMs;
-        const { result } = reply;
-        if (!result.ok) throw new QtNativeTransportError(
-          String(result.error ?? "SSE-Prozess nicht erreichbar."),
-          String(result.code ?? "process-lost"),
-          result.outcomeUnknown === true
-        );
-        const parsed = sample.safeParse(result);
-        if (!parsed.success || parsed.data.pid !== pid7 || parsed.data.hwnd !== hwnd4 || parsed.data.probe !== probe2)
-          throw new QtNativeTransportError("Die Prozess- und Speicherbindung ist nicht vollständig.", "native-contract");
-        return parsed.data;
-      }
-      async begin() {
-        const initial2 = await this.sample(false);
-        this.resourceGuard.privateStartBytes = this.resourceGuard.privateLastBytes = initial2.privateBytes;
-        this.inputGuard.aktiv = !this.client.binding.desktop;
-        if (this.inputGuard.aktiv) this.inputGuard.baseline = this.inputGuard.beobachtet = initial2.inputTick;
-      }
-      input(tick2) {
-        if (!this.inputGuard.aktiv) return;
-        this.inputGuard.beobachtet = tick2;
-        if (tick2 !== this.inputGuard.baseline) {
-          this.inputGuard.eingriffErkannt = true;
-          throw new QtNativeTransportError("Fremde Benutzereingabe während der Erfassung erkannt. Zustand neu lesen.", "interference");
-        }
-      }
-      memory(bytes, when) {
-        const guard = this.resourceGuard;
-        guard.privateLastBytes = bytes;
-        if (bytes > guard.privateAbsoluteLimitBytes || bytes - guard.privateStartBytes > guard.privateDeltaLimitBytes)
-          throw new QtNativeTransportError(`SSE-Speichergrenze ${when} erreicht. Segment vor weiterer Arbeit gestoppt.`, "degraded-memory");
-      }
-      async observe(when, capture2, args) {
-        const memory = await this.sample(false);
-        this.memory(memory.privateBytes, when);
-        this.input(memory.inputTick);
-        const canary = await this.sample(true);
-        this.memory(canary.privateBytes, when);
-        if (canary.canaryOk !== true || canary.canaryMs == null || canary.canaryMs > 1500)
-          throw new QtNativeTransportError(`Kanarienabfrage ${when} fehlgeschlagen. Segment gestoppt.`, "degraded");
-        this.input(canary.inputTick);
-        const identity5 = await verifyQtCaseBinding(this.client, args, this.budget(), this.signal, this.profile);
-        this.nativeDurationMs += identity5.nativeDurationMs;
-        this.input(identity5.inputTick);
-        const { main: main2, inventory: inventory2, owned } = await this.windows();
-        this.title ??= identity5.title;
-        if (main2.title !== this.title || identity5.title !== this.title || main2.hung)
-          throw new QtNativeTransportError("Die Bindung an das SSE-Fenster hat sich geändert.", "stale-window");
-        if (inventory2.visibleWindowCount > inventory2.windows.length + inventory2.untitledWindows.length)
-          throw new QtNativeTransportError("Ein weiteres Popup ist sichtbar. Keine Seite erfasst.", "dialog-open");
-        const snapshot2 = await readQtNativeSnapshot(this.client, { maxNodes }, this.budget(), this.signal);
-        this.nativeDurationMs += snapshot2.nativeDurationMs;
-        if (!snapshot2.windowEnabled || snapshot2.modalBlocked)
-          throw new QtNativeTransportError("Ein Dialog blockiert das gebundene Fenster.", "dialog-open");
-        this.rootAid ??= snapshot2.root?.aid;
-        if (!this.rootAid || this.rootAid !== snapshot2.root?.aid || !snapshot2.nodes.length)
-          throw new QtNativeTransportError("Der gebundene Seitenbaum fehlt oder wurde ausgetauscht.", "native-incomplete");
-        const { own: own2, foreign } = splitWindowScope(snapshot2.nodes);
-        if (!own2.length) throw new QtNativeTransportError("Keine gebundenen Seitenelemente.", "native-incomplete");
-        let truncated = snapshot2.stats.truncated;
-        if (capture2 && owned.length && !truncated) {
-          const tools = await readOwnedWindowSubtrees(this.client, owned, maxNodes, "Sammlung", snapshot2.nodes.length, this.budget, this.signal);
-          if (tools.failure) throw new QtNativeTransportError(String(tools.failure.error), String(tools.failure.kind));
-          this.nativeDurationMs += tools.subtrees.durationMs;
-          foreign.push(...tools.subtrees.scopes);
-          truncated = snapshot2.nodes.length + tools.subtrees.nodes.length > maxNodes;
-        }
-        return {
-          own: own2,
-          foreign,
-          truncated,
-          rootAid: this.rootAid,
-          heading: heading(own2, this.profile, true),
-          rect: snapshot2.windowRect,
-          needsOwnedCapture: !capture2 && owned.length > 0
-        };
-      }
-      async advance(button, heading2) {
-        if (this.budget() < 1250) throw new QtNativeTransportError("Zeitbudget für Weiter und Rücklesung fehlt.", "timeout");
-        const reply = await this.client.requestAcknowledged(
-          "accessibility_action",
-          {
-            action: "press",
-            rid: button.rid,
-            aid: button.aid,
-            expectedName: button.name,
-            expectedPage: heading2,
-            expectedInputTick: this.inputGuard.baseline,
-            expectedWindowTitle: this.title,
-            expectedRootHwnd: this.client.binding.hwnd,
-            expectedPid: this.client.binding.pid
-          },
-          this.budget(),
-          this.signal
-        );
-        this.nativeDurationMs += reply.durationMs;
-        const { result: receipt5 } = reply;
-        this.actionStarted ||= receipt5.mutationAttempted === true;
-        if (!receipt5.ok) throw new QtNativeTransportError(
-          String(receipt5.error ?? "Weiter wurde nicht bestätigt."),
-          String(receipt5.code ?? "navigation-pattern-failed"),
-          receipt5.mutationAttempted !== false || receipt5.outcomeUnknown === true
-        );
-        if (receipt5.controllerBound !== true || receipt5.mutationAttempted !== true || !reply.receiptAcknowledged || receipt5.action !== "press" || receipt5.rid !== button.rid || receipt5.aid !== button.aid || receipt5.name !== button.name)
-          throw new QtNativeTransportError("Quittung gehört nicht zur gebundenen Weiter-Schaltfläche.", "native-contract", true);
-      }
-    };
-  }
-});
-
-// src/qt-native-collect.ts
-import { setTimeout as delay7 } from "node:timers/promises";
-function timestamp(now) {
-  return new Date(now.getTime() - now.getTimezoneOffset() * 6e4).toISOString().slice(0, 19);
-}
-async function segment(read, args, limit) {
-  const seiten = [];
-  const seen = /* @__PURE__ */ new Set();
-  let from = "(Start)", currentHeadingAfter = null, advancedAfterLastCaptured = false;
-  let navigating = false, submitted = false, unknown2 = false, bytes = 0;
-  let pending;
-  let stopKind = "limit-reached", stopReason = `Seitenlimit ${limit} erreicht. Vollständigkeit ist nicht bewiesen.`;
-  try {
-    for (let nr = 1; nr <= limit; nr++) {
-      const state = pending ?? await read.observe(`vor Seite ${nr}`, true, args);
-      pending = void 0;
-      const page2 = collectPage(nr, state.own, state.foreign, state.rect, read.profile);
-      const head = page2.ueberschrift;
-      if (advancedAfterLastCaptured && currentHeadingAfter !== head) {
-        currentHeadingAfter = null;
-        advancedAfterLastCaptured = false;
-        throw stop("interference", "Die bestätigte Folgeseite wurde vor der Erfassung ausgetauscht.");
-      }
-      currentHeadingAfter = head;
-      advancedAfterLastCaptured = false;
-      const path3 = edge(from, head);
-      if (seen.has(path3)) throw stop("cycle", `Seite '${head}' erneut über denselben Weg von '${from}' erreicht.`);
-      bytes += Buffer.byteLength(JSON.stringify(page2)) + 1;
-      if (bytes > MAX_JSON_FILE_BYTES - 256 * 1024)
-        throw stop("output-limit", "Der Sammelstand überschreitet die Prüfgrenze. Kleineres Segment wählen.");
-      seiten.push(page2);
-      seen.add(path3);
-      if (state.truncated) throw stop("snapshot-truncated", `Unvollständiger Baum auf '${head}'. Kein Zweigende bewiesen.`);
-      const button = collectForward(state.own, state.rootAid, state.heading);
-      if (!button) {
-        stopKind = "end-of-branch";
-        stopReason = `Auf '${head}' ist kein aktivierter Weiter-Schalter vorhanden. Der Blätterpfad ist beendet.`;
-        break;
-      }
-      if (state.heading !== head) throw stop("stale-navigation", "Die sichtbare Überschrift ist nicht eindeutig gebunden.");
-      navigating = true;
-      await read.advance(button, head);
-      navigating = false;
-      submitted = true;
-      currentHeadingAfter = null;
-      await delay7(950, void 0, { signal: read.signal });
-      const after = await read.observe(`nach Weiter auf '${head}'`, false, args);
-      if (after.truncated) throw stop("snapshot-truncated", "Unvollständiger Baum nach Weiter. Folgeseite nicht bestätigt.");
-      currentHeadingAfter = after.heading || null;
-      if (!after.heading || psEquals(after.heading, head))
-        throw stop("no-progress", `Weiter auf '${head}' ergab keinen bestätigten Seitenwechsel. Keine automatische Wiederholung.`);
-      submitted = false;
-      advancedAfterLastCaptured = true;
-      if (seen.has(edge(head, after.heading)))
-        throw stop("cycle", `Weiter auf '${head}' führte erneut über denselben Weg zur Seite '${after.heading}'.`);
-      if (nr < limit && !after.needsOwnedCapture) pending = after;
-      from = head;
-    }
-  } catch (error62) {
-    if (read.signal?.aborted) throw error62;
-    const known = error62 instanceof QtNativeTransportError;
-    unknown2 = submitted || uncertain(error62) || navigating && !known;
-    if (navigating && unknown2) currentHeadingAfter = null;
-    stopKind = known ? error62.kind : "native-contract";
-    if (stopKind === "stale") stopKind = "stale-navigation";
-    if (stopKind === "ACTION_UNSUPPORTED" || stopKind === "ACTION_DISPATCH_FAILED") stopKind = "navigation-pattern-failed";
-    if (stopKind === "window-obstructed") stopKind = "dialog-open";
-    stopReason = known ? error62.message : "Die native Seitenaufnahme konnte nicht sicher bestätigt werden.";
-    read.actionStarted ||= error62 instanceof QtNativeAcknowledgmentError && error62.mutationResult.mutationAttempted === true;
-  }
-  const document = {
-    erstellt: timestamp(/* @__PURE__ */ new Date()),
-    vollstaendig: stopKind === "end-of-branch",
-    stopKind,
-    stopReason,
-    currentHeadingAfter,
-    advancedAfterLastCaptured,
-    anzahl: seiten.length,
-    seiten
-  };
-  return { document, unknown: unknown2 };
-}
-async function tryQtNativeCollect(args, dependencies, budget, signal, profile) {
-  if (profile.id !== "2025") return;
-  const start = performance.now(), limit = args.maxPages ?? 3;
-  let read;
-  try {
-    if (typeof limit !== "number" || !Number.isInteger(limit) || limit < 1 || limit > 5)
-      throw stop("bad-args", "maxPages muss zwischen 1 und 5 liegen.");
-    const output2 = await diagnosticDestination(args, ".json");
-    const remaining = () => Math.floor(budget - (performance.now() - start));
-    if (remaining() < 1 || signal?.aborted) throw stop("timeout", "Zeitbudget vor der Erfassung erschöpft.");
-    const client = dependencies.qtNativeClient ?? await dependencies.qtNativeClientFor(args, remaining(), signal);
-    if (args.hwnd !== void 0 && args.hwnd !== client.binding.hwnd) throw stop("stale-window", "Das Fenster ist nicht gebunden.");
-    read = new CollectSession(client, profile, remaining(), signal);
-    try {
-      await read.begin();
-    } catch (error62) {
-      if (error62 instanceof QtNativeTransportError && error62.kind === "UNSUPPORTED_OPERATION" && !error62.outcomeUnknown) return;
-      throw error62;
-    }
-    const { document, unknown: unknown2 } = await segment(read, args, limit);
-    read.budget();
-    const dateiHash = output2 ? await publishDiagnostic(output2, Buffer.from(JSON.stringify(document), "utf8"), read.budget) : null;
-    const { vollstaendig, stopKind, stopReason, currentHeadingAfter, advancedAfterLastCaptured, anzahl, seiten } = document;
-    return {
-      ok: vollstaendig,
-      backend: "qt",
-      nativeDurationMs: read.nativeDurationMs,
-      ...!vollstaendig && { kind: "collection-incomplete", error: stopReason, retryable: false },
-      vollstaendig,
-      stopKind,
-      stopReason,
-      currentHeadingAfter,
-      advancedAfterLastCaptured,
-      anzahl,
-      datei: output2?.path ?? "",
-      dateiHash,
-      ueberschriften: seiten.map((page2) => page2.ueberschrift),
-      seiten: output2 ? null : seiten,
-      fortsetzenAb: seiten.at(-1)?.ueberschrift ?? null,
-      ...!unknown2 || read.actionStarted ? { mutationStarted: read.actionStarted } : {},
-      outcomeUnknown: unknown2,
-      reconciliationRequired: unknown2,
-      physicalInputUsed: false,
-      // The window guard detects blockers without reading a verified dialog descriptor.
-      ...stopKind === "dialog-open" ? { dialoge: null, dialogsComplete: false } : { dialoge: [] },
-      inputGuard: read.inputGuard,
-      resourceGuard: read.resourceGuard,
-      hinweis: stopKind === "dialog-open" ? "Dialog mit sse_dialog_list prüfen. Weiter nicht wiederholen. Danach sse_ui_state neu lesen." : vollstaendig ? "Der ab der Startseite erreichbare Blätterpfad ist beendet." : "Teilstand ist nicht vollständig. sse_ui_state lesen und gezielt an der gemeldeten Lage fortsetzen."
-    };
-  } catch (error62) {
-    const known = error62 instanceof QtNativeTransportError;
-    const unknown2 = read?.actionStarted === true || uncertain(error62);
-    return {
-      ok: false,
-      backend: "qt",
-      nativeDurationMs: read?.nativeDurationMs ?? 0,
-      retryable: false,
-      kind: signal?.aborted ? "aborted" : known ? error62.kind : "native-contract",
-      error: known ? error62.message : "Die Sammlung konnte nicht sicher abgeschlossen werden.",
-      outcomeUnknown: unknown2,
-      reconciliationRequired: unknown2,
-      physicalInputUsed: false,
-      ...!unknown2 || read?.actionStarted ? { mutationStarted: read?.actionStarted === true } : {}
-    };
-  }
-}
-var edge, stop, uncertain;
-var init_qt_native_collect = __esm({
-  "src/qt-native-collect.ts"() {
-    "use strict";
-    init_json_files();
-    init_qt_native_client();
-    init_qt_native_diagnostic_file();
-    init_qt_native_collect_page();
-    init_qt_native_collect_session();
-    init_qt_native_projections();
-    edge = (from, to) => JSON.stringify([from.toLowerCase(), to.toLowerCase()]);
-    stop = (kind, message) => new QtNativeTransportError(message, kind);
-    uncertain = (error62) => error62 instanceof QtNativeTransportError && error62.outcomeUnknown;
-  }
-});
-
-// src/qt-native-checker-reset.ts
-async function tryQtNativeCheckerReset(args, dependencies, budget, signal, profile) {
-  const started = performance.now();
-  let read;
-  try {
-    if (signal?.aborted || budget < 1) throw new QtNativeTransportError("Zeitbudget für den Prüfer abgelaufen.", "native-timeout");
-    const client = dependencies.qtNativeClient ?? await dependencies.qtNativeClientFor(args, budget, signal);
-    if (args.hwnd !== void 0 && args.hwnd !== client.binding.hwnd)
-      throw new QtNativeTransportError("Das gebundene Hauptfenster stimmt nicht überein.", "stale-window");
-    read = new PageRead(client, profile, budget - (performance.now() - started), signal);
-    let page2 = await checkerPage(read);
-    const tree2 = page2.tree;
-    if (!tree2) throw new QtNativeTransportError("Der globale Steuerpruefer ist nicht offen.", "precondition-failed");
-    if (!tree2.on || !tree2.w || !tree2.h || !page2.complete) return;
-    const closed = [];
-    if (page2.details.length) {
-      if (!client.extensionsAvailable?.checkerCard) return;
-      if (!page2.heading || page2.dirty === void 0 || page2.details.length > 40) return;
-      const context = await checkerContext(read, args);
-      const targets = [];
-      for (const { name: name2 } of [...page2.details].sort((a, b) => b.y - a.y)) {
-        targets.push(await inspectCard(read, page2, name2, context, false));
-      }
-      for (const proof2 of targets) {
-        page2 = await changeCard(read, page2, proof2);
-        closed.push(proof2.params.expectedName);
-      }
-      const end2 = await checkerContext(read, args);
-      requireChecker(
-        !page2.details.length && JSON.stringify(end2) === JSON.stringify(context),
-        "interference",
-        "Die Schließung aller Karten ohne weitere Eingabe ist nicht bestätigt."
-      );
-    }
-    const { result } = page2;
-    const { fragenWarnungenAngekuendigt, tippsAngekuendigt, fragenWarnungen, tippsZusatzinfos, sonstige } = result;
-    return {
-      ok: true,
-      backend: "qt",
-      nativeDurationMs: read.nativeDurationMs,
-      physicalInputUsed: false,
-      geschlossen: closed,
-      anzahlGeschlossen: closed.length,
-      konsistent: true,
-      fragenWarnungenAngekuendigt,
-      tippsAngekuendigt,
-      fragenWarnungen,
-      tippsZusatzinfos,
-      sonstige,
-      aufgeklappt: [],
-      navigationSchritte: 0,
-      fokusVerwendet: false,
-      technischeFokusKarten: [],
-      nichtGeschlossen: [],
-      ohneOffeneKarten: true,
-      ungespeichert: page2.dirty ?? null,
-      hinweis: "Prueferbaum ist wieder vollstaendig und ohne offene Detailkarten."
-    };
-  } catch (error62) {
-    const failure10 = checkerFailure(error62, read, signal);
-    if (!failure10.outcomeUnknown && failure10.kind === "checker-unsupported") return;
-    return failure10;
-  }
-}
-var init_qt_native_checker_reset = __esm({
-  "src/qt-native-checker-reset.ts"() {
-    "use strict";
-    init_qt_native_client();
-    init_qt_native_extra_common();
-    init_qt_native_checker_session();
-  }
-});
-
-// src/qt-native-menu-session.ts
-import { setTimeout as delay8 } from "node:timers/promises";
-function requireMenu(value, kind, message) {
-  if (!value) throw new QtNativeTransportError(message, kind);
-}
-var id2, rid3, name, item, menu, snapshot, MenuSession;
-var init_qt_native_menu_session = __esm({
-  "src/qt-native-menu-session.ts"() {
-    "use strict";
-    init_zod();
-    init_qt_native_client();
-    init_qt_native_projections();
-    id2 = external_exports.number().int().positive().safe();
-    rid3 = external_exports.string().regex(/^42\.-?\d+\.4\.-?\d+$/u);
-    name = external_exports.string().min(1).max(16384);
-    item = external_exports.object({ name, rid: rid3, on: external_exports.boolean(), commandId: id2.optional() });
-    menu = item.extend({ barId: id2, actionId: id2, menuId: id2, x: external_exports.number().int() });
-    snapshot = external_exports.object({
-      ok: external_exports.literal(true),
-      controllerBound: external_exports.literal(true),
-      mutationAttempted: external_exports.literal(false),
-      menuProtocol: external_exports.literal(1),
-      foregroundReady: external_exports.boolean(),
-      menus: external_exports.array(menu).min(1).max(64),
-      activeRid: external_exports.string(),
-      popupHwnd: external_exports.number().int().nonnegative().safe(),
-      popupCount: external_exports.number().int().min(0).max(32),
-      entries: external_exports.array(item).max(599).optional()
-    });
-    MenuSession = class {
-      constructor(read, title, inputTick) {
-        this.read = read;
-        const binding = read.client.binding;
-        this.context = {
-          expectedRootHwnd: binding.hwnd,
-          expectedPid: binding.pid,
-          expectedWindowTitle: title,
-          expectedInputTick: binding.desktop ? null : inputTick
-        };
-      }
-      read;
-      menus;
-      context;
-      cleanupRequired = false;
-      async observe(target2, all = false) {
-        const { client, budget, signal } = this.read;
-        const reply = await client.request("menu_state", {
-          ...this.context,
-          ...this.menus && { expectedMenus: this.menus },
-          ...target2 && { rid: target2.rid, all }
-        }, budget(), signal);
-        this.read.nativeDurationMs += reply.durationMs;
-        const result = reply.result;
-        if (!result.ok || result.outcomeUnknown === true) throw new QtNativeTransportError(
-          String(result.error ?? "Menüzustand unbestätigt."),
-          String(result.code ?? "native-contract"),
-          result.outcomeUnknown === true
-        );
-        const parsed = snapshot.safeParse(result);
-        requireMenu(parsed.success, "native-contract", "Unvollständiger nativer Menüzustand.");
-        const state = parsed.data;
-        const { menus, activeRid, popupCount, popupHwnd, entries } = state;
-        requireMenu(new Set(menus.map((m) => m.barId)).size === 1 && new Set(menus.map((m) => m.rid)).size === menus.length && new Set(menus.map((m) => m.menuId)).size === menus.length && new Set(menus.map((m) => m.actionId)).size === menus.length && (activeRid ? popupCount > 0 && popupCount <= 2 && popupHwnd > 0 && popupHwnd !== this.read.client.binding.hwnd && menus.some((m) => m.rid === activeRid) : popupCount === 0 && popupHwnd === 0), "native-contract", "Menüleiste oder Popup ist nicht eindeutig gebunden.");
-        requireMenu(!this.menus || JSON.stringify(menus) === JSON.stringify(this.menus), "stale", "Menüleiste wurde ersetzt.");
-        if (entries) requireMenu(
-          target2?.rid === activeRid && entries.length < (all ? 400 : 600) && entries.every((entry2) => entry2.rid.startsWith(`42.${popupHwnd | 0}.4.`)) && new Set(entries.map((entry2) => entry2.rid)).size === entries.length,
-          "native-contract",
-          "Einträge gehören nicht eindeutig zum offenen Popup."
-        );
-        this.menus ??= menus;
-        return state;
-      }
-      async trigger(target2, state, entry2, expectedDirty) {
-        await this.change("menu_trigger", target2, state.popupHwnd, { entry: entry2, expectedDirty });
-      }
-      async change(operation, target2, hwnd4, command) {
-        const { client, budget, signal } = this.read;
-        const reply = await client.requestAcknowledged(operation, {
-          ...this.context,
-          expectedMenus: this.menus,
-          rid: target2.rid,
-          expectedPopupHwnd: hwnd4,
-          ...command
-        }, budget(), signal);
-        this.read.nativeDurationMs += reply.durationMs;
-        const result = reply.result;
-        this.read.actionStarted ||= result.mutationAttempted === true;
-        if (!result.ok) throw new QtNativeTransportError(String(result.error), String(result.code), result.outcomeUnknown === true);
-        const confirmed = command && item.safeParse(result.entry);
-        if (confirmed && (!confirmed.success || JSON.stringify(confirmed.data) !== JSON.stringify(command.entry)))
-          throw new QtNativeTransportError("Die Aktion ist nicht an den Menüeintrag gebunden.", "native-contract", true);
-        if (!reply.receiptAcknowledged || result.mutationAttempted !== true || result.controllerBound !== true || result.menuProtocol !== 1 || result.action !== operation || result.rid !== target2.rid || result.menuId !== target2.menuId)
-          throw new QtNativeTransportError("Die einmalige Menüaktion ist nicht bestätigt.", "native-contract", true);
-      }
-      async close(target2, before) {
-        requireMenu(
-          before.activeRid === target2.rid && before.popupHwnd > 0,
-          "stale",
-          "Kein eindeutig gebundenes Popup zum Schließen."
-        );
-        await this.change("menu_close", target2, before.popupHwnd);
-        return this.observeClosure(performance.now() + 500, before);
-      }
-      /** After trigger only a transient native shadow may delay observation.
-       * An explicit close can also wait for the same popup to disappear. */
-      async observeClosure(end2, before) {
-        do {
-          try {
-            const after = await this.observe();
-            if (!before || !after.popupCount || performance.now() >= end2 || after.popupHwnd !== before.popupHwnd || after.activeRid !== before.activeRid) return after;
-          } catch (error62) {
-            if (!(error62 instanceof QtNativeTransportError && error62.kind === "menu-transition" && !error62.outcomeUnknown) || performance.now() >= end2) throw error62;
-          }
-          await delay8(Math.min(25, this.read.budget()), void 0, { signal: this.read.signal });
-        } while (true);
-      }
-      async opened(target2, all) {
-        const end2 = performance.now() + 700;
-        do {
-          try {
-            const after = await this.observe(target2, all);
-            if (after.popupCount) {
-              requireMenu(
-                after.foregroundReady && after.activeRid === target2.rid && after.entries?.length,
-                "postcondition-failed",
-                "Das geöffnete Menü ist nicht vollständig lesbar."
-              );
-              return { after, entries: after.entries };
-            }
-          } catch (error62) {
-            if (!(error62 instanceof QtNativeTransportError && error62.kind === "menu-transition")) throw error62;
-          }
-          await delay8(Math.min(25, this.read.budget()), void 0, { signal: this.read.signal });
-        } while (performance.now() < end2);
-        throw new QtNativeTransportError("Das Menü wurde nicht als geöffnet bestätigt.", "postcondition-failed");
-      }
-      async entries(target2, all, existing) {
-        requireMenu(target2.on && !transmissionName(target2.name), "blocked", "Dieses Hauptmenü darf nicht geöffnet werden.");
-        if (existing) {
-          const current3 = await this.opened(target2, all);
-          requireMenu(current3.after.popupHwnd === existing.popupHwnd, "stale", "Das offene Menü wurde ersetzt.");
-          return current3;
-        }
-        requireMenu(this.read.budget() > 1250, "timeout", "Zu wenig Zeit für Öffnung, Prüfung und sicheres Schließen.");
-        try {
-          await this.change("menu_open", target2, 0);
-        } catch (error62) {
-          this.cleanupRequired = error62 instanceof QtNativeTransportError && error62.outcomeUnknown;
-          throw error62;
-        }
-        this.cleanupRequired = true;
-        let current2;
-        try {
-          current2 = await this.opened(target2, all);
-        } catch (error62) {
-          const live = await this.observe();
-          if (live.activeRid === target2.rid) this.cleanupRequired = (await this.close(target2, live)).popupCount !== 0;
-          throw error62;
-        }
-        if (all) {
-          const after = await this.close(target2, current2.after);
-          requireMenu(!after.popupCount, "postcondition-failed", "Das Menü-Popup ist nach dem Schließen noch sichtbar.");
-        }
-        this.cleanupRequired = false;
-        return current2;
-      }
-    };
-  }
-});
-
-// src/qt-native-menu-trigger.ts
-import { setTimeout as delay9 } from "node:timers/promises";
-async function observe5(session, { popupHwnd, popupCount }) {
-  const { read } = session;
-  const { binding } = read.client;
-  const inventory2 = await readProcessWindowInventory(read.client, read.budget(), read.signal);
-  read.nativeDurationMs += inventory2.durationMs;
-  const known = [...inventory2.windows, ...inventory2.untitledWindows];
-  const popup = known.find((w) => w.hwnd === popupHwnd);
-  requireMenu(
-    (!popup || binding.desktop && popupCount === 1 && popupHwnd !== binding.hwnd && popup.class === "Qt692QWindowPopupSaveBits") && new Set(known.map((w) => w.hwnd)).size === known.length && known.length + popupCount - Number(!!popup) === inventory2.visibleWindowCount && known.every((w) => !w.hung && !w.minimized && w.pid === binding.pid && (w === popup || !/Popup|Shadow/iu.test(w.class))) && inventory2.untitledWindows.every((w) => w === popup || isSystemOverlay(w)),
-    "precondition-failed",
-    "Das Fensterinventar passt nicht zum Menü."
-  );
-  const others = inventory2.windows.filter((w) => w !== popup && w.hwnd !== binding.hwnd && !isSystemOverlay(w));
-  const tools = others.filter((w) => w.title === WERTE_INFO_TITLE && w.w <= 900 && w.h <= 700);
-  const tips = others.filter((w) => w.title === TIPS_TITLE && w.w <= 850 && w.h <= 650);
-  requireMenu(inventory2.windows.some((w) => w.hwnd === binding.hwnd) && tools.length <= 1 && tips.length <= 1 && tools.length + tips.length === others.length, "dialog-open", "Unerwartetes Fenster beim Menüaufruf.");
-  const { own: own2 } = splitWindowScope((await read.snapshot()).nodes);
-  const dirty = findContainerNode(own2, ".MainToolBar.tb_sichern", "Button")?.on;
-  const trees = own2.filter((n) => n.type === "Tree" && n.aid.endsWith(CHECKER_TREE_SUFFIX));
-  requireMenu(typeof dirty === "boolean" && trees.length <= 1, "stale", "Speicherzustand oder Prüferbaum ist nicht eindeutig.");
-  return { dirty, checker: trees.length === 1, tool: tools[0]?.hwnd, tip: tips[0]?.hwnd, count: inventory2.productWindowCount };
-}
-async function activateExtra(session, before, name2, waitMs) {
-  const menu2 = before.menus.find((item3) => item3.rid === before.activeRid);
-  requireMenu(
-    menu2?.name === "Extras" && before.foregroundReady && supportedExtra(name2),
-    "precondition-failed",
-    "Das passende Extras-Menü muss geöffnet sein."
-  );
-  const { entries, after } = await session.entries(menu2, false, before);
-  const matches = entries.filter((item3) => item3.name === name2);
-  const entry2 = matches[0];
-  requireMenu(
-    matches.length === 1 && entry2?.on && entry2.commandId,
-    "precondition-failed",
-    "Der aktive Eintrag ist nicht eindeutig an eine unterstützte Qt-Aktion gebunden."
-  );
-  const start = await observe5(session, after);
-  requireMenu(name2 === checker ? !start.checker : !start.tool, "precondition-failed", "Das Werkzeug ist bereits geöffnet.");
-  requireMenu(session.read.budget() > waitMs + 100, "timeout", "Zeitbudget für Menüaktion und Rücklesung zu klein.");
-  await session.trigger(menu2, after, entry2, start.dirty);
-  const until = performance.now() + waitMs;
-  const settleBy = Math.min(until, performance.now() + 500);
-  for (; ; ) {
-    const state = await session.observeClosure(settleBy);
-    requireMenu(!state.popupCount, "postcondition-failed", "Menü blieb nach der Aktion offen.");
-    const end2 = await observe5(session, state);
-    requireMenu(
-      end2.dirty === start.dirty && end2.tip === start.tip && (name2 === checker ? end2.tool === start.tool : end2.checker === start.checker),
-      "postcondition-failed",
-      "Unerwartete Änderung nach der Menüaktion."
-    );
-    if (name2 === checker ? end2.checker : !!end2.tool)
-      return {
-        ok: true,
-        ausgeloest: name2,
-        angefordert: name2,
-        method: "qt-action-trigger",
-        fenster: end2.count,
-        ungespeichertVorher: start.dirty,
-        ungespeichertNachher: end2.dirty,
-        physicalInputUsed: false,
-        verified: true,
-        mutationAttempted: true,
-        outcomeUnknown: false
-      };
-    requireMenu(performance.now() < until, "postcondition-failed", "Das Menüwerkzeug wurde nicht bestätigt.");
-    await delay9(Math.min(40, session.read.budget()), void 0, { signal: session.read.signal });
-  }
-}
-var checker, values2, supportedExtra;
-var init_qt_native_menu_trigger = __esm({
-  "src/qt-native-menu-trigger.ts"() {
-    "use strict";
-    init_qt_native_menu_session();
-    init_qt_native_projections();
-    checker = "Steuerprüfer";
-    values2 = "Werte-Info Strg+F8";
-    supportedExtra = (name2) => name2 === checker || name2 === values2;
-  }
-});
-
-// src/qt-native-menus.ts
-function entry({ name: name2, on }) {
-  return { name: name2, aktiv: on, gesperrt: transmissionName(name2), destruktiv: destructiveAction(name2) };
-}
-async function close(session, before, name2) {
-  const menu2 = before.menus.find((item3) => item3.rid === before.activeRid && (!name2 || menuLabel(item3.name) === menuLabel(name2)));
-  const after = menu2 ? await session.close(menu2, before) : await session.observe();
-  const verified = after.popupCount === 0;
-  return {
-    ok: verified,
-    verified,
-    collapsed: menu2 ? [menu2.name] : [],
-    popupCountBefore: before.popupCount,
-    popupCountAfter: after.popupCount,
-    warning: verified ? null : "Menue-Popup ist noch sichtbar; keine Tasten gesendet.",
-    ...!verified && {
-      kind: "postcondition-failed",
-      error: "Menue-Popup ist nach dem Collapse noch sichtbar; keine Tasten gesendet."
-    }
-  };
-}
-async function open10(session, before, name2) {
-  const matches = before.menus.filter((menu3) => psEquals(menu3.name, name2));
-  requireMenu(matches.length === 1, matches.length ? "ambiguous" : "not-found", "Hauptmenü nicht eindeutig gefunden.");
-  const menu2 = matches[0];
-  requireMenu(!before.activeRid || before.activeRid === menu2.rid, "precondition-failed", "Zuerst das andere Menü schließen.");
-  const { after, entries } = await session.entries(menu2, false, before.activeRid ? before : void 0);
-  const eintraege = entries.map((item3) => ({ ...entry(item3), hwnd: after.popupHwnd, rid: item3.rid }));
-  return {
-    ok: true,
-    menue: name2,
-    anzahl: eintraege.length,
-    eintraege,
-    hinweis: session.read.client.binding.desktop ? "Menü auf dem privaten Desktop gelesen. Mit sse_menu_close schließen." : 'Mit sse_menu_click name="<Eintrag>" ausloesen. Zum sicheren Schliessen sse_menu_close verwenden.'
-  };
-}
-async function tree(session, before) {
-  requireMenu(!before.popupCount, "precondition-failed", "Ein Menü ist bereits offen. Zuerst sse_menu_close aufrufen.");
-  const menus = [...before.menus].sort((a, b) => a.x - b.x);
-  requireMenu(
-    menus.every((menu2) => menu2.on || transmissionName(menu2.name)),
-    "pattern-failed",
-    "Die Menüleiste enthält ein nicht aufklappbares Hauptmenü."
-  );
-  const baum = [];
-  for (const menu2 of menus) {
-    const gesperrt = transmissionName(menu2.name);
-    const eintraege = gesperrt ? [] : (await session.entries(menu2, true)).entries.map(entry);
-    baum.push({ name: menu2.name, gesperrt, anzahl: eintraege.length, eintraege });
-  }
-  return {
-    ok: true,
-    anzahl: baum.length,
-    menues: menus.map((menu2) => menu2.name),
-    baum,
-    hinweis: session.read.client.binding.desktop ? "Menüs gelesen und geschlossen. Gesperrte und destruktive Einträge sind markiert." : 'Eintraege mit sse_menu name="<Menue>" oeffnen und mit sse_menu_click ausloesen; gesperrte und destruktive sind markiert.'
-  };
-}
-async function tryQtNativeMenu(operation, args, dependencies, budget, signal, profile) {
-  const name2 = typeof args.name === "string" ? args.name : "";
-  const started = performance.now();
-  let read, session;
-  try {
-    if (operation === "menu_click" && !supportedExtra(name2)) return;
-    if (operation === "menu") {
-      if (!name2 && args.alle !== true) return;
-      requireMenu(!name2 || !args.alle, "bad-args", "alle=true und name sind nicht kombinierbar.");
-      requireMenu(!transmissionName(name2), "blocked", "Menüs zur Übermittlung bleiben gesperrt.");
-    }
-    const client = dependencies.qtNativeClient ?? await dependencies.qtNativeClientFor(args, budget, signal);
-    if (operation === "menu_click" && !client.extensionsAvailable?.menuTrigger) return;
-    read = new PageRead(client, profile, budget - (performance.now() - started), signal);
-    const context = await verifyQtCaseBinding(client, args, read.budget(), signal, profile);
-    read.nativeDurationMs += context.nativeDurationMs;
-    session = new MenuSession(read, context.title, context.inputTick);
-    let before;
-    try {
-      before = await session.observe();
-    } catch (error62) {
-      if (error62 instanceof QtNativeTransportError && !error62.outcomeUnknown && (error62.kind === "menu-unsupported" || error62.kind === "UNSUPPORTED_OPERATION")) return;
-      throw error62;
-    }
-    if (!before.foregroundReady && (operation === "menu" || before.popupCount > 0)) return;
-    const result = operation === "menu_click" ? await activateExtra(session, before, name2, Number(args.waitMs ?? 1500)) : operation === "menu_close" ? await close(session, before, name2) : args.alle === true ? await tree(session, before) : await open10(session, before, name2);
-    return { ...result, backend: "qt", nativeDurationMs: read.nativeDurationMs };
-  } catch (error62) {
-    const known = error62 instanceof QtNativeTransportError;
-    const attempted = read?.actionStarted === true || error62 instanceof QtNativeAcknowledgmentError && error62.mutationResult.mutationAttempted === true;
-    const unknown2 = attempted || known && error62.outcomeUnknown;
-    return {
-      ok: false,
-      backend: "qt",
-      nativeDurationMs: read?.nativeDurationMs ?? 0,
-      kind: signal?.aborted ? "aborted" : known ? error62.kind : "native-contract",
-      error: known ? error62.message : "Die native Menüaktion konnte nicht bestätigt werden.",
-      outcomeUnknown: unknown2,
-      reconciliationRequired: unknown2,
-      retryable: false,
-      ...(session?.cleanupRequired || operation === "menu_click" && unknown2) && { cleanupRequired: true },
-      ...attempted || !unknown2 ? { mutationStarted: attempted, mutationAttempted: attempted } : {},
-      resultingState: unknown2 ? "unknown" : "unchanged"
-    };
-  }
-}
-var menuLabel;
-var init_qt_native_menus = __esm({
-  "src/qt-native-menus.ts"() {
-    "use strict";
-    init_qt_native_action_policy();
-    init_qt_native_client();
-    init_qt_native_extra_common();
-    init_qt_native_menu_trigger();
-    init_qt_native_menu_session();
-    init_qt_native_projections();
-    init_qt_native_ustva_case();
-    menuLabel = (text5) => comparableForm(text5.replace(/\s+(?:(?:Strg|Ctrl|Alt|Umschalt|Shift)\+)+(?:F?\d+|[A-Z])$/iu, ""));
+    POSITION_OVERVIEW_READS = 20;
   }
 });
 
@@ -33805,10 +32896,10 @@ function normalizedLabel(value) {
 }
 function cents(display) {
   if (typeof display !== "string") return null;
-  const text5 = display.trim();
-  if (text5.length > 64 || !/^-?(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d{1,2})?$/u.test(text5)) return null;
-  const negative = text5.startsWith("-");
-  const unsigned = negative ? text5.slice(1) : text5;
+  const text7 = display.trim();
+  if (text7.length > 64 || !/^-?(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d{1,2})?$/u.test(text7)) return null;
+  const negative = text7.startsWith("-");
+  const unsigned = negative ? text7.slice(1) : text7;
   const [euros = "", decimal = ""] = unsigned.split(",", 2);
   const exact = BigInt(euros.replaceAll(".", "")) * 100n + BigInt(decimal.padEnd(2, "0") || "0");
   const signed = negative ? -exact : exact;
@@ -33816,11 +32907,11 @@ function cents(display) {
   return Number(signed);
 }
 function amount(display) {
-  const text5 = typeof display === "string" ? display : null;
-  return { display: text5, cents: cents(text5) };
+  const text7 = typeof display === "string" ? display : null;
+  return { display: text7, cents: cents(text7) };
 }
 function findFields(fields2, label2, type) {
-  return fields2.filter((field2) => normalizedLabel(field2.label) === label2 && (!type || field2.typ === type));
+  return fields2.filter((field3) => normalizedLabel(field3.label) === label2 && (!type || field3.typ === type));
 }
 function firstValue(fields2, label2, type) {
   return findFields(fields2, label2, type)[0]?.wert;
@@ -33831,7 +32922,7 @@ function flagValue(fields2, label2) {
 }
 function pair(fields2, label2) {
   const matches = findFields(fields2, label2, "Edit");
-  const byAid = (...aids) => matches.find((field2) => aids.includes(String(field2.aid ?? "")))?.wert;
+  const byAid = (...aids) => matches.find((field3) => aids.includes(String(field3.aid ?? "")))?.wert;
   return {
     base: amount(byAid("Wert", "BetragEigen")),
     tax: amount(byAid("WertUSt", "BetragUStEigen"))
@@ -34164,37 +33255,48 @@ var init_ustva = __esm({
 });
 
 // src/qt-native-navigation-buttons.ts
-import { setTimeout as delay10 } from "node:timers/promises";
+import { setTimeout as delay8 } from "node:timers/promises";
 function route(args, profile) {
   const { expectedPageBefore: from, expectedPageAfter: to } = args;
-  if (profile.id !== "2025" || typeof args.aid !== "string" || typeof from !== "string" || typeof to !== "string" || !from || !to || args.rid || args.name || args.contains || args.acknowledgeDestructive || args.pattern && args.pattern !== "invoke" || args.type && args.type !== "Button" || transmissionName(from) || transmissionName(to)) return;
+  if (profile.id !== "2025" || typeof from !== "string" || !from || args.rid || args.contains || args.acknowledgeDestructive || args.pattern && args.pattern !== "invoke" || args.type && args.type !== "Button" || transmissionName(from)) return;
+  const wizard = Object.values(CASE_CREATE_WIZARDS).find((item3) => item3.modeChoiceHeading === from);
+  if (wizard && to === void 0 && args.name === void 0 && args.aid === wizard.modeChoiceAid)
+    return { aid: "." + wizard.modeChoiceAid, name: null, from, to: from, destination: null, wizard: true };
+  if (typeof to !== "string" || !to || from === to || transmissionName(to)) return;
+  if (args.aid === void 0 && args.name === BACK) return { aid: null, name: BACK, from, to, destination: null, wizard: false };
+  if (args.aid === void 0 && wizard && args.name === wizard.nextButton && to === wizard.masterDataHeading)
+    return { aid: null, name: wizard.nextButton, from, to, destination: null, wizard: true };
+  if (typeof args.aid !== "string" || args.name) return;
   const aid = args.aid.startsWith(".") ? args.aid : "." + args.aid;
   const pages = profile.pageObjectsCatalog.pages;
   const link2 = links.find((item3) => item3.aid === aid);
   if (link2 && pages[company]?.heading === from && pages[link2.page]?.heading === to)
-    return { aid, from, to, destination: link2.page };
+    return { aid, name: null, from, to, destination: link2.page, wizard: false };
   if (classifyUstvaPageHeading(from) === "overview" && Object.values(USTVA_SECTIONS).some((s) => s.aid === aid && s.targetPage === to))
-    return { aid, from, to, destination: null };
+    return { aid, name: null, from, to, destination: null, wizard: false };
   return void 0;
 }
-function requireProof2(condition, kind, message) {
+function requireProof(condition, kind, message) {
   if (!condition) throw new QtNativeTransportError(message, kind);
 }
-async function observe6(read, title) {
+async function observe2(read, title) {
   const { main: main2, inventory: inventory2 } = await read.windows();
-  requireProof2(main2.title === title && !main2.hung, "interference", "Das Fallfenster hat sich geändert.");
+  requireProof(main2.title === title && !main2.hung, "interference", "Das Fallfenster hat sich geändert.");
   const snapshot2 = await read.snapshot();
   const heading2 = heading(snapshot2.nodes, read.profile, true);
   const dirty = dirtyState(snapshot2.nodes);
-  requireProof2(
+  requireProof(
     heading2 && typeof dirty === "boolean" && snapshot2.nodes.filter((n) => n.aid.endsWith(".MainToolBar.tb_sichern")).length === 1,
     "native-incomplete",
     "Seite und Speicherzustand müssen eindeutig lesbar sein."
   );
-  const peers2 = JSON.stringify(inventory2.windows.filter((w) => !isSystemOverlay(w)).map(
+  return { heading: heading2, dirty, peers: peerWindows(inventory2.windows, read.client.binding.pid), nodes: snapshot2.nodes, stats: snapshot2.stats };
+}
+function peerWindows(windows, pid7) {
+  const tips = (w) => w.pid === pid7 && w.title === TIPS_TITLE && /^Qt\d+QWindow(Icon)?$/u.test(w.class) && w.w <= 850 && w.h <= 650;
+  return JSON.stringify(windows.filter((w) => !isSystemOverlay(w) && !tips(w)).map(
     (w) => [w.hwnd, w.pid, w.title, w.class, w.x, w.y, w.w, w.h, w.minimized]
   ));
-  return { heading: heading2, dirty, peers: peers2, nodes: snapshot2.nodes };
 }
 async function tryQtNativePageButton(args, dependencies, budget, signal, profile) {
   const link2 = route(args, profile);
@@ -34207,19 +33309,21 @@ async function tryQtNativePageButton(args, dependencies, budget, signal, profile
     const identity5 = await verifyQtCaseBinding(client, args, read.budget(), signal, profile);
     read.nativeDurationMs += identity5.nativeDurationMs;
     const { title } = identity5;
-    if (link2.destination ? !/\.GewErfass2026$/iu.test(title) : !/\.(?:Gew2025|GewErfass2026)$/iu.test(title)) return;
-    const before = await observe6(read, title);
+    if (link2.aid && !link2.wizard && (link2.destination ? !/\.GewErfass2026$/iu.test(title) : !/\.(?:Gew2025|GewErfass2026)$/iu.test(title))) return;
+    const before = await observe2(read, title);
     const pages = profile.pageObjectsCatalog.pages;
-    requireProof2(
+    requireProof(
       before.heading === link2.from && (!link2.destination || qtNativeKnownHeading(before.nodes, profile, pages[company]) === link2.from),
       "precondition-failed",
       "Die erwartete Ausgangsseite ist nicht aktiv."
     );
-    const matches = before.nodes.filter((n) => n.aid.endsWith(link2.aid));
+    const { aid } = link2;
+    const matches = before.nodes.filter((n) => aid ? n.aid.endsWith(aid) : n.type === "Button" && n.name === link2.name && n.on && n.w > 0 && n.h > 0);
+    if (!aid && matches.length !== 1) return;
     const button = matches[0];
-    requireProof2(button && matches.length === 1, matches.length ? "ambiguous" : "not-found", "Navigationsziel nicht eindeutig.");
-    requireProof2(button.type === "Button" && button.on && button.w > 0 && button.h > 0 && ![button.name, button.aid].some((value) => transmissionName(value) || destructiveAction(value)) && (!link2.destination || ["Bearbeiten", "Erfassen"].includes(button.name)), "blocked", "Schaltfläche ist nicht freigegeben.");
-    requireProof2(read.budget() >= 150, "timeout", "Zeitbudget für Navigation und Rücklesung fehlt.");
+    requireProof(button && matches.length === 1, matches.length ? "ambiguous" : "not-found", "Navigationsziel nicht eindeutig.");
+    requireProof(button.type === "Button" && button.on && button.w > 0 && button.h > 0 && ![button.name, button.aid].some((value) => transmissionName(value) || destructiveAction(value)) && (!link2.destination || ["Bearbeiten", "Erfassen"].includes(button.name)), "blocked", "Schaltfläche ist nicht freigegeben.");
+    requireProof(read.budget() >= 150, "timeout", "Zeitbudget für Navigation und Rücklesung fehlt.");
     const receipt5 = await read.change("accessibility_action", {
       action: "press",
       aid: button.aid,
@@ -34231,40 +33335,41 @@ async function tryQtNativePageButton(args, dependencies, budget, signal, profile
       expectedWindowTitle: title,
       expectedInputTick: client.binding.desktop ? null : identity5.inputTick
     });
-    requireProof2(
+    requireProof(
       receipt5.action === "press" && receipt5.aid === button.aid && receipt5.rid === button.rid && receipt5.name === button.name,
       "native-contract",
       "Quittung gehört nicht zur gebundenen Schaltfläche."
     );
     const deadline = performance.now() + Math.min(read.budget(), Number(args.waitMs ?? 1200));
-    let after = await observe6(read, title);
+    let after = await observe2(read, title);
     while (after.heading === link2.from && after.peers === before.peers && after.dirty === before.dirty && performance.now() + 25 < deadline) {
-      await delay10(25, void 0, { signal });
-      after = await observe6(read, title);
+      await delay8(25, void 0, { signal });
+      after = await observe2(read, title);
     }
     const end2 = await verifyQtCaseBinding(client, args, read.budget(), signal, profile);
     read.nativeDurationMs += end2.nativeDurationMs;
-    requireProof2(
+    requireProof(
       end2.title === title && (client.binding.desktop || end2.inputTick === identity5.inputTick) && before.peers === after.peers && before.dirty === after.dirty,
       "interference",
       "Eingabe, Fenster oder Speicherzustand hat sich bei der Navigation geändert."
     );
-    requireProof2(
+    requireProof(
       after.heading === link2.to && (!link2.destination || qtNativeKnownHeading(after.nodes, profile, pages[link2.destination]) === link2.to),
       after.heading === link2.from ? "navigation-blocked" : "postcondition-failed",
       "Zielseite nicht bestätigt. Zustand vor weiterer Navigation lesen."
     );
+    const moved = link2.to !== link2.from;
     return {
       ok: true,
       backend: "qt",
-      verified: true,
+      verified: moved ? true : null,
       clicked: button.name,
       node: button,
       pattern: "invoke",
       kandidaten: 1,
       ueberschriftVorher: before.heading,
       ueberschriftNachher: after.heading,
-      navigiert: true,
+      navigiert: moved,
       method: "qt-accessible-press",
       dialoge: [],
       ungespeichertVorher: before.dirty,
@@ -34295,10 +33400,11 @@ async function tryQtNativePageButton(args, dependencies, budget, signal, profile
     };
   }
 }
-var company, links;
+var company, links, BACK;
 var init_qt_native_navigation_buttons = __esm({
   "src/qt-native-navigation-buttons.ts"() {
     "use strict";
+    init_case_create_state();
     init_qt_native_action_policy();
     init_qt_native_client();
     init_qt_native_extra_common();
@@ -34311,11 +33417,2884 @@ var init_qt_native_navigation_buttons = __esm({
       { aid: ".AngabenUnternehmen.Steuerarten.Button", page: "gew_erfass.themenfilter_umsatzsteuer" },
       { aid: ".AngabenUnternehmen.GotosFAundMitwirk.AngabenFA.Button", page: "gew_erfass.steuernummer_finanzamt" }
     ];
+    BACK = "Zurück";
+  }
+});
+
+// src/qt-native-guide-link.ts
+import { setTimeout as delay9 } from "node:timers/promises";
+function route2(args, profile) {
+  const { name: name2, expectedPageBefore: from, expectedPageAfter: to } = args;
+  if (profile.id !== "2025" || typeof name2 !== "string" || !name2.trim() || name2.length > 400 || typeof from !== "string" || typeof to !== "string" || !from || !to || from === to || args.aid || args.rid || args.contains || args.acknowledgeDestructive || args.pattern && args.pattern !== "invoke" || args.type && args.type !== "Hyperlink" || ["Weiter", "Zurück"].includes(name2) || [name2, from, to].some(transmissionName) || destructiveAction(name2)) return void 0;
+  return { name: name2, from, to };
+}
+async function activateGuideLink(page2, text7, title, inputTick, dialog2) {
+  const { binding } = page2.client;
+  const receipt5 = await page2.change("web_link_activate", {
+    text: text7,
+    expectedRootHwnd: binding.hwnd,
+    expectedPid: binding.pid,
+    expectedWindowTitle: title,
+    expectedInputTick: binding.desktop ? null : inputTick,
+    ...dialog2
+  });
+  requireProof(
+    receipt5.webLinkProtocol === 1 && receipt5.text === text7 && Number.isSafeInteger(receipt5.ticket),
+    "native-contract",
+    "Quittung gehört nicht zum gebundenen Link."
+  );
+  const answerBy = performance.now() + RESULT_WAIT_MS;
+  for (; ; ) {
+    const reply = await page2.client.request("web_link_result", { ticket: receipt5.ticket }, page2.budget(), page2.signal);
+    page2.nativeDurationMs += reply.durationMs;
+    requireProof(reply.result.ok === true && typeof reply.result.done === "boolean", "native-contract", "Linkergebnis ist unlesbar.");
+    if (reply.result.done) return reply.result.outcome;
+    requireProof(performance.now() < answerBy, "postcondition-failed", "Die Seite hat den Linkklick nicht bestätigt.");
+    await delay9(10, void 0, { signal: page2.signal });
+  }
+}
+async function tryQtNativeGuideLink(args, dependencies, budget, signal, profile) {
+  const link2 = route2(args, profile);
+  if (!link2) return void 0;
+  const started = performance.now();
+  let read, refused2 = false;
+  try {
+    const client = dependencies.qtNativeClient ?? await dependencies.qtNativeClientFor(args, budget, signal);
+    if (!client.extensionsAvailable?.webLink) return void 0;
+    const page2 = read = new PageRead(client, profile, budget - (performance.now() - started), signal);
+    const identity5 = await verifyQtCaseBinding(client, args, page2.budget(), signal, profile);
+    page2.nativeDurationMs += identity5.nativeDurationMs;
+    const { title } = identity5;
+    const before = await observe2(page2, title);
+    requireProof(before.heading === link2.from, "precondition-failed", "Die erwartete Ausgangsseite ist nicht aktiv.");
+    const named = before.nodes.filter((node2) => node2.name === link2.name && node2.type !== "Text");
+    const links2 = named.filter((node2) => node2.type === "Hyperlink" && node2.aid.includes(GUIDE) && node2.on && node2.w > 0 && node2.h > 0);
+    if (links2.length !== 1 || named.some((node2) => !node2.aid.includes(GUIDE))) return void 0;
+    const waitMs = Number(args.waitMs ?? 1200);
+    requireProof(page2.budget() >= RESULT_WAIT_MS + waitMs + 300, "timeout", "Zeitbudget für Link und Rücklesung fehlt.");
+    const outcome = await activateGuideLink(page2, link2.name, title, identity5.inputTick);
+    refused2 = outcome.clicked !== true;
+    requireProof(
+      !refused2,
+      outcome.matches === 0 ? "not-found" : "precondition-failed",
+      "Die Seite enthält den Link nicht genau einmal sichtbar; nichts ausgelöst."
+    );
+    const deadline = performance.now() + Math.min(page2.budget(), waitMs);
+    let after = await observe2(page2, title);
+    while (after.heading === link2.from && after.peers === before.peers && performance.now() + 25 < deadline) {
+      await delay9(25, void 0, { signal });
+      after = await observe2(page2, title);
+    }
+    const end2 = await verifyQtCaseBinding(client, args, page2.budget(), signal, profile);
+    page2.nativeDurationMs += end2.nativeDurationMs;
+    requireProof(
+      end2.title === title && (client.binding.desktop || end2.inputTick === identity5.inputTick) && before.peers === after.peers,
+      "interference",
+      "Eingabe oder Fenster haben sich bei der Navigation geändert."
+    );
+    requireProof(
+      after.heading === link2.to,
+      after.heading === link2.from ? "navigation-blocked" : "postcondition-failed",
+      "Zielseite nicht bestätigt. Zustand vor weiterer Navigation lesen."
+    );
+    return {
+      ok: true,
+      backend: "qt",
+      verified: true,
+      clicked: link2.name,
+      node: links2[0],
+      pattern: "invoke",
+      kandidaten: 1,
+      ueberschriftVorher: before.heading,
+      ueberschriftNachher: after.heading,
+      navigiert: true,
+      method: "qt-web-link-click",
+      dialoge: [],
+      ungespeichertVorher: before.dirty,
+      ungespeichertNachher: after.dirty,
+      nativeDurationMs: page2.nativeDurationMs,
+      inputDispatched: false,
+      physicalInputUsed: false,
+      mutationStarted: true,
+      outcomeUnknown: false,
+      reconciliationRequired: false
+    };
+  } catch (error62) {
+    const known = error62 instanceof QtNativeTransportError;
+    const attempted = !refused2 && (read?.actionStarted === true || error62 instanceof QtNativeAcknowledgmentError && error62.mutationResult.mutationAttempted === true);
+    const unknown2 = attempted || !refused2 && known && error62.outcomeUnknown;
+    return {
+      ok: false,
+      backend: "qt",
+      verified: false,
+      kind: signal?.aborted ? "aborted" : known ? error62.kind : "native-contract",
+      error: known ? error62.message : "Der Link konnte nicht bestätigt werden.",
+      nativeDurationMs: read?.nativeDurationMs ?? 0,
+      outcomeUnknown: unknown2,
+      retryable: false,
+      reconciliationRequired: unknown2,
+      physicalInputUsed: false,
+      ...attempted || !unknown2 ? { mutationStarted: attempted } : {},
+      resultingState: unknown2 ? "unknown" : "unchanged"
+    };
+  }
+}
+var GUIDE, RESULT_WAIT_MS;
+var init_qt_native_guide_link = __esm({
+  "src/qt-native-guide-link.ts"() {
+    "use strict";
+    init_qt_native_action_policy();
+    init_qt_native_client();
+    init_qt_native_extra_common();
+    init_qt_native_navigation_buttons();
+    init_qt_native_projections();
+    init_qt_native_ustva_case();
+    GUIDE = ".GuideViewer.";
+    RESULT_WAIT_MS = 1500;
+  }
+});
+
+// src/qt-native-csv-export-answer.ts
+import { setTimeout as delay10 } from "node:timers/promises";
+function pressTarget(dialog2, nodes2, button, fingerprint) {
+  const probe2 = csvExportProbe(dialog2, nodes2);
+  if (probe2?.dialog.fingerprint === fingerprint) {
+    const index = probe2.dialog.buttons.findIndex((entry2) => entry2.name === button && entry2.enabled);
+    return index < 0 ? void 0 : probe2.nodes[index];
+  }
+  if (receiptLinkDialogFingerprint(dialog2.title, [...nodes2]) !== fingerprint) return void 0;
+  const named = nodes2.filter((node2) => ["Button", "Pane"].includes(node2.type) && canonical3(node2.name) === button && node2.on);
+  return named.length === 1 && named[0].type === "Button" && named[0].w > 0 && named[0].h > 0 ? named[0] : void 0;
+}
+async function tryQtNativeCsvExportAnswer(args, dependencies, budget, signal, profile) {
+  const { hwnd: hwnd4, button } = args, waitMs = args.waitMs ?? 900;
+  if (profile.status !== "supported" || profile.operationAccess !== "full" || Object.keys(args).some((key) => !ARGUMENTS2.has(key)) || typeof button !== "string" || ![CLOSE, "OK", CSV_EXPORT_BUTTON].includes(button) || !Number.isSafeInteger(hwnd4) || typeof args.fingerprint !== "string" || !/^[a-f0-9]{64}$/iu.test(args.fingerprint) || !Number.isInteger(waitMs) || Number(waitMs) < 200 || Number(waitMs) > 1e4) return void 0;
+  const fingerprint = args.fingerprint.toUpperCase();
+  const started = performance.now();
+  const left = () => {
+    const value = Math.floor(budget - (performance.now() - started));
+    if (value < 1) throw new QtNativeTransportError("Zeitbudget für die Dialogantwort abgelaufen.", "native-timeout");
+    return value;
+  };
+  let client, nativeDurationMs = 0, pressed = false, dispatched = false;
+  const inventory2 = async () => {
+    const read = await readProcessWindowInventory(client, left(), signal);
+    nativeDurationMs += read.durationMs;
+    return read;
+  };
+  const dirty = async (modalTitle) => {
+    const read = await receiptDirtyState(client, client.binding.hwnd, modalTitle, left(), signal).catch(() => void 0);
+    if (read?.durationMs) nativeDurationMs += read.durationMs;
+    return typeof read?.dirty === "boolean" ? read.dirty : null;
+  };
+  try {
+    client = dependencies.qtNativeClient ?? await dependencies.qtNativeClientFor({}, budget, signal);
+    const { binding } = client;
+    const before = await inventory2();
+    const dialog2 = before.windows.find((window) => window.hwnd === hwnd4);
+    const exportDialog = before.windows.filter((window) => isCsvExportTitle(window.title));
+    if (!dialog2 || !settled(before, binding.pid) || !before.windows.some((window) => window.hwnd === binding.hwnd) || dialog2.hwnd === binding.hwnd || dialog2.minimized || !/^Qt\d+QWindow(?:Icon)?$/u.test(dialog2.class) || before.windows.filter((window) => window.title === dialog2.title).length !== 1 || exportDialog.length !== 1 || (dialog2.title === CSV_EXPORT_SUCCESS_TITLE ? button !== "OK" : dialog2 !== exportDialog[0] || button === "OK") || before.windows.some((window) => window.hwnd !== binding.hwnd && window !== dialog2 && window !== exportDialog[0] && window.title !== TIPS_TITLE && window.title !== WERTE_INFO_TITLE)) return void 0;
+    const snapshot2 = await readQtNativeSnapshot(client, { toolTitle: dialog2.title, maxNodes: 1200 }, left(), signal);
+    nativeDurationMs += snapshot2.nativeDurationMs;
+    if (snapshot2.hwnd !== dialog2.hwnd || !snapshot2.windowEnabled || snapshot2.modalBlocked || snapshot2.stats.truncated || snapshot2.activeModalHwnd !== dialog2.hwnd) return void 0;
+    const target3 = pressTarget(dialog2, snapshot2.nodes, button, fingerprint);
+    if (!target3 || [dialog2.title, ...snapshot2.nodes.map((node2) => node2.name)].some(transmissionName)) return void 0;
+    const dirtyBefore = await dirty(dialog2.title);
+    if (dirtyBefore === null || left() < Number(waitMs) + 500) return void 0;
+    const known = new Set(listed(before).map((window) => window.hwnd));
+    const windowsOf = (seen) => seen.windows.map((window) => ({
+      hwnd: window.hwnd,
+      pid: window.pid,
+      cls: window.class,
+      title: window.title,
+      x: window.x,
+      y: window.y,
+      w: window.w,
+      h: window.h,
+      minimiert: window.minimized,
+      haengt: window.hung
+    }));
+    if (button === CSV_EXPORT_BUTTON) {
+      if (!client.extensionsAvailable?.exportLink || left() < Number(waitMs) + 2500) return void 0;
+      const context = await verifyQtCaseBinding(client, { hwnd: binding.hwnd }, left(), signal, profile);
+      nativeDurationMs += context.nativeDurationMs;
+      const page2 = new PageRead(client, profile, left(), signal);
+      pressed = true;
+      let outcome;
+      try {
+        outcome = await activateGuideLink(
+          page2,
+          button,
+          context.title,
+          context.inputTick,
+          { dialogTitle: dialog2.title, expectedDialogHwnd: dialog2.hwnd }
+        );
+      } catch (error62) {
+        if (error62 instanceof QtNativeTransportError && !error62.outcomeUnknown && !page2.actionStarted) return void 0;
+        dispatched = page2.actionStarted;
+        throw error62;
+      } finally {
+        nativeDurationMs += page2.nativeDurationMs;
+      }
+      const link2 = {
+        answered: button,
+        requestedAnswer: button,
+        method: "qt-web-link-click",
+        hwnd: dialog2.hwnd,
+        backend: "qt",
+        physicalInputUsed: false
+      };
+      if (outcome.clicked !== true) {
+        return {
+          ok: false,
+          ...link2,
+          kind: outcome.matches === 0 ? "not-found" : "precondition-failed",
+          mutationAttempted: false,
+          error: "Der Exportdialog enthält den Link nicht genau einmal sichtbar; nichts ausgelöst.",
+          newDialogs: [],
+          outcomeUnknown: false,
+          resultingState: "unchanged",
+          retryable: false,
+          nativeDurationMs
+        };
+      }
+      dispatched = true;
+      const folderBy = performance.now() + Number(waitMs);
+      let seen, fresh2, untitled;
+      for (; ; ) {
+        seen = await inventory2();
+        fresh2 = seen.windows.filter((window) => !known.has(window.hwnd) && !isSystemOverlay(window));
+        untitled = seen.untitledWindows.filter((window) => !known.has(window.hwnd) && !isSystemOverlay(window)).length;
+        if (fresh2.length || untitled || !seen.windows.some((window) => window.hwnd === dialog2.hwnd) || performance.now() >= folderBy) break;
+        await delay10(Math.min(50, Math.max(1, folderBy - performance.now())), void 0, { signal });
+      }
+      const folder2 = fresh2[0];
+      if (fresh2.length !== 1 || untitled || !folder2 || folder2.title !== EXPORT_FOLDER_TITLE || folder2.class !== "#32770" || folder2.pid !== binding.pid || folder2.hung || !seen.windows.some((window) => window.hwnd === dialog2.hwnd)) {
+        return {
+          ok: false,
+          ...link2,
+          kind: "postcondition-failed",
+          mutationAttempted: true,
+          button,
+          newDialogs: [],
+          error: "Der erwartete einzelne Ordnerdialog über dem Exportdialog ist nicht eindeutig; keine Wiederholung.",
+          windows: windowsOf(seen),
+          outcomeUnknown: true,
+          resultingState: "unknown",
+          retryable: false,
+          nativeDurationMs
+        };
+      }
+      const dirtyNow = await dirty(dialog2.title);
+      return {
+        ok: true,
+        ...link2,
+        mutationAttempted: true,
+        closed: false,
+        advancedToChildDialog: true,
+        verified: true,
+        recoveryDiscarded: false,
+        caseHashUnchanged: null,
+        caseBindingModeAfter: null,
+        startedWithoutCaseFile: null,
+        ungespeichertVorher: dirtyBefore,
+        ungespeichertNachher: dirtyNow,
+        ungespeichertEingefuehrt: dirtyNow === null ? null : !dirtyBefore && dirtyNow,
+        newDialogs: [{
+          hwnd: folder2.hwnd,
+          pid: folder2.pid,
+          cls: folder2.class,
+          title: folder2.title,
+          kind: "native-dialog",
+          x: folder2.x,
+          y: folder2.y,
+          w: folder2.w,
+          h: folder2.h,
+          minimiert: folder2.minimized,
+          buttons: [],
+          texts: [],
+          fingerprint: null,
+          recoveryPrompt: false,
+          requiresCaseBinding: false,
+          updatePrompt: false,
+          qtReadOk: false,
+          uiaReadOk: false,
+          uiaError: null,
+          msaaReadOk: false,
+          msaaError: null
+        }],
+        windows: windowsOf(seen),
+        outcomeUnknown: false,
+        resultingState: "child-dialog-open",
+        nativeDurationMs
+      };
+    }
+    pressed = true;
+    const reply = await client.requestAcknowledged("accessibility_action", {
+      toolTitle: dialog2.title,
+      expectedRootHwnd: dialog2.hwnd,
+      action: "press",
+      rid: target3.rid,
+      aid: target3.aid,
+      expectedName: target3.name
+    }, left(), signal);
+    nativeDurationMs += reply.durationMs;
+    if (reply.result.ok !== true && reply.result.mutationAttempted === false && reply.result.outcomeUnknown === false) return void 0;
+    if (reply.result.ok !== true) throw new QtNativeTransportError(
+      String(reply.result.error ?? "Die Dialogantwort wurde abgelehnt."),
+      String(reply.result.code ?? "native-action"),
+      reply.result.mutationAttempted === true || reply.result.outcomeUnknown === true
+    );
+    dispatched = true;
+    const deadline = performance.now() + Number(waitMs);
+    let after, closed;
+    for (; ; ) {
+      after = await inventory2();
+      closed = settled(after, binding.pid) && !after.windows.some((window) => window.hwnd === dialog2.hwnd);
+      if (closed) {
+        await delay10(200, void 0, { signal });
+        after = await inventory2();
+        break;
+      }
+      if (performance.now() >= deadline) break;
+      await delay10(Math.min(50, Math.max(1, deadline - performance.now())), void 0, { signal });
+    }
+    const fresh = listed(after).filter((window) => !known.has(window.hwnd) && !isSystemOverlay(window));
+    const remaining = after.windows.find((window) => isCsvExportTitle(window.title));
+    const dirtyAfter = await dirty(remaining?.title ?? "");
+    const windows = windowsOf(after);
+    const base = {
+      answered: button,
+      requestedAnswer: button,
+      method: "qt-accessibility-press",
+      hwnd: dialog2.hwnd,
+      backend: "qt",
+      physicalInputUsed: false,
+      mutationAttempted: true
+    };
+    if (closed && (!settled(after, binding.pid) || fresh.length)) {
+      return {
+        ok: false,
+        ...base,
+        kind: "dialog-unreadable",
+        closed: true,
+        newDialogs: [],
+        newDialogsComplete: false,
+        error: "Antwort ausgefuehrt, aber eigene Folgefenster sind nicht vollstaendig lesbar; keine Wiederholung. Zustand frisch pruefen.",
+        outcomeUnknown: false,
+        resultingState: "unknown",
+        cleanupRequired: true,
+        retryable: false,
+        nativeDurationMs
+      };
+    }
+    if (!closed) {
+      return {
+        ok: false,
+        ...base,
+        kind: "postcondition-failed",
+        error: "Dialog blieb nach der Antwort offen; keine Wiederholung.",
+        button,
+        newDialogs: [],
+        outcomeUnknown: true,
+        resultingState: "unknown",
+        retryable: false,
+        nativeDurationMs
+      };
+    }
+    return {
+      ok: true,
+      ...base,
+      closed: true,
+      advancedToChildDialog: false,
+      verified: true,
+      recoveryDiscarded: false,
+      caseHashUnchanged: null,
+      caseBindingModeAfter: null,
+      startedWithoutCaseFile: null,
+      ungespeichertVorher: dirtyBefore,
+      ungespeichertNachher: dirtyAfter,
+      ungespeichertEingefuehrt: dirtyAfter === null ? null : !dirtyBefore && dirtyAfter,
+      newDialogs: [],
+      windows,
+      outcomeUnknown: false,
+      resultingState: "dialog-closed",
+      nativeDurationMs
+    };
+  } catch (error62) {
+    const known = error62 instanceof QtNativeTransportError;
+    const attempted = dispatched || pressed && (!known || error62.outcomeUnknown || error62 instanceof QtNativeAcknowledgmentError && error62.mutationResult.mutationAttempted === true);
+    return {
+      ok: false,
+      backend: "qt",
+      nativeDurationMs,
+      kind: signal?.aborted ? "aborted" : known ? error62.kind : "native-contract",
+      error: known ? error62.message : "Die native Dialogantwort konnte nicht bestätigt werden.",
+      outcomeUnknown: attempted,
+      reconciliationRequired: attempted,
+      retryable: false,
+      mutationAttempted: attempted,
+      resultingState: attempted ? "unknown" : "unchanged",
+      physicalInputUsed: false
+    };
+  }
+}
+var CLOSE, ARGUMENTS2, canonical3;
+var init_qt_native_csv_export_answer = __esm({
+  "src/qt-native-csv-export-answer.ts"() {
+    "use strict";
+    init_operation_schema_primitives();
+    init_qt_native_client();
+    init_qt_native_csv_export();
+    init_qt_native_csv_export_list();
+    init_qt_native_export_folder();
+    init_qt_native_extra_common();
+    init_qt_native_guide_link();
+    init_qt_native_projections();
+    init_qt_native_receipt_link_dialog();
+    init_qt_native_receipts();
+    init_qt_native_snapshot();
+    init_qt_native_ustva_case();
+    CLOSE = "Schließen";
+    ARGUMENTS2 = /* @__PURE__ */ new Set(["hwnd", "fingerprint", "button", "waitMs"]);
+    canonical3 = (name2) => SSE_DIALOG_BUTTONS.find((button) => button.toLowerCase() === name2.toLowerCase());
+  }
+});
+
+// src/qt-native-dialog-answer.ts
+async function tryQtNativeDialogAnswer(args, dependencies, budget, signal, profile) {
+  if (args.button !== "Jetzt ignorieren") return tryQtNativeCsvExportAnswer(args, dependencies, budget, signal, profile);
+  if (profile.status !== "supported" || profile.operationAccess !== "full" || profile.id !== "2025" || args.button !== "Jetzt ignorieren" || !Number.isSafeInteger(args.hwnd) || Object.keys(args).some((key) => !["hwnd", "fingerprint", "bodyFingerprint", "button", "waitMs"].includes(key)) || ![args.fingerprint, args.bodyFingerprint].every((value) => typeof value === "string" && /^[a-f0-9]{64}$/iu.test(value)) || args.waitMs !== void 0 && (!Number.isInteger(args.waitMs) || Number(args.waitMs) < 200 || Number(args.waitMs) > 1e4)) return void 0;
+  return tryQtNativeWarning(args, dependencies, budget, signal, profile, "answer");
+}
+async function tryQtNativeDialogList(args, dependencies, budget, signal, profile) {
+  if (Object.keys(args).some((key) => key !== "pid")) return void 0;
+  return await tryQtNativeWarning(args, dependencies, budget, signal, profile, "list") ?? tryQtNativeCsvExportDialogList(args, dependencies, budget, signal, profile);
+}
+var init_qt_native_dialog_answer = __esm({
+  "src/qt-native-dialog-answer.ts"() {
+    "use strict";
+    init_qt_native_warning();
+    init_qt_native_csv_export_answer();
+    init_qt_native_csv_export_list();
+  }
+});
+
+// src/qt-native-checker-run.ts
+import { setTimeout as delay11 } from "node:timers/promises";
+function requireProof2(condition, kind, message) {
+  if (!condition) throw new QtNativeTransportError(message, kind);
+}
+function businessCase(title, profile) {
+  const path3 = /[A-Za-z]:\\.*$/u.exec(title)?.[0];
+  const type = path3 && /\.(Gew|GewErfass)\d{4}$/u.exec(path3)?.[1];
+  if (!type) return false;
+  requireProof2(!/Wiederhergestellt|recovered/iu.test(title), "recovered-case", "Kein Prüferstart in einem wiederhergestellten Fall.");
+  requireProof2(isProfileCaseFileName(path3, profile, false), "case-unbound", "Das Falljahr gehört nicht zum Produktprofil.");
+  const policies = profile.pageObjectsCatalog.checkerStartBindings?.filter((entry2) => entry2.documentTypes.some((item3) => item3 === type));
+  const policy3 = policies?.[0];
+  requireProof2(
+    policies?.length === 1 && policy3?.id === "business_checker_toolbar" && policy3.automationIdSuffix === COMMAND && policy3.name === LABEL && policy3.controlType === "CheckBox" && policy3.pattern === "Invoke" && policy3.expectedToggleState === "Off" && policy3.heading === void 0,
+    "invalid-catalog",
+    "Die Fallart hat keinen eindeutigen profilierten Prüferbefehl."
+  );
+  return true;
+}
+async function observe3(read) {
+  const snapshot2 = await read.snapshot();
+  const { own: own2 } = splitWindowScope(snapshot2.nodes);
+  const dirty = findContainerNode(own2, ".MainToolBar.tb_sichern", "Button")?.on;
+  requireProof2(
+    dirty !== void 0 && own2.filter((node2) => node2.type === "Tree" && node2.aid.endsWith(CHECKER_TREE_SUFFIX)).length <= 1,
+    "checker-incomplete",
+    "Speicherzustand oder Prüferbaum ist nicht eindeutig."
+  );
+  const result = checkerResults(own2);
+  const complete = checkerResultComplete(result, { nodes: own2, stats: snapshot2.stats });
+  return { snapshot: snapshot2, own: own2, result, complete, dirty };
+}
+function toolbarCommand(state) {
+  const root = state.snapshot.root?.aid;
+  const bars = state.own.filter((node2) => node2.aid === root + ".MainToolBar");
+  const bar = bars[0];
+  const commands2 = state.own.filter((node2) => node2.aid.endsWith(COMMAND));
+  const button = commands2[0];
+  requireProof2(
+    root && bars.length === 1 && bar?.type === "ToolBar" && bar.p === -1 && bar.on && bar.w && bar.h && commands2.length === 1 && button?.aid === root + COMMAND && button.p === bar.i && button.type === "CheckBox" && (button.name === LABEL || button.name === "") && !transmissionName(button.name) && button.on && button.w && button.h,
+    "precondition-failed",
+    "Der profilierte Prüferbefehl ist nicht eindeutig an die Hauptsymbolleiste gebunden."
+  );
+  return button;
+}
+function report(after, before, started) {
+  const { fragenWarnungenAngekuendigt, tippsAngekuendigt, fragenWarnungen, tippsZusatzinfos, sonstige, gesamt } = after.result;
+  return {
+    ok: true,
+    gestartet: started,
+    ...!started ? { bereitsAktiv: true } : {},
+    fragenWarnungenAngekuendigt,
+    tippsAngekuendigt,
+    fragenWarnungen,
+    tippsZusatzinfos,
+    sonstige,
+    gesamt,
+    konsistent: after.complete,
+    navigationSchritte: 0,
+    fokusVerwendet: false,
+    technischeFokusKarten: [],
+    ungespeichertVorher: before,
+    ungespeichertNachher: after.dirty,
+    ungespeichertEingefuehrt: !before && after.dirty,
+    hinweis: started ? "Dies ist nur die Softwarepruefung. Kein Abschluss und keine Uebermittlung wurden ausgeloest." : "Der globale Steuerpruefer war bereits aktiv und wurde nicht erneut umgeschaltet."
+  };
+}
+async function run(read, title, inputTick) {
+  const { main: main2 } = await read.windows();
+  requireProof2(main2.title === title && !main2.hung, "stale-window", "Das Fallfenster hat sich vor dem Prüferstart geändert.");
+  const before = await observe3(read);
+  if (before.result.aktiv) return report(before, before.dirty, false);
+  requireProof2(before.snapshot.checkerStartProtocol === 1, "unsupported", "Die Qt-Brücke unterstützt keinen gesicherten Prüferstart.");
+  const button = toolbarCommand(before);
+  const heading2 = heading(before.own, read.profile, true);
+  requireProof2(
+    heading2 && button.checked === false && !before.own.some((node2) => node2.aid.endsWith(".PrueferWidgetSSE.FrameTitle")),
+    "precondition-failed",
+    "Seite oder ausgeschalteter Prüfer ist nicht eindeutig belegt."
+  );
+  requireProof2(read.budget() > 900, "timeout", "Das Zeitbudget reicht für den Prüferstart mit Rücklesung nicht aus.");
+  const receipt5 = await read.change("accessibility_action", {
+    action: "press",
+    rid: button.rid,
+    aid: button.aid,
+    expectedName: button.name,
+    expectedChecked: false,
+    expectedRootHwnd: main2.hwnd,
+    expectedPid: main2.pid,
+    expectedWindowTitle: title,
+    expectedPage: heading2,
+    expectedInputTick: read.client.binding.desktop ? null : inputTick
+  });
+  requireProof2(
+    receipt5.action === "press" && receipt5.rid === button.rid && receipt5.aid === button.aid && receipt5.name === button.name && receipt5.checkerWasOff === true,
+    "native-contract",
+    "Die Quittung belegt den ausgeschalteten Prüferbefehl nicht."
+  );
+  const deadline = performance.now() + Math.min(read.budget(), 25e3);
+  do {
+    await delay11(Math.min(700, read.budget()), void 0, { signal: read.signal });
+    const after = await observe3(read);
+    if (!after.result.aktiv) continue;
+    const end2 = await read.windows();
+    requireProof2(
+      end2.main.title === title && !end2.main.hung && toolbarCommand(after).checked === true,
+      "postcondition-failed",
+      "Die aktive Prüferleiste gehört nicht eindeutig zum gebundenen Fall."
+    );
+    return report(after, before.dirty, true);
+  } while (performance.now() < deadline);
+  throw new QtNativeTransportError("Prüferstart ohne Ergebnisbaum innerhalb des Zeitbudgets. Nicht wiederholen.", "timeout", true);
+}
+async function startCheckerForOpen(read, title, inputTick) {
+  if (!businessCase(title, read.profile)) return void 0;
+  return run(read, title, inputTick);
+}
+async function tryQtNativeCheckerRun(args, dependencies, timeoutMs, signal, profile) {
+  const started = performance.now();
+  let read;
+  try {
+    const client = dependencies.qtNativeClient ?? await dependencies.qtNativeClientFor(args, timeoutMs, signal);
+    read = new PageRead(client, profile, timeoutMs - (performance.now() - started), signal);
+    const context = await verifyQtCaseBinding(client, args, read.budget(), signal, profile);
+    read.nativeDurationMs += context.nativeDurationMs;
+    if (!businessCase(context.title, profile)) return;
+    return { ...await run(read, context.title, context.inputTick), backend: "qt", nativeDurationMs: read.nativeDurationMs };
+  } catch (error62) {
+    const known = error62 instanceof QtNativeTransportError;
+    const attempted = read?.actionStarted === true || error62 instanceof QtNativeAcknowledgmentError && error62.mutationResult.mutationAttempted === true;
+    const unknown2 = attempted || known && error62.outcomeUnknown;
+    return {
+      ok: false,
+      backend: "qt",
+      nativeDurationMs: read?.nativeDurationMs ?? 0,
+      kind: signal?.aborted ? "aborted" : known ? error62.kind : "native-contract",
+      error: known ? error62.message : "Der native Prüferstart konnte nicht bestätigt werden.",
+      outcomeUnknown: unknown2,
+      reconciliationRequired: unknown2,
+      retryable: false,
+      ...attempted || !unknown2 ? { mutationStarted: attempted, mutationAttempted: attempted } : {},
+      resultingState: unknown2 ? "unknown" : "unchanged"
+    };
+  }
+}
+var COMMAND, LABEL;
+var init_qt_native_checker_run = __esm({
+  "src/qt-native-checker-run.ts"() {
+    "use strict";
+    init_case_file();
+    init_qt_native_client();
+    init_qt_native_extra_common();
+    init_qt_native_pages();
+    init_qt_native_projections();
+    init_qt_native_ustva_case();
+    COMMAND = ".MainToolBar.tb_pruefer";
+    LABEL = "Prüfer";
+  }
+});
+
+// src/qt-native-checker-session.ts
+import { setTimeout as delay12 } from "node:timers/promises";
+function requireChecker(ok, kind, message) {
+  if (!ok) throw new QtNativeTransportError(message, kind);
+}
+async function checkerPage(read) {
+  const { main: main2, inventory: inventory2 } = await read.windows();
+  requireChecker(!main2.hung, "hung", "Das Hauptfenster antwortet nicht.");
+  const snapshot2 = await read.snapshot();
+  read.budget();
+  requireChecker(snapshot2.root?.name === main2.title, "stale-window", "Das Fallfenster hat sich während der Prüfung geändert.");
+  requireChecker(!snapshot2.activeModalHwnd, "dialog-open", "Ein Dialog blockiert den Prüfer.");
+  const { own: own2 } = splitWindowScope(snapshot2.nodes);
+  const trees = own2.filter((node2) => node2.type === "Tree" && node2.aid.endsWith(CHECKER_TREE_SUFFIX));
+  requireChecker(trees.length <= 1, "ambiguous", "Der Prüferbaum ist nicht eindeutig.");
+  const result = checkerResults(own2);
+  const items = containerDescendants(own2, CHECKER_TREE_SUFFIX, "TreeItem", "Tree");
+  const left = Math.min(...items.map((item3) => item3.x));
+  const details = items.filter((item3) => item3.x > left + 6);
+  const messages = [...result.fragenWarnungen, ...result.tippsZusatzinfos, ...result.sonstige];
+  const complete = checkerResultComplete(result, { nodes: own2, stats: snapshot2.stats }) && items.every((item3) => item3.name.trim() && item3.w && item3.h) && details.every((item3) => item3.h >= 70 && messages.some((m) => m.text === item3.name)) && details.length === result.aufgeklappt.length;
+  const dirty = findContainerNode(own2, ".MainToolBar.tb_sichern", "Button")?.on;
+  const heading2 = heading(own2, read.profile, true);
+  const peers2 = JSON.stringify([inventory2.windows, inventory2.untitledWindows, inventory2.visibleWindowCount]);
+  const list = JSON.stringify(items.filter((n) => n.x <= left + 6).map((n) => [n.name, n.on]));
+  return { title: main2.title, tree: trees[0], messages, items, details, result, complete, dirty, heading: heading2, peers: peers2, list };
+}
+async function checkerContext(read, args) {
+  const identity5 = await verifyQtCaseBinding(read.client, args, read.budget(), read.signal, read.profile);
+  read.nativeDurationMs += identity5.nativeDurationMs;
+  return {
+    expectedWindowTitle: identity5.title,
+    expectedInputTick: read.client.binding.desktop ? null : identity5.inputTick,
+    expectedRootHwnd: read.client.binding.hwnd,
+    expectedPid: read.client.binding.pid
+  };
+}
+async function inspectCard(read, page2, name2, context, readText) {
+  const { tree: tree2, dirty, heading: heading2, messages, details } = page2;
+  requireChecker(page2.title === context.expectedWindowTitle, "stale-window", "Das Fallfenster wurde gewechselt.");
+  requireChecker(tree2?.on && tree2.w && tree2.h && tree2.aid.endsWith("." + CHECKER_TREE_SUFFIX) && heading2 && dirty !== void 0 && page2.complete, "checker-incomplete", "Der Prüferbaum ist nicht vollständig gebunden.");
+  const matches = messages.filter((message2) => message2.text === name2);
+  const message = matches[0];
+  requireChecker(message && matches.length === 1, matches.length ? "ambiguous" : "checker-message", "Meldung nicht eindeutig im Prüfer gefunden.");
+  const detail2 = details.find((item3) => item3.name === name2);
+  const row = page2.items.find((item3) => item3.rid === message.rid);
+  requireChecker(
+    message.aktiviert && row && message.aufgeklappt === !!detail2 && (!detail2 || detail2.y > row.y),
+    "checker-incomplete",
+    "Die Meldung oder ihre Detailzeile ist nicht eindeutig gebunden."
+  );
+  const params = {
+    ...context,
+    expectedPage: heading2,
+    expectedDirty: dirty,
+    expectedName: name2,
+    expectedExpanded: !!detail2,
+    treeAid: tree2.aid,
+    treeRid: tree2.rid,
+    rid: row.rid,
+    detailRid: detail2?.rid ?? null
+  };
+  const { result, durationMs } = await read.client.request("checker_card", { ...params, readText }, read.budget(), read.signal);
+  read.nativeDurationMs += durationMs;
+  if (!result.ok) throw new QtNativeTransportError(
+    String(result.error ?? "Prüferkarte nicht lesbar."),
+    String(result.code ?? "native-contract"),
+    result.outcomeUnknown === true
+  );
+  const card = identity.safeParse(result.card);
+  requireChecker(
+    result.controllerBound === true && result.mutationAttempted === false && result.checkerProtocol === 1 && result.action === "checker_card" && result.name === name2 && result.rid === row.rid && result.expanded === !!detail2 && card.success && card.data.rows === page2.items.length - details.length && card.data.row < card.data.rows,
+    "native-contract",
+    "Der Modellnachweis gehört nicht zur gebundenen Prüferkarte."
+  );
+  const text7 = readText && typeof result.text === "string" ? result.text.trim() : "";
+  if (readText) requireChecker(text7 && text7 !== name2 && text7.length <= 16384, "checker-unsupported", "Kein eindeutiger Kartentext.");
+  return { params, card: card.data, text: text7 };
+}
+async function changeCard(read, page2, proof2) {
+  const { params, card } = proof2;
+  const opening = !params.expectedExpanded;
+  const operation = opening ? "checker_expand" : "checker_collapse";
+  requireChecker(read.budget() > 500, "timeout", "Zu wenig Zeit für Änderung und Rücklesung der Karte.");
+  const reply = await read.client.requestAcknowledged(operation, { ...params, card }, read.budget(), read.signal);
+  read.nativeDurationMs += reply.durationMs;
+  const result = reply.result;
+  read.actionStarted ||= result.mutationAttempted === true;
+  if (!result.ok) throw new QtNativeTransportError(
+    String(result.error ?? "Prüferkarte nicht geändert."),
+    String(result.code ?? "native-contract"),
+    result.outcomeUnknown === true
+  );
+  const bound = identity.safeParse(result.card);
+  if (!reply.receiptAcknowledged || result.controllerBound !== true || result.mutationAttempted !== true || result.checkerProtocol !== 1 || result.action !== operation || result.name !== params.expectedName || result.rid !== params.rid || result.expanded !== opening || !bound.success || JSON.stringify(bound.data) !== JSON.stringify(card))
+    throw new QtNativeTransportError("Die einmalige Kartenänderung ist nicht bestätigt.", "native-contract", true);
+  const deadline = performance.now() + Math.min(read.budget(), 1200);
+  const changed = opening ? [...page2.result.aufgeklappt, params.expectedName] : page2.result.aufgeklappt.filter((n) => n !== params.expectedName);
+  do {
+    await delay12(45, void 0, { signal: read.signal });
+    const after = await checkerPage(read);
+    requireChecker(
+      after.peers === page2.peers && after.heading === page2.heading && after.dirty === page2.dirty && after.tree?.rid === page2.tree?.rid && after.tree?.aid === page2.tree?.aid,
+      "interference",
+      "Fenster, Seite oder Speicherzustand hat sich geändert."
+    );
+    if (after.complete && after.list === page2.list && JSON.stringify([...after.result.aufgeklappt].sort()) === JSON.stringify(changed.sort())) return after;
+  } while (performance.now() < deadline);
+  throw new QtNativeTransportError("Änderung der Prüferkarte nicht bestätigt. Keine Wiederholung.", "postcondition-failed", true);
+}
+function checkerFailure(error62, read, signal) {
+  const known = error62 instanceof QtNativeTransportError;
+  const attempted = read?.actionStarted === true || error62 instanceof QtNativeAcknowledgmentError && error62.mutationResult.mutationAttempted === true;
+  const unknown2 = attempted || known && error62.outcomeUnknown;
+  return {
+    ok: false,
+    backend: "qt",
+    nativeDurationMs: read?.nativeDurationMs ?? 0,
+    kind: signal?.aborted ? "aborted" : known ? error62.kind : "native-contract",
+    error: known ? error62.message : "Die Prüferkarte konnte nicht sicher gelesen werden.",
+    outcomeUnknown: unknown2,
+    reconciliationRequired: unknown2,
+    retryable: false,
+    cleanupRequired: unknown2,
+    ...attempted || !unknown2 ? { mutationStarted: attempted, mutationAttempted: attempted } : {},
+    resultingState: unknown2 ? "unknown" : "unchanged"
+  };
+}
+var id2, identity;
+var init_qt_native_checker_session = __esm({
+  "src/qt-native-checker-session.ts"() {
+    "use strict";
+    init_zod();
+    init_qt_native_client();
+    init_qt_native_pages();
+    init_qt_native_projections();
+    init_qt_native_ustva_case();
+    id2 = external_exports.number().int().positive().safe();
+    identity = external_exports.object({ treeId: id2, modelId: id2, labelId: id2, rows: id2.max(1500), row: external_exports.number().int().nonnegative() });
+  }
+});
+
+// src/qt-native-checker-card.ts
+function destructive(name2) {
+  const form = name2.toLowerCase().replaceAll("ä", "a").replaceAll("ö", "o").replaceAll("ü", "u").replaceAll("ß", "ss").replace(/[^\p{L}\p{N}]/gu, "");
+  return /losch|entfernen|zurucksetz|verwerf|datenubernahm|datenubernehm|datenimport|importier|uberschreib|ersetzen/u.test(form);
+}
+async function detail(read, operation, args, steps) {
+  const name2 = args.name;
+  requireChecker(typeof name2 === "string" && name2.trim(), "bad-args", "Der exakte Meldungstext ist erforderlich.");
+  const context = await checkerContext(read, args);
+  let page2 = await checkerPage(read);
+  steps.push("checker_results");
+  requireChecker(page2.title === context.expectedWindowTitle, "stale-window", "Das Fallfenster wurde gewechselt.");
+  if (!page2.tree) {
+    requireChecker(operation === "checker_open", "precondition-failed", "Der globale Steuerprüfer ist nicht offen.");
+    if (!page2.heading || page2.dirty === void 0) return;
+    const start = await startCheckerForOpen(read, page2.title, context.expectedInputTick ?? 0);
+    if (!start) return;
+    steps.push("checker_run");
+    const active = await checkerPage(read);
+    requireChecker(start.gestartet && start.konsistent && active.complete && active.tree && active.peers === page2.peers && active.dirty === page2.dirty && active.heading === page2.heading, "checker-incomplete", "Der Prüferstart ist nicht eindeutig bestätigt.");
+    page2 = active;
+  }
+  if (!page2.complete && !read.actionStarted) return;
+  requireChecker(page2.complete, "checker-incomplete", "Die Meldungsliste ist unvollständig.");
+  const rows2 = page2.messages.filter((m) => m.text === name2);
+  if (!rows2.length && operation === "checker_open") {
+    const end3 = await checkerContext(read, args);
+    requireChecker(JSON.stringify(context) === JSON.stringify(end3), "interference", "Die Fensterbindung hat sich geändert.");
+    return {
+      ok: false,
+      kind: "checker-message",
+      error: "Meldung nicht exakt im aktuellen Steuerprüfer gefunden.",
+      cleanupRequired: false,
+      retryable: false,
+      outcomeUnknown: false,
+      resultingState: "checker-active"
+    };
+  }
+  requireChecker(rows2.length === 1, rows2.length ? "ambiguous" : "precondition-failed", "Keine eindeutige Meldung im Prüfer.");
+  const expanded = rows2[0].aufgeklappt;
+  requireChecker(expanded || operation === "checker_open", "precondition-failed", "Die Detailkarte ist nicht aufgeklappt.");
+  requireChecker(expanded || !destructive(name2), "blocked", "Diese Meldung ist für den Prüferaufruf gesperrt.");
+  const before = await inspectCard(read, page2, name2, context, true);
+  if (!expanded) {
+    steps.push("checker_expand");
+    page2 = await changeCard(read, page2, before);
+    const after = await inspectCard(read, page2, name2, context, true);
+    requireChecker(
+      after.params.expectedExpanded && JSON.stringify(after.card) === JSON.stringify(before.card) && after.text === before.text,
+      "postcondition-failed",
+      "Der aufgeklappte Text stimmt nicht mit der gebundenen Prüferkarte überein."
+    );
+  }
+  steps.push("checker_detail");
+  const end2 = await checkerContext(read, args);
+  requireChecker(JSON.stringify(context) === JSON.stringify(end2), "interference", "Eingabe oder Fallfenster hat sich geändert.");
+  return {
+    ok: true,
+    meldung: name2,
+    bildBase64: null,
+    leseweg: "accessibility",
+    strukturiertOk: true,
+    ocrVerwendet: false,
+    ocrOk: null,
+    strukturQuellen: ["Qt.SteuerPrueferDetailItemTextBrowser"],
+    zeilen: before.text.split(/\r?\n/u).length,
+    text: before.text,
+    inAnsichtGerollt: false,
+    ungespeichert: page2.dirty
+  };
+}
+async function tryQtNativeCheckerCard(operation, args, dependencies, budget, signal, profile) {
+  const started = performance.now(), steps = [];
+  let read;
+  const finish = (result) => ({
+    backend: "qt",
+    physicalInputUsed: false,
+    nativeDurationMs: read?.nativeDurationMs ?? 0,
+    ...result.ok && { mutationStarted: !!read?.actionStarted, outcomeUnknown: false },
+    ...operation === "checker_open" && {
+      schemaVersion: 1,
+      planKind: "checker-open",
+      ...result.ok && { resultingState: "detail-verified", cleanupRequired: false, kontrollbildEnthalten: false },
+      performance: {
+        workerProcessCount: 0,
+        internalOperationCount: steps.length,
+        internalTimings: [],
+        reusedReadbackCount: 0,
+        foregroundRaiseCount: 0,
+        planMs: Math.round(performance.now() - started)
+      }
+    },
+    ...result
+  });
+  try {
+    const client = dependencies.qtNativeClient ?? await dependencies.qtNativeClientFor(args, budget, signal);
+    if (!client.extensionsAvailable?.checkerCard) return;
+    read = new PageRead(client, profile, budget - (performance.now() - started), signal);
+    const result = await detail(read, operation, args, steps);
+    return result && finish(result);
+  } catch (error62) {
+    const failure10 = checkerFailure(error62, read, signal);
+    if (!failure10.outcomeUnknown && failure10.kind === "checker-unsupported") return;
+    return finish(failure10);
+  }
+}
+var init_qt_native_checker_card = __esm({
+  "src/qt-native-checker-card.ts"() {
+    "use strict";
+    init_qt_native_checker_run();
+    init_qt_native_checker_session();
+    init_qt_native_extra_common();
+  }
+});
+
+// src/qt-native-accessibility-probe.ts
+function proof(condition) {
+  if (!condition) throw new QtNativeTransportError("Qt und UI Automation bestätigen nicht dieselbe Elementbindung.", "native-contract");
+}
+function project(snapshot2, node2, pid7, observed, includeRaw, includePatterns) {
+  const { control: c, order } = observed;
+  const { ancestors, patternIds, rect: rect3 } = c;
+  proof(observed.title === snapshot2.root?.name && order.length === snapshot2.nodes.length && snapshot2.nodes.every((n, i) => order[i] === n.rid));
+  proof(ancestors.length === node2.d + 2 && c.enabled === node2.on && c.name.replace(/[\r\n\t]/gu, " ").trim() === node2.name && rect3.x === node2.x && rect3.y === node2.y && rect3.w === node2.w && rect3.h === node2.h && c.rawLeaf === (includeRaw ? true : null));
+  let index = node2.i;
+  for (const [depth, ancestor] of ancestors.entries()) {
+    proof(ancestor.processId === pid7 && ancestor.depth === depth);
+    if (depth === ancestors.length - 1) {
+      proof(index === -1 && ancestor.type === "Window" && ancestor.nativeWindowHandle === snapshot2.hwnd && ancestor.rid === "42." + snapshot2.hwnd && ancestor.aid === snapshot2.root.aid);
+    } else {
+      const current2 = snapshot2.nodes[index];
+      proof(current2 && current2.aid === ancestor.aid && current2.type === ancestor.type && current2.rid === ancestor.rid);
+      index = current2.p;
+    }
+  }
+  const wanted = [...patterns.keys()].filter((id3) => patternIds.includes(id3));
+  proof((includePatterns || !patternIds.length) && wanted.length === patternIds.length && wanted.every((id3, i) => patternIds[i] === id3) && patternIds.includes(10002) === (c.valueText !== void 0) && patternIds.includes(10014) === (c.documentText !== void 0));
+  const texts = [];
+  function add(source, value) {
+    const text7 = value?.trim();
+    if (text7 && !texts.some((item3) => psEquals(item3.text, text7))) texts.push({ source, text: text7 });
+  }
+  add("Current.Name", c.name);
+  add("Current.HelpText", c.helpText);
+  add("Current.ItemStatus", c.itemStatus);
+  add("ValuePattern.Value", c.valueText);
+  add("TextPattern.DocumentRange", c.documentText);
+  const textCandidates = texts.map((item3) => ({ ...item3, source: "UIA." + item3.source }));
+  const uia = {
+    ...ancestors[0],
+    name: c.name,
+    localizedType: c.localizedType,
+    rect: rect3,
+    offscreen: c.offscreen,
+    keyboardFocusable: c.keyboardFocusable,
+    hasKeyboardFocus: c.hasKeyboardFocus,
+    patterns: patternIds.map((id3) => patterns.get(id3) + "PatternIdentifiers.Pattern"),
+    texts,
+    ownRootAncestry: { source: "uia-control-view-own-root", nodes: ancestors, bound: true, complete: true, stopReason: "exact-bound-main-window" }
+  };
+  return {
+    ok: true,
+    hwnd: snapshot2.hwnd,
+    node: node2,
+    uia,
+    rawDescendants: [],
+    rawTruncated: false,
+    msaaOverlaps: [],
+    textCandidates,
+    fazit: texts.some((item3) => !psEquals(item3.text, node2.name)) ? "Zusaetzlicher strukturierter Text gefunden; OCR ist fuer dieses Element moeglicherweise entbehrlich." : "Kein zusaetzlicher strukturierter Text gefunden; OCR bleibt fuer dieses Element erforderlich."
+  };
+}
+async function observe4(read, args) {
+  if (args.hwnd !== void 0 && args.hwnd !== read.client.binding.hwnd)
+    throw new QtNativeTransportError("Das gebundene Hauptfenster stimmt nicht überein.", "stale-window");
+  const { main: main2, inventory: inventory2 } = await read.windows();
+  if (main2.hung) throw new QtNativeTransportError("Das Hauptfenster reagiert nicht.", "hung");
+  const peers2 = [...inventory2.windows.filter((window) => window.hwnd !== main2.hwnd), ...inventory2.untitledWindows];
+  if (main2.hwnd > 2147483647 || inventory2.visibleWindowCount !== peers2.length + 1 || peers2.some((window) => !isSystemOverlay(window))) return;
+  const snapshot2 = await readQtNativeSnapshot(read.client, { maxNodes: 5e3, withValues: false }, read.budget(), read.signal);
+  read.nativeDurationMs += snapshot2.nativeDurationMs;
+  if (snapshot2.modalBlocked || !snapshot2.windowEnabled || snapshot2.activeModalHwnd)
+    throw new QtNativeTransportError("Ein Dialog blockiert das gebundene Fenster.", "dialog-open");
+  if (snapshot2.stats.truncated || snapshot2.nodes.length >= 5e3 || !snapshot2.root?.aid || snapshot2.nodes.some((n) => n.p === -1 && n.type === "TitleBar")) return;
+  proof(snapshot2.root.name === main2.title && !!main2.title && main2.title.length < 4095);
+  const node2 = snapshot2.nodes.find((n) => n.rid === args.rid);
+  if (!node2) throw new QtNativeTransportError("Keine aktuelle UIA-RuntimeId gefunden.", "not-found");
+  if (!["Button", "MenuItem"].includes(node2.type) || !node2.aid || !node2.w || !node2.h) return;
+  const includePatterns = args.includePatterns !== false, includeRaw = args.includeRaw !== false;
+  const timeoutMs = Math.min(5e3, read.budget() - 1500);
+  if (timeoutMs < 500) return;
+  const { result, durationMs } = await read.client.request("accessibility_probe", {
+    expectedWindowTitle: main2.title,
+    expectedRootHwnd: main2.hwnd,
+    expectedPid: main2.pid,
+    targetRid: node2.rid,
+    includePatterns,
+    includeRaw,
+    timeoutMs
+  }, read.budget(), read.signal);
+  read.nativeDurationMs += durationMs;
+  read.budget();
+  if (result.ok === false && result.code === "UNSUPPORTED_OPERATION" && result.controllerBound === true && result.mutationAttempted === false && result.outcomeUnknown !== true) return;
+  if (!result.ok && result.code !== "probe-unsupported") throw new QtNativeTransportError(
+    String(result.error ?? "Die UIA-Prüfung ist unvollständig."),
+    String(result.code ?? "native-contract")
+  );
+  proof(result.controllerBound === true && result.mutationAttempted === false && result.outcomeUnknown !== true && result.accessibilityProbeProtocol === 1 && result.targetRid === node2.rid && result.includePatterns === includePatterns && result.includeRaw === includeRaw && result.timeoutMs === timeoutMs && result.hwnd === main2.hwnd && result.pid === main2.pid);
+  if (result.code === "probe-unsupported") {
+    proof(result.ok === false && result.provider === void 0 && typeof result.error === "string" && result.error.length);
+    return;
+  }
+  proof(result.ok === true);
+  return project(snapshot2, node2, main2.pid, provider2.parse(result.provider), includeRaw, includePatterns);
+}
+async function tryQtNativeAccessibilityProbe(args, dependencies, budget, signal, profile) {
+  if (!rid2.safeParse(args.rid).success || args.aid || args.type || args.name || args.contains || args.includeMsaa) return;
+  const started = performance.now();
+  const meta3 = { backend: "qt", providerBackend: "win32-uia", mutationAttempted: false, physicalInputUsed: false };
+  let read;
+  try {
+    const client = dependencies.qtNativeClient ?? await dependencies.qtNativeClientFor(args, budget, signal);
+    read = new PageRead(client, profile, budget - (performance.now() - started), signal);
+    const result = await observe4(read, args);
+    return result && { ...result, ...meta3, nativeDurationMs: read.nativeDurationMs };
+  } catch (error62) {
+    const known = error62 instanceof QtNativeTransportError;
+    return {
+      ok: false,
+      ...meta3,
+      nativeDurationMs: read?.nativeDurationMs ?? 0,
+      retryable: false,
+      kind: signal?.aborted ? "aborted" : known ? error62.kind : "native-contract",
+      error: known ? error62.message : "Die Windows-Zugänglichkeitsdaten konnten nicht bestätigt werden."
+    };
+  }
+}
+var number4, rid2, text2, identity2, provider2, patterns;
+var init_qt_native_accessibility_probe = __esm({
+  "src/qt-native-accessibility-probe.ts"() {
+    "use strict";
+    init_zod();
+    init_qt_native_client();
+    init_qt_native_extra_common();
+    init_qt_native_projections();
+    init_qt_native_snapshot();
+    number4 = external_exports.number().int().safe();
+    rid2 = external_exports.string().regex(/^42\.-?\d+(?:\.4\.-?\d+)?$/u).max(128);
+    text2 = external_exports.string().max(4096);
+    identity2 = external_exports.object({
+      depth: number4.nonnegative(),
+      rid: rid2,
+      aid: text2.min(1).max(2048),
+      type: text2.min(1).max(64),
+      processId: number4.positive(),
+      nativeWindowHandle: number4
+    }).strict();
+    provider2 = external_exports.object({
+      title: text2.min(1),
+      order: external_exports.array(rid2).min(1).max(5e3),
+      control: external_exports.object({
+        name: text2,
+        localizedType: text2,
+        enabled: external_exports.boolean(),
+        offscreen: external_exports.boolean(),
+        keyboardFocusable: external_exports.boolean(),
+        hasKeyboardFocus: external_exports.boolean(),
+        rect: external_exports.object({ x: number4, y: number4, w: number4.positive(), h: number4.positive() }).strict(),
+        ancestors: external_exports.array(identity2).min(2).max(32),
+        rawLeaf: external_exports.literal(true).nullable(),
+        patternIds: external_exports.array(number4).max(21),
+        helpText: text2,
+        itemStatus: text2,
+        valueText: text2.optional(),
+        documentText: text2.optional()
+      }).strict()
+    }).strict();
+    patterns = /* @__PURE__ */ new Map([
+      [1e4, "Invoke"],
+      [10001, "Selection"],
+      [10002, "Value"],
+      [10003, "RangeValue"],
+      [10004, "Scroll"],
+      [10005, "ExpandCollapse"],
+      [10006, "Grid"],
+      [10007, "GridItem"],
+      [10008, "MultipleView"],
+      [10009, "Window"],
+      [10010, "SelectionItem"],
+      [10011, "Dock"],
+      [10012, "Table"],
+      [10013, "TableItem"],
+      [10014, "Text"],
+      [10015, "Toggle"],
+      [10016, "Transform"],
+      [10017, "ScrollItem"],
+      [10021, "SynchronizedInput"],
+      [10020, "VirtualizedItem"],
+      [10019, "ItemContainer"]
+    ]);
+  }
+});
+
+// src/qt-native-navigation.ts
+function navigationResult(result, name2, navigationPath) {
+  if (!result.ok || result.outcomeUnknown === true)
+    throw new QtNativeTransportError(
+      String(result.error ?? "The navigation lookup was not confirmed."),
+      String(result.code ?? "native-read"),
+      result.outcomeUnknown === true
+    );
+  const { candidate, complete, hits, visited, selected, pathProtocol } = navigationMatch.parse(result);
+  if (navigationPath && (pathProtocol !== 1 || typeof selected !== "boolean"))
+    throw new QtNativeTransportError("The bridge cannot verify an exact navigation path.", "native-contract");
+  if (hits > visited || candidate && (candidate.path.length > visited || candidate.path.some((node2) => node2.row >= visited)))
+    throw new QtNativeTransportError("The navigation model returned inconsistent row counts.", "native-contract");
+  if (candidate) {
+    if (!complete || hits !== 1 || candidate.path.at(-1)?.label !== name2)
+      throw new QtNativeTransportError("The exact navigation path could not be verified.", "native-contract");
+    if (candidate.path.some((node2) => transmissionName(node2.label)))
+      throw new QtNativeTransportError("A transmission branch may not be activated.", "blocked");
+    if (navigationPath && (navigationPath.length !== candidate.path.length || candidate.path.some((node2, i) => node2.label !== navigationPath[i])))
+      throw new QtNativeTransportError("The bound branch has changed.", "navigation-model-stale");
+  } else {
+    if (!complete) throw new QtNativeTransportError("The navigation model could not be read completely.", "native-incomplete");
+    if (hits > 1) throw new QtNativeTransportError("The requested navigation target occurs more than once.", "ambiguous");
+    if (hits !== 0) throw new QtNativeTransportError("The navigation target is hidden, disabled or not selectable.", "navigation-blocked");
+    if (navigationPath) throw new QtNativeTransportError("The exact navigation path was not found.", "not-found");
+  }
+  return { candidate, selected };
+}
+var navigationMatch;
+var init_qt_native_navigation = __esm({
+  "src/qt-native-navigation.ts"() {
+    "use strict";
+    init_zod();
+    init_qt_native_client();
+    init_qt_native_projections();
+    navigationMatch = external_exports.object({
+      ok: external_exports.literal(true),
+      controllerBound: external_exports.literal(true),
+      mutationAttempted: external_exports.literal(false),
+      pathProtocol: external_exports.literal(1).optional(),
+      selected: external_exports.boolean().optional(),
+      complete: external_exports.boolean(),
+      hits: external_exports.number().int().nonnegative(),
+      visited: external_exports.number().int().min(0).max(4096),
+      candidate: external_exports.object({
+        treeId: external_exports.number().int().positive().safe(),
+        modelId: external_exports.number().int().positive().safe(),
+        path: external_exports.array(external_exports.object({ row: external_exports.number().int().nonnegative(), label: external_exports.string().min(1) })).min(1).max(24)
+      }).nullable()
+    });
+  }
+});
+
+// src/qt-native-reveal.ts
+import { isDeepStrictEqual as isDeepStrictEqual2 } from "node:util";
+var viewport, revealNavigation;
+var init_qt_native_reveal = __esm({
+  "src/qt-native-reveal.ts"() {
+    "use strict";
+    init_zod();
+    init_qt_native_client();
+    init_qt_native_extra_common();
+    init_qt_native_navigation();
+    init_qt_native_pages();
+    init_qt_native_projections();
+    init_qt_native_ustva_case();
+    viewport = external_exports.object({
+      visible: external_exports.boolean(),
+      selection: external_exports.string().regex(/^[a-f0-9]{64}$/u),
+      viewId: external_exports.number().int().positive().safe(),
+      selectionId: external_exports.number().int().positive().safe()
+    }).strict();
+    revealNavigation = pageReader(async (read, args) => {
+      const path3 = args.navigationPath;
+      if (!Array.isArray(path3) || !path3.length || (args.mode ?? "intoview") !== "intoview" || args.contains || args.vPercent !== void 0 || args.hPercent !== void 0 || args.name !== void 0 && args.name !== path3.at(-1))
+        throw new QtNativeTransportError("navigationPath braucht den exakten Pfad ohne Prozentangaben.", "bad-args");
+      if (path3.some(transmissionName)) throw new QtNativeTransportError("Gesperrter Navigationszweig.", "blocked");
+      const { client, signal, profile } = read;
+      const { hwnd: hwnd4, pid: pid7, desktop } = client.binding;
+      const context = await verifyQtCaseBinding(client, args, read.budget(), signal, profile);
+      read.nativeDurationMs += context.nativeDurationMs;
+      const snapshot2 = await read.snapshot();
+      const trees = snapshot2.nodes.filter((n) => n.type === "Tree" && n.aid.endsWith("NavWidgetSSE"));
+      const heading2 = heading(snapshot2.nodes, profile, true);
+      const tree2 = trees[0];
+      if (!heading2 || !tree2?.on || trees.length !== 1 || snapshot2.root?.name !== context.title || snapshot2.navigationModelProtocol !== 1)
+        throw new QtNativeTransportError("Kein eindeutig gebundener Navigationsbaum.", "native-incomplete");
+      const name2 = path3.at(-1);
+      const request = {
+        expectedRootHwnd: hwnd4,
+        expectedPid: pid7,
+        title: context.title,
+        heading: heading2,
+        aid: tree2.aid,
+        rid: tree2.rid,
+        name: name2,
+        navigationPath: path3,
+        inspectView: true,
+        expectedInputTick: desktop ? null : context.inputTick
+      };
+      const lookup = async () => {
+        const reply = await client.request("navigation_lookup", request, read.budget(), signal);
+        read.nativeDurationMs += reply.durationMs;
+        read.budget();
+        const { candidate, selected } = navigationResult(reply.result, name2, path3);
+        if (!candidate) throw new QtNativeTransportError("Knoten nicht gefunden.", "not-found");
+        return { candidate, selected, view: viewport.parse(reply.result.view) };
+      };
+      const before = await lookup();
+      const moved = !before.view.visible;
+      if (moved) {
+        const result = await read.change("navigation_reveal", { ...request, ...before });
+        if (result.dispatch !== "qt-navigation-reveal" || result.physicalInputUsed !== false || result.outcomeUnknown === true)
+          throw new QtNativeTransportError("Die Baumbewegung ist nicht bestätigt.", "native-contract", true);
+        const after = await lookup();
+        if (!isDeepStrictEqual2(after, { ...before, view: { ...before.view, visible: true } }))
+          throw new QtNativeTransportError("Ziel, Auswahl oder Sichtbarkeit nach dem Scrollen unbestätigt.", "postcondition-failed", true);
+      }
+      return { ok: true, mode: "intoview", scrolledTo: name2, verified: true, mutationAttempted: moved, physicalInputUsed: false };
+    });
+  }
+});
+
+// src/qt-native-find.ts
+function nativeWildcard(pattern) {
+  const tokens = [];
+  const literal3 = (value) => tokens.push((character) => character.toLowerCase() === value.toLowerCase());
+  for (let index = 0; index < pattern.length; ++index) {
+    const character = pattern[index];
+    if (character === "`") {
+      if (index + 1 < pattern.length) literal3(pattern[++index]);
+      else if (pattern.length > 1) literal3("`");
+    } else if (character === "*") {
+      if (tokens.at(-1) !== "*") tokens.push("*");
+    } else if (character === "?") tokens.push(() => true);
+    else if (character === "[") {
+      const contents = [];
+      let closed = false, first = true;
+      while (++index < pattern.length) {
+        let value = pattern[index], escaped = false;
+        if (value === "]" && !first) {
+          closed = true;
+          break;
+        }
+        if (value === "`") {
+          first = false;
+          if (++index >= pattern.length) break;
+          value = pattern[index];
+          escaped = true;
+        }
+        contents.push({ value, dash: value === "-" && !escaped });
+        first = false;
+      }
+      if (!closed) throw invalid();
+      const matchers = [];
+      for (let part = 0; part < contents.length; ++part) {
+        const lower = contents[part].value;
+        if (part + 2 < contents.length && contents[part + 1].dash) {
+          const upper = contents[part + 2].value;
+          part += 2;
+          if (lower > upper) throw invalid();
+          const hex3 = (value) => `\\u${value.charCodeAt(0).toString(16).padStart(4, "0")}`;
+          const range = new RegExp(`[${hex3(lower)}-${hex3(upper)}]`, "i");
+          matchers.push((value) => range.test(value));
+        } else matchers.push((value) => value.toLowerCase() === lower.toLowerCase());
+      }
+      tokens.push((value) => matchers.some((match) => match(value)));
+    } else literal3(character);
+  }
+  let budget = 1e7;
+  return (text7) => {
+    let current2 = new Uint8Array(tokens.length + 1);
+    current2[0] = 1;
+    const closure = (states) => {
+      for (let index = 0; index < tokens.length; ++index) if (states[index] && tokens[index] === "*") states[index + 1] = 1;
+    };
+    closure(current2);
+    for (let offset = 0; offset < text7.length; ++offset) {
+      budget -= tokens.length;
+      if (budget < 0) throw new QtNativeTransportError("Wildcard evaluation exceeds the bounded selector budget.", "native-selector-limit");
+      const next = new Uint8Array(tokens.length + 1);
+      for (let index = 0; index < tokens.length; ++index) {
+        if (!current2[index]) continue;
+        const token = tokens[index];
+        if (token === "*") next[index] = 1;
+        else if (token(text7[offset])) next[index + 1] = 1;
+      }
+      closure(next);
+      current2 = next;
+    }
+    return current2[tokens.length] === 1;
+  };
+}
+async function executeQtNativeFind(client, args, timeoutMs, signal) {
+  const name2 = typeof args.name === "string" ? args.name : "", aid = typeof args.aid === "string" ? args.aid : "";
+  const type = typeof args.type === "string" ? args.type : "";
+  if (!name2 && !aid && !type || args.contains && !name2) throw new QtNativeTransportError("find requires name, aid or type; contains requires name.", "bad-args");
+  const nameMatch = args.contains ? nativeWildcard(`*${name2}*`) : void 0;
+  const aidMatch = nativeWildcard(`*${aid}`);
+  const equalitySelectors = { ...name2 && !args.contains ? { name: name2 } : {}, ...aid ? { aid } : {}, ...type ? { type } : {} };
+  const result = await readQtNativeSnapshot(client, { ...args, withValues: false, equalitySelectors }, timeoutMs, signal);
+  const exactName = new Set(result.exactMatches.name), exactAid = new Set(result.exactMatches.aid), exactType = new Set(result.exactMatches.type);
+  const hits = result.nodes.filter((node2) => (!name2 || (nameMatch ? nameMatch(node2.name) : exactName.has(node2.i))) && (!aid || exactAid.has(node2.i) || aidMatch(node2.aid)) && (!type || exactType.has(node2.i)));
+  return {
+    ok: true,
+    backend: "qt",
+    count: hits.length,
+    hits,
+    stats: result.stats,
+    incomplete: result.stats.truncated,
+    note: result.stats.truncated ? 'ACHTUNG: Der Baumlauf wurde abgeschnitten. "Nicht gefunden" ist hier KEIN Beweis fuer Abwesenheit.' : null,
+    nativeDurationMs: result.nativeDurationMs
+  };
+}
+var invalid;
+var init_qt_native_find = __esm({
+  "src/qt-native-find.ts"() {
+    "use strict";
+    init_qt_native_client();
+    init_qt_native_snapshot();
+    invalid = () => new QtNativeTransportError("Invalid PowerShell wildcard expression.", "bad-args");
+  }
+});
+
+// src/qt-native-scroll.ts
+function requireBinding(ok) {
+  if (!ok) throw new QtNativeTransportError("Qt-Baum und Windows-Scrollmuster stimmen nicht eindeutig überein.", "native-contract");
+}
+function project2(nodes2, target3, probe2) {
+  requireBinding(nodes2.length === probe2.order.length && nodes2.every((node2, i) => node2.rid === probe2.order[i]));
+  const expected = target3 ? [target3] : nodes2.filter((node2) => containers.includes(node2.type));
+  requireBinding(probe2.tested.length === expected.length);
+  const list = [];
+  for (const [index, match] of probe2.tested.entries()) {
+    const node2 = expected[index];
+    requireBinding(match.rid === node2.rid && match.type === (target3 ? void 0 : node2.type) && !!match.values === (!target3 && match.present));
+    if (target3 || match.present) {
+      requireBinding(match.aid === node2.aid && match.name?.replace(/[\r\n\t]/gu, " ").trim() === node2.name);
+    }
+    if (!match.values) continue;
+    const { type, name: name2, aid, x, y, w, h, rid: rid5 } = node2;
+    list.push({ node: { type, name: name2, aid, x, y, w, h, rid: rid5 }, ...match.values });
+  }
+  return list;
+}
+async function observe5(read, args) {
+  if (args.hwnd !== void 0 && args.hwnd !== read.client.binding.hwnd)
+    throw new QtNativeTransportError("Das gebundene Hauptfenster stimmt nicht überein.", "stale-window");
+  const mode2 = args.mode ?? "intoview", item3 = mode2 === "intoview";
+  const { main: main2, inventory: inventory2 } = await read.windows();
+  if (main2.hung) throw new QtNativeTransportError("Das gebundene Hauptfenster antwortet nicht.", "hung");
+  const peers2 = [...inventory2.windows.filter((window) => window.hwnd !== main2.hwnd), ...inventory2.untitledWindows];
+  if (inventory2.visibleWindowCount !== peers2.length + 1 || peers2.some((window) => !isSystemOverlay(window))) return;
+  const name2 = typeof args.name === "string" ? args.name : "";
+  const match = item3 && args.contains && name2 ? nativeWildcard("*" + name2 + "*") : void 0;
+  const snapshot2 = await readQtNativeSnapshot(
+    read.client,
+    { maxNodes: 4e3, withValues: false, ...item3 && name2 && !match && { equalitySelectors: { name: name2 } } },
+    read.budget(),
+    read.signal
+  );
+  read.nativeDurationMs += snapshot2.nativeDurationMs;
+  if (snapshot2.modalBlocked || !snapshot2.windowEnabled || snapshot2.activeModalHwnd)
+    throw new QtNativeTransportError("Ein Dialog blockiert das gebundene Fenster.", "dialog-open");
+  if (snapshot2.stats.truncated || snapshot2.nodes.length >= 4e3 || !snapshot2.nodes.length)
+    throw new QtNativeTransportError("Der Scrollbereich ist nicht vollständig lesbar.", "native-incomplete");
+  if (snapshot2.nodes.some((node2) => node2.p === -1 && node2.type === "TitleBar")) return;
+  requireBinding(snapshot2.root?.name === main2.title && main2.title.length < 4095);
+  const target3 = item3 ? snapshot2.nodes.find((n) => match ? match(n.name) : snapshot2.exactMatches.name?.includes(n.i)) : void 0;
+  if (item3 && !target3) throw new QtNativeTransportError("name eines Elements noetig, das sichtbar werden soll.", "bad-args");
+  const targetRid = target3?.rid ?? "";
+  const timeoutMs = Math.min(5e3, read.budget() - 1500);
+  if (timeoutMs < 500) return;
+  const { result, durationMs } = await read.client.request("scroll_probe", {
+    expectedWindowTitle: main2.title,
+    expectedRootHwnd: main2.hwnd,
+    expectedPid: main2.pid,
+    targetRid,
+    timeoutMs
+  }, read.budget(), read.signal);
+  read.nativeDurationMs += durationMs;
+  read.budget();
+  if (result.ok === false && result.code === "UNSUPPORTED_OPERATION" && result.controllerBound === true && result.mutationAttempted === false && result.outcomeUnknown !== true) return;
+  if (!result.ok && result.code !== "scroll-unsupported") throw new QtNativeTransportError(
+    String(result.error ?? "Scrollprüfung fehlgeschlagen."),
+    String(result.code ?? "native-contract"),
+    result.outcomeUnknown === true
+  );
+  requireBinding(result.controllerBound === true && result.mutationAttempted === false && result.scrollProbeProtocol === 1 && result.pid === main2.pid && result.hwnd === main2.hwnd && result.targetRid === targetRid && result.timeoutMs === timeoutMs && result.outcomeUnknown !== true);
+  if (result.code === "scroll-unsupported") {
+    requireBinding(result.ok === false && result.provider === void 0 && typeof result.error === "string" && result.error.length);
+    return;
+  }
+  const observed = provider3.parse(result.provider);
+  requireBinding(observed.title === main2.title);
+  const scrollables = project2(snapshot2.nodes, target3, observed);
+  if (mode2 === "list") return { ok: true, count: scrollables.length, scrollables };
+  if (item3 ? observed.tested[0].present : scrollables.some((s) => s.vScrollable)) return;
+  return {
+    ok: false,
+    kind: "no-scroll-pattern",
+    retryable: false,
+    outcomeUnknown: false,
+    error: item3 ? "Element bietet kein ScrollItemPattern." : "Kein scrollbarer Container gefunden."
+  };
+}
+async function tryQtNativeScroll(args, dependencies, budget, signal, profile) {
+  const started = performance.now();
+  const meta3 = {
+    backend: "qt",
+    ...args.navigationPath === void 0 ? { patternBackend: "win32-uia" } : {},
+    mutationAttempted: false,
+    physicalInputUsed: false
+  };
+  let read;
+  try {
+    const client = dependencies.qtNativeClient ?? await dependencies.qtNativeClientFor(args, budget, signal);
+    if (args.navigationPath !== void 0)
+      return await revealNavigation(client, args, budget - (performance.now() - started), signal, profile);
+    read = new PageRead(client, profile, budget - (performance.now() - started), signal);
+    const result = await observe5(read, args);
+    return result && { ...result, ...meta3, nativeDurationMs: read.nativeDurationMs };
+  } catch (error62) {
+    const known = error62 instanceof QtNativeTransportError;
+    return {
+      ok: false,
+      ...meta3,
+      nativeDurationMs: read?.nativeDurationMs ?? 0,
+      retryable: false,
+      kind: signal?.aborted ? "aborted" : known ? error62.kind : "native-contract",
+      error: known ? error62.message : "Die Bindung für die Scrollaktion konnte nicht bestätigt werden."
+    };
+  }
+}
+var containers, rid3, values, provider3;
+var init_qt_native_scroll = __esm({
+  "src/qt-native-scroll.ts"() {
+    "use strict";
+    init_zod();
+    init_qt_native_client();
+    init_qt_native_reveal();
+    init_qt_native_extra_common();
+    init_qt_native_find();
+    init_qt_native_projections();
+    init_qt_native_snapshot();
+    containers = ["Pane", "Custom", "Group", "Table", "List", "Tree", "Document"];
+    rid3 = external_exports.string().regex(/^42\.-?\d+(?:\.4\.-?\d+)?$/u);
+    values = external_exports.object({
+      vScrollable: external_exports.boolean(),
+      hScrollable: external_exports.boolean(),
+      vPercent: external_exports.union([external_exports.literal(-1), external_exports.number().min(0).max(100)]),
+      vView: external_exports.number().min(0).max(100)
+    }).strict();
+    provider3 = external_exports.object({
+      title: external_exports.string().min(1).max(4094),
+      order: external_exports.array(rid3).min(1).max(4e3),
+      tested: external_exports.array(external_exports.object({
+        rid: rid3,
+        present: external_exports.boolean(),
+        type: external_exports.string().optional(),
+        name: external_exports.string().optional(),
+        aid: external_exports.string().optional(),
+        values: values.optional()
+      }).strict()).max(4e3)
+    }).strict();
+  }
+});
+
+// src/qt-native-diagnostic-file.ts
+import { createHash as createHash15, randomUUID as randomUUID3 } from "node:crypto";
+import { link, lstat as lstat4, open as open9, realpath as realpath2, stat as stat9 } from "node:fs/promises";
+import { basename as basename8, dirname as dirname11, extname as extname4, isAbsolute as isAbsolute8, join as join13 } from "node:path";
+async function diagnosticDestination(args, extension) {
+  if ("expectedOutputHashBefore" in args) throw failure3("Überschreiben ist für Diagnose-Segmente gesperrt.", "blocked");
+  if ("resultRef" in args) throw failure3("Unaufgelöste resultRef.", "bad-args");
+  if (args.path === void 0) return;
+  const path3 = args.path;
+  if (typeof path3 !== "string" || !isAbsolute8(path3) || extname4(path3).toLowerCase() !== extension)
+    throw failure3(`Das Ziel muss eine ${extension}-Datei sein.`, "bad-args");
+  const directory = await realpath2(dirname11(path3)).catch(() => void 0);
+  if (!directory) throw failure3("Der Zielordner wurde nicht gefunden.", "not-found");
+  const identity5 = await stat9(directory, { bigint: true });
+  if (!identity5.isDirectory()) throw failure3("Der Zielordner wurde nicht gefunden.", "not-found");
+  const occupied = await lstat4(path3).catch((error62) => {
+    if (error62.code !== "ENOENT") throw failure3("Das Ziel lässt sich nicht prüfen.");
+    return void 0;
+  });
+  if (occupied) throw exists();
+  return { path: join13(directory, basename8(path3)), directory, identity: identity5 };
+}
+async function publishDiagnostic(target3, bytes, budget) {
+  if (bytes.length > MAX_JSON_FILE_BYTES) throw failure3("Die Datei überschreitet die Prüfgrenze.", "output-limit");
+  const { directory, identity: identity5, path: path3 } = target3;
+  const verifyParent = async () => {
+    const current2 = await lstat4(directory, { bigint: true });
+    if (!current2.isDirectory() || !sameFileIdentity(identity5, current2) || await realpath2(directory) !== directory)
+      throw failure3("Der Zielordner wurde ersetzt.");
+  };
+  const temporary = join13(directory, `.sse-diagnostic-${randomUUID3()}.tmp`);
+  const expected = hash3(bytes);
+  let owned, published = false;
+  try {
+    await verifyParent();
+    budget();
+    const stage = await open9(temporary, "wx+", 384);
+    try {
+      owned = await stage.stat({ bigint: true });
+      await stage.writeFile(bytes);
+      await stage.sync();
+    } finally {
+      await stage.close();
+    }
+    await verifyParent();
+    const ready = await lstat4(temporary, { bigint: true });
+    if (!ready.isFile() || !sameFileIdentity(ready, owned) || ready.size !== BigInt(bytes.length))
+      throw failure3("Die vorbereitete Datei wurde verändert.");
+    budget();
+    await link(temporary, path3);
+    published = true;
+    const output2 = await open9(path3, "r");
+    try {
+      const before = await output2.stat({ bigint: true });
+      if (!before.isFile() || !sameFileIdentity(owned, before) || before.size !== BigInt(bytes.length))
+        throw failure3("Die Datei wurde ersetzt.", "output-changed", true);
+      const content = Buffer.alloc(bytes.length);
+      let offset = 0;
+      while (offset < bytes.length) {
+        const { bytesRead } = await output2.read(content, offset, bytes.length - offset, offset);
+        if (!bytesRead) break;
+        offset += bytesRead;
+      }
+      if (offset !== bytes.length || hash3(content) !== expected || !sameFileState(before, await output2.stat({ bigint: true })) || !sameFileState(before, await lstat4(path3, { bigint: true })))
+        throw failure3("Die gespeicherte Datei ist nicht stabil.", "output-changed", true);
+    } finally {
+      await output2.close();
+    }
+    return expected;
+  } catch (error62) {
+    if (error62 instanceof QtNativeTransportError) throw error62;
+    if (error62.code === "EEXIST" && !published) throw exists();
+    throw failure3("Diagnoseartefakt konnte nicht sicher geschrieben werden.", "write-failed", published);
+  } finally {
+    if (owned && !(await removeOwnedFilePrefix(temporary, owned, bytes)).removed)
+      throw failure3("Die temporäre Datei konnte nicht sicher entfernt werden.", "write-failed", published);
+  }
+}
+var failure3, exists, hash3;
+var init_qt_native_diagnostic_file = __esm({
+  "src/qt-native-diagnostic-file.ts"() {
+    "use strict";
+    init_file_identity();
+    init_json_files();
+    init_owned_file();
+    init_qt_native_client();
+    failure3 = (message, kind = "write-failed", published = false) => new QtNativeTransportError(message, kind, published);
+    exists = () => failure3("Zieldatei existiert bereits. Für jedes Segment eine neue resultRef verwenden.", "exists");
+    hash3 = (bytes) => createHash15("sha256").update(bytes).digest("hex").toUpperCase();
+  }
+});
+
+// src/qt-native-screenshot.ts
+async function tryQtNativeScreenshot(args, dependencies, budget, signal) {
+  const started = performance.now();
+  const remaining = () => {
+    const ms = Math.floor(budget - (performance.now() - started));
+    if (ms < 1 || signal?.aborted) throw fail7(signal?.aborted ? "aborted" : "timeout", "Zeitbudget für das Kontrollbild erschöpft.");
+    return ms;
+  };
+  let client;
+  try {
+    const output2 = await diagnosticDestination(args, ".png");
+    if (!output2) return;
+    client = dependencies.qtNativeClient ?? await dependencies.qtNativeClientFor(args, remaining(), signal);
+    const { pid: pid7, hwnd: hwnd4 } = client.binding;
+    if (args.hwnd !== void 0 && hwnd4 !== args.hwnd) throw fail7("stale-window", "Das gebundene Fenster stimmt nicht überein.");
+    const { result, durationMs } = await client.request("window_png", { expectedRootHwnd: hwnd4, expectedPid: pid7 }, remaining(), signal);
+    if (!result.ok && result.code === "UNSUPPORTED_OPERATION" && result.mutationAttempted === false) return;
+    if (!result.ok) throw fail7("capture-failed", "Das gebundene Fenster konnte nicht aufgenommen werden.");
+    const { image: image2, w, h } = result;
+    if (result.screenshotProtocol !== 1 || result.controllerBound !== true || result.mutationAttempted !== false || result.hwnd !== hwnd4 || result.pid !== pid7 || typeof w !== "number" || typeof h !== "number" || !(w > 0 && h > 0 && w <= 16384 && h <= 16384 && w * h <= 16777216) || typeof image2 !== "string" || image2.length > 16 * 1024 * 1024)
+      throw fail7("native-contract", "Unvollständige Fensterbindung oder Bildabmessungen.");
+    const bytes = Buffer.from(image2, "base64");
+    if (bytes.length < 45 || bytes.length > 11 * 1024 * 1024 || bytes.toString("base64") !== image2 || !bytes.subarray(0, png.length).equals(png) || !bytes.subarray(-end.length).equals(end) || bytes.readUInt32BE(16) !== w || bytes.readUInt32BE(20) !== h)
+      throw fail7("native-contract", "Die Aufnahme passt nicht zum angekündigten PNG.");
+    remaining();
+    await publishDiagnostic(output2, bytes, remaining);
+    return {
+      ok: true,
+      backend: "qt",
+      nativeDurationMs: durationMs,
+      hwnd: hwnd4,
+      shot: { ok: true, path: output2.path, w, h },
+      ...args.includeImage === true ? { imageBase64: image2 } : {}
+    };
+  } catch (error62) {
+    const known = error62 instanceof QtNativeTransportError;
+    if (!client && args.hwnd !== void 0 && known && error62.kind === "no-window" && !error62.outcomeUnknown) return;
+    return {
+      ok: false,
+      backend: "qt",
+      kind: known ? error62.kind : "capture-failed",
+      error: known ? error62.message : "Das Kontrollbild konnte nicht sicher erstellt werden.",
+      outcomeUnknown: known && error62.outcomeUnknown,
+      retryable: false
+    };
+  }
+}
+var fail7, png, end;
+var init_qt_native_screenshot = __esm({
+  "src/qt-native-screenshot.ts"() {
+    "use strict";
+    init_qt_native_client();
+    init_qt_native_diagnostic_file();
+    fail7 = (kind, message) => new QtNativeTransportError(message, kind);
+    png = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex");
+    end = Buffer.from("0000000049454e44ae426082", "hex");
+  }
+});
+
+// src/qt-native-collect-page.ts
+function table(nodes2) {
+  const headers2 = [];
+  for (const node2 of nodes2.filter((n) => n.type === "Header" && n.name && n.w > 0).sort((a, b) => a.x - b.x)) {
+    if (!headers2.length || node2.x - headers2.at(-1).x > 8) headers2.push(node2);
+  }
+  const rows2 = [];
+  let y = 0, row;
+  const flush = () => {
+    if (row?.some((value) => value.trim() && value !== "0,00")) rows2.push(row);
+  };
+  for (const cell of nodes2.filter((n) => n.type === "DataItem" && n.w > 0).sort(byPosition)) {
+    if (!row || Math.abs(cell.y - y) > 10) {
+      flush();
+      y = cell.y;
+      row = Array(Math.max(1, headers2.length)).fill("");
+    }
+    let best = 0, distance = Infinity;
+    for (const [index, header] of headers2.entries()) {
+      const current2 = Math.abs(cell.x - header.x);
+      if (current2 < distance) {
+        best = index;
+        distance = current2;
+      }
+    }
+    row[best] = cell.name;
+  }
+  flush();
+  return rows2.length ? { kopf: headers2.map((n) => n.name), zeilen: rows2 } : null;
+}
+function collectPage(nr, nodes2, excluded, rect3, profile) {
+  const { minX, maxX } = contentBounds(nodes2, rect3);
+  const within = (node2) => node2.x >= minX && node2.x <= maxX;
+  const texts = nodes2.filter((n) => n.type === "Text" && n.name && within(n));
+  const felder = [];
+  for (const field3 of nodes2.filter((n) => (n.type === "Edit" || n.type === "ComboBox") && within(n)).sort(byPosition)) {
+    const label2 = qtNativeFieldCaption(field3, texts);
+    if (label2) felder.push({ label: label2, wert: field3.val, ro: field3.ro });
+  }
+  for (const label2 of texts.sort(byPosition)) {
+    const right = texts.filter((n) => Math.abs(n.y - label2.y) <= 12 && n.x > label2.x);
+    if (right.length === 1 && new RegExp("^-?[\\p{Nd}.]+,\\p{Nd}{2}$", "u").test(right[0].name)) {
+      felder.push({ label: label2.name, wert: right[0].name, ro: true });
+    }
+  }
+  const heading2 = heading(nodes2, profile);
+  return {
+    nr,
+    ueberschrift: heading2 || `(ohne Ueberschrift ${nr})`,
+    ueberschriftQuelle: heading2 === null ? "nicht-gefunden" : "clientHeader",
+    ausgeschlosseneFenster: excluded,
+    felder,
+    tabelle: table(nodes2)
+  };
+}
+function collectForward(nodes2, rootAid, heading2) {
+  const buttons = nodes2.filter((n) => n.type === "Button" && psEquals(n.name, "Weiter"));
+  const next = buttons[0];
+  if (!buttons.some((n) => n.on)) return void 0;
+  const footers = nodes2.filter((n) => n.aid === rootAid + footerPath);
+  const footer = footers[0];
+  if (!rootAid || !heading2 || !next || !next.on || buttons.length !== 1 || next.name !== "Weiter" || !next.w || !next.h || footers.length !== 1 || !footer?.on || footer.type !== "Group" || next.p !== footer.i || next.aid !== footer.aid + ".HoverButton" || [next.aid, next.name, heading2].some((text7) => transmissionName(text7) || destructiveAction(text7))) {
+    throw new QtNativeTransportError("Weiter ist nicht eindeutig an die freigegebene Fußleiste gebunden.", "stale-navigation");
+  }
+  return next;
+}
+var footerPath;
+var init_qt_native_collect_page = __esm({
+  "src/qt-native-collect-page.ts"() {
+    "use strict";
+    init_qt_native_action_policy();
+    init_qt_native_client();
+    init_qt_native_pages();
+    init_qt_native_projections();
+    footerPath = ".centralWidget.SearchSplitter.TopLevelHSplitter.RedThreadContent.ClientFrameSSE.ClientFooterSSE";
+  }
+});
+
+// src/qt-native-collect-session.ts
+var sample, maxNodes, CollectSession;
+var init_qt_native_collect_session = __esm({
+  "src/qt-native-collect-session.ts"() {
+    "use strict";
+    init_zod();
+    init_qt_native_client();
+    init_qt_native_extra_common();
+    init_qt_native_owned_windows();
+    init_qt_native_pages();
+    init_qt_native_projections();
+    init_qt_native_snapshot();
+    init_qt_native_ustva_case();
+    sample = external_exports.object({
+      ok: external_exports.literal(true),
+      collectProtocol: external_exports.literal(1),
+      pid: external_exports.number().int().positive(),
+      hwnd: external_exports.number().int().positive().safe(),
+      probe: external_exports.boolean(),
+      controllerBound: external_exports.literal(true),
+      mutationAttempted: external_exports.literal(false),
+      privateBytes: external_exports.number().int().positive().safe(),
+      inputTick: external_exports.number().int().min(0).max(4294967295),
+      canaryOk: external_exports.boolean().nullish(),
+      canaryMs: external_exports.number().finite().nonnegative().nullish()
+    });
+    maxNodes = 4e3;
+    CollectSession = class extends PageRead {
+      inputGuard = { aktiv: false, baseline: null, beobachtet: null, eingriffErkannt: false };
+      resourceGuard = {
+        privateStartBytes: 0,
+        privateLastBytes: 0,
+        privateAbsoluteLimitBytes: 1536 * 1024 * 1024,
+        privateDeltaLimitBytes: 512 * 1024 * 1024
+      };
+      title;
+      rootAid;
+      async sample(probe2) {
+        const { hwnd: hwnd4, pid: pid7 } = this.client.binding;
+        const reply = await this.client.request(
+          "collect_guard",
+          { expectedRootHwnd: hwnd4, expectedPid: pid7, probe: probe2 },
+          this.budget(),
+          this.signal
+        );
+        this.nativeDurationMs += reply.durationMs;
+        const { result } = reply;
+        if (!result.ok) throw new QtNativeTransportError(
+          String(result.error ?? "SSE-Prozess nicht erreichbar."),
+          String(result.code ?? "process-lost"),
+          result.outcomeUnknown === true
+        );
+        const parsed = sample.safeParse(result);
+        if (!parsed.success || parsed.data.pid !== pid7 || parsed.data.hwnd !== hwnd4 || parsed.data.probe !== probe2)
+          throw new QtNativeTransportError("Die Prozess- und Speicherbindung ist nicht vollständig.", "native-contract");
+        return parsed.data;
+      }
+      async begin() {
+        const initial2 = await this.sample(false);
+        this.resourceGuard.privateStartBytes = this.resourceGuard.privateLastBytes = initial2.privateBytes;
+        this.inputGuard.aktiv = !this.client.binding.desktop;
+        if (this.inputGuard.aktiv) this.inputGuard.baseline = this.inputGuard.beobachtet = initial2.inputTick;
+      }
+      input(tick2) {
+        if (!this.inputGuard.aktiv) return;
+        this.inputGuard.beobachtet = tick2;
+        if (tick2 !== this.inputGuard.baseline) {
+          this.inputGuard.eingriffErkannt = true;
+          throw new QtNativeTransportError("Fremde Benutzereingabe während der Erfassung erkannt. Zustand neu lesen.", "interference");
+        }
+      }
+      memory(bytes, when) {
+        const guard = this.resourceGuard;
+        guard.privateLastBytes = bytes;
+        if (bytes > guard.privateAbsoluteLimitBytes || bytes - guard.privateStartBytes > guard.privateDeltaLimitBytes)
+          throw new QtNativeTransportError(`SSE-Speichergrenze ${when} erreicht. Segment vor weiterer Arbeit gestoppt.`, "degraded-memory");
+      }
+      async observe(when, capture2, args) {
+        const memory = await this.sample(false);
+        this.memory(memory.privateBytes, when);
+        this.input(memory.inputTick);
+        const canary = await this.sample(true);
+        this.memory(canary.privateBytes, when);
+        if (canary.canaryOk !== true || canary.canaryMs == null || canary.canaryMs > 1500)
+          throw new QtNativeTransportError(`Kanarienabfrage ${when} fehlgeschlagen. Segment gestoppt.`, "degraded");
+        this.input(canary.inputTick);
+        const identity5 = await verifyQtCaseBinding(this.client, args, this.budget(), this.signal, this.profile);
+        this.nativeDurationMs += identity5.nativeDurationMs;
+        this.input(identity5.inputTick);
+        const { main: main2, inventory: inventory2, owned } = await this.windows();
+        this.title ??= identity5.title;
+        if (main2.title !== this.title || identity5.title !== this.title || main2.hung)
+          throw new QtNativeTransportError("Die Bindung an das SSE-Fenster hat sich geändert.", "stale-window");
+        if (inventory2.visibleWindowCount > inventory2.windows.length + inventory2.untitledWindows.length)
+          throw new QtNativeTransportError("Ein weiteres Popup ist sichtbar. Keine Seite erfasst.", "dialog-open");
+        const snapshot2 = await readQtNativeSnapshot(this.client, { maxNodes }, this.budget(), this.signal);
+        this.nativeDurationMs += snapshot2.nativeDurationMs;
+        if (!snapshot2.windowEnabled || snapshot2.modalBlocked)
+          throw new QtNativeTransportError("Ein Dialog blockiert das gebundene Fenster.", "dialog-open");
+        this.rootAid ??= snapshot2.root?.aid;
+        if (!this.rootAid || this.rootAid !== snapshot2.root?.aid || !snapshot2.nodes.length)
+          throw new QtNativeTransportError("Der gebundene Seitenbaum fehlt oder wurde ausgetauscht.", "native-incomplete");
+        const { own: own2, foreign } = splitWindowScope(snapshot2.nodes);
+        if (!own2.length) throw new QtNativeTransportError("Keine gebundenen Seitenelemente.", "native-incomplete");
+        let truncated = snapshot2.stats.truncated;
+        if (capture2 && owned.length && !truncated) {
+          const tools = await readOwnedWindowSubtrees(this.client, owned, maxNodes, "Sammlung", snapshot2.nodes.length, this.budget, this.signal);
+          if (tools.failure) throw new QtNativeTransportError(String(tools.failure.error), String(tools.failure.kind));
+          this.nativeDurationMs += tools.subtrees.durationMs;
+          foreign.push(...tools.subtrees.scopes);
+          truncated = snapshot2.nodes.length + tools.subtrees.nodes.length > maxNodes;
+        }
+        return {
+          own: own2,
+          foreign,
+          truncated,
+          rootAid: this.rootAid,
+          heading: heading(own2, this.profile, true),
+          rect: snapshot2.windowRect,
+          needsOwnedCapture: !capture2 && owned.length > 0
+        };
+      }
+      async advance(button, heading2) {
+        if (this.budget() < 1250) throw new QtNativeTransportError("Zeitbudget für Weiter und Rücklesung fehlt.", "timeout");
+        const reply = await this.client.requestAcknowledged(
+          "accessibility_action",
+          {
+            action: "press",
+            rid: button.rid,
+            aid: button.aid,
+            expectedName: button.name,
+            expectedPage: heading2,
+            expectedInputTick: this.inputGuard.baseline,
+            expectedWindowTitle: this.title,
+            expectedRootHwnd: this.client.binding.hwnd,
+            expectedPid: this.client.binding.pid
+          },
+          this.budget(),
+          this.signal
+        );
+        this.nativeDurationMs += reply.durationMs;
+        const { result: receipt5 } = reply;
+        this.actionStarted ||= receipt5.mutationAttempted === true;
+        if (!receipt5.ok) throw new QtNativeTransportError(
+          String(receipt5.error ?? "Weiter wurde nicht bestätigt."),
+          String(receipt5.code ?? "navigation-pattern-failed"),
+          receipt5.mutationAttempted !== false || receipt5.outcomeUnknown === true
+        );
+        if (receipt5.controllerBound !== true || receipt5.mutationAttempted !== true || !reply.receiptAcknowledged || receipt5.action !== "press" || receipt5.rid !== button.rid || receipt5.aid !== button.aid || receipt5.name !== button.name)
+          throw new QtNativeTransportError("Quittung gehört nicht zur gebundenen Weiter-Schaltfläche.", "native-contract", true);
+      }
+    };
+  }
+});
+
+// src/qt-native-collect.ts
+import { setTimeout as delay13 } from "node:timers/promises";
+function timestamp(now) {
+  return new Date(now.getTime() - now.getTimezoneOffset() * 6e4).toISOString().slice(0, 19);
+}
+async function segment(read, args, limit) {
+  const seiten = [];
+  const seen = /* @__PURE__ */ new Set();
+  let from = "(Start)", currentHeadingAfter = null, advancedAfterLastCaptured = false;
+  let navigating = false, submitted = false, unknown2 = false, bytes = 0;
+  let pending;
+  let stopKind = "limit-reached", stopReason = `Seitenlimit ${limit} erreicht. Vollständigkeit ist nicht bewiesen.`;
+  try {
+    for (let nr = 1; nr <= limit; nr++) {
+      const state = pending ?? await read.observe(`vor Seite ${nr}`, true, args);
+      pending = void 0;
+      const page2 = collectPage(nr, state.own, state.foreign, state.rect, read.profile);
+      const head = page2.ueberschrift;
+      if (advancedAfterLastCaptured && currentHeadingAfter !== head) {
+        currentHeadingAfter = null;
+        advancedAfterLastCaptured = false;
+        throw stop("interference", "Die bestätigte Folgeseite wurde vor der Erfassung ausgetauscht.");
+      }
+      currentHeadingAfter = head;
+      advancedAfterLastCaptured = false;
+      const path3 = edge(from, head);
+      if (seen.has(path3)) throw stop("cycle", `Seite '${head}' erneut über denselben Weg von '${from}' erreicht.`);
+      bytes += Buffer.byteLength(JSON.stringify(page2)) + 1;
+      if (bytes > MAX_JSON_FILE_BYTES - 256 * 1024)
+        throw stop("output-limit", "Der Sammelstand überschreitet die Prüfgrenze. Kleineres Segment wählen.");
+      seiten.push(page2);
+      seen.add(path3);
+      if (state.truncated) throw stop("snapshot-truncated", `Unvollständiger Baum auf '${head}'. Kein Zweigende bewiesen.`);
+      const button = collectForward(state.own, state.rootAid, state.heading);
+      if (!button) {
+        stopKind = "end-of-branch";
+        stopReason = `Auf '${head}' ist kein aktivierter Weiter-Schalter vorhanden. Der Blätterpfad ist beendet.`;
+        break;
+      }
+      if (state.heading !== head) throw stop("stale-navigation", "Die sichtbare Überschrift ist nicht eindeutig gebunden.");
+      navigating = true;
+      await read.advance(button, head);
+      navigating = false;
+      submitted = true;
+      currentHeadingAfter = null;
+      await delay13(950, void 0, { signal: read.signal });
+      const after = await read.observe(`nach Weiter auf '${head}'`, false, args);
+      if (after.truncated) throw stop("snapshot-truncated", "Unvollständiger Baum nach Weiter. Folgeseite nicht bestätigt.");
+      currentHeadingAfter = after.heading || null;
+      if (!after.heading || psEquals(after.heading, head))
+        throw stop("no-progress", `Weiter auf '${head}' ergab keinen bestätigten Seitenwechsel. Keine automatische Wiederholung.`);
+      submitted = false;
+      advancedAfterLastCaptured = true;
+      if (seen.has(edge(head, after.heading)))
+        throw stop("cycle", `Weiter auf '${head}' führte erneut über denselben Weg zur Seite '${after.heading}'.`);
+      if (nr < limit && !after.needsOwnedCapture) pending = after;
+      from = head;
+    }
+  } catch (error62) {
+    if (read.signal?.aborted) throw error62;
+    const known = error62 instanceof QtNativeTransportError;
+    unknown2 = submitted || uncertain(error62) || navigating && !known;
+    if (navigating && unknown2) currentHeadingAfter = null;
+    stopKind = known ? error62.kind : "native-contract";
+    if (stopKind === "stale") stopKind = "stale-navigation";
+    if (stopKind === "ACTION_UNSUPPORTED" || stopKind === "ACTION_DISPATCH_FAILED") stopKind = "navigation-pattern-failed";
+    if (stopKind === "window-obstructed") stopKind = "dialog-open";
+    stopReason = known ? error62.message : "Die native Seitenaufnahme konnte nicht sicher bestätigt werden.";
+    read.actionStarted ||= error62 instanceof QtNativeAcknowledgmentError && error62.mutationResult.mutationAttempted === true;
+  }
+  const document = {
+    erstellt: timestamp(/* @__PURE__ */ new Date()),
+    vollstaendig: stopKind === "end-of-branch",
+    stopKind,
+    stopReason,
+    currentHeadingAfter,
+    advancedAfterLastCaptured,
+    anzahl: seiten.length,
+    seiten
+  };
+  return { document, unknown: unknown2 };
+}
+async function tryQtNativeCollect(args, dependencies, budget, signal, profile) {
+  if (profile.id !== "2025") return;
+  const start = performance.now(), limit = args.maxPages ?? 3;
+  let read;
+  try {
+    if (typeof limit !== "number" || !Number.isInteger(limit) || limit < 1 || limit > 5)
+      throw stop("bad-args", "maxPages muss zwischen 1 und 5 liegen.");
+    const output2 = await diagnosticDestination(args, ".json");
+    const remaining = () => Math.floor(budget - (performance.now() - start));
+    if (remaining() < 1 || signal?.aborted) throw stop("timeout", "Zeitbudget vor der Erfassung erschöpft.");
+    const client = dependencies.qtNativeClient ?? await dependencies.qtNativeClientFor(args, remaining(), signal);
+    if (args.hwnd !== void 0 && args.hwnd !== client.binding.hwnd) throw stop("stale-window", "Das Fenster ist nicht gebunden.");
+    read = new CollectSession(client, profile, remaining(), signal);
+    try {
+      await read.begin();
+    } catch (error62) {
+      if (error62 instanceof QtNativeTransportError && error62.kind === "UNSUPPORTED_OPERATION" && !error62.outcomeUnknown) return;
+      throw error62;
+    }
+    const { document, unknown: unknown2 } = await segment(read, args, limit);
+    read.budget();
+    const dateiHash = output2 ? await publishDiagnostic(output2, Buffer.from(JSON.stringify(document), "utf8"), read.budget) : null;
+    const { vollstaendig, stopKind, stopReason, currentHeadingAfter, advancedAfterLastCaptured, anzahl, seiten } = document;
+    return {
+      ok: vollstaendig,
+      backend: "qt",
+      nativeDurationMs: read.nativeDurationMs,
+      ...!vollstaendig && { kind: "collection-incomplete", error: stopReason, retryable: false },
+      vollstaendig,
+      stopKind,
+      stopReason,
+      currentHeadingAfter,
+      advancedAfterLastCaptured,
+      anzahl,
+      datei: output2?.path ?? "",
+      dateiHash,
+      ueberschriften: seiten.map((page2) => page2.ueberschrift),
+      seiten: output2 ? null : seiten,
+      fortsetzenAb: seiten.at(-1)?.ueberschrift ?? null,
+      ...!unknown2 || read.actionStarted ? { mutationStarted: read.actionStarted } : {},
+      outcomeUnknown: unknown2,
+      reconciliationRequired: unknown2,
+      physicalInputUsed: false,
+      // The window guard detects blockers without reading a verified dialog descriptor.
+      ...stopKind === "dialog-open" ? { dialoge: null, dialogsComplete: false } : { dialoge: [] },
+      inputGuard: read.inputGuard,
+      resourceGuard: read.resourceGuard,
+      hinweis: stopKind === "dialog-open" ? "Dialog mit sse_dialog_list prüfen. Weiter nicht wiederholen. Danach sse_ui_state neu lesen." : vollstaendig ? "Der ab der Startseite erreichbare Blätterpfad ist beendet." : "Teilstand ist nicht vollständig. sse_ui_state lesen und gezielt an der gemeldeten Lage fortsetzen."
+    };
+  } catch (error62) {
+    const known = error62 instanceof QtNativeTransportError;
+    const unknown2 = read?.actionStarted === true || uncertain(error62);
+    return {
+      ok: false,
+      backend: "qt",
+      nativeDurationMs: read?.nativeDurationMs ?? 0,
+      retryable: false,
+      kind: signal?.aborted ? "aborted" : known ? error62.kind : "native-contract",
+      error: known ? error62.message : "Die Sammlung konnte nicht sicher abgeschlossen werden.",
+      outcomeUnknown: unknown2,
+      reconciliationRequired: unknown2,
+      physicalInputUsed: false,
+      ...!unknown2 || read?.actionStarted ? { mutationStarted: read?.actionStarted === true } : {}
+    };
+  }
+}
+var edge, stop, uncertain;
+var init_qt_native_collect = __esm({
+  "src/qt-native-collect.ts"() {
+    "use strict";
+    init_json_files();
+    init_qt_native_client();
+    init_qt_native_diagnostic_file();
+    init_qt_native_collect_page();
+    init_qt_native_collect_session();
+    init_qt_native_projections();
+    edge = (from, to) => JSON.stringify([from.toLowerCase(), to.toLowerCase()]);
+    stop = (kind, message) => new QtNativeTransportError(message, kind);
+    uncertain = (error62) => error62 instanceof QtNativeTransportError && error62.outcomeUnknown;
+  }
+});
+
+// src/qt-native-checker-reset.ts
+async function tryQtNativeCheckerReset(args, dependencies, budget, signal, profile) {
+  const started = performance.now();
+  let read;
+  try {
+    if (signal?.aborted || budget < 1) throw new QtNativeTransportError("Zeitbudget für den Prüfer abgelaufen.", "native-timeout");
+    const client = dependencies.qtNativeClient ?? await dependencies.qtNativeClientFor(args, budget, signal);
+    if (args.hwnd !== void 0 && args.hwnd !== client.binding.hwnd)
+      throw new QtNativeTransportError("Das gebundene Hauptfenster stimmt nicht überein.", "stale-window");
+    read = new PageRead(client, profile, budget - (performance.now() - started), signal);
+    let page2 = await checkerPage(read);
+    const tree2 = page2.tree;
+    if (!tree2) throw new QtNativeTransportError("Der globale Steuerpruefer ist nicht offen.", "precondition-failed");
+    if (!tree2.on || !tree2.w || !tree2.h || !page2.complete) return;
+    const closed = [];
+    if (page2.details.length) {
+      if (!client.extensionsAvailable?.checkerCard) return;
+      if (!page2.heading || page2.dirty === void 0 || page2.details.length > 40) return;
+      const context = await checkerContext(read, args);
+      const targets = [];
+      for (const { name: name2 } of [...page2.details].sort((a, b) => b.y - a.y)) {
+        targets.push(await inspectCard(read, page2, name2, context, false));
+      }
+      for (const proof2 of targets) {
+        page2 = await changeCard(read, page2, proof2);
+        closed.push(proof2.params.expectedName);
+      }
+      const end2 = await checkerContext(read, args);
+      requireChecker(
+        !page2.details.length && JSON.stringify(end2) === JSON.stringify(context),
+        "interference",
+        "Die Schließung aller Karten ohne weitere Eingabe ist nicht bestätigt."
+      );
+    }
+    const { result } = page2;
+    const { fragenWarnungenAngekuendigt, tippsAngekuendigt, fragenWarnungen, tippsZusatzinfos, sonstige } = result;
+    return {
+      ok: true,
+      backend: "qt",
+      nativeDurationMs: read.nativeDurationMs,
+      physicalInputUsed: false,
+      geschlossen: closed,
+      anzahlGeschlossen: closed.length,
+      konsistent: true,
+      fragenWarnungenAngekuendigt,
+      tippsAngekuendigt,
+      fragenWarnungen,
+      tippsZusatzinfos,
+      sonstige,
+      aufgeklappt: [],
+      navigationSchritte: 0,
+      fokusVerwendet: false,
+      technischeFokusKarten: [],
+      nichtGeschlossen: [],
+      ohneOffeneKarten: true,
+      ungespeichert: page2.dirty ?? null,
+      hinweis: "Prueferbaum ist wieder vollstaendig und ohne offene Detailkarten."
+    };
+  } catch (error62) {
+    const failure10 = checkerFailure(error62, read, signal);
+    if (!failure10.outcomeUnknown && failure10.kind === "checker-unsupported") return;
+    return failure10;
+  }
+}
+var init_qt_native_checker_reset = __esm({
+  "src/qt-native-checker-reset.ts"() {
+    "use strict";
+    init_qt_native_client();
+    init_qt_native_extra_common();
+    init_qt_native_checker_session();
+  }
+});
+
+// src/qt-native-menu-trigger.ts
+import { setTimeout as delay14 } from "node:timers/promises";
+async function observe6(session, { popupHwnd, popupCount }) {
+  const { read } = session;
+  const { binding } = read.client;
+  const inventory2 = await readProcessWindowInventory(read.client, read.budget(), read.signal);
+  read.nativeDurationMs += inventory2.durationMs;
+  const known = [...inventory2.windows, ...inventory2.untitledWindows];
+  const popup = known.find((w) => w.hwnd === popupHwnd);
+  requireMenu(
+    (!popup || binding.desktop && popupCount === 1 && popupHwnd !== binding.hwnd && popup.class === "Qt692QWindowPopupSaveBits") && new Set(known.map((w) => w.hwnd)).size === known.length && known.length + popupCount - Number(!!popup) === inventory2.visibleWindowCount && known.every((w) => !w.hung && !w.minimized && w.pid === binding.pid && (w === popup || !/Popup|Shadow/iu.test(w.class))) && inventory2.untitledWindows.every((w) => w === popup || isSystemOverlay(w)),
+    "precondition-failed",
+    "Das Fensterinventar passt nicht zum Menü."
+  );
+  const others = inventory2.windows.filter((w) => w !== popup && w.hwnd !== binding.hwnd && !isSystemOverlay(w));
+  const tools = others.filter((w) => w.title === WERTE_INFO_TITLE && w.w <= 900 && w.h <= 700);
+  const tips = others.filter((w) => w.title === TIPS_TITLE && w.w <= 850 && w.h <= 650);
+  const managers = others.filter((w) => w.title === receipts && /^Qt\d+QWindow$/u.test(w.class) && w.w > 0 && w.h > 0);
+  requireMenu(
+    inventory2.windows.some((w) => w.hwnd === binding.hwnd) && tools.length <= 1 && tips.length <= 1 && managers.length <= 1 && tools.length + tips.length + managers.length === others.length,
+    "dialog-open",
+    "Unerwartetes Fenster beim Menüaufruf."
+  );
+  const counts = { tool: tools[0]?.hwnd, tip: tips[0]?.hwnd, manager: managers[0]?.hwnd, count: inventory2.productWindowCount };
+  if (managers.length) {
+    const state = await receiptDirtyState(read.client, binding.hwnd, receipts, read.budget(), read.signal);
+    if (state.error) throw new QtNativeTransportError(String(state.error.error), String(state.error.kind));
+    read.nativeDurationMs += state.durationMs;
+    return { dirty: state.dirty, checker: void 0, ...counts };
+  }
+  const { own: own2 } = splitWindowScope((await read.snapshot()).nodes);
+  const dirty = findContainerNode(own2, ".MainToolBar.tb_sichern", "Button")?.on;
+  const trees = own2.filter((n) => n.type === "Tree" && n.aid.endsWith(CHECKER_TREE_SUFFIX));
+  requireMenu(typeof dirty === "boolean" && trees.length <= 1, "stale", "Speicherzustand oder Prüferbaum ist nicht eindeutig.");
+  return { dirty, checker: trees.length === 1, ...counts };
+}
+async function activateExtra(session, before, name2, waitMs) {
+  const menu2 = before.menus.find((item3) => item3.rid === before.activeRid);
+  requireMenu(
+    menu2?.name === "Extras" && before.foregroundReady && supportedExtra(name2),
+    "precondition-failed",
+    "Das passende Extras-Menü muss geöffnet sein."
+  );
+  const { entries, after } = await session.entries(menu2, false, before);
+  const matches = entries.filter((item3) => item3.name === name2);
+  const entry2 = matches[0];
+  requireMenu(
+    matches.length === 1 && entry2?.on && entry2.commandId,
+    "precondition-failed",
+    "Der aktive Eintrag ist nicht eindeutig an eine unterstützte Qt-Aktion gebunden."
+  );
+  const start = await observe6(session, after);
+  const opened = (state) => name2 === checker ? state.checker : name2 === receipts ? !!state.manager : !!state.tool;
+  requireMenu(!opened(start), "precondition-failed", "Das Werkzeug ist bereits geöffnet.");
+  requireMenu(session.read.budget() > waitMs + 100, "timeout", "Zeitbudget für Menüaktion und Rücklesung zu klein.");
+  await session.trigger(menu2, after, entry2, start.dirty);
+  const until = performance.now() + waitMs;
+  const settleBy = Math.min(until, performance.now() + 500);
+  for (; ; ) {
+    let end2;
+    try {
+      if (name2 === receipts) {
+        end2 = await observe6(session, { popupHwnd: 0, popupCount: 0 });
+      } else {
+        const state = await session.observeClosure(settleBy);
+        requireMenu(!state.popupCount, "postcondition-failed", "Menü blieb nach der Aktion offen.");
+        end2 = await observe6(session, state);
+      }
+    } catch (error62) {
+      if (name2 !== receipts || !(error62 instanceof QtNativeTransportError) || error62.outcomeUnknown || !retryKinds.has(error62.kind) || performance.now() >= until) throw error62;
+      await delay14(Math.min(40, session.read.budget()), void 0, { signal: session.read.signal });
+      continue;
+    }
+    requireMenu(
+      end2.dirty === start.dirty && end2.tip === start.tip && (name2 === checker || name2 === receipts || end2.checker === start.checker) && (name2 === values2 || end2.tool === start.tool) && (name2 === receipts || end2.manager === start.manager),
+      "postcondition-failed",
+      "Unerwartete Änderung nach der Menüaktion."
+    );
+    if (opened(end2))
+      return {
+        ok: true,
+        ausgeloest: name2,
+        angefordert: name2,
+        method: "qt-action-trigger",
+        fenster: end2.count,
+        ungespeichertVorher: start.dirty,
+        ungespeichertNachher: end2.dirty,
+        physicalInputUsed: false,
+        verified: true,
+        mutationAttempted: true,
+        outcomeUnknown: false
+      };
+    requireMenu(performance.now() < until, "postcondition-failed", "Das Menüwerkzeug wurde nicht bestätigt.");
+    await delay14(Math.min(40, session.read.budget()), void 0, { signal: session.read.signal });
+  }
+}
+var checker, values2, receipts, retryKinds, supportedExtra;
+var init_qt_native_menu_trigger = __esm({
+  "src/qt-native-menu-trigger.ts"() {
+    "use strict";
+    init_qt_native_client();
+    init_qt_native_menu_session();
+    init_qt_native_receipts();
+    init_qt_native_projections();
+    checker = "Steuerprüfer";
+    values2 = "Werte-Info Strg+F8";
+    receipts = "BelegManager";
+    retryKinds = /* @__PURE__ */ new Set(["GUI_QUEUE_TIMEOUT", "GUI_PREPARATION_CANCELLED", "precondition-failed", "dialog-open"]);
+    supportedExtra = (name2) => name2 === checker || name2 === values2 || name2 === receipts;
+  }
+});
+
+// src/qt-native-menus.ts
+function entry({ name: name2, on }) {
+  return { name: name2, aktiv: on, gesperrt: transmissionName(name2), destruktiv: destructiveAction(name2) };
+}
+async function close(session, before, name2) {
+  const menu2 = before.menus.find((item3) => item3.rid === before.activeRid && (!name2 || menuLabel(item3.name) === menuLabel(name2)));
+  const after = menu2 ? await session.close(menu2, before) : await session.observe();
+  const verified = after.popupCount === 0;
+  return {
+    ok: verified,
+    verified,
+    collapsed: menu2 ? [menu2.name] : [],
+    popupCountBefore: before.popupCount,
+    popupCountAfter: after.popupCount,
+    warning: verified ? null : "Menue-Popup ist noch sichtbar; keine Tasten gesendet.",
+    ...!verified && {
+      kind: "postcondition-failed",
+      error: "Menue-Popup ist nach dem Collapse noch sichtbar; keine Tasten gesendet."
+    }
+  };
+}
+async function open10(session, before, name2) {
+  const matches = before.menus.filter((menu3) => psEquals(menu3.name, name2));
+  requireMenu(matches.length === 1, matches.length ? "ambiguous" : "not-found", "Hauptmenü nicht eindeutig gefunden.");
+  const menu2 = matches[0];
+  requireMenu(!before.activeRid || before.activeRid === menu2.rid, "precondition-failed", "Zuerst das andere Menü schließen.");
+  const { after, entries } = await session.entries(menu2, false, before.activeRid ? before : void 0);
+  const eintraege = entries.map((item3) => ({ ...entry(item3), hwnd: after.popupHwnd, rid: item3.rid }));
+  return {
+    ok: true,
+    menue: name2,
+    anzahl: eintraege.length,
+    eintraege,
+    hinweis: session.read.client.binding.desktop ? "Menü auf dem privaten Desktop gelesen. Mit sse_menu_close schließen." : 'Mit sse_menu_click name="<Eintrag>" ausloesen. Zum sicheren Schliessen sse_menu_close verwenden.'
+  };
+}
+async function tree(session, before) {
+  requireMenu(!before.popupCount, "precondition-failed", "Ein Menü ist bereits offen. Zuerst sse_menu_close aufrufen.");
+  const menus = [...before.menus].sort((a, b) => a.x - b.x);
+  requireMenu(
+    menus.every((menu2) => menu2.on || transmissionName(menu2.name)),
+    "pattern-failed",
+    "Die Menüleiste enthält ein nicht aufklappbares Hauptmenü."
+  );
+  const baum = [];
+  for (const menu2 of menus) {
+    const gesperrt = transmissionName(menu2.name);
+    const eintraege = gesperrt ? [] : (await session.entries(menu2, true)).entries.map(entry);
+    baum.push({ name: menu2.name, gesperrt, anzahl: eintraege.length, eintraege });
+  }
+  return {
+    ok: true,
+    anzahl: baum.length,
+    menues: menus.map((menu2) => menu2.name),
+    baum,
+    hinweis: session.read.client.binding.desktop ? "Menüs gelesen und geschlossen. Gesperrte und destruktive Einträge sind markiert." : 'Eintraege mit sse_menu name="<Menue>" oeffnen und mit sse_menu_click ausloesen; gesperrte und destruktive sind markiert.'
+  };
+}
+async function tryQtNativeMenu(operation, args, dependencies, budget, signal, profile) {
+  const name2 = typeof args.name === "string" ? args.name : "";
+  const started = performance.now();
+  let read, session;
+  try {
+    if (operation === "menu_click" && !supportedExtra(name2)) return;
+    if (operation === "menu") {
+      if (!name2 && args.alle !== true) return;
+      requireMenu(!name2 || !args.alle, "bad-args", "alle=true und name sind nicht kombinierbar.");
+      requireMenu(!transmissionName(name2), "blocked", "Menüs zur Übermittlung bleiben gesperrt.");
+    }
+    const client = dependencies.qtNativeClient ?? await dependencies.qtNativeClientFor(args, budget, signal);
+    if (operation === "menu_click" && !client.extensionsAvailable?.menuTrigger) return;
+    read = new PageRead(client, profile, budget - (performance.now() - started), signal);
+    const context = await verifyQtCaseBinding(client, args, read.budget(), signal, profile);
+    read.nativeDurationMs += context.nativeDurationMs;
+    session = new MenuSession(read, context.title, context.inputTick);
+    let before;
+    try {
+      before = await session.observe();
+    } catch (error62) {
+      if (error62 instanceof QtNativeTransportError && !error62.outcomeUnknown && (error62.kind === "menu-unsupported" || error62.kind === "UNSUPPORTED_OPERATION")) return;
+      throw error62;
+    }
+    if (!before.foregroundReady && (operation === "menu" || before.popupCount > 0)) return;
+    const result = operation === "menu_click" ? await activateExtra(session, before, name2, Number(args.waitMs ?? 1500)) : operation === "menu_close" ? await close(session, before, name2) : args.alle === true ? await tree(session, before) : await open10(session, before, name2);
+    return { ...result, backend: "qt", nativeDurationMs: read.nativeDurationMs };
+  } catch (error62) {
+    const known = error62 instanceof QtNativeTransportError;
+    const attempted = read?.actionStarted === true || error62 instanceof QtNativeAcknowledgmentError && error62.mutationResult.mutationAttempted === true;
+    const unknown2 = attempted || known && error62.outcomeUnknown;
+    return {
+      ok: false,
+      backend: "qt",
+      nativeDurationMs: read?.nativeDurationMs ?? 0,
+      kind: signal?.aborted ? "aborted" : known ? error62.kind : "native-contract",
+      error: known ? error62.message : "Die native Menüaktion konnte nicht bestätigt werden.",
+      outcomeUnknown: unknown2,
+      reconciliationRequired: unknown2,
+      retryable: false,
+      ...(session?.cleanupRequired || operation === "menu_click" && unknown2) && { cleanupRequired: true },
+      ...attempted || !unknown2 ? { mutationStarted: attempted, mutationAttempted: attempted } : {},
+      resultingState: unknown2 ? "unknown" : "unchanged"
+    };
+  }
+}
+var menuLabel;
+var init_qt_native_menus = __esm({
+  "src/qt-native-menus.ts"() {
+    "use strict";
+    init_qt_native_action_policy();
+    init_qt_native_client();
+    init_qt_native_extra_common();
+    init_qt_native_menu_trigger();
+    init_qt_native_menu_session();
+    init_qt_native_projections();
+    init_qt_native_ustva_case();
+    menuLabel = (text7) => comparableForm(text7.replace(/\s+(?:(?:Strg|Ctrl|Alt|Umschalt|Shift)\+)+(?:F?\d+|[A-Z])$/iu, ""));
+  }
+});
+
+// src/qt-native-position-create.ts
+import { win32 as win325 } from "node:path";
+import { setTimeout as delay15 } from "node:timers/promises";
+function expectedRows(value) {
+  if (!Array.isArray(value) || value.length > 50) return void 0;
+  const rows2 = value.map((item3) => ({ name: item3?.name, net: item3?.net }));
+  return rows2.every((row) => typeof row.name === "string" && !!row.name && typeof row.net === "string" && NET.test(row.net)) && new Set(rows2.map((row) => row.name)).size === rows2.length ? rows2 : void 0;
+}
+function emptyPosition(state, taken, named) {
+  const fields2 = state.nodes.filter((node2) => node2.type === "Edit" && node2.aid.includes(".DialogUI.") && node2.aid.endsWith(".Text") && node2.ro === false);
+  const rates = state.nodes.filter((node2) => node2.type === "ComboBox" && node2.aid.endsWith(".AuswahlUStSatz"));
+  const sums = [".Tabelle.SummeErl.Wert", ".Tabelle.SummeUSt.Wert"].map((suffix) => state.nodes.filter((node2) => node2.type === "Edit" && node2.aid.endsWith(suffix)));
+  const cells = state.nodes.filter((node2) => node2.type === "DataItem" && node2.aid.includes(".Tabelle."));
+  const field3 = fields2[0], heading2 = state.heading ?? "";
+  return (heading2 === "Einnahmen" || heading2.startsWith("Einnahmen:")) && fields2.length === 1 && field3 && field3.on && field3.val !== null && rates.length === 1 && rates[0].val === "19" && sums.every((sum) => sum.length === 1 && ["", "0", "0,00"].includes(String(sum[0].val))) && cells.every((cell) => ["", "0", "0,00", "19"].includes(cell.name)) && (named === void 0 ? !taken.includes(String(field3.val)) : field3.val === named && heading2 === `Einnahmen: ${named}`) ? field3 : void 0;
+}
+async function tryQtNativePositionCreate(args, dependencies, budget, signal, profile) {
+  const { name: name2, expectedCasePath: casePath, expectedCaseHash: caseHash, backupPath } = args;
+  const expected = expectedRows(args.expectedPositions ?? []);
+  if (profile.id !== "2025" || Object.keys(args).some((key) => !ARGUMENTS3.has(key)) || !Number.isSafeInteger(args.hwnd) || typeof name2 !== "string" || !name2 || name2.length > 80 || name2 !== name2.trim() || /[\r\n\t\u00bb\u00ab<>]/u.test(name2) || typeof casePath !== "string" || typeof backupPath !== "string" || typeof caseHash !== "string" || !/^[a-f0-9]{64}$/iu.test(caseHash) || /\s{2,}|[^\S ]/u.test(name2) || !expected || expected.some((row) => row.name === name2) || win325.resolve(backupPath).toLowerCase() === win325.resolve(casePath).toLowerCase()) return void 0;
+  const started = performance.now();
+  let page2, begun = false, untouched = false, beforePositions = [], afterPositions = [];
+  try {
+    const backupHash = await readCaseFileSha256(backupPath, profile, { timeoutMs: budget, ...signal ? { signal } : {} });
+    if (backupHash !== caseHash.toUpperCase()) return void 0;
+    const client = dependencies.qtNativeClient ?? await dependencies.qtNativeClientFor(args, budget, signal);
+    if (!client.extensionsAvailable?.webLink) return void 0;
+    const read = page2 = new PageRead(client, profile, budget - (performance.now() - started), signal);
+    const identity5 = await verifyQtCaseBinding(client, args, read.budget(), signal, profile);
+    read.nativeDurationMs += identity5.nativeDurationMs;
+    const { title } = identity5;
+    const look = () => observe2(read, title);
+    const first = await look();
+    const stepWait = Math.min(STEP_WAIT_MS, Math.floor(read.budget() / 8));
+    const until = async (accept, message) => {
+      const deadline = performance.now() + stepWait;
+      for (; ; ) {
+        const state = await look();
+        requireProof(state.peers === first.peers, "interference", "Fenster oder Dialoge haben sich während der Anlage geändert.");
+        const accepted = accept(state);
+        if (accepted !== void 0) return { state, accepted };
+        requireProof(performance.now() < deadline, "postcondition-failed", message);
+        await delay15(30, void 0, { signal });
+      }
+    };
+    const overview = (state) => {
+      const inventory2 = readPositionInventory(state.nodes, state.stats, state.heading, [OVERVIEW]);
+      return inventory2.ok ? inventory2 : void 0;
+    };
+    const press = async (state, node2, more) => read.change("accessibility_action", {
+      expectedRootHwnd: client.binding.hwnd,
+      expectedPid: client.binding.pid,
+      expectedWindowTitle: title,
+      expectedPage: state.heading,
+      expectedInputTick: client.binding.desktop ? null : identity5.inputTick,
+      rid: node2.rid,
+      aid: node2.aid,
+      expectedName: node2.name,
+      ...more
+    });
+    const link2 = async (text7) => {
+      const outcome = await activateGuideLink(read, text7, title, identity5.inputTick);
+      requireProof(outcome.clicked === true, "precondition-failed", `Der Link '${text7}' ist auf der Seite nicht genau einmal sichtbar.`);
+    };
+    if (first.heading !== OVERVIEW || stepWait < MIN_STEP_WAIT_MS) return void 0;
+    const start = await until(overview, "Die Positionsübersicht ist nicht vollständig lesbar.").catch(() => void 0);
+    if (!start || !sameRows(start.accepted.rows, expected) || read.budget() < 4 * stepWait) return void 0;
+    beforePositions = start.accepted.rows;
+    begun = true;
+    const created = await activateGuideLink(read, start.accepted.createCaption, title, identity5.inputTick);
+    untouched = created.clicked !== true;
+    requireProof(!untouched, "precondition-failed", "Der Erfassungslink ist auf der Seite nicht genau einmal sichtbar; nichts angelegt.");
+    const fresh = await until(
+      (state) => emptyPosition(state, expected.map((row) => row.name)),
+      "Neue Einnahmenposition ist nicht eindeutig leer und mit 19 Prozent gebunden."
+    );
+    const written = await press(fresh.state, fresh.accepted, { action: "replace-edit-text", expectedValue: fresh.accepted.val, value: name2 });
+    requireProof(
+      written.rid === fresh.accepted.rid && written.action === "replace-edit-text" && written.value === name2,
+      "native-contract",
+      "Quittung gehört nicht zum Namensfeld."
+    );
+    const named = await until((state) => {
+      const back = state.nodes.filter((node2) => node2.type === "Button" && node2.name === "Zurück" && node2.on && node2.w > 0 && node2.h > 0);
+      const fields2 = state.nodes.filter((node2) => node2.rid === fresh.accepted.rid && node2.val === name2);
+      return back.length === 1 && fields2.length === 1 ? back[0] : void 0;
+    }, "Die Bezeichnung der neuen Position wurde nicht übernommen.");
+    await press(named.state, named.accepted, { action: "press" });
+    const listed2 = await until((state) => {
+      const inventory2 = overview(state);
+      return inventory2 && sameRows(inventory2.rows, [...expected, { name: name2, net: "0,00" }]) ? inventory2 : void 0;
+    }, "Positionsname oder Nettosumme stimmt nach der Anlage nicht.");
+    afterPositions = listed2.accepted.rows;
+    await link2(`»${name2}« bearbeiten`);
+    const verified = await until((state) => emptyPosition(state, [], name2), "Bezeichnung der neuen Position stimmt nicht.");
+    const end2 = await verifyQtCaseBinding(client, { hwnd: args.hwnd }, read.budget(), signal, profile);
+    read.nativeDurationMs += end2.nativeDurationMs;
+    requireProof(
+      end2.title === title && (client.binding.desktop || end2.inputTick === identity5.inputTick),
+      "interference",
+      "Benutzereingabe oder Fenster haben sich während der Anlage geändert."
+    );
+    return {
+      ok: true,
+      backend: "qt",
+      verified: true,
+      mutationStarted: true,
+      cleanupRequired: false,
+      name: name2,
+      page: verified.state.heading,
+      beforePositions,
+      afterPositions,
+      physicalInputUsed: false,
+      nativeDurationMs: read.nativeDurationMs
+    };
+  } catch (error62) {
+    const known = error62 instanceof QtNativeTransportError;
+    const dispatched = begun && !untouched && (page2?.actionStarted === true || !known || error62.outcomeUnknown || error62 instanceof QtNativeAcknowledgmentError && error62.mutationResult.mutationAttempted === true);
+    if (!dispatched && !untouched && !signal?.aborted) return void 0;
+    return {
+      ok: false,
+      backend: "qt",
+      kind: signal?.aborted ? "aborted" : "position-create-incomplete",
+      error: known ? error62.message : "Die Positionsanlage konnte nativ nicht bestätigt werden.",
+      verified: false,
+      mutationStarted: dispatched,
+      cleanupRequired: dispatched,
+      name: name2,
+      beforePositions,
+      afterPositions,
+      rollback: ROLLBACK,
+      physicalInputUsed: false,
+      nativeDurationMs: page2?.nativeDurationMs ?? 0
+    };
+  }
+}
+var OVERVIEW, NET, ARGUMENTS3, STEP_WAIT_MS, MIN_STEP_WAIT_MS, ROLLBACK, sameRows;
+var init_qt_native_position_create = __esm({
+  "src/qt-native-position-create.ts"() {
+    "use strict";
+    init_case_file();
+    init_position_inventory();
+    init_qt_native_client();
+    init_qt_native_extra_common();
+    init_qt_native_guide_link();
+    init_qt_native_navigation_buttons();
+    init_qt_native_ustva_case();
+    OVERVIEW = "Erlöse Lieferungen/Leistungen";
+    NET = /^-?(?:\d{1,3}(?:\.\d{3})*|\d+),\d{2}$/u;
+    ARGUMENTS3 = /* @__PURE__ */ new Set(["hwnd", "expectedCasePath", "expectedCaseHash", "backupPath", "name", "expectedPositions"]);
+    STEP_WAIT_MS = 3e3;
+    MIN_STEP_WAIT_MS = 250;
+    ROLLBACK = { attempted: false, reason: "Teilstand bewusst neu lesen; keine blinde Wiederholung oder Loeschung einer Position." };
+    sameRows = (actual, wanted) => actual.length === wanted.length && wanted.every((row) => actual.filter((item3) => item3.name === row.name && item3.net === row.net).length === 1);
+  }
+});
+
+// src/qt-native-save-dialog.ts
+import { existsSync as existsSync11, statSync as statSync6 } from "node:fs";
+import { win32 as win326 } from "node:path";
+import { setTimeout as delay16 } from "node:timers/promises";
+async function openSaveAsDialog(session, menu2, dirty, pid7, inventory2, signal, triggering) {
+  const { after, entries } = await session.entries(menu2, false);
+  session.cleanupRequired = true;
+  const matches = entries.filter((entry2) => entry2.name === SAVE_AS_LABEL);
+  if (matches.length !== 1 || !matches[0].on || !matches[0].commandId) {
+    const closed = await session.close(menu2, after);
+    session.cleanupRequired = closed.popupCount !== 0;
+    requireMenu(matches.length, "not-found", `Menueeintrag '${SAVE_AS_LABEL}' nicht gefunden.`);
+    requireMenu(matches.length === 1, "ambiguous", "Der Eintrag Speichern unter ist nicht eindeutig. Nichts ausgelöst.");
+    requireMenu(false, "precondition-failed", "Der Eintrag Speichern unter ist nicht eindeutig identifiziert und aktiv.");
+  }
+  triggering();
+  await session.trigger(menu2, after, matches[0], dirty);
+  const opened = performance.now() + DIALOG_WAIT_MS;
+  let dialog2, popupClosed = false;
+  for (; ; ) {
+    const windows = await inventory2();
+    const listed2 = [...windows.windows, ...windows.untitledWindows];
+    popupClosed = listed2.length === windows.visibleWindowCount && listed2.every((entry2) => !/Popup|Shadow/iu.test(entry2.class));
+    const dialogs = windows.windows.filter(isSaveAsDialog);
+    requireMenu(dialogs.length <= 1, "ambiguous", "Mehrere Speichern-unter-Dialoge gefunden; nichts bedient.");
+    if (popupClosed && dialogs[0]?.pid === pid7 && !dialogs[0].minimized) {
+      dialog2 = dialogs[0];
+      break;
+    }
+    if (performance.now() >= opened) break;
+    await delay16(Math.min(40, Math.max(1, opened - performance.now())), void 0, { signal });
+  }
+  session.cleanupRequired = !popupClosed;
+  if (!dialog2) throw new QtNativeTransportError("Nach dem Menüweg wurde kein Speichern-unter-Dialog bestätigt.", "dialog-not-found", true);
+  return dialog2;
+}
+async function tryQtNativeCaseSaveDialog(args, dependencies, budget, signal, profile) {
+  const bound = args.__caseCreateSaveDialog;
+  if (!bound || typeof bound !== "object" || bound.kind !== "case-create" || typeof bound.expectedPage !== "string" || typeof bound.expectedDialogTitle !== "string" || args.name !== SAVE_AS_LABEL || !Number.isSafeInteger(args.hwnd) || Object.keys(args).some((key) => !OPENER.has(key)) || !supported(profile)) return void 0;
+  const started = performance.now();
+  let read, session, triggered = false, nativeDurationMs = 0;
+  const total = () => nativeDurationMs + (read?.nativeDurationMs ?? 0);
+  try {
+    const client = dependencies.qtNativeClient ?? await dependencies.qtNativeClientFor({ hwnd: args.hwnd }, budget, signal);
+    if (!client.extensionsAvailable?.saveAs) return void 0;
+    const page2 = read = new PageRead(client, profile, budget - (performance.now() - started), signal);
+    const context = await verifyQtCaseBinding(client, { hwnd: args.hwnd }, page2.budget(), signal, profile);
+    nativeDurationMs += context.nativeDurationMs;
+    const inventory2 = async () => {
+      const windows2 = await readProcessWindowInventory(client, page2.budget(), signal);
+      nativeDurationMs += windows2.durationMs;
+      return windows2;
+    };
+    const { binding } = client;
+    const before = await observe2(page2, context.title);
+    const windows = await inventory2();
+    if (before.heading !== bound.expectedPage || !settled(windows, binding.pid) || windows.windows.some((window) => window.hwnd !== binding.hwnd && window.title !== TIPS_TITLE)) return void 0;
+    session = new MenuSession(page2, context.title, context.inputTick);
+    const observed = await session.observe();
+    const menus = observed.menus.filter((menu2) => menu2.name === "Datei");
+    if (!observed.foregroundReady || observed.popupCount || menus.length !== 1 || !menus[0].on || page2.budget() <= DIALOG_WAIT_MS + 2500) return void 0;
+    const dialog2 = await openSaveAsDialog(session, menus[0], before.dirty, binding.pid, inventory2, signal, () => {
+      triggered = true;
+    });
+    if (dialog2.title !== bound.expectedDialogTitle)
+      throw new QtNativeTransportError("Der geöffnete Speicherdialog trägt nicht den erwarteten Titel.", "postcondition-failed", true);
+    return {
+      ok: true,
+      backend: "qt",
+      ausgeloest: SAVE_AS_LABEL,
+      angefordert: SAVE_AS_LABEL,
+      method: "qt-action-trigger",
+      saveDialogOpened: true,
+      dialogTitle: dialog2.title,
+      dialogHwnd: dialog2.hwnd,
+      cleanupRequired: false,
+      physicalInputUsed: false,
+      nativeDurationMs: total()
+    };
+  } catch (error62) {
+    const known = error62 instanceof QtNativeTransportError;
+    const dispatched = triggered || read?.actionStarted === true || session?.cleanupRequired === true || error62 instanceof QtNativeAcknowledgmentError && error62.mutationResult.mutationAttempted === true;
+    if (!dispatched && known && !error62.outcomeUnknown && !signal?.aborted) return void 0;
+    const unknown2 = triggered || session?.cleanupRequired === true || !known || error62.outcomeUnknown;
+    return {
+      ok: false,
+      backend: "qt",
+      physicalInputUsed: false,
+      nativeDurationMs: total(),
+      kind: signal?.aborted ? "aborted" : known ? error62.kind : "native-contract",
+      error: known ? error62.message : "Der Speicherdialog der Fallanlage konnte nativ nicht bestätigt werden.",
+      outcomeUnknown: unknown2,
+      reconciliationRequired: unknown2,
+      retryable: false,
+      mutationStarted: dispatched,
+      ...session?.cleanupRequired && { cleanupRequired: true },
+      resultingState: unknown2 ? "unknown" : "unchanged"
+    };
+  }
+}
+async function tryQtNativeSaveNewDialog(args, dependencies, budget, signal, profile) {
+  const title = args.expectedDialogTitle, waitMs = args.waitMs ?? 1800;
+  if (!supported(profile) || Object.keys(args).some((key) => !SELECT.has(key)) || typeof title !== "string" || !/^.{1,54} speichern$/u.test(title) || typeof args.expectedPath !== "string" || !Number.isInteger(waitMs) || Number(waitMs) < 200 || Number(waitMs) > 3e4) return void 0;
+  const path3 = win326.resolve(args.expectedPath);
+  if (!ENTERABLE2.test(path3) || !isProfileCaseFileName(path3, profile, false) || existsSync11(path3) || !isFolder(win326.dirname(path3))) return void 0;
+  const started = performance.now();
+  const left = () => {
+    const value = Math.floor(budget - (performance.now() - started));
+    if (value < 1) throw new QtNativeTransportError("Zeitbudget für den Speicherdialog abgelaufen.", "native-timeout");
+    return value;
+  };
+  let client, nativeDurationMs = 0, entered = false, dispatched = false;
+  const inventory2 = async () => {
+    const read = await readProcessWindowInventory(client, left(), signal);
+    nativeDurationMs += read.durationMs;
+    return read;
+  };
+  try {
+    client = dependencies.qtNativeClient ?? await dependencies.qtNativeClientFor({}, budget, signal);
+    if (!client.extensionsAvailable?.saveAs) return void 0;
+    const { binding } = client;
+    const before = await inventory2();
+    const main2 = before.windows.find((window) => window.hwnd === binding.hwnd);
+    const dialogs = before.windows.filter((window) => window.title === title);
+    const dialog2 = dialogs[0];
+    if (!main2 || main2.minimized || !dialog2 || dialogs.length !== 1 || !isSaveAsDialog(dialog2) || dialog2.minimized || !settled(before, binding.pid) || before.windows.some((window) => ![main2, dialog2].includes(window) && window.title !== TIPS_TITLE) || left() < Number(waitMs) + 500) return void 0;
+    entered = true;
+    const reply = await client.requestAcknowledged("file_dialog_open", {
+      expectedTitle: title,
+      expectedOwnerTitle: main2.title,
+      expectedOwnerHwnd: main2.hwnd,
+      saveAs: true,
+      path: path3
+    }, left(), signal);
+    nativeDurationMs += reply.durationMs;
+    const { result } = reply;
+    if (result.ok !== true && result.mutationAttempted === false && result.outcomeUnknown === false) return void 0;
+    if (result.ok !== true) throw new QtNativeTransportError(
+      String(result.error ?? "Der Speicherdialog wurde nicht bedient."),
+      String(result.code ?? "native-action"),
+      result.mutationAttempted === true || result.outcomeUnknown === true
+    );
+    dispatched = true;
+    if (result.dialogHwnd !== dialog2.hwnd || result.pathShown !== true || result.openPosted !== true)
+      throw new QtNativeTransportError("Die Quittung bestätigt Zielpfad und Speichern nicht.", "native-contract", true);
+    const deadline = performance.now() + Number(waitMs);
+    let previous, open11 = true;
+    for (; ; ) {
+      const after = await inventory2();
+      open11 = after.windows.some((window) => window.hwnd === dialog2.hwnd);
+      const quiet = !open11 && after.windows.every((window) => window.hwnd === binding.hwnd || window.title === TIPS_TITLE);
+      const file2 = quiet && existsSync11(path3) ? await readCaseFileInfo(path3, profile, { ...signal ? { signal } : {}, timeoutMs: left() }).catch(() => void 0) : void 0;
+      const sample2 = file2 && file2.size > 0 ? `${file2.size}:${file2.mtimeUtc}:${file2.sha256}` : void 0;
+      if (file2 && sample2 && sample2 === previous) {
+        return {
+          ok: true,
+          selected: path3,
+          sha256: file2.sha256,
+          dialogTitle: title,
+          mode: "save-new",
+          dialogClosed: true,
+          verified: true,
+          method: "qt-file-dialog",
+          backend: "qt",
+          physicalInputUsed: false,
+          nativeDurationMs
+        };
+      }
+      previous = sample2;
+      if (performance.now() >= deadline) break;
+      await delay16(Math.min(100, Math.max(1, deadline - performance.now())), void 0, { signal });
+    }
+    return {
+      ok: false,
+      backend: "qt",
+      kind: "postcondition-failed",
+      physicalInputUsed: false,
+      nativeDurationMs,
+      error: open11 ? "Speicherdialog ist nach der Aktion noch vorhanden; keine Wiederholung." : "Speicherdialog wurde geschlossen, aber die Zieldatei ist nicht stabil lesbar.",
+      dialogTitle: title,
+      expectedPath: path3,
+      mutationAttempted: true,
+      outcomeUnknown: true,
+      resultingState: "unknown",
+      retryable: false
+    };
+  } catch (error62) {
+    const known = error62 instanceof QtNativeTransportError;
+    const attempted = dispatched || entered && (!known || error62.outcomeUnknown || error62 instanceof QtNativeAcknowledgmentError && error62.mutationResult.mutationAttempted === true);
+    return {
+      ok: false,
+      backend: "qt",
+      nativeDurationMs,
+      kind: signal?.aborted ? "aborted" : known ? error62.kind : "native-contract",
+      error: known ? error62.message : "Der Speicherdialog konnte nativ nicht bestätigt werden.",
+      outcomeUnknown: attempted,
+      reconciliationRequired: attempted,
+      retryable: false,
+      mutationAttempted: attempted,
+      resultingState: attempted ? "unknown" : "unchanged",
+      physicalInputUsed: false
+    };
+  }
+}
+var SAVE_AS_LABEL, ENTERABLE2, DIALOG_WAIT_MS, isSaveAsDialog, isFolder, supported, OPENER, SELECT;
+var init_qt_native_save_dialog = __esm({
+  "src/qt-native-save-dialog.ts"() {
+    "use strict";
+    init_case_file();
+    init_qt_native_client();
+    init_qt_native_csv_export();
+    init_qt_native_extra_common();
+    init_qt_native_menu_session();
+    init_qt_native_navigation_buttons();
+    init_qt_native_projections();
+    init_qt_native_ustva_case();
+    SAVE_AS_LABEL = "Speichern unter... Strg+Alt+S";
+    ENTERABLE2 = /^[A-Za-z]:\\[^"*?<>|%\u0000-\u001f]{1,1020}$/u;
+    DIALOG_WAIT_MS = 5e3;
+    isSaveAsDialog = (window) => window.class === "#32770" && /^.{1,54} speichern$/u.test(window.title);
+    isFolder = (path3) => {
+      try {
+        return statSync6(path3).isDirectory();
+      } catch {
+        return false;
+      }
+    };
+    supported = (profile) => profile.status === "supported" && profile.operationAccess === "full";
+    OPENER = /* @__PURE__ */ new Set(["name", "hwnd", "__caseCreateSaveDialog"]);
+    SELECT = /* @__PURE__ */ new Set(["expectedDialogTitle", "expectedPath", "waitMs"]);
+  }
+});
+
+// src/qt-native-save-as.ts
+import { existsSync as existsSync12 } from "node:fs";
+import { win32 as win327 } from "node:path";
+import { setTimeout as delay17 } from "node:timers/promises";
+function sameCase(before, after) {
+  const header = (file2, key) => file2.header[key];
+  return before.transmitted === after.transmitted && !!String(header(before, "FileType") ?? "").trim() && !!String(header(before, "VJahr") ?? "").trim() && ["FileType", "VJahr", "Steuernummer", "MitElsterVersendetText"].every((key) => key in before.header && key in after.header && typeof header(before, key) === typeof header(after, key) && header(before, key) === header(after, key)) && (before.transmitted ? !missingTransfer(before) && before.header.ElsterTransferTime === after.header.ElsterTransferTime : missingTransfer(before) && missingTransfer(after));
+}
+async function tryQtNativeSaveAs(args, dependencies, budget, signal, profile) {
+  const { expectedSourcePath: source, expectedSourceHash: hash5, targetPath: target3 } = args;
+  const waitMs = args.waitMs ?? 2500;
+  if (profile.status !== "supported" || profile.operationAccess !== "full" || Object.keys(args).some((key) => !ARGUMENTS4.has(key)) || typeof source !== "string" || typeof hash5 !== "string" || typeof target3 !== "string" || !Number.isInteger(waitMs) || Number(waitMs) < 800 || Number(waitMs) > 3e4) return void 0;
+  const sourcePath = win327.resolve(source), targetPath = win327.resolve(target3);
+  if (!ENTERABLE2.test(targetPath) || !isProfileCaseFileName(sourcePath, profile, false) || !isProfileCaseFileName(targetPath, profile, false) || win327.extname(sourcePath).toLowerCase() !== win327.extname(targetPath).toLowerCase() || existsSync12(targetPath) || !folder(win327.dirname(targetPath))) return void 0;
+  const started = performance.now();
+  let read, session;
+  let stage = "idle";
+  let nativeDurationMs = 0;
+  const total = () => nativeDurationMs + (read?.nativeDurationMs ?? 0);
+  try {
+    const client = dependencies.qtNativeClient ?? await dependencies.qtNativeClientFor(args, budget, signal);
+    if (!client.extensionsAvailable?.saveAs) return void 0;
+    const page2 = read = new PageRead(client, profile, budget - (performance.now() - started), signal);
+    const disk = (path3) => readCaseFileInfo(path3, profile, { ...signal ? { signal } : {}, timeoutMs: page2.budget() });
+    const before = await disk(sourcePath).catch(() => void 0);
+    if (!before || before.sha256 !== hash5.toUpperCase()) return void 0;
+    const bound = async (file2) => {
+      const context2 = await verifyQtCaseBinding(client, {
+        ...args.hwnd !== void 0 && { hwnd: args.hwnd },
+        expectedCasePath: file2.path,
+        expectedCaseHash: file2.sha256
+      }, page2.budget(), signal, profile);
+      nativeDurationMs += context2.nativeDurationMs;
+      return context2;
+    };
+    const inventory2 = async () => {
+      const windows = await readProcessWindowInventory(client, page2.budget(), signal);
+      nativeDurationMs += windows.durationMs;
+      return windows;
+    };
+    const context = await bound(before);
+    if (!context.currentCase) return void 0;
+    const { binding } = client;
+    const windowsBefore = await inventory2();
+    const main2 = windowsBefore.windows.find((window) => window.hwnd === binding.hwnd);
+    if (!main2 || main2.minimized || main2.title !== context.title || windowsBefore.windows.some((window) => window.pid !== binding.pid || window.hung || window !== main2 && window.title !== TIPS_TITLE) || windowsBefore.untitledWindows.some((window) => !isSystemOverlay(window))) return void 0;
+    session = new MenuSession(page2, context.title, context.inputTick);
+    let observed;
+    try {
+      observed = await session.observe();
+    } catch (error62) {
+      if (error62 instanceof QtNativeTransportError && !error62.outcomeUnknown && (error62.kind === "menu-unsupported" || error62.kind === "UNSUPPORTED_OPERATION")) return void 0;
+      throw error62;
+    }
+    const menus = observed.menus.filter((menu2) => menu2.name === "Datei");
+    if (!observed.foregroundReady || observed.popupCount || menus.length !== 1 || !menus[0].on) return void 0;
+    const dirty = findContainerNode(splitWindowScope((await page2.snapshot()).nodes).own, ".MainToolBar.tb_sichern", "Button")?.on;
+    if (typeof dirty !== "boolean" || page2.budget() <= DIALOG_WAIT_MS + Number(waitMs) + 2500) return void 0;
+    const dialog2 = await openSaveAsDialog(session, menus[0], dirty, binding.pid, inventory2, signal, () => {
+      stage = "triggered";
+    });
+    stage = "dialog";
+    const address = { expectedTitle: dialog2.title, expectedOwnerTitle: main2.title, expectedOwnerHwnd: main2.hwnd, saveAs: true };
+    const reply = await client.requestAcknowledged("file_dialog_open", { ...address, path: targetPath }, page2.budget(), signal);
+    nativeDurationMs += reply.durationMs;
+    const { result } = reply;
+    if (result.ok !== true) {
+      const entered = result.mutationAttempted === true || result.outcomeUnknown === true;
+      if (!entered) {
+        const cancel = await client.requestAcknowledged("file_dialog_open", { ...address, cancel: true }, page2.budget(), signal);
+        nativeDurationMs += cancel.durationMs;
+        const closing = performance.now() + 1500;
+        while (cancel.result.cancelPosted === true && stage === "dialog") {
+          const windows = await inventory2();
+          if (!windows.windows.some((window) => window.hwnd === dialog2.hwnd)) stage = "cancelled";
+          else if (performance.now() >= closing) break;
+          else await delay17(40, void 0, { signal });
+        }
+      }
+      throw new QtNativeTransportError(
+        String(result.error ?? "Der Speichern-unter-Dialog wurde nicht bedient."),
+        String(result.code ?? "native-action"),
+        entered
+      );
+    }
+    stage = "saved";
+    if (result.dialogHwnd !== dialog2.hwnd || result.pathShown !== true || result.openPosted !== true)
+      throw new QtNativeTransportError("Die Quittung bestätigt Zielpfad und Speichern nicht.", "native-contract", true);
+    const deadline = performance.now() + Number(waitMs);
+    let previous, written, remaining = [];
+    for (; ; ) {
+      const windows = await inventory2();
+      remaining = windows.windows.filter((window) => window.hwnd !== binding.hwnd && window.title !== TIPS_TITLE);
+      let sample2, file2;
+      if (!remaining.length && existsSync12(targetPath)) {
+        file2 = await disk(targetPath).catch(() => void 0);
+        sample2 = file2 && file2.size > 0 ? `${file2.size}:${file2.mtimeUtc}:${file2.sha256}` : void 0;
+      }
+      if (file2 && sample2 && sample2 === previous && windows.windows.some((window) => window.hwnd === binding.hwnd)) {
+        const attached = await bound(file2).catch((error62) => {
+          if (error62 instanceof QtNativeTransportError && error62.kind === "case-mismatch") return void 0;
+          throw error62;
+        });
+        if (attached?.currentCase) {
+          written = file2;
+          break;
+        }
+      }
+      previous = sample2;
+      if (performance.now() >= deadline) break;
+      await delay17(Math.min(100, Math.max(1, deadline - performance.now())), void 0, { signal });
+    }
+    const facts = { backend: "qt", physicalInputUsed: false, sourcePath, targetPath, mutationAttempted: true, mutationStarted: true };
+    if (remaining.length) return {
+      ...facts,
+      ok: false,
+      kind: "confirmation-required",
+      nativeDurationMs: total(),
+      error: "Nach Speichern unter ist noch ein Dialog offen; keine automatische Bestätigung.",
+      dialogs: remaining.map((window) => ({ hwnd: window.hwnd, pid: window.pid, cls: window.class, title: window.title })),
+      outcomeUnknown: true,
+      reconciliationRequired: true,
+      retryable: false,
+      cleanupRequired: true,
+      resultingState: "dialog-open"
+    };
+    const sourceAfter = await disk(sourcePath).catch(() => void 0);
+    const headerMatches = !!written && sameCase(before, written);
+    if (!written || sourceAfter?.sha256 !== before.sha256 || !headerMatches) return {
+      ...facts,
+      ok: false,
+      kind: "postcondition-failed",
+      error: "Zieldatei oder neuer Fensterpfad konnte nicht verifiziert werden.",
+      sourceHashBefore: before.sha256,
+      ...sourceAfter && { sourceHashAfter: sourceAfter.sha256 },
+      ...written && { targetHash: written.sha256 },
+      headerMatches,
+      nativeDurationMs: total(),
+      outcomeUnknown: true,
+      reconciliationRequired: true,
+      retryable: false,
+      resultingState: "unknown"
+    };
+    return {
+      ...facts,
+      ok: true,
+      savedAs: true,
+      verified: true,
+      sourceHash: before.sha256,
+      targetHash: written.sha256,
+      attachedPath: targetPath,
+      sourceBinding: { ok: true, mode: "qt-current-path", expectedPath: sourcePath },
+      targetBinding: { ok: true, mode: "qt-current-path", expectedPath: targetPath },
+      header: written.header,
+      transmitted: written.transmitted,
+      method: "qt-action-trigger",
+      nativeDurationMs: total()
+    };
+  } catch (error62) {
+    const known = error62 instanceof QtNativeTransportError;
+    const reached = stage;
+    const attempted = reached !== "idle" || read?.actionStarted === true || error62 instanceof QtNativeAcknowledgmentError && error62.mutationResult.mutationAttempted === true;
+    const dialogOpen = reached === "dialog";
+    const unknown2 = reached === "triggered" || reached === "saved" || session?.cleanupRequired === true || reached !== "cancelled" && (known && error62.outcomeUnknown || !known && attempted);
+    return {
+      ok: false,
+      backend: "qt",
+      physicalInputUsed: false,
+      nativeDurationMs: total(),
+      kind: signal?.aborted ? "aborted" : known ? error62.kind : "native-contract",
+      error: known ? error62.message : "Speichern unter konnte nativ nicht bestätigt werden.",
+      outcomeUnknown: unknown2,
+      reconciliationRequired: unknown2 || dialogOpen,
+      retryable: false,
+      ...(unknown2 || dialogOpen) && { cleanupRequired: true },
+      ...attempted || !unknown2 ? { mutationStarted: attempted, mutationAttempted: attempted } : {},
+      resultingState: unknown2 ? "unknown" : dialogOpen ? "dialog-open" : "unchanged"
+    };
+  }
+}
+var ARGUMENTS4, folder, missingTransfer;
+var init_qt_native_save_as = __esm({
+  "src/qt-native-save-as.ts"() {
+    "use strict";
+    init_case_file();
+    init_qt_native_client();
+    init_qt_native_extra_common();
+    init_qt_native_menu_session();
+    init_qt_native_projections();
+    init_qt_native_save_dialog();
+    init_qt_native_ustva_case();
+    ARGUMENTS4 = /* @__PURE__ */ new Set(["expectedSourcePath", "expectedSourceHash", "targetPath", "hwnd", "waitMs"]);
+    folder = isFolder;
+    missingTransfer = (file2) => ["", "-", "0"].includes(String(file2.header.ElsterTransferTime ?? "\0").trim());
   }
 });
 
 // src/qt-native-auxiliary.ts
-import { setTimeout as delay11 } from "node:timers/promises";
+import { setTimeout as delay18 } from "node:timers/promises";
 function inspect(inventory2, client) {
   const { windows, untitledWindows, visibleWindowCount } = inventory2;
   const all = [...windows, ...untitledWindows];
@@ -34324,14 +36303,19 @@ function inspect(inventory2, client) {
   if (!main2 || isSystemOverlay(main2)) return;
   return { main: main2, others: windows.filter((w) => w !== main2 && !isSystemOverlay(w)), overlays: all.filter(isSystemOverlay).length };
 }
-function policy(target2, profile) {
-  const tips = target2.title === TIPS_TITLE;
-  if (!tips && target2.title !== WERTE_INFO_TITLE) return;
-  if (!/^Qt\d+QWindow(?:Icon|ToolSaveBits)?$/u.test(target2.class) || target2.w <= 0 || target2.h <= 0 || target2.w > (tips ? 850 : 900) || target2.h > (tips ? 650 : 700)) return;
+function policy(target3, profile) {
+  if (target3.title === RECEIPT_MANAGER_TITLE) {
+    const rule2 = profile.pageObjectsCatalog.windows.receiptManager;
+    if (rule2?.title !== target3.title || rule2.role !== "nonmodal-tool-window" || rule2.closePolicy !== "allow-exact-nonmodal-close" || typeof rule2.classPattern !== "string" || !new RegExp(rule2.classPattern, "u").test(target3.class) || target3.w <= 0 || target3.h <= 0) return;
+    return { windowId: "receiptManager", windowRole: "nonmodal-tool-window" };
+  }
+  const tips = target3.title === TIPS_TITLE;
+  if (!tips && target3.title !== WERTE_INFO_TITLE) return;
+  if (!/^Qt\d+QWindow(?:Icon|ToolSaveBits)?$/u.test(target3.class) || target3.w <= 0 || target3.h <= 0 || target3.w > (tips ? 850 : 900) || target3.h > (tips ? 650 : 700)) return;
   const windowId = tips ? "taxTips" : "resultComparison";
   const windowRole = tips ? "nonmodal-help-window" : "nonmodal-result-window";
   const rule = profile.pageObjectsCatalog.windows[windowId];
-  if (rule?.title === target2.title && rule.role === windowRole && rule.closePolicy === "allow-exact-nonmodal-close")
+  if (rule?.title === target3.title && rule.role === windowRole && rule.closePolicy === "allow-exact-nonmodal-close")
     return { windowId, windowRole };
   return void 0;
 }
@@ -34350,15 +36334,21 @@ async function probe(read, targetHwnd, args) {
 function dismissed(geschlossen, systemOverlaysIgnoriert, verbleibend) {
   return { ok: true, geschlossen, systemOverlaysIgnoriert, verbleibend, stehenGelassen: [], note: null };
 }
+function passiveTips(window, profile) {
+  return policy(window, profile)?.windowId === "taxTips";
+}
 async function run2(read, exact, args) {
   const before = await inventory(read);
   const scope = inspect(before, read.client);
-  if (!scope || scope.others.length > 1 || !exact && args.hwnd === void 0 && before.productWindowCount !== before.visibleWindowCount) return;
-  const target2 = scope.others[0];
-  if (!target2) return exact ? void 0 : dismissed(0, scope.overlays, before.visibleWindowCount);
-  const rule = policy(target2, read.profile);
-  if (!rule || exact && (args.pid !== target2.pid || args.hwnd !== target2.hwnd)) return;
-  const { pid: pid7, hwnd: hwnd4, title } = target2;
+  if (!scope || !exact && args.hwnd === void 0 && before.productWindowCount !== before.visibleWindowCount) return;
+  const addressed = exact ? scope.others.filter((w) => w.hwnd === args.hwnd) : scope.others;
+  const passive = scope.others.filter((w) => !addressed.includes(w));
+  if (addressed.length > 1 || passive.length > 1 || passive.some((w) => !passiveTips(w, read.profile)) || passive.length && (!addressed.length || passiveTips(addressed[0], read.profile))) return;
+  const target3 = addressed[0];
+  if (!target3) return exact ? void 0 : dismissed(0, scope.overlays, before.visibleWindowCount);
+  const rule = policy(target3, read.profile);
+  if (!rule || !exact && rule.windowId === "receiptManager" || exact && (args.pid !== target3.pid || args.hwnd !== target3.hwnd)) return;
+  const { pid: pid7, hwnd: hwnd4, title } = target3;
   const titleFingerprint = textSha256(title);
   if (exact && (typeof args.titleFingerprint === "string" ? titleFingerprint !== args.titleFingerprint.toUpperCase() : title !== args.expectedTitle))
     throw new QtNativeTransportError("Der Titel des Nebenfensters hat sich geändert.", "precondition-failed");
@@ -34372,10 +36362,10 @@ async function run2(read, exact, args) {
   if (receipt5.targetHwnd !== hwnd4 || receipt5.accepted !== true || receipt5.auxiliaryProtocol !== 1 || receipt5.eligible !== true)
     throw new QtNativeTransportError("Das Schließen wurde nicht eindeutig quittiert.", "native-contract", true);
   const deadline = performance.now() + (exact ? Number(args.waitMs ?? 800) : minimum);
-  await delay11(minimum, void 0, { signal: read.signal });
+  await delay18(minimum, void 0, { signal: read.signal });
   while ((await probe(read, hwnd4, { probeOnly: true })).exists) {
     if (performance.now() >= deadline) throw new QtNativeTransportError("Das Nebenfenster besteht noch.", "postcondition-failed", true);
-    await delay11(Math.min(25, read.budget()), void 0, { signal: read.signal });
+    await delay18(Math.min(25, read.budget()), void 0, { signal: read.signal });
   }
   const after = await inventory(read);
   const end2 = inspect(after, read.client);
@@ -34383,13 +36373,13 @@ async function run2(read, exact, args) {
     ...value.windows.map((w) => [w.hwnd, w.class, w.title]),
     ...value.untitledWindows.map((w) => [w.hwnd, w.class, ""])
   ].filter(([id3]) => id3 !== hwnd4);
-  if (!end2 || end2.others.length || after.visibleWindowCount !== before.visibleWindowCount - 1 || JSON.stringify(peers2(before)) !== JSON.stringify(peers2(after)))
+  if (!end2 || end2.others.length !== passive.length || after.visibleWindowCount !== before.visibleWindowCount - 1 || JSON.stringify(peers2(before)) !== JSON.stringify(peers2(after)))
     throw new QtNativeTransportError("Weitere Fenster haben sich beim Schließen geändert.", "postcondition-failed", true);
   return exact ? { ok: true, pid: pid7, hwnd: hwnd4, titleFingerprint, ...rule, closed: true, onlyTargetRemoved: true, verified: true } : dismissed(1, scope.overlays, after.visibleWindowCount);
 }
 async function tryQtNativeAuxiliary(operation, args, dependencies, timeoutMs, signal, profile) {
   const start = performance.now(), exact = operation === "window_close";
-  if (exact && ![TIPS_TITLE, WERTE_INFO_TITLE].some((title) => typeof args.titleFingerprint === "string" ? textSha256(title) === args.titleFingerprint.toUpperCase() : args.expectedTitle === title)) return;
+  if (exact && ![TIPS_TITLE, WERTE_INFO_TITLE, RECEIPT_MANAGER_TITLE].some((title) => typeof args.titleFingerprint === "string" ? textSha256(title) === args.titleFingerprint.toUpperCase() : args.expectedTitle === title)) return;
   let read;
   try {
     const client = dependencies.qtNativeClient ?? await dependencies.qtNativeClientFor(exact ? {} : args, timeoutMs, signal);
@@ -34417,12 +36407,14 @@ async function tryQtNativeAuxiliary(operation, args, dependencies, timeoutMs, si
     };
   }
 }
+var RECEIPT_MANAGER_TITLE;
 var init_qt_native_auxiliary = __esm({
   "src/qt-native-auxiliary.ts"() {
     "use strict";
     init_qt_native_client();
     init_qt_native_extra_common();
     init_qt_native_projections();
+    RECEIPT_MANAGER_TITLE = "BelegManager";
   }
 });
 
@@ -34433,11 +36425,14 @@ function ensure(value, kind, message) {
 function validFieldInput({ type, args }) {
   return type === "CheckBox" || [args.expectedBefore, args.value, args.expectedAfter].every(literal2);
 }
+function currencyInput(args) {
+  return typeof args.value === "string" && args.value === args.expectedAfter && currencyLiteral.test(args.value);
+}
 function publicFieldProfile(operation, args, profile) {
   if (profile.id !== "2025" || args.contains) return;
   const toggle = operation === "toggle";
   const aid = typeof args.aid === "string" ? args.aid : "";
-  if (!toggle && (args.trackResults === true || !empty(args.sumChecks) || !empty(args.resultLabels) || args.valueKind !== void 0 && args.valueKind !== "text" || typeof args.expectedCasePath !== "string" || typeof args.expectedCaseHash !== "string")) return;
+  if (!toggle && (!empty(args.sumChecks) || !empty(args.resultLabels) || args.valueKind !== void 0 && args.valueKind !== "text" || typeof args.expectedCasePath !== "string" || typeof args.expectedCaseHash !== "string")) return;
   const candidates = [];
   for (const [pageId, page2] of Object.entries(profile.pageObjectsCatalog.pages)) {
     if (args.pageId === void 0 ? page2.heading !== args.expectedPage : pageId !== args.pageId) continue;
@@ -34446,11 +36441,19 @@ function publicFieldProfile(operation, args, profile) {
       if (args.fieldId !== void 0 && args.fieldId !== fieldId) continue;
       const parsed = fieldSchema.safeParse(raw);
       if (!parsed.success) continue;
-      const { controlType: type, automationIdRelative: relativeAid, automationIdSuffix: suffix, valueKind, writeTool } = parsed.data;
-      if (toggle ? type !== "CheckBox" || valueKind !== "boolean" || writeTool !== "sse_toggle" : type !== "Edit" || valueKind !== "text" || writeTool || !textFields.get(pageId)?.includes(fieldId)) continue;
+      const {
+        controlType: type,
+        automationIdRelative: relativeAid,
+        automationIdSuffix: suffix,
+        valueKind,
+        writeTool,
+        verification
+      } = parsed.data;
+      const currency = valueKind === "currency" && currencyFields.get(pageId)?.includes(fieldId) === true;
+      if (toggle ? type !== "CheckBox" || valueKind !== "boolean" || writeTool !== "sse_toggle" || verification.resultComparison : type !== "Edit" || writeTool || !(currency || valueKind === "text" && !verification.resultComparison && textFields.get(pageId)?.includes(fieldId)) || currency && !currencyInput(args)) continue;
       if (!relativeAid.endsWith(suffix) || transmissionName(relativeAid)) continue;
       if (args.pageId === void 0 && aid !== suffix && !aid.endsWith(relativeAid)) continue;
-      candidates.push({ args, pageId, fieldId, type, relativeAid });
+      candidates.push({ args, pageId, fieldId, type, relativeAid, valueKind });
     }
   }
   if (candidates.length === 1) return candidates[0];
@@ -34461,7 +36464,7 @@ function publicFieldProfile(operation, args, profile) {
   ));
   return matching.length === 1 ? matching[0] : void 0;
 }
-var textFields, fieldSchema, empty, literal2;
+var textFields, currencyFields, currencyLiteral, fieldSchema, empty, literal2;
 var init_qt_native_public_profile = __esm({
   "src/qt-native-public-profile.ts"() {
     "use strict";
@@ -34480,12 +36483,16 @@ var init_qt_native_public_profile = __esm({
       ["gew.anlagevermoegen_wirtschaftsgut", ["belegnummer"]],
       ["gew_erfass.anlagevermoegen_wirtschaftsgut", ["belegnummer"]]
     ]);
+    currencyFields = /* @__PURE__ */ new Map([
+      ["est.sonstige_werbungskosten_fahrten", ["kontofuehrungsgebuehren_pauschal"]]
+    ]);
+    currencyLiteral = /^(0|[1-9]\d{0,2}(\.\d{3})*),\d{2}$/u;
     fieldSchema = external_exports.object({
       controlType: external_exports.enum(["Edit", "CheckBox"]),
-      valueKind: external_exports.enum(["text", "boolean"]),
+      valueKind: external_exports.enum(["text", "boolean", "currency"]),
       automationIdRelative: external_exports.string().startsWith(".").min(2),
       automationIdSuffix: external_exports.string().startsWith(".").min(2),
-      verification: external_exports.object({ fieldReadback: external_exports.literal(true), resultComparison: external_exports.literal(false), pageTotals: external_exports.array(external_exports.never()).length(0) }),
+      verification: external_exports.object({ fieldReadback: external_exports.literal(true), resultComparison: external_exports.boolean(), pageTotals: external_exports.array(external_exports.never()).length(0) }),
       writeTool: external_exports.string().optional()
     });
     empty = (value) => value === void 0 || Array.isArray(value) && value.length === 0;
@@ -34494,13 +36501,13 @@ var init_qt_native_public_profile = __esm({
 });
 
 // src/qt-native-public-step.ts
-import { setTimeout as delay12 } from "node:timers/promises";
+import { setTimeout as delay19 } from "node:timers/promises";
 function otherFields(observation2, spec) {
   const fields2 = observation2.state?.fields;
   ensure(Array.isArray(fields2), "native-incomplete", "Der Katalogzustand ist unvollständig.");
-  return JSON.stringify(fields2.filter((field2) => field2.fieldId !== spec.fieldId).map((field2) => [field2.fieldId, field2.present, field2.value, field2.enabled, field2.readOnly]));
+  return JSON.stringify(fields2.filter((field3) => field3.fieldId !== spec.fieldId).map((field3) => [field3.fieldId, field3.present, field3.value, field3.enabled, field3.readOnly]));
 }
-function evidence(spec, before, after, wanted, expected, pid7) {
+function evidence(spec, before, after, wanted, expected, pid7, tracked) {
   const changed = before.value !== wanted;
   const inputGuard = {
     aktiv: before.guard.tick !== null,
@@ -34538,7 +36545,7 @@ function evidence(spec, before, after, wanted, expected, pid7) {
     seite: after.heading,
     pageId: spec.pageId,
     fieldId: spec.fieldId,
-    valueKind: "text",
+    valueKind: spec.valueKind,
     bindung: "qt-case-hash",
     pid: pid7,
     epochVorher: before.state?.epoch,
@@ -34556,31 +36563,31 @@ function evidence(spec, before, after, wanted, expected, pid7) {
       formatAware: false
     },
     summen: [],
-    ergebnisDiff: [],
-    ergebnisVerfolgt: false,
-    ergebnisVollstaendig: true,
-    ergebnisZeilenVorher: 0,
-    ergebnisZeilenNachher: 0,
+    ergebnisDiff: tracked?.diff ?? [],
+    ergebnisVerfolgt: !!tracked,
+    ergebnisVollstaendig: tracked?.complete ?? true,
+    ergebnisZeilenVorher: tracked?.rowsBefore ?? 0,
+    ergebnisZeilenNachher: tracked?.rowsAfter ?? 0,
     ungespeichert: after.dirty,
     commit: changed ? "qt-editing-finished" : "noop-already-target",
     commitDetails: { aid: after.node.aid, rid: after.node.rid, physicalInputUsed: false, foregroundLeaseUsed: false }
   };
 }
 async function apply(read, spec, before, wanted, restoring) {
-  const change = before.value !== wanted;
-  if (change) await read.dispatch(spec, before, wanted);
+  const change2 = before.value !== wanted;
+  if (change2) await read.dispatch(spec, before, wanted);
   const deadline = performance.now() + Math.min(read.budget(), 500);
-  let after = await read.observe(spec, change);
+  let after = await read.observe(spec, change2);
   read.immediateReadbacks++;
-  while (change && !restoring && after.value === wanted && !after.dirty && performance.now() < deadline && read.budget() > 50) {
-    await delay12(25, void 0, { signal: read.signal });
+  while (change2 && !restoring && after.value === wanted && !after.dirty && performance.now() < deadline && read.budget() > 50) {
+    await delay19(25, void 0, { signal: read.signal });
     after = await read.observe(spec, true);
   }
   ensure(after.value === wanted, "interference", "Der bestätigte Feldwert ist nicht mehr aktuell.");
   if (spec.type === "Edit") {
     ensure(otherFields(before, spec) === otherFields(after, spec), "interference", "Weitere Katalogfelder haben sich geändert.");
   }
-  ensure(change || before.dirty === after.dirty, "interference", "Unerwartete Änderung des Speicherzustands.");
+  ensure(change2 || before.dirty === after.dirty, "interference", "Unerwartete Änderung des Speicherzustands.");
   return after;
 }
 async function executeFieldStep(read, spec, reverse = false) {
@@ -34608,13 +36615,14 @@ async function executeFieldStep(read, spec, reverse = false) {
     };
   }
   const after = await apply(read, spec, before, wanted, reverse);
-  const proof2 = evidence(spec, before, after, wanted, expected, read.client.binding.pid);
-  const change = before.value !== wanted;
-  if (after.value === wanted && after.value === expected && (reverse || !change || after.dirty)) {
+  const change2 = before.value !== wanted;
+  const tracked = read.tracking && !reverse ? await read.tracking.after(change2) : void 0;
+  const proof2 = evidence(spec, before, after, wanted, expected, read.client.binding.pid, tracked);
+  if (after.value === wanted && after.value === expected && (reverse || !change2 || after.dirty) && (tracked?.complete ?? true)) {
     return { ...proof2, ok: true, verified: true };
   }
   let restored = after;
-  const attempt = change && after.value === wanted && !reverse;
+  const attempt = change2 && after.value === wanted && !reverse;
   if (attempt) {
     const current2 = await read.observe(spec);
     ensure(current2.value === wanted, "interference", "Eigener Wert vor der Rücknahme nicht mehr bestätigt.");
@@ -34675,7 +36683,7 @@ function finalValues(readback, fields2, success2) {
   if (!readback?.ok || !readback.onExpectedPage || !Array.isArray(readback.fields)) return false;
   const observed = readback.fields;
   return fields2.every(({ spec }) => {
-    const matches = observed.filter((field2) => field2.fieldId === spec.fieldId);
+    const matches = observed.filter((field3) => field3.fieldId === spec.fieldId);
     const expected = success2 ? spec.args.expectedAfter : spec.args.expectedBefore;
     return matches.length === 1 && matches[0]?.present === true && matches[0].value === expected;
   });
@@ -34795,6 +36803,303 @@ var init_qt_native_public_bulk = __esm({
   }
 });
 
+// src/qt-native-extra-result.ts
+import { setTimeout as delay20 } from "node:timers/promises";
+function modelRows(snapshot2) {
+  const table3 = findContainerNode(snapshot2.nodes, TABLE, "Table");
+  const proof2 = snapshot2.tableProof;
+  if (!table3 || !proof2?.complete || !proof2.rowCount) return void 0;
+  if (proof2.tableRid !== table3.rid || proof2.tableAid !== table3.aid || proof2.hiddenRows.length || proof2.columnCount - proof2.hiddenColumns.length !== 4) {
+    throw new QtNativeTransportError("Die Werte-Info entspricht nicht dem gebundenen Tabellenmodell.", "native-incomplete");
+  }
+  const positions = /* @__PURE__ */ new Map();
+  for (const row of proof2.rows) {
+    row.rids.forEach((rid5, column) => positions.set(rid5, { row: row.row, column }));
+  }
+  const visible3 = /* @__PURE__ */ new Map();
+  const cells = containerDescendants(snapshot2.nodes, TABLE, "DataItem", "Table");
+  for (const cell of cells) {
+    if (cell.w <= 0 || cell.h <= 0) continue;
+    const pos = positions.get(cell.rid);
+    if (!pos || proof2.hiddenColumns.includes(pos.column) || proof2.rows[pos.row].names[pos.column] !== cell.name) {
+      throw new QtNativeTransportError("Eine sichtbare Zelle widerspricht dem Werte-Info-Modell.", "native-incomplete");
+    }
+    const columns = visible3.get(pos.row) ?? [];
+    columns.push(pos.column);
+    visible3.set(pos.row, columns);
+  }
+  const order = [...visible3.values()].find((columns) => columns.length === 4);
+  if (!order) return void 0;
+  for (const columns of visible3.values()) {
+    if (columns.some((column, i) => i > 0 && order.indexOf(column) <= order.indexOf(columns[i - 1]))) {
+      throw new QtNativeTransportError("Die Spaltenfolge der Werte-Info ist nicht eindeutig.", "native-incomplete");
+    }
+  }
+  return proof2.rows.map((row) => order.map((column) => row.names[column]));
+}
+function resultDetailsFromGrid(snapshot2) {
+  const rows2 = modelRows(snapshot2);
+  const result = resultDetailsFromNodes(snapshot2.nodes, snapshot2.stats, true, rows2);
+  if (!rows2) {
+    result.vollstaendig = false;
+    result.vertikalUnvollstaendig = (snapshot2.tableProof?.rowCount ?? 0) > result.anzahl;
+  }
+  return result;
+}
+async function currentWindow(read) {
+  const { owned } = await read.windows();
+  const windows = owned.filter((window2) => psEquals(window2.title, WERTE_INFO_TITLE));
+  if (windows.length > 1) throw new QtNativeTransportError("Die Werte-Info ist nicht eindeutig.", "ambiguous");
+  const window = windows[0];
+  if (window && (window.minimized || window.hung || window.title !== WERTE_INFO_TITLE)) {
+    throw new QtNativeTransportError("Die Werte-Info ist nicht erreichbar.", "window-obstructed");
+  }
+  return window;
+}
+async function openResultWindow(read, snapshot2) {
+  const targets = snapshot2.nodes.filter((node2) => node2.type === "Button" && node2.aid.endsWith(".hoverBtnMehrDetails"));
+  const button = targets[0];
+  if (targets.length !== 1 || !button?.on || !button.w || !button.h || transmissionName(button.name)) {
+    throw new QtNativeTransportError("Der Mehr-Details-Schalter der Ergebnisanzeige ist nicht eindeutig erreichbar.", "precondition-failed");
+  }
+  const result = await read.change("accessibility_action", {
+    expectedRootHwnd: snapshot2.hwnd,
+    action: "press",
+    rid: button.rid,
+    aid: button.aid,
+    expectedName: button.name
+  });
+  if (result.rid !== button.rid || result.aid !== button.aid || result.action !== "press" || result.name !== button.name) {
+    throw new QtNativeTransportError("Die Quittung bezeichnet einen anderen Mehr-Details-Schalter.", "native-contract");
+  }
+}
+var VALUE_TABLE_SUFFIX, TABLE, catalogEntry, executeQtNativeResultDetails;
+var init_qt_native_extra_result = __esm({
+  "src/qt-native-extra-result.ts"() {
+    "use strict";
+    init_zod();
+    init_qt_native_client();
+    init_qt_native_extra_common();
+    init_qt_native_projections();
+    VALUE_TABLE_SUFFIX = "obj_Wertetabelle";
+    TABLE = VALUE_TABLE_SUFFIX;
+    catalogEntry = external_exports.object({ title: external_exports.literal(WERTE_INFO_TITLE), role: external_exports.literal("nonmodal-result-window") });
+    executeQtNativeResultDetails = pageReader(async (read, args) => {
+      if (!catalogEntry.safeParse(read.profile.pageObjectsCatalog.windows.resultComparison).success) {
+        throw new QtNativeTransportError("Das Fenster der Werte-Info fehlt im Produktprofil.", "invalid-catalog");
+      }
+      let window = await currentWindow(read);
+      const geoeffnet = !window;
+      if (!window && args.openIfNeeded === false) {
+        throw new QtNativeTransportError(
+          "Werte-Info ist nicht offen. openIfNeeded=true verwenden oder rechts unten Mehr Details aufklappen.",
+          "precondition-failed"
+        );
+      }
+      const before = await read.snapshot();
+      const dirty = dirtyState(before.nodes);
+      if (!window) {
+        if (dirty === null) throw new QtNativeTransportError("Speicherstatus ist vor dem Öffnen nicht nachgewiesen.", "precondition-failed");
+        await openResultWindow(read, before);
+      }
+      const deadline = performance.now() + Math.min(read.budget(), 8e3);
+      let snapshot2;
+      let details;
+      do {
+        if (!window) window = await currentWindow(read);
+        if (window) {
+          snapshot2 = await read.snapshot(window.title, TABLE);
+          if (snapshot2.hwnd !== window.hwnd) throw new QtNativeTransportError("Die Werte-Info hat das Fenster gewechselt.", "stale-window");
+          details = resultDetailsFromGrid(snapshot2);
+          if (!geoeffnet || details.vollstaendig || details.vergleichsInvariantFehler.length) break;
+        }
+        await delay20(Math.min(50, read.budget()), void 0, { signal: read.signal });
+      } while (performance.now() < deadline);
+      if (!window || !snapshot2 || !details || geoeffnet && !details.verfuegbar) {
+        throw new QtNativeTransportError("Die Werte-Info wurde nicht mit einer gebundenen Vergleichstabelle geöffnet.", "postcondition-failed");
+      }
+      if (geoeffnet && dirtyState((await read.snapshot()).nodes) !== dirty) {
+        throw new QtNativeTransportError("Der Speicherstatus hat sich beim Öffnen verändert.", "postcondition-failed");
+      }
+      const {
+        uiaKopfzeilen,
+        zeilen,
+        anzahl,
+        vollstaendig,
+        fingerprint,
+        unvollstaendigeZeilen,
+        nichtPositionierteZellenAnzahl,
+        kopfVollstaendig,
+        vergleichsInvariantGeprueft,
+        vergleichsInvariantFehler,
+        vertikalUnvollstaendig
+      } = details;
+      return {
+        ok: true,
+        geoeffnet,
+        fenster: { hwnd: window.hwnd, title: window.title, w: snapshot2.windowRect.w, h: snapshot2.windowRect.h },
+        spalten: {
+          beobachteterWert: "Beobachteter Wert",
+          aktuell: "Aktuell",
+          festgehalten: "Festgehaltener Vergleichswert",
+          differenz: "Differenz",
+          uiaKopfzeilen
+        },
+        zeilen,
+        anzahl,
+        vollstaendig,
+        fingerprint,
+        unvollstaendigeZeilen,
+        nichtPositionierteZellenAnzahl,
+        kopfVollstaendig,
+        vergleichsInvariantGeprueft,
+        vergleichsInvariantFehler,
+        vertikalUnvollstaendig,
+        hinweis: "Festgehalten ist der Vergleichsstand der Was-waere-wenn-Ansicht; Differenz zeigt Aktuell minus Vergleichsstand."
+      };
+    });
+  }
+});
+
+// src/qt-native-public-results.ts
+import { setTimeout as delay21 } from "node:timers/promises";
+async function readRows(read, window, stable) {
+  const deadline = performance.now() + Math.min(read.budget() - CLOSE_RESERVE_MS, READ_MS);
+  let previous;
+  for (; ; ) {
+    const snapshot2 = await read.snapshot(window.title, VALUE_TABLE_SUFFIX);
+    if (snapshot2.hwnd !== window.hwnd) throw new QtNativeTransportError("Die Werte-Info hat das Fenster gewechselt.", "stale-window");
+    const details = resultDetailsFromGrid(snapshot2);
+    if (details.vollstaendig && (!stable || details.fingerprint === previous)) return details.zeilen;
+    previous = details.vollstaendig ? details.fingerprint : void 0;
+    if (performance.now() >= deadline) return void 0;
+    await delay21(Math.min(details.vollstaendig ? 100 : 400, read.budget()), void 0, { signal: read.signal });
+  }
+}
+function tableNumber(value) {
+  const text7 = (value ?? "").trim().replace(/\s/gu, "");
+  let normalized6;
+  if (/^-?\d+$/u.test(text7)) normalized6 = text7;
+  else if (/^-?(?:\d{1,3}(?:\.\d{3})+|\d+),\d+$/u.test(text7)) normalized6 = text7.replaceAll(".", "").replace(",", ".");
+  else if (/^-?\d+\.\d+$/u.test(text7)) normalized6 = text7.replace(/^-/u, "").split(".")[1].length === 3 ? text7.replace(".", "") : text7;
+  else if (/^-?\d{1,3}(?:\.\d{3}){2,}$/u.test(text7)) normalized6 = text7.replaceAll(".", "");
+  else return null;
+  const negative = normalized6.startsWith("-");
+  const [whole, fraction = ""] = normalized6.replace(/^-/u, "").split(".");
+  const kept = fraction.replace(/0+$/u, "");
+  const digits = whole.replace(/^0+(?=\d)/u, "") + (kept ? "." + kept : "");
+  return negative && /[1-9]/u.test(digits) ? "-" + digits : digits;
+}
+function scalarEqual(left, right) {
+  const scalar = (value) => (value ?? "").replace(/\s/gu, "").replaceAll(",", ".").trim();
+  if (psEquals(scalar(left), scalar(right))) return true;
+  const a = tableNumber(left), b = tableNumber(right);
+  return a !== null && a === b;
+}
+function diffResultRows(before, after) {
+  const current2 = (rows2) => new Map(rows2.filter((row) => row.beobachteterWert).map((row) => [row.beobachteterWert, row.aktuell]));
+  const was = current2(before), now = current2(after);
+  return [.../* @__PURE__ */ new Set([...was.keys(), ...now.keys()])].sort((a, b) => a.localeCompare(b, "de")).filter((name2) => !scalarEqual(was.get(name2), now.get(name2))).map((name2) => ({ name: name2, vorher: was.get(name2) ?? null, nachher: now.get(name2) ?? null }));
+}
+var SETTLE_MS, READ_MS, CLOSE_RESERVE_MS, ResultTracking;
+var init_qt_native_public_results = __esm({
+  "src/qt-native-public-results.ts"() {
+    "use strict";
+    init_qt_native_auxiliary();
+    init_qt_native_client();
+    init_qt_native_extra_result();
+    init_qt_native_projections();
+    SETTLE_MS = 500;
+    READ_MS = 8e3;
+    CLOSE_RESERVE_MS = 2500;
+    ResultTracking = class _ResultTracking {
+      constructor(read, window, opened, rows2) {
+        this.read = read;
+        this.window = window;
+        this.opened = opened;
+        this.rows = rows2;
+      }
+      read;
+      window;
+      opened;
+      rows;
+      static async start(read) {
+        const known = await currentWindow(read);
+        if (known) {
+          const rows2 = await readRows(read, known, false);
+          if (!rows2) throw new QtNativeTransportError("Der Ergebnisstand vor der Änderung war nicht vollständig lesbar.", "precondition-failed");
+          return new _ResultTracking(read, known, false, rows2);
+        }
+        const main2 = await read.snapshot();
+        if (dirtyState(main2.nodes) === null) {
+          throw new QtNativeTransportError("Speicherstatus ist vor dem Öffnen der Werte-Info nicht nachgewiesen.", "precondition-failed");
+        }
+        if (read.budget() <= CLOSE_RESERVE_MS + 500) throw new QtNativeTransportError("Zeitbudget für die Werte-Info fehlt.", "timeout");
+        let window;
+        try {
+          await openResultWindow(read, main2);
+          const deadline = performance.now() + Math.min(read.budget() - CLOSE_RESERVE_MS, READ_MS);
+          while (!(window = await currentWindow(read))) {
+            if (performance.now() >= deadline) {
+              throw new QtNativeTransportError("Die Werte-Info ist nach dem Öffnen nicht erschienen.", "postcondition-failed", true);
+            }
+            await delay21(Math.min(50, read.budget()), void 0, { signal: read.signal });
+          }
+          const rows2 = await readRows(read, window, true);
+          if (!rows2) throw new QtNativeTransportError("Der Ergebnisstand vor der Änderung war nicht vollständig lesbar.", "precondition-failed");
+          read.actionStarted = false;
+          return new _ResultTracking(read, window, true, rows2);
+        } catch (error62) {
+          const known2 = error62 instanceof QtNativeTransportError;
+          if (!window && !read.actionStarted && known2 && !error62.outcomeUnknown) throw error62;
+          const { closed } = window ? await new _ResultTracking(read, window, true, []).close() : { closed: false };
+          const kind = read.signal?.aborted ? "aborted" : known2 ? error62.kind : "native-contract";
+          const message = error62 instanceof Error ? error62.message : "Die Werte-Info konnte nicht sicher geöffnet werden.";
+          if (!closed) throw new QtNativeTransportError(message, kind, true);
+          read.actionStarted = false;
+          throw new QtNativeTransportError(message, kind);
+        }
+      }
+      /** Read once after a confirmed forward commit; the new rows become the next step's baseline. */
+      async after(changed) {
+        const before = this.rows;
+        if (!changed) return { complete: true, diff: [], rowsBefore: before.length, rowsAfter: before.length };
+        await delay21(SETTLE_MS, void 0, { signal: this.read.signal });
+        const rows2 = await readRows(this.read, this.window, false);
+        if (rows2) this.rows = rows2;
+        return { complete: !!rows2, diff: rows2 ? diffResultRows(before, rows2) : [], rowsBefore: before.length, rowsAfter: rows2?.length ?? 0 };
+      }
+      /**
+       * Like Close-TrackedResultWindow: closed when nothing of ours remains open. A declined close
+       * dispatched nothing; a failed or interrupted one may have left the window in any state.
+       */
+      async close() {
+        if (!this.opened) return { closed: true, outcomeUnknown: false };
+        let result;
+        try {
+          result = await tryQtNativeAuxiliary(
+            "window_close",
+            {
+              pid: this.window.pid,
+              hwnd: this.window.hwnd,
+              titleFingerprint: textSha256(this.window.title),
+              waitMs: 2e3
+            },
+            { qtNativeClient: this.read.client },
+            this.read.budget(),
+            this.read.signal,
+            this.read.profile
+          );
+        } catch {
+          return { closed: false, outcomeUnknown: true };
+        }
+        if (!result) return { closed: false, outcomeUnknown: false };
+        return result.ok === true && result.closed === true ? { closed: true, outcomeUnknown: false } : { closed: false, outcomeUnknown: result.outcomeUnknown !== false || result.mutationStarted === true };
+      }
+    };
+  }
+});
+
 // src/qt-native-public-session.ts
 function resolveTarget(spec, snapshot2) {
   const { args, relativeAid, type } = spec;
@@ -34833,7 +37138,10 @@ var init_qt_native_public_session = __esm({
     init_qt_native_ustva_case();
     FieldSession = class extends PageRead {
       immediateReadbacks = 0;
+      /** Present on a visible desktop unless the caller disabled result comparison. */
+      tracking;
       initial;
+      windowChangeAccepted = false;
       heading;
       epoch;
       identities = /* @__PURE__ */ new Map();
@@ -34849,6 +37157,8 @@ var init_qt_native_public_session = __esm({
           (w) => [w.hwnd, w.pid, w.title, w.class, w.x, w.y, w.w, w.h, w.minimized]
         )));
         const guard = { title: context.title, tick: this.client.binding.desktop ? null : context.inputTick, fingerprint };
+        if (this.windowChangeAccepted && this.initial) this.initial = { ...this.initial, fingerprint };
+        this.windowChangeAccepted = false;
         this.initial ??= guard;
         ensure(
           guard.title === this.initial.title && guard.tick === this.initial.tick && fingerprint === this.initial.fingerprint,
@@ -34856,6 +37166,10 @@ var init_qt_native_public_session = __esm({
           "Eingabe oder Fensterbindung hat sich geändert."
         );
         return guard;
+      }
+      /** The comparison window this session just opened is part of the window set from the next guard on. */
+      acceptWindowChange() {
+        this.windowChangeAccepted = true;
       }
       async observe(spec, ownChange = false) {
         const definition = this.profile.pageObjectsCatalog.pages[spec.pageId];
@@ -34950,8 +37264,26 @@ async function openSession(spec, dependencies, budget, signal, profile) {
   const started = performance.now();
   const client = dependencies.qtNativeClient ?? await dependencies.qtNativeClientFor?.(spec.args, budget, signal);
   if (!client) return;
-  if (spec.type === "Edit" && !client.binding.desktop && spec.args.trackResults !== false) return;
-  return new FieldSession(client, profile, budget - (performance.now() - started), signal);
+  const session = new FieldSession(client, profile, budget - (performance.now() - started), signal);
+  if (spec.type !== "Edit" || (spec.args.trackResults ?? !client.binding.desktop) !== true) return session;
+  const before = await session.observe(spec);
+  const { owned } = await session.windows();
+  if (owned.some((window) => window.title !== TIPS_TITLE && window.title !== WERTE_INFO_TITLE)) return;
+  if (before.value !== spec.args.expectedBefore || spec.args.expectedEpoch !== void 0 && before.state?.epoch !== spec.args.expectedEpoch) return session;
+  session.tracking = await ResultTracking.start(session);
+  session.acceptWindowChange();
+  return session;
+}
+async function closeTracking(read, result) {
+  if (!read.tracking) return result;
+  const { closed: ergebnisFensterGeschlossen, outcomeUnknown } = await read.tracking.close();
+  const completed = Array.isArray(result.completed) ? result.completed.map((item3) => ({ ...item3, result: { ...item3.result, ergebnisFensterGeschlossen } })) : void 0;
+  return {
+    ...result,
+    ergebnisFensterGeschlossen,
+    ...outcomeUnknown ? { cleanupRequired: true } : {},
+    ...completed ? { completed } : {}
+  };
 }
 async function tryQtNativeField(operation, args, dependencies, budget, signal, profile) {
   const spec = publicFieldProfile(operation, args, profile);
@@ -34961,7 +37293,8 @@ async function tryQtNativeField(operation, args, dependencies, budget, signal, p
   try {
     read = await openSession(spec, dependencies, budget, signal, profile);
     if (!read) return;
-    return { ...await executeFieldStep(read, spec), nativeDurationMs: read.nativeDurationMs };
+    const result = await executeFieldStep(read, spec).catch((error62) => failedField(error62, read));
+    return { ...await closeTracking(read, result), nativeDurationMs: read.nativeDurationMs };
   } catch (error62) {
     return failedField(error62, read);
   }
@@ -34973,7 +37306,7 @@ async function tryQtNativeFillFields(actions, dependencies, budget, signal, prof
   const fields2 = [];
   for (const { id: id3, args } of actions) {
     const spec = publicFieldProfile("tracked_set_value", args, profile);
-    if (!spec || ["pageId", "hwnd", "pid", "expectedCasePath", "expectedCaseHash", "trackResults"].some((key) => args[key] !== first[key]) || fields2.some((field2) => field2.id === id3 || field2.spec.fieldId === spec.fieldId)) return;
+    if (!spec || ["pageId", "hwnd", "pid", "expectedCasePath", "expectedCaseHash", "trackResults"].some((key) => args[key] !== first[key]) || fields2.some((field3) => field3.id === id3 || field3.spec.fieldId === spec.fieldId)) return;
     fields2.push({ id: id3, spec });
   }
   const invalid3 = fields2.findIndex(({ spec }) => !validFieldInput(spec));
@@ -35010,7 +37343,7 @@ async function tryQtNativeFillFields(actions, dependencies, budget, signal, prof
     return executeFieldPlan(fields2, void 0, started, failedField(error62));
   }
   if (!read) return;
-  return executeFieldPlan(fields2, read, started);
+  return closeTracking(read, await executeFieldPlan(fields2, read, started));
 }
 var invalidInput;
 var init_qt_native_public_fields = __esm({
@@ -35018,6 +37351,8 @@ var init_qt_native_public_fields = __esm({
     "use strict";
     init_qt_native_public_bulk();
     init_qt_native_public_profile();
+    init_qt_native_projections();
+    init_qt_native_public_results();
     init_qt_native_public_session();
     init_qt_native_public_step();
     invalidInput = () => ({
@@ -35063,8 +37398,8 @@ async function executeQtNativeGetValue(client, args, timeoutMs = 5e3, signal) {
       return failure4("window-obstructed", "The bound native window is disabled or blocked by a modal dialog.");
     }
     const rid5 = (node2) => `qt:${client.binding.pid}:${client.binding.creationTime}:${client.binding.hwnd}:${node2.id}`;
-    const nodes = parsed.objects.filter((node2) => node2.visible && controlType(node2));
-    const candidates = nodes.filter((node2) => {
+    const nodes2 = parsed.objects.filter((node2) => node2.visible && controlType(node2));
+    const candidates = nodes2.filter((node2) => {
       if (typeof args.aid === "string" && args.aid) {
         const matches = args.selectorNamespace === "qt-object" ? args.aid === node2.name : !!node2.name && (args.aid.endsWith(node2.name) || node2.name.endsWith(args.aid));
         if (!matches) return false;
@@ -35083,7 +37418,7 @@ async function executeQtNativeGetValue(client, args, timeoutMs = 5e3, signal) {
     let selected = candidates[0];
     let resolvedVia = "selektor";
     if (selected.kind === "label" && args.name && !args.aid && !args.rid) {
-      const fields2 = nodes.filter((node2) => node2.parentId === selected.parentId && ["lineEdit", "spinBox", "plainTextEdit", "comboBox"].includes(node2.kind ?? ""));
+      const fields2 = nodes2.filter((node2) => node2.parentId === selected.parentId && ["lineEdit", "spinBox", "plainTextEdit", "comboBox"].includes(node2.kind ?? ""));
       if (fields2.length !== 1) {
         return failure4(fields2.length ? "ambiguous" : "not-found", "The observed Qt label has no unique value control in its group.");
       }
@@ -35162,12 +37497,12 @@ function normalizeTable(raw, maxRows) {
   const failure10 = tableValidationFailure(raw, maxRows);
   if (failure10) return failure10;
   const columns = Array.from({ length: raw.columns }, (_, index) => index).filter((index) => !raw.hiddenColumns.includes(index));
-  const rows = raw.values.map((cells, modelRowIndex) => ({ modelRowIndex, cells: columns.map((index) => cells[index]) })).filter((row) => !raw.hiddenRows.includes(row.modelRowIndex)).filter((row) => row.cells.some((cell) => {
+  const rows2 = raw.values.map((cells, modelRowIndex) => ({ modelRowIndex, cells: columns.map((index) => cells[index]) })).filter((row) => !raw.hiddenRows.includes(row.modelRowIndex)).filter((row) => row.cells.some((cell) => {
     const value = text3(cell.display);
     return value.trim() && value !== "0,00" && value !== "0";
   }));
-  const limitReached = rows.length > maxRows || raw.readRows < raw.rows;
-  const included = rows.slice(0, maxRows);
+  const limitReached = rows2.length > maxRows || raw.readRows < raw.rows;
+  const included = rows2.slice(0, maxRows);
   const rowDetails = included.map((row, rowIndex) => {
     const cells = row.cells.map((cell, column) => {
       if ((cell.flags & 16) !== 0 || cell.checkState !== null) {
@@ -35243,7 +37578,7 @@ function findQtNativeTableTarget(raw, wanted) {
   const matches = findQtNativeTableTargets(raw, wanted);
   return matches.length === 1 ? matches[0] : null;
 }
-async function readQtNativeTargetIdentity(client, raw, text5, targetRid, timeoutMs, signal) {
+async function readQtNativeTargetIdentity(client, raw, text7, targetRid, timeoutMs, signal) {
   const binding = raw.cursorFocusBinding;
   if (!binding) throw new Error("Unbound table target");
   const reply = await client.request("table_target_identity", {
@@ -35253,7 +37588,7 @@ async function readQtNativeTargetIdentity(client, raw, text5, targetRid, timeout
     modelId: binding.modelId,
     tableAid: binding.tableAid,
     modelFingerprint: binding.modelFingerprint,
-    text: text5,
+    text: text7,
     ...targetRid === void 0 ? {} : { targetRid }
   }, timeoutMs, signal);
   if (!reply.result.ok) throw new QtNativeTransportError(
@@ -35269,7 +37604,7 @@ async function readQtNativeTargetIdentity(client, raw, text5, targetRid, timeout
     column: external_exports.number().int().min(0).max(99),
     targetRid: external_exports.string().min(1)
   }).parse(reply.result);
-  if (targetRid !== void 0 && location.targetRid !== targetRid || !findQtNativeTableTargets(raw, text5).some((cell) => cell.row === location.row && cell.column === location.column))
+  if (targetRid !== void 0 && location.targetRid !== targetRid || !findQtNativeTableTargets(raw, text7).some((cell) => cell.row === location.row && cell.column === location.column))
     throw new Error("The runtime ID does not bind the requested model cell");
   return { row: location.row, column: location.column, targetRid: location.targetRid };
 }
@@ -35283,7 +37618,7 @@ async function readQtNativeCompleteTable(client, args, timeoutMs, signal) {
     ...args.sumLabel ? { sumLabel: args.sumLabel } : {},
     ...args.sumOccurrence ? { sumOccurrence: args.sumOccurrence } : {}
   }, timeoutMs, signal);
-  const raw = TABLE.parse(read.result);
+  const raw = TABLE2.parse(read.result);
   if (tableValidationFailure(raw, 1e3) || !raw.complete || raw.canFetchMore || raw.readRows !== raw.rows) {
     throw new Error("Cursor proof requires a complete, unfiltered native model.");
   }
@@ -35299,13 +37634,13 @@ async function executeQtNativeTableRead(client, args, timeoutMs = 5e3, signal) {
       ...args.sumOccurrence ? { sumOccurrence: args.sumOccurrence } : {}
     }, timeoutMs, signal);
     if (!read.result.ok) return { ...read.result, kind: String(read.result.code ?? "native-read"), backend: "qt" };
-    return { ...normalizeTable(TABLE.parse(read.result), maxRows), nativeDurationMs: read.durationMs };
+    return { ...normalizeTable(TABLE2.parse(read.result), maxRows), nativeDurationMs: read.durationMs };
   } catch (error62) {
     if (error62 instanceof QtNativeTransportError) return { ...fail8(error62.kind, error62.message), outcomeUnknown: error62.outcomeUnknown };
     return fail8("native-contract", error62 instanceof Error ? error62.message : "Invalid native table response.");
   }
 }
-var SCALAR, CELL, QT_TABLE_FOCUS_BINDING, TABLE, text3, fail8;
+var SCALAR, CELL, QT_TABLE_FOCUS_BINDING, TABLE2, text3, fail8;
 var init_qt_native_tables = __esm({
   "src/qt-native-tables.ts"() {
     "use strict";
@@ -35322,7 +37657,7 @@ var init_qt_native_tables = __esm({
       selectedIndexes: external_exports.array(external_exports.tuple([external_exports.number().int().nonnegative(), external_exports.number().int().nonnegative()])).max(1e5),
       modelFingerprint: external_exports.string().regex(/^[a-f0-9]{64}$/u)
     }).strict();
-    TABLE = external_exports.object({
+    TABLE2 = external_exports.object({
       ok: external_exports.literal(true),
       controllerBound: external_exports.literal(true),
       windowEnabled: external_exports.boolean(),
@@ -35498,8 +37833,608 @@ var init_qt_native_form_state = __esm({
   }
 });
 
-// src/qt-native-catalog.ts
+// src/case-model-projection.ts
+function expect(valid2, what) {
+  if (!valid2) throw new CaseModelShapeError("Das Fallmodell hat eine unerwartete Form: " + what + ".");
+}
+function children(node2, key = "children") {
+  const value = node2[key];
+  if (value === void 0) return [];
+  expect(Array.isArray(value) && value.every(isNode), key);
+  return value;
+}
+function projectCaseSummary(value) {
+  expect(isNode(value), "Fallübersicht");
+  return Object.fromEntries(Object.entries(COUNTERS).map(([name2, key]) => {
+    const count = value[key];
+    expect(typeof count === "number" && Number.isInteger(count) && count >= 0 && count <= 65535, key);
+    return [name2, count];
+  }));
+}
+function projectCaseOutline(outline) {
+  expect(isNode(outline) && outline.node_type === "ROOT" && outline.path === "/", "Wurzel");
+  const pages = [];
+  const visit2 = (node2, navigation2, depth) => {
+    expect(depth <= 24 && pages.length <= 5e3, "Tiefe oder Umfang");
+    const path3 = node2.path, type = text5(node2, "node_type"), info = node2.content_info;
+    expect(isCasePagePath(path3) && isNode(info), "Seitenpfad");
+    const kind = KINDS[type], content = CONTENTS[text5(info, "type")];
+    expect(kind && content, "Seitenart " + type);
+    const chain = [...navigation2, text5(node2, "caption")];
+    const dialog2 = text5(info, "dialog"), person = text5(node2, "person");
+    expect(node2.has_data === void 0 || typeof node2.has_data === "boolean", "has_data");
+    pages.push({
+      path: path3,
+      caption: text5(node2, "caption"),
+      navigationPath: chain,
+      kind,
+      content,
+      ...dialog2 && { dialog: dialog2 },
+      ...node2.has_data !== void 0 && { hasData: node2.has_data },
+      ...person && { person: person.replace(/^Person/u, "") }
+    });
+    for (const child of children(node2)) visit2(child, chain, depth + 1);
+  };
+  for (const child of children(outline)) visit2(child, [], 1);
+  const current2 = text5(outline, "selected");
+  expect(current2 === "" || pages.some((page2) => page2.path === current2), "aktuelle Seite");
+  return { modelVersion: text5(outline, "version"), current: current2, pages };
+}
+function cellValue(node2) {
+  const type = text5(node2, "node_type");
+  if (type === "CHECKBOX") {
+    expect(typeof node2.is_checked === "boolean", "Kontrollkästchen");
+    return node2.is_checked;
+  }
+  if (!INPUTS[type] || type === "RADIOGROUP") return null;
+  return text5(node2, "input_type") === "Password" ? null : text5(node2, "value");
+}
+function field2(node2, label2) {
+  const type = text5(node2, "node_type"), own2 = text5(node2, "caption"), path3 = text5(node2, "path");
+  expect(path3, "Feldpfad");
+  const base = { path: path3, type: INPUTS[type], label: own2 && label2 && own2 !== label2 ? label2 + ": " + own2 : own2 || label2, writable: writable(node2) };
+  if (type === "RADIOGROUP") {
+    const items = children(node2).filter((item3) => item3.node_type === "RADIOITEM");
+    const checked = items.filter((item3) => item3.is_checked === true);
+    expect(items.length > 0 && checked.length <= 1, "Auswahlgruppe");
+    return { ...base, value: checked.length ? text5(checked[0], "caption") : null, options: items.map((item3) => text5(item3, "caption")) };
+  }
+  const unit = text5(node2, "units");
+  const options = node2.listitems;
+  expect(options === void 0 || Array.isArray(options) && options.every((item3) => typeof item3 === "string"), "Auswahlliste");
+  const concealed = text5(node2, "input_type") === "Password";
+  return {
+    ...base,
+    value: cellValue(node2),
+    ...!concealed && typeof node2.current_value === "number" && Number.isFinite(node2.current_value) && { number: node2.current_value },
+    ...unit && { unit },
+    ...options && { options }
+  };
+}
+function warning(node2) {
+  const target3 = isNode(node2.target) ? text5(node2.target, "content_path") : "";
+  return {
+    type: text5(node2, "validation_type"),
+    caption: text5(node2, "caption"),
+    message: text5(node2, "message"),
+    path: text5(node2, "path"),
+    ...target3 && { target: target3 }
+  };
+}
+function projectCasePage(content) {
+  expect(isNode(content), "Seiteninhalt");
+  const schema = text5(content, "$schema");
+  if (schema === "./guide.schema.json") {
+    const first = Array.isArray(content.parameters) ? content.parameters[0] : void 0;
+    const caption = isNode(first) ? text5(first, "CaptionText").trim() : "";
+    return { content: "guide", topic: text5(content, "topic_name"), ...caption && { caption } };
+  }
+  if (schema === "./filter_items.schema.json") {
+    return {
+      content: "filter",
+      caption: text5(content, "caption").trim(),
+      description: text5(content, "description"),
+      items: children(content, "filter_items").map((item3) => {
+        expect(isCasePagePath(item3.path), "Themenpfad");
+        return {
+          path: item3.path,
+          caption: text5(item3, "caption"),
+          active: item3.is_active === true,
+          assigned: item3.is_assigned === true,
+          deactivatable: item3.is_deactivatable === true
+        };
+      })
+    };
+  }
+  expect(schema === "./dialog.schema.json" && content.node_type === "DIALOG", "Schema " + schema);
+  const fields2 = [], tables = [], links2 = [];
+  const warnings = [];
+  let visited = 0;
+  const visit2 = (node2, inherited, depth) => {
+    expect(depth <= 48 && ++visited <= 2e4, "Tiefe oder Umfang");
+    const type = text5(node2, "node_type");
+    const nested = children(node2);
+    const label2 = nested.find((child) => child.node_type === "LABEL" && text5(child, "caption"));
+    const scope = type === "RADIOGROUP" || !label2 ? inherited : text5(label2, "caption");
+    if (type === "VALIDATION") {
+      warnings.push(warning(node2));
+      return;
+    }
+    if (type === "TABLE") {
+      const columns = children(node2, "columns").map((column) => ({ name: text5(column, "name"), caption: text5(column, "caption") }));
+      expect(columns.length > 0 && columns.every((column) => column.name), "Tabellenspalten");
+      const rows2 = [];
+      for (const row of nested) {
+        expect(row.node_type === "TABLEROW", "Tabellenzeile");
+        const cells = children(row);
+        for (const cell of cells) if (cell.node_type === "VALIDATION") warnings.push(warning(cell));
+        if (row.is_virtual === true) continue;
+        rows2.push({ path: text5(row, "path"), values: columns.map((column) => {
+          const cell = cells.filter((candidate) => candidate.name === column.name);
+          expect(cell.length <= 1, "Tabellenzelle");
+          return cell.length ? cellValue(cell[0]) : null;
+        }) });
+      }
+      tables.push({ path: text5(node2, "path"), label: inherited, writable: writable(node2), columns, rows: rows2 });
+      return;
+    }
+    if (INPUTS[type]) {
+      fields2.push(field2(node2, inherited));
+      return;
+    }
+    if (type === "BUTTON" && isNode(node2.target)) {
+      const target3 = text5(node2.target, "navigation_path");
+      const caption = text5(node2, "caption") || text5(node2, "description") || text5(node2, "tooltip") || inherited;
+      if (isCasePagePath(target3) && !links2.some((link2) => link2.target === target3 && link2.caption === caption)) links2.push({ caption, target: target3 });
+    }
+    for (const child of nested) visit2(child, scope, depth + 1);
+  };
+  visit2(content, "", 0);
+  return { content: "dialog", caption: text5(content, "caption").trim(), dialog: text5(content, "name"), fields: fields2, tables, links: links2, warnings };
+}
+var CaseModelShapeError, PATH, KINDS, CONTENTS, INPUTS, isNode, text5, isCasePagePath, SEARCHABLE, isCaseSearchText, isCaseNoteText, COUNTERS, writable;
+var init_case_model_projection = __esm({
+  "src/case-model-projection.ts"() {
+    "use strict";
+    CaseModelShapeError = class extends Error {
+    };
+    PATH = /^(?:@\([01]\))?\/\.[\x21-\x7e]{1,506}$/u;
+    KINDS = { NODE: "page", MULTI: "list", RECORD: "entry", MULTI_OVERVIEW: "summary" };
+    CONTENTS = { DIALOG: "dialog", GUIDE: "guide", FILTER_ITEMS: "filter", NONE: "none" };
+    INPUTS = {
+      LINEEDIT: "text",
+      TEXTEDIT: "multiline",
+      CURRENCY: "currency",
+      NUMEDIT: "number",
+      DATEEDIT: "date",
+      COMBOBOX: "choice",
+      CHECKBOX: "checkbox",
+      RADIOGROUP: "radio"
+    };
+    isNode = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+    text5 = (node2, key) => {
+      const value = node2[key];
+      expect(value === void 0 || typeof value === "string", key);
+      return value ?? "";
+    };
+    isCasePagePath = (value) => typeof value === "string" && PATH.test(value);
+    SEARCHABLE = new Set(new TextDecoder("windows-1252").decode(Uint8Array.from({ length: 256 }, (_, byte) => byte)));
+    isCaseSearchText = (value) => typeof value === "string" && value.length <= 100 && /^[^\s\p{Cc}][^\p{Cc}]*[^\s\p{Cc}]$/u.test(value) && [...value].every((character) => SEARCHABLE.has(character));
+    isCaseNoteText = (value) => typeof value === "string" && value.length <= 4e3 && [...value].every((character) => character === "\n" || character === "	" || SEARCHABLE.has(character) && !new RegExp("\\p{Cc}", "u").test(character));
+    COUNTERS = {
+      sections: "NumberOfSections",
+      visitedSections: "NumberOfVisitedSections",
+      errors: "NumberOfErrors",
+      warnings: "NumberOfWarnings",
+      infos: "NumberOfInfos",
+      notes: "NumberOfNotes",
+      markedUnready: "NumberOfMarkedAsUnready",
+      withOldData: "NumberOfNodesWithOldData"
+    };
+    writable = (node2) => node2.is_writable === true && node2.is_readonly !== true && node2.is_disabled !== true;
+  }
+});
+
+// src/qt-native-case-model.ts
 function check3(valid2) {
+  if (!valid2) throw new QtNativeTransportError("Die Antwort des Fallmodells ist unvollständig.", "native-contract");
+}
+async function readCaseModel(read, args, paths, { text: text7, summary: summary2 = false, notes = false } = {}) {
+  const { client, signal } = read;
+  const offered = client.extensionsAvailable;
+  if (!offered.caseModel || text7 !== void 0 && !offered.caseText || summary2 && !offered.caseSummary || notes && !offered.caseNote) {
+    throw new QtNativeTransportError("Die geladene Qt-Brücke liest das Fallmodell nicht.", "native-unsupported");
+  }
+  const context = await verifyQtCaseBinding(client, args, read.budget(), signal, read.profile);
+  const { pid: pid7, hwnd: hwnd4 } = client.binding;
+  read.nativeDurationMs += context.nativeDurationMs;
+  const ask = async (wanted, extra) => {
+    const { result: result2, durationMs } = await client.request(
+      "case_model",
+      { expectedRootHwnd: hwnd4, expectedPid: pid7, title: context.title, outline: true, paths: wanted, ...extra },
+      read.budget(),
+      signal
+    );
+    read.nativeDurationMs += durationMs;
+    if (result2.ok !== true) {
+      throw new QtNativeTransportError(
+        typeof result2.error === "string" ? result2.error : "Das Fallmodell konnte nicht gelesen werden.",
+        typeof result2.code === "string" && /^[a-z-]{1,40}$/u.test(result2.code) ? result2.code : "native-incomplete"
+      );
+    }
+    check3(result2.controllerBound === true && result2.mutationAttempted === false && result2.caseModelProtocol === 1 && result2.pid === pid7 && result2.hwnd === hwnd4 && Array.isArray(result2.pages) && result2.pages.length === wanted.length);
+    return result2;
+  };
+  const result = await ask(paths, { ...text7 !== void 0 && { text: text7 }, ...summary2 && { summary: summary2 }, ...notes && { notes } });
+  try {
+    const outline = projectCaseOutline(result.outline);
+    const named = (wanted, list) => {
+      check3(!wanted || Array.isArray(list) && new Set(list).size === list.length && list.every((path3) => outline.pages.some((page2) => page2.path === path3)));
+      return wanted ? list : void 0;
+    };
+    check3(text7 === void 0 || Array.isArray(result.matches));
+    const found = text7 === void 0 ? [] : [...result.matches];
+    for (let next = result.searchNext, from = 0; text7 !== void 0 && next !== void 0; ) {
+      check3(Number.isSafeInteger(next) && next > from);
+      from = next;
+      const more = await ask([], { text: text7, searchFrom: from });
+      const again = projectCaseOutline(more.outline);
+      check3(Array.isArray(more.matches) && again.current === outline.current && again.pages.length === outline.pages.length && again.pages.every((page2, index) => page2.path === outline.pages[index].path));
+      found.push(...more.matches);
+      next = more.searchNext;
+    }
+    return {
+      outline,
+      pages: result.pages,
+      title: context.title,
+      matches: named(text7 !== void 0, found),
+      noted: named(notes, result.notes),
+      summary: summary2 ? projectCaseSummary(result.summary) : void 0
+    };
+  } catch (error62) {
+    if (error62 instanceof CaseModelShapeError) throw new QtNativeTransportError(error62.message, "native-contract");
+    throw error62;
+  }
+}
+var MAX_PAGES_BYTES, caseBranchLocked, locked, executeQtNativeCaseOutline, executeQtNativeCaseRead;
+var init_qt_native_case_model = __esm({
+  "src/qt-native-case-model.ts"() {
+    "use strict";
+    init_case_model_projection();
+    init_qt_native_client();
+    init_qt_native_extra_common();
+    init_qt_native_projections();
+    init_qt_native_ustva_case();
+    MAX_PAGES_BYTES = 512 * 1024;
+    caseBranchLocked = (navigationPath) => navigationPath.some(transmissionName);
+    locked = caseBranchLocked;
+    executeQtNativeCaseOutline = pageReader(async (read, args) => {
+      const { under, withData, withNote, text: text7 } = args;
+      if (under !== void 0 && !isCasePagePath(under) || withData !== void 0 && typeof withData !== "boolean" || withNote !== void 0 && typeof withNote !== "boolean" || text7 !== void 0 && !isCaseSearchText(text7)) {
+        throw new QtNativeTransportError("case_outline erwartet einen Seitenpfad des Fallmodells, Wahrheitswerte und als Suchtext eine Zeile von 2 bis 100 Zeichen aus dem Zeichensatz des Programms (Windows-1252).", "bad-args");
+      }
+      const { outline, matches, summary: summary2, noted } = await readCaseModel(read, args, [], { text: text7, summary: true, notes: true });
+      if (under !== void 0 && !outline.pages.some((page2) => page2.path === under)) {
+        throw new QtNativeTransportError("Der Teilbaum '" + under + "' ist im geöffneten Fall nicht verfügbar.", "not-found");
+      }
+      const first = under === void 0 ? 0 : outline.pages.findIndex((page2) => page2.path === under);
+      const depth = under === void 0 ? 0 : outline.pages[first].navigationPath.length;
+      const after = outline.pages.findIndex((page2, index) => index > first && page2.navigationPath.length <= depth);
+      const pages = outline.pages.slice(first, under === void 0 || after < 0 ? void 0 : after).filter((page2) => withData !== true || page2.hasData === true).map((page2) => ({ ...page2, ...noted.includes(page2.path) && { note: true }, gesperrt: locked(page2.navigationPath) })).filter((page2) => withNote !== true || page2.note === true).filter((page2) => matches === void 0 || matches.includes(page2.path) && !page2.gesperrt);
+      return {
+        ok: true,
+        modelVersion: outline.modelVersion,
+        current: outline.current,
+        summary: summary2,
+        total: outline.pages.length,
+        count: pages.length,
+        pages
+      };
+    });
+    executeQtNativeCaseRead = pageReader(async (read, args) => {
+      const paths = args.paths;
+      if (!Array.isArray(paths) || paths.length < 1 || paths.length > 20 || !paths.every(isCasePagePath) || new Set(paths).size !== paths.length) {
+        throw new QtNativeTransportError("case_read erwartet 1 bis 20 verschiedene Seitenpfade des Fallmodells.", "bad-args");
+      }
+      const model = await readCaseModel(read, args, paths, { notes: true });
+      const pages = paths.map((path3, index) => {
+        const known = model.outline.pages.find((page2) => page2.path === path3);
+        const raw = model.pages[index];
+        check3(raw && raw.path === path3 && typeof raw.found === "boolean" && raw.found === (raw.content !== void 0) && (raw.note === void 0 || typeof raw.note === "string" && model.noted.includes(path3)));
+        const note = typeof raw.note === "string" ? { note: raw.note } : {};
+        const place2 = known && { path: path3, navigationPath: known.navigationPath, kind: known.kind, ...known.person && { person: known.person } };
+        if (!known || !raw.found) {
+          throw new QtNativeTransportError("Die Seite '" + path3 + "' ist im geöffneten Fall nicht verfügbar.", "not-found");
+        }
+        if (locked(known.navigationPath)) {
+          throw new QtNativeTransportError("Die Seite '" + path3 + "' gehört zu einem Übermittlungsbereich und bleibt gesperrt.", "blocked");
+        }
+        if (known.content === "none") return { ...place2, content: "none", ...note };
+        try {
+          const content = projectCasePage(raw.content);
+          check3(content.content === known.content);
+          return { ...place2, ...content, ...note };
+        } catch (error62) {
+          if (error62 instanceof CaseModelShapeError) throw new QtNativeTransportError(error62.message, "native-contract");
+          throw error62;
+        }
+      });
+      if (Buffer.byteLength(JSON.stringify(pages)) > MAX_PAGES_BYTES) {
+        throw new QtNativeTransportError("Die angeforderten Seiten sind zusammen zu groß; weniger Seiten je Aufruf anfordern.", "too-large");
+      }
+      return { ok: true, current: model.outline.current, count: pages.length, pages };
+    });
+  }
+});
+
+// src/case-insight-projection.ts
+function expect2(valid2, what) {
+  if (!valid2) throw new CaseModelShapeError("Das Fallmodell hat eine unerwartete Form: " + what + ".");
+}
+function nodes(node2, key) {
+  const value = node2[key];
+  if (value === void 0) return [];
+  expect2(Array.isArray(value) && value.every(isNode2), key);
+  return value;
+}
+function flag(node2, key) {
+  expect2(typeof node2[key] === "boolean", key);
+  return node2[key];
+}
+function place(path3, pages) {
+  const known = isCasePagePath(path3) ? pages.get(path3) : void 0;
+  return known ? { path: known.path, navigationPath: [...known.navigationPath] } : {};
+}
+function target(node2, pages) {
+  const captions = node2.navigation_captions;
+  expect2(captions === void 0 || Array.isArray(captions) && captions.every((entry2) => typeof entry2 === "string"), "navigation_captions");
+  const page2 = place(text6(node2, "navigation_path"), pages);
+  const field3 = text6(node2, "content_path"), command = text6(node2, "command");
+  expect2(command === "" || /^[A-Za-z][A-Za-z0-9_]{0,79}$/u.test(command), "command");
+  return {
+    caption: text6(node2, "caption"),
+    ...page2,
+    // The program lists the captions from the page upwards.
+    ...!page2.path && captions?.length && { navigationPath: [...captions].reverse() },
+    ...page2.path && field3 && { field: field3 },
+    ...command && { command }
+  };
+}
+function projectCaseChecker(value, outline) {
+  expect2(isNode2(value), "Prüfermodell");
+  const pages = new Map(outline.map((page2) => [page2.path, page2]));
+  const stateMessage = plain(text6(value, "state_message"));
+  const state = text6(value, "state");
+  expect2(/^[A-Za-z]{1,60}$/u.test(state) && /^[0-9]{1,4}(?:\.[0-9]{1,4}){0,3}$/u.test(text6(value, "version")), "Prüferstand");
+  return {
+    modelVersion: text6(value, "version"),
+    state,
+    ...stateMessage && { stateMessage },
+    messages: nodes(value, "messages").map((entry2) => {
+      const id3 = text6(entry2, "id");
+      expect2(id3.length > 0 && id3.length <= 512, "id");
+      return {
+        id: id3,
+        type: word(entry2, "type"),
+        caption: text6(entry2, "caption"),
+        message: plain(text6(entry2, "message")),
+        elster: flag(entry2, "is_elster_message"),
+        noticed: flag(entry2, "noticed"),
+        source: word(entry2, "source_type"),
+        targets: nodes(entry2, "targets").map((node2) => target(node2, pages))
+      };
+    })
+  };
+}
+function change(node2, pages) {
+  const command = node2.AppCmd;
+  expect2(command === void 0 || isNode2(command), "AppCmd");
+  const rep = command ? text6(command, "GotoRep") : "";
+  const where = /^\{([^{}]*?)(?:->([^{}]*))?\}$/u.exec(rep);
+  expect2(where || rep === "", "GotoRep");
+  const page2 = place(where?.[1] ?? "", pages);
+  return { description: text6(node2, "Description").trim(), ...page2, ...page2.path && where?.[2] && { field: where[2] } };
+}
+function projectCaseChanges(value, outline) {
+  expect2(isNode2(value), "Rückgängig-Liste");
+  const pages = new Map(outline.map((page2) => [page2.path, page2]));
+  return { changes: nodes(value, "Undo").map((node2) => change(node2, pages)), redo: nodes(value, "Redo").map((node2) => change(node2, pages)) };
+}
+var isNode2, text6, word, plain;
+var init_case_insight_projection = __esm({
+  "src/case-insight-projection.ts"() {
+    "use strict";
+    init_case_model_projection();
+    isNode2 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+    text6 = (node2, key) => {
+      const value = node2[key];
+      expect2(value === void 0 || value === null || typeof value === "string", key);
+      return value ?? "";
+    };
+    word = (node2, key) => {
+      const value = text6(node2, key);
+      expect2(/^[A-Za-z]{1,40}$/u.test(value), key);
+      return value.toLowerCase();
+    };
+    plain = (value) => value.replace(/\r\n?/gu, "\n").replace(/<\s*p\s*\/?>/giu, "\n\n").replace(/<\s*br\s*\/?>/giu, "\n").replace(/<\/?[a-z][a-z0-9]*>/giu, "").replace(/[ \t]+\n/gu, "\n").replace(/\n{3,}/gu, "\n\n").trim();
+  }
+});
+
+// src/qt-native-case-insight.ts
+function check4(valid2) {
+  if (!valid2) throw new QtNativeTransportError("Die Antwort des Fallmodells ist unvollständig.", "native-contract");
+}
+async function readCaseInsight(read, args, part) {
+  const { client, signal } = read;
+  if (!client.extensionsAvailable.caseInsight) {
+    throw new QtNativeTransportError("Die geladene Qt-Brücke liest Prüfer und Rückgängig-Liste des Fallmodells nicht.", "native-unsupported");
+  }
+  const { outline, title } = await readCaseModel(read, args, []);
+  const { pid: pid7, hwnd: hwnd4 } = client.binding;
+  const { result, durationMs } = await client.request(
+    "case_insight",
+    { expectedRootHwnd: hwnd4, expectedPid: pid7, title, checker: part === "checker", changes: part === "changes" },
+    read.budget(),
+    signal
+  );
+  read.nativeDurationMs += durationMs;
+  if (result.ok !== true) {
+    throw new QtNativeTransportError(
+      typeof result.error === "string" ? result.error : "Das Fallmodell konnte nicht gelesen werden.",
+      typeof result.code === "string" && /^[a-z-]{1,40}$/u.test(result.code) ? result.code : "native-incomplete"
+    );
+  }
+  check4(result.controllerBound === true && result.mutationAttempted === false && result.caseInsightProtocol === 1 && result.pid === pid7 && result.hwnd === hwnd4);
+  return { outline, result };
+}
+function projected(project3) {
+  try {
+    return project3();
+  } catch (error62) {
+    if (error62 instanceof CaseModelShapeError) throw new QtNativeTransportError(error62.message, "native-contract");
+    throw error62;
+  }
+}
+var marked, executeQtNativeCaseChecker, executeQtNativeCaseChanges;
+var init_qt_native_case_insight = __esm({
+  "src/qt-native-case-insight.ts"() {
+    "use strict";
+    init_case_insight_projection();
+    init_case_model_projection();
+    init_qt_native_case_model();
+    init_qt_native_client();
+    init_qt_native_extra_common();
+    marked = (entry2) => ({ ...entry2, ...entry2.navigationPath && caseBranchLocked(entry2.navigationPath) && { gesperrt: true } });
+    executeQtNativeCaseChecker = pageReader(async (read, args) => {
+      const { outline, result } = await readCaseInsight(read, args, "checker");
+      const checker2 = projected(() => projectCaseChecker(result.checker, outline.pages));
+      const messages = checker2.messages.map((message) => ({ ...message, targets: message.targets.map(marked) }));
+      return {
+        ok: true,
+        modelVersion: checker2.modelVersion,
+        state: checker2.state,
+        ...checker2.stateMessage && { stateMessage: checker2.stateMessage },
+        count: messages.length,
+        messages
+      };
+    });
+    executeQtNativeCaseChanges = pageReader(async (read, args) => {
+      const { outline, result } = await readCaseInsight(read, args, "changes");
+      check4(typeof result.canUndo === "boolean" && typeof result.canRedo === "boolean");
+      const { changes, redo } = projected(() => projectCaseChanges(result.changes, outline.pages));
+      return {
+        ok: true,
+        canUndo: result.canUndo,
+        canRedo: result.canRedo,
+        count: changes.length,
+        changes: changes.map(marked),
+        redoCount: redo.length,
+        redo: redo.map(marked)
+      };
+    });
+  }
+});
+
+// src/qt-native-case-note.ts
+import { setTimeout as delay22 } from "node:timers/promises";
+async function noteState(read, target3) {
+  const { result, durationMs } = await read.client.request("case_note_state", target3, read.budget(), read.signal);
+  read.nativeDurationMs += durationMs;
+  if (result.ok !== true) {
+    throw new QtNativeTransportError(
+      typeof result.error === "string" ? result.error : "Die Notiz konnte nicht gelesen werden.",
+      typeof result.code === "string" && /^[a-z-]{1,40}$/u.test(result.code) ? result.code : "native-incomplete",
+      read.actionStarted
+    );
+  }
+  const { current: current2, possible, present, text: text7, window, shown } = result;
+  if (result.caseNoteProtocol !== 1 || result.mutationAttempted !== false || result.found !== true || typeof current2 !== "string" || typeof possible !== "boolean" || typeof present !== "boolean" || typeof text7 !== "string" || present !== (text7 !== "") || typeof window !== "boolean" || window !== (typeof shown === "string")) {
+    throw new QtNativeTransportError("Die Antwort zur Notiz ist unvollständig.", "native-contract", read.actionStarted);
+  }
+  return { current: current2, possible, present, text: text7, window, ...typeof shown === "string" && { shown } };
+}
+var WINDOW_MS, executeQtNativeCaseNoteSet;
+var init_qt_native_case_note = __esm({
+  "src/qt-native-case-note.ts"() {
+    "use strict";
+    init_case_model_projection();
+    init_qt_native_client();
+    init_qt_native_case_model();
+    init_qt_native_extra_common();
+    WINDOW_MS = 3e3;
+    executeQtNativeCaseNoteSet = pageReader(async (read, args) => {
+      const { casePath, text: text7, hwnd: hwnd4, ...other } = args;
+      if (!isCasePagePath(casePath) || !isCaseNoteText(text7) || Object.values(other).some((value) => value !== void 0)) {
+        throw new QtNativeTransportError("case_note_set erwartet den Seitenpfad der offenen Seite und einen Notiztext von höchstens 4000 Zeichen aus dem Zeichensatz des Programms (Windows-1252); Zeilen trennt ein Zeilenvorschub, ein leerer Text entfernt die Notiz.", "bad-args");
+      }
+      if (!read.client.extensionsAvailable.caseNote) {
+        throw new QtNativeTransportError("Die geladene Qt-Brücke schreibt keine Seitennotizen.", "native-unsupported");
+      }
+      const model = await readCaseModel(read, { hwnd: hwnd4 }, []);
+      const page2 = model.outline.pages.find((entry2) => entry2.path === casePath);
+      if (!page2) throw new QtNativeTransportError("Die Seite '" + casePath + "' ist im geöffneten Fall nicht verfügbar.", "not-found");
+      if (caseBranchLocked(page2.navigationPath)) {
+        throw new QtNativeTransportError("Die Seite '" + casePath + "' gehört zu einem Übermittlungsbereich und bleibt gesperrt.", "blocked");
+      }
+      if (model.outline.current !== casePath) {
+        throw new QtNativeTransportError(
+          "Eine Notiz gehört zur offenen Seite; zuerst goto mit casePath '" + casePath + "' aufrufen.",
+          "precondition-failed"
+        );
+      }
+      const { pid: pid7, hwnd: window } = read.client.binding;
+      const target3 = { expectedRootHwnd: window, expectedPid: pid7, title: model.title, path: casePath };
+      const before = await noteState(read, target3);
+      if (!before.possible) throw new QtNativeTransportError("Diese Seite kann keine Notiz tragen.", "blocked");
+      const previous = before.present ? { previous: before.text } : {};
+      const done = (changed) => ({
+        ok: true,
+        path: casePath,
+        changed,
+        ...text7 !== "" && { note: text7 },
+        ...changed && previous,
+        physicalInputUsed: false
+      });
+      if (before.text === text7) return done(false);
+      if (before.window) {
+        throw new QtNativeTransportError("Das Notizfenster des Programms ist offen; es kann ungesendeten Text des Menschen enthalten. Erst das Fenster schließen, dann erneut aufrufen.", "dialog-open");
+      }
+      await read.change("case_note", { ...target3, action: "show" });
+      try {
+        const deadline = performance.now() + Math.max(0, Math.min(WINDOW_MS, read.budget() - 1e3));
+        for (; ; ) {
+          const state = await noteState(read, target3);
+          if (state.window && state.shown === before.text && state.text === before.text && state.current === casePath) break;
+          if (performance.now() >= deadline) {
+            throw new QtNativeTransportError("Das Notizfenster zeigt die Notiz dieser Seite nicht. Kein zweiter Versuch.", "native-incomplete", true);
+          }
+          await delay22(25, void 0, { signal: read.signal }).catch(() => {
+            throw new QtNativeTransportError("Der Auftrag wurde abgebrochen, während das Notizfenster geöffnet wurde.", "aborted", true);
+          });
+        }
+        const written = await read.change("case_note", { ...target3, action: "write", text: text7 });
+        const closed = await read.change("case_note", { ...target3, action: "hide" });
+        if (written.dispatch !== "case-note-write" || written.text !== text7 || written.present !== (text7 !== "") || written.physicalInputUsed !== false) {
+          throw new QtNativeTransportError(
+            "Die Notiz wurde nicht bestätigt; das Fallmodell nennt einen anderen Stand. Kein zweiter Versuch.",
+            "native-contract",
+            true
+          );
+        }
+        if (closed.closed !== true) {
+          throw new QtNativeTransportError("Die Notiz steht im Fallmodell, aber das Notizfenster ließ sich nicht schließen.", "dialog-open", true);
+        }
+      } catch (error62) {
+        if (!(error62 instanceof QtNativeTransportError)) throw error62;
+        throw new QtNativeTransportError(error62.message + " Das Notizfenster des Programms kann noch offen sein; vor einem weiteren Aufruf mit case_read die Notiz der Seite prüfen und das Fenster schließen.", error62.kind, true);
+      }
+      return done(true);
+    });
+  }
+});
+
+// src/qt-native-catalog.ts
+function check5(valid2) {
   if (!valid2) throw new QtNativeTransportError("Der gebundene Qt-Katalog ist unvollständig.", "native-contract");
 }
 var label, sectionStatus, navigation, commands, executeQtNativeCatalog;
@@ -35544,7 +38479,7 @@ var init_qt_native_catalog = __esm({
       if (!tree2 && (scope !== "commands" || args.includeStatus !== void 0) || args.aid !== void 0 || !type && !name2 || type && (tree2 ? type !== "TreeItem" : type !== "Button" && type !== "MenuItem") || typeof offset !== "number" || !Number.isInteger(offset) || offset < 0 || offset > 4096 || contains && !name2) {
         throw new QtNativeTransportError("Qt-Kataloge erwarten einen passenden Typ oder Namen ohne AutomationId.", "bad-args");
       }
-      const match = typeof name2 !== "string" || !name2 ? () => true : contains ? nativeWildcard("*" + name2 + "*") : (text5) => psEquals(text5, name2);
+      const match = typeof name2 !== "string" || !name2 ? () => true : contains ? nativeWildcard("*" + name2 + "*") : (text7) => psEquals(text7, name2);
       const { client, signal } = read;
       const { pid: pid7, hwnd: hwnd4, desktop } = client.binding;
       const context = await verifyQtCaseBinding(client, args, read.budget(), signal, read.profile);
@@ -35562,8 +38497,8 @@ var init_qt_native_catalog = __esm({
         String(result.code ?? "native-incomplete"),
         result.outcomeUnknown === true
       );
-      check3(result.controllerBound === true && result.mutationAttempted === false && result.outcomeUnknown !== true && result.catalogProtocol === 1 && result.complete === true && result.pid === pid7 && result.hwnd === hwnd4 && result.scope === scope && Array.isArray(result.items) && result.items.length === result.count);
-      check3(includeStatus ? result.statusProtocol === 1 : result.statusProtocol === void 0);
+      check5(result.controllerBound === true && result.mutationAttempted === false && result.outcomeUnknown !== true && result.catalogProtocol === 1 && result.complete === true && result.pid === pid7 && result.hwnd === hwnd4 && result.scope === scope && Array.isArray(result.items) && result.items.length === result.count);
+      check5(includeStatus ? result.statusProtocol === 1 : result.statusProtocol === void 0);
       const hits = [];
       const statusSummary = { withData: 0, branchOnly: 0, empty: 0, ready: 0, unready: 0, unmarked: 0, visited: 0, withNote: 0, withExplanation: 0 };
       let count = 0, bytes = 0, full = false;
@@ -35577,16 +38512,16 @@ var init_qt_native_catalog = __esm({
         const path3 = [];
         let selected = false;
         const parsed = external_exports.array(navigation).max(current2 ? 24 : 4096).safeParse(result.items);
-        check3(parsed.success);
-        const rows = parsed.data;
-        for (const { depth, ...row } of rows) {
+        check5(parsed.success);
+        const rows2 = parsed.data;
+        for (const { depth, ...row } of rows2) {
           const status = row.status;
-          check3(!!status === includeStatus && (!status?.hasData || status.hasDataInBranch));
-          check3(depth <= path3.length + 1 && !(row.selected && selected));
+          check5(!!status === includeStatus && (!status?.hasData || status.hasDataInBranch));
+          check5(depth <= path3.length + 1 && !(row.selected && selected));
           selected ||= row.selected;
           if (current2) {
-            check3(depth === path3.length + 1 && row.name && row.selected === (depth === rows.length));
-            if (row.selected) check3(typeof result.visible === "boolean");
+            check5(depth === path3.length + 1 && row.name && row.selected === (depth === rows2.length));
+            if (row.selected) check5(typeof result.visible === "boolean");
           }
           path3.length = depth - 1;
           path3.push(row.name);
@@ -35602,12 +38537,12 @@ var init_qt_native_catalog = __esm({
         }
       } else {
         for (const item3 of external_exports.array(commands).max(64).parse(result.items)) {
-          check3(!transmissionName(item3.name) && (item3.checkable || !item3.checked));
+          check5(!transmissionName(item3.name) && (item3.checkable || !item3.checked));
           if ((!type || type === item3.type) && match(item3.name)) add(item3);
         }
       }
       read.budget();
-      check3(!full || hits.length > 0);
+      check5(!full || hits.length > 0);
       return {
         ok: true,
         count: hits.length,
@@ -35626,34 +38561,34 @@ var init_qt_native_catalog = __esm({
 import { performance as performance13 } from "node:perf_hooks";
 function pageFields(own2, bounds, textMinX) {
   const texts = own2.filter((node2) => node2.type === "Text" && node2.name && node2.x >= textMinX && node2.x <= bounds.maxX);
-  return own2.filter((node2) => FIELD_TYPES.has(node2.type) && inContent(node2, bounds)).sort(byPosition).map((field2) => {
+  return own2.filter((node2) => FIELD_TYPES.has(node2.type) && inContent(node2, bounds)).sort(byPosition).map((field3) => {
     return {
-      label: qtNativeFieldCaption(field2, texts) || field2.name,
-      typ: field2.type,
-      wert: field2.type === "CheckBox" ? field2.checked : field2.type === "RadioButton" ? field2.selected : field2.val,
-      schreibgeschuetzt: field2.ro,
-      aid: field2.aid.split(".").at(-1) ?? field2.aid,
-      rid: field2.rid,
-      y: field2.y
+      label: qtNativeFieldCaption(field3, texts) || field3.name,
+      typ: field3.type,
+      wert: field3.type === "CheckBox" ? field3.checked : field3.type === "RadioButton" ? field3.selected : field3.val,
+      schreibgeschuetzt: field3.ro,
+      aid: field3.aid.split(".").at(-1) ?? field3.aid,
+      rid: field3.rid,
+      y: field3.y
     };
   });
 }
 function pageTable(own2) {
   const heads = own2.filter((node2) => node2.type === "Header" && node2.name && node2.w > 0).sort((a, b) => a.x - b.x);
   const cells = own2.filter((node2) => node2.type === "DataItem" && node2.w > 0).sort(byPosition);
-  const rows = [];
+  const rows2 = [];
   for (const cell of cells) {
-    const current2 = rows.at(-1);
-    if (!current2 || Math.abs(cell.y - current2.y) > 10) rows.push({ y: cell.y, zellen: [] });
-    rows.at(-1).zellen.push({ x: cell.x, text: cell.name, rid: cell.rid });
+    const current2 = rows2.at(-1);
+    if (!current2 || Math.abs(cell.y - current2.y) > 10) rows2.push({ y: cell.y, zellen: [] });
+    rows2.at(-1).zellen.push({ x: cell.x, text: cell.name, rid: cell.rid });
   }
-  const free = rows.filter((row) => !row.zellen.some((cell) => cell.text && cell.text !== "0,00" && cell.text !== "0"));
-  if (!heads.length && !rows.length) return null;
+  const free = rows2.filter((row) => !row.zellen.some((cell) => cell.text && cell.text !== "0,00" && cell.text !== "0"));
+  if (!heads.length && !rows2.length) return null;
   return {
     kopf: heads.map((head) => head.name),
     // The worker pipes each row's cell array through ForEach-Object, which unrolls it: 'zeilen' is one flat list of cell texts.
-    zeilen: rows.flatMap((row) => row.zellen.map((cell) => cell.text)),
-    sichtbareZeilen: rows.length,
+    zeilen: rows2.flatMap((row) => row.zellen.map((cell) => cell.text)),
+    sichtbareZeilen: rows2.length,
     ersteFreieZeile: free.length ? free[0].zellen.map((cell) => ({ x: cell.x, rid: cell.rid })) : null,
     hinweis: TABLE_HINT
   };
@@ -35715,8 +38650,8 @@ async function executeQtNativePage(client, args, timeoutMs, signal, profile, val
   const tabelle = pageTable(own2);
   const aktionen = pageActions(own2, bounds, snapshot2.windowRect.y);
   const prueferMeldungen = qtNativePageCheckerMessages(own2, bounds);
-  const leerePflichtfelder = felder.filter((field2) => field2.typ === "ComboBox" && !String(field2.wert ?? "").trim()).map((field2) => field2.label);
-  const hinweis = felder.length && felder.every((field2) => !String(field2.label ?? "").trim()) ? UNLABELLED_HINT : null;
+  const leerePflichtfelder = felder.filter((field3) => field3.typ === "ComboBox" && !String(field3.wert ?? "").trim()).map((field3) => field3.label);
+  const hinweis = felder.length && felder.every((field3) => !String(field3.label ?? "").trim()) ? UNLABELLED_HINT : null;
   const offeneFenster = inventory2.productWindowCount;
   return {
     hinweis,
@@ -35759,8 +38694,8 @@ var init_qt_native_page = __esm({
 
 // src/qt-native-ustva.ts
 async function executeQtNativeUstvaPage(client, args, timeoutMs, signal, profile, observe8) {
-  return executeQtNativePage(client, args, timeoutMs, signal, profile, (nodes, bounds, windows) => {
-    const columns = nodes.filter((node2) => node2.aid.endsWith(".centralWidget.SearchSplitter.TopLevelHSplitter.LibraryFrameSSE"));
+  return executeQtNativePage(client, args, timeoutMs, signal, profile, (nodes2, bounds, windows) => {
+    const columns = nodes2.filter((node2) => node2.aid.endsWith(".centralWidget.SearchSplitter.TopLevelHSplitter.LibraryFrameSSE"));
     const column = columns[0];
     if (columns.length !== 1 || !column || column.type !== "Group" || !column.on || column.w <= 0 || column.h <= 0 || column.x < bounds.maxX) {
       return {
@@ -35770,7 +38705,7 @@ async function executeQtNativeUstvaPage(client, args, timeoutMs, signal, profile
         error: "Der UStVA-Prueferbereich ist nicht sicher lesbar. Hilfespalte einblenden und erneut lesen."
       };
     }
-    observe8?.(nodes, windows);
+    observe8?.(nodes2, windows);
     return null;
   });
 }
@@ -35787,7 +38722,7 @@ var init_qt_native_ustva = __esm({
 });
 
 // src/qt-native-receipt-read.ts
-import { setTimeout as delay13 } from "node:timers/promises";
+import { setTimeout as delay23 } from "node:timers/promises";
 async function executeQtNativeReceiptManagerRead(client, args, timeoutMs, signal, profile) {
   const parsedPolicy = receiptPolicySchema.safeParse(profile?.pageObjectsCatalog.windows.receiptManager);
   if (!parsedPolicy.success) return fail5("invalid-catalog", "The active profile has no complete receipt-manager detail policy.");
@@ -35874,14 +38809,14 @@ async function executeQtNativeReceiptManagerRead(client, args, timeoutMs, signal
     let detail2 = before;
     let fields2 = receiptDetailFields(detail2.nodes);
     let editable = receiptEditableValues(detail2.nodes, policy3);
-    let identityMatches = editable.complete && detailIdentityMatches(editable.values, rowBefore, policy3) && listBefore.listFingerprint === expectedListFingerprint;
+    let identityMatches2 = editable.complete && detailIdentityMatches(editable.values, rowBefore, policy3) && listBefore.listFingerprint === expectedListFingerprint;
     let rowVisibilityAttempts = 0;
-    if (!identityMatches) {
+    if (!identityMatches2) {
       const targets = rowBefore.cells.filter((cell) => cell.rid === rowBefore.rowRid && cell.name);
       if (targets.length !== 1) return fail5("stale", `${targets.length} exact native receipt cells found; no action was dispatched.`);
-      const target2 = before.nodes.filter((node2) => node2.rid === targets[0].rid && node2.aid.endsWith(policy3.list.tableAutomationIdSuffix) && node2.name === targets[0].name && node2.type === "DataItem");
-      if (target2.length !== 1) return fail5("stale", `${target2.length} live exact native receipt cells found; no action was dispatched.`);
-      const opened = await action(target2[0], "activate-table-cell", "qt-table-cell-activate");
+      const target3 = before.nodes.filter((node2) => node2.rid === targets[0].rid && node2.aid.endsWith(policy3.list.tableAutomationIdSuffix) && node2.name === targets[0].name && node2.type === "DataItem");
+      if (target3.length !== 1) return fail5("stale", `${target3.length} live exact native receipt cells found; no action was dispatched.`);
+      const opened = await action(target3[0], "activate-table-cell", "qt-table-cell-activate");
       clickBinding = opened.binding;
       rowVisibilityAttempts = 1;
       if (opened.reply.result.ok !== true) {
@@ -35898,13 +38833,13 @@ async function executeQtNativeReceiptManagerRead(client, args, timeoutMs, signal
       }
       const openDeadline = Math.min(started + timeoutMs, performance.now() + waitMs);
       do {
-        await delay13(Math.min(100, Math.max(1, openDeadline - performance.now())));
+        await delay23(Math.min(100, Math.max(1, openDeadline - performance.now())));
         detail2 = await receiptDetailSnapshot(client, policy3, budget(), signal);
         nativeDurationMs += detail2.nativeDurationMs;
         fields2 = receiptDetailFields(detail2.nodes);
         editable = receiptEditableValues(detail2.nodes, policy3);
-        identityMatches = editable.complete && detailIdentityMatches(editable.values, rowBefore, policy3);
-        if (fields2.length && identityMatches && exactDetailClose(detail2.nodes, policy3).length === 1) break;
+        identityMatches2 = editable.complete && detailIdentityMatches(editable.values, rowBefore, policy3);
+        if (fields2.length && identityMatches2 && exactDetailClose(detail2.nodes, policy3).length === 1) break;
       } while (performance.now() < openDeadline && remaining() > 0);
     }
     const detailFingerprint = editable.complete ? detailBindingFingerprint(editable.values) : null;
@@ -35918,7 +38853,7 @@ async function executeQtNativeReceiptManagerRead(client, args, timeoutMs, signal
       if (closed.reply.result.ok === true) {
         const restoreDeadline = Math.min(started + timeoutMs, performance.now() + waitMs);
         do {
-          await delay13(Math.min(100, Math.max(1, restoreDeadline - performance.now())));
+          await delay23(Math.min(100, Math.max(1, restoreDeadline - performance.now())));
           restored = await receiptDetailSnapshot(client, policy3, budget(), signal);
           nativeDurationMs += restored.nativeDurationMs;
           const candidate = receiptList(restored.nodes, policy3, restored.tableProof);
@@ -35951,7 +38886,7 @@ async function executeQtNativeReceiptManagerRead(client, args, timeoutMs, signal
     const layoutRestored = Boolean(listAfter && sameReceiptListLayout(listBefore, listAfter));
     const dialogFreeAfter = Boolean(restored && restored.windowEnabled && !restored.modalBlocked && detailClosed);
     const dirtyStateUnchanged = dirtyAfter.dirty === dirtyBefore.dirty;
-    const verified = Boolean(fields2.length && detailFingerprint && editable.complete && identityMatches && semanticListUnchanged && windowSetUnchanged && dialogFreeAfter && dirtyStateUnchanged && closeBinding);
+    const verified = Boolean(fields2.length && detailFingerprint && editable.complete && identityMatches2 && semanticListUnchanged && windowSetUnchanged && dialogFreeAfter && dirtyStateUnchanged && closeBinding);
     const common2 = {
       backend: "qt",
       pid: client.binding.pid,
@@ -35970,7 +38905,7 @@ async function executeQtNativeReceiptManagerRead(client, args, timeoutMs, signal
       rowAfter: exactRowsAfter.length === 1 ? exactRowsAfter[0] : null,
       targetSemanticRebound: semanticRowsAfter.length === 1,
       semanticRowAfter: semanticRowsAfter.length === 1 ? semanticRowsAfter[0] : null,
-      detailIdentityMatchesTarget: identityMatches,
+      detailIdentityMatchesTarget: identityMatches2,
       dialogFreeAfter,
       windowSetFingerprintBefore: windowSetBefore.fingerprint,
       windowSetFingerprintAfter: windowSetAfter.fingerprint,
@@ -35992,7 +38927,7 @@ async function executeQtNativeReceiptManagerRead(client, args, timeoutMs, signal
       ...!layoutRestored ? ["list-layout-drift"] : [],
       ...!detailClosed ? ["detail-not-closed"] : [],
       ...!fields2.length ? ["detail-fields-missing"] : [],
-      ...!identityMatches ? ["detail-identity-mismatch"] : [],
+      ...!identityMatches2 ? ["detail-identity-mismatch"] : [],
       ...!semanticListUnchanged ? ["semantic-list-drift"] : [],
       ...!windowSetUnchanged ? ["window-set-drift"] : [],
       ...!dialogFreeAfter ? ["blocking-dialog"] : [],
@@ -36045,28 +38980,28 @@ var init_qt_native_receipt_read = __esm({
 
 // src/qt-native-receipt-update-values.ts
 function amountCents(value) {
-  let text5 = String(value);
-  if (/^-?\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?$/u.test(text5)) text5 = text5.replaceAll(".", "");
-  const match = /^(-?)(\d+)(?:[.,](\d{1,2}))?$/u.exec(text5);
+  let text7 = String(value);
+  if (/^-?\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?$/u.test(text7)) text7 = text7.replaceAll(".", "");
+  const match = /^(-?)(\d+)(?:[.,](\d{1,2}))?$/u.exec(text7);
   if (!match) return null;
   const magnitude = BigInt(match[2]) * 100n + BigInt((match[3] ?? "").padEnd(2, "0") || "0");
   return match[1] ? -magnitude : magnitude;
 }
-function equalValue(field2, actual, expected) {
+function equalValue(field3, actual, expected) {
   if (actual === expected) return true;
-  if (field2 === "amount") {
+  if (field3 === "amount") {
     const left = amountCents(actual), right = amountCents(expected);
     return left !== null && right !== null && left === right;
   }
   return actual === expected;
 }
-function rawValue(field2, value) {
-  if (field2 === "date") {
+function rawValue(field3, value) {
+  if (field3 === "date") {
     if (!/^\d{4}-\d{2}-\d{2}$/u.test(String(value))) return String(value);
     const [year, month, day] = String(value).split("-");
     return `${day}.${month}.${year}`;
   }
-  if (field2 === "amount") {
+  if (field3 === "amount") {
     if (value === "") return "";
     const cents2 = amountCents(value);
     if (cents2 === null) throw new ReceiptUpdateError("Receipt amount is not an exact decimal.", "bad-args");
@@ -36092,21 +39027,21 @@ var init_qt_native_receipt_update_values = __esm({
 });
 
 // src/qt-native-receipt-update.ts
-import { setTimeout as delay14 } from "node:timers/promises";
-function readableFieldNode(detail2, policy3, field2) {
-  const node2 = receiptReadableFieldNode(detail2.nodes, policy3.controls.editableFields[field2]);
-  if (!node2) throw new ReceiptUpdateError(`The exact readable receipt field '${field2}' is not unique.`, "stale");
+import { setTimeout as delay24 } from "node:timers/promises";
+function readableFieldNode(detail2, policy3, field3) {
+  const node2 = receiptReadableFieldNode(detail2.nodes, policy3.controls.editableFields[field3]);
+  if (!node2) throw new ReceiptUpdateError(`The exact readable receipt field '${field3}' is not unique.`, "stale");
   return node2;
 }
-function fieldNode(detail2, policy3, field2) {
-  const node2 = readableFieldNode(detail2, policy3, field2);
-  if (field2 !== "net" && node2.ro !== false) throw new ReceiptUpdateError(`The exact receipt field '${field2}' is not writable.`, "stale");
+function fieldNode(detail2, policy3, field3) {
+  const node2 = readableFieldNode(detail2, policy3, field3);
+  if (field3 !== "net" && node2.ro !== false) throw new ReceiptUpdateError(`The exact receipt field '${field3}' is not writable.`, "stale");
   return node2;
 }
 function rawReceiptValues(detail2, policy3, selectedFields) {
-  return Object.fromEntries(selectedFields.map((field2) => {
-    const node2 = readableFieldNode(detail2, policy3, field2);
-    return [field2, field2 === "net" ? node2.checked : node2.val];
+  return Object.fromEntries(selectedFields.map((field3) => {
+    const node2 = readableFieldNode(detail2, policy3, field3);
+    return [field3, field3 === "net" ? node2.checked : node2.val];
   }));
 }
 function reboundRow(list, values3, policy3) {
@@ -36144,10 +39079,10 @@ async function executeQtNativeReceiptManagerUpdate(client, input2, timeoutMs, si
   const parsedPolicy = receiptPolicySchema.safeParse(profile?.pageObjectsCatalog.windows.receiptManager);
   if (!parsedPolicy.success) return fail5("invalid-catalog", "The active profile has no complete receipt-manager edit policy.");
   const policy3 = parsedPolicy.data, waitMs = args.waitMs ?? 3500;
-  const requestedFields = fields.filter((field2) => args.values[field2] !== void 0);
-  const requestedValues = Object.fromEntries(requestedFields.map((field2) => [
-    field2,
-    field2 === "net" ? args.values[field2] : field2 === "vatRate" ? `${args.values[field2]} %` : rawValue(field2, args.values[field2])
+  const requestedFields = fields.filter((field3) => args.values[field3] !== void 0);
+  const requestedValues = Object.fromEntries(requestedFields.map((field3) => [
+    field3,
+    field3 === "net" ? args.values[field3] : field3 === "vatRate" ? `${args.values[field3]} %` : rawValue(field3, args.values[field3])
   ]));
   const started = performance.now();
   let mutationStarted = false, persistentMutationStarted = false, nativeDurationMs = 0;
@@ -36206,12 +39141,12 @@ async function executeQtNativeReceiptManagerUpdate(client, input2, timeoutMs, si
     );
     return lastActionBinding;
   };
-  const editField = async (detail2, field2, requested) => {
-    const node2 = fieldNode(detail2, policy3, field2);
+  const editField = async (detail2, field3, requested) => {
+    const node2 = fieldNode(detail2, policy3, field3);
     return action(
       node2,
-      field2 === "net" ? "toggle-check-box" : field2 === "vatRate" ? "select-combo-value" : "replace-edit-text",
-      field2 === "net" ? { expectedChecked: node2.checked, checked: requested } : { expectedValue: node2.val, value: rawValue(field2, requested) }
+      field3 === "net" ? "toggle-check-box" : field3 === "vatRate" ? "select-combo-value" : "replace-edit-text",
+      field3 === "net" ? { expectedChecked: node2.checked, checked: requested } : { expectedValue: node2.val, value: rawValue(field3, requested) }
     );
   };
   const readValues = (detail2) => {
@@ -36223,7 +39158,7 @@ async function executeQtNativeReceiptManagerUpdate(client, input2, timeoutMs, si
     const deadline = Math.min(started + timeoutMs, performance.now() + waitMs);
     let detail2 = await detailRead();
     while (!predicate(detail2) && performance.now() < deadline) {
-      await delay14(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal });
+      await delay24(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal });
       detail2 = await detailRead();
     }
     return detail2;
@@ -36238,7 +39173,7 @@ async function executeQtNativeReceiptManagerUpdate(client, input2, timeoutMs, si
     do {
       restored = await detailRead();
       if (exactDetailClose(restored.nodes, policy3).length === 0) return restored;
-      await delay14(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal });
+      await delay24(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal });
     } while (performance.now() < deadline);
     throw new ReceiptUpdateError("Receipt detail did not close within its bound.");
   };
@@ -36250,9 +39185,9 @@ async function executeQtNativeReceiptManagerUpdate(client, input2, timeoutMs, si
   if ("error" in listBefore) return listBefore.error;
   if (!listBefore.rowsComplete) return fail5("native-incomplete", "Receipt update requires the complete counted receipt list.");
   if (listBefore.listFingerprint !== args.expectedListFingerprint.toUpperCase()) return fail5("stale", "Receipt list fingerprint changed; no action dispatched.");
-  const rows = listBefore.rows.filter((row) => row.rowRid === args.rowRid && row.rowFingerprint === args.rowFingerprint.toUpperCase());
-  if (rows.length !== 1) return fail5("stale", "The exact bound receipt row changed; no action dispatched.");
-  const rowBefore = rows[0];
+  const rows2 = listBefore.rows.filter((row) => row.rowRid === args.rowRid && row.rowFingerprint === args.rowFingerprint.toUpperCase());
+  if (rows2.length !== 1) return fail5("stale", "The exact bound receipt row changed; no action dispatched.");
+  const rowBefore = rows2[0];
   const dirtyBefore = await receiptDirtyState(client, args.hwnd, policy3.title, budget(), signal);
   if (dirtyBefore.error) return dirtyBefore.error;
   nativeDurationMs += dirtyBefore.durationMs;
@@ -36312,9 +39247,9 @@ async function executeQtNativeReceiptManagerUpdate(client, input2, timeoutMs, si
       verified: false
     };
     if (!detailIdentityMatches(initialValues.values, rowBefore, policy3)) {
-      const target2 = detail2.nodes.filter((node2) => node2.rid === rowBefore.rowRid && node2.type === "DataItem" && node2.aid.endsWith(policy3.list.tableAutomationIdSuffix) && node2.name === rowBefore.primaryText);
-      if (target2.length !== 1) return fail5("stale", "The exact receipt cell is not visible and unique; no action dispatched.");
-      selectionBinding = await action(target2[0], "activate-table-cell");
+      const target3 = detail2.nodes.filter((node2) => node2.rid === rowBefore.rowRid && node2.type === "DataItem" && node2.aid.endsWith(policy3.list.tableAutomationIdSuffix) && node2.name === rowBefore.primaryText);
+      if (target3.length !== 1) return fail5("stale", "The exact receipt cell is not visible and unique; no action dispatched.");
+      selectionBinding = await action(target3[0], "activate-table-cell");
       detail2 = await waitDetail((candidate) => detailIdentityMatches(receiptEditableValues(candidate.nodes, policy3).values, rowBefore, policy3) && exactDetailClose(candidate.nodes, policy3).length === 1);
     }
     valuesBefore = readValues(detail2);
@@ -36335,28 +39270,28 @@ async function executeQtNativeReceiptManagerUpdate(client, input2, timeoutMs, si
       };
     }
     let working = { ...valuesBefore };
-    for (const field2 of requestedFields) {
-      const requested = args.values[field2];
+    for (const field3 of requestedFields) {
+      const requested = args.values[field3];
       detail2 = await detailRead();
       const liveValues = readValues(detail2);
       if (!fields.every((name2) => equalValue(name2, liveValues[name2], working[name2])))
         throw new ReceiptUpdateError("Receipt values changed outside this transaction; no further edit dispatched.", "stale", true);
-      if (equalValue(field2, liveValues[field2], requested)) continue;
-      const edit = { field: field2, before: liveValues[field2], requested, verified: false };
+      if (equalValue(field3, liveValues[field3], requested)) continue;
+      const edit = { field: field3, before: liveValues[field3], requested, verified: false };
       edits.push(edit);
-      await editField(detail2, field2, requested);
-      detail2 = await waitDetail((candidate) => equalValue(field2, receiptEditableValues(candidate.nodes, policy3).values?.[field2], requested));
+      await editField(detail2, field3, requested);
+      detail2 = await waitDetail((candidate) => equalValue(field3, receiptEditableValues(candidate.nodes, policy3).values?.[field3], requested));
       const updated = readValues(detail2);
-      if (!equalValue(field2, updated[field2], requested)) throw new ReceiptUpdateError(`Receipt field '${field2}' did not commit the requested value.`);
-      if (!fields.filter((name2) => name2 !== field2).every((name2) => equalValue(name2, updated[name2], working[name2])))
-        throw new ReceiptUpdateError(`Other receipt fields changed during '${field2}'; no further edit dispatched.`, "stale", true);
+      if (!equalValue(field3, updated[field3], requested)) throw new ReceiptUpdateError(`Receipt field '${field3}' did not commit the requested value.`);
+      if (!fields.filter((name2) => name2 !== field3).every((name2) => equalValue(name2, updated[name2], working[name2])))
+        throw new ReceiptUpdateError(`Other receipt fields changed during '${field3}'; no further edit dispatched.`, "stale", true);
       edit.verified = true;
       working = updated;
     }
     detail2 = await detailRead();
     valuesAfter = readValues(detail2);
     rawAfter = rawReceiptValues(detail2, policy3, requestedFields);
-    const requestedMatch = fields.every((field2) => equalValue(field2, valuesAfter[field2], args.values[field2] ?? valuesBefore[field2]));
+    const requestedMatch = fields.every((field3) => equalValue(field3, valuesAfter[field3], args.values[field3] ?? valuesBefore[field3]));
     if (!requestedMatch) throw new ReceiptUpdateError("Final receipt detail readback differs from the requested transaction.", "postcondition-failed", true);
     let restored = await closeDetail(detail2);
     let listAfter = receiptList(restored.nodes, policy3, restored.tableProof);
@@ -36366,7 +39301,7 @@ async function executeQtNativeReceiptManagerUpdate(client, input2, timeoutMs, si
       return list.rowsComplete && list.count === listBefore.count && sameReceiptListLayout(listBefore, list) && identity6.identityProjectionComplete && identity6.row !== null && otherRowsEqual(listBefore, rowBefore, list, identity6.row);
     };
     while (("error" in listAfter || !listReady(listAfter) || receiptDetailFields(restored.nodes).length > 0) && performance.now() < deadline) {
-      await delay14(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal });
+      await delay24(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal });
       restored = await detailRead();
       listAfter = receiptList(restored.nodes, policy3, restored.tableProof);
     }
@@ -36450,7 +39385,7 @@ async function executeQtNativeReceiptManagerUpdate(client, input2, timeoutMs, si
         const detail2 = await detailRead();
         valuesAfter = readValues(detail2);
         rawAfter = rawReceiptValues(detail2, policy3, requestedFields);
-        rollback.complete &&= fields.every((field2) => equalValue(field2, valuesAfter[field2], valuesBefore[field2]));
+        rollback.complete &&= fields.every((field3) => equalValue(field3, valuesAfter[field3], valuesBefore[field3]));
       } catch (rollbackError) {
         rollback.complete = false;
         uncertain3 ||= unknownOutcome(rollbackError);
@@ -36497,7 +39432,7 @@ var init_qt_native_receipt_update = __esm({
 });
 
 // src/qt-native-receipt-link.ts
-import { setTimeout as delay15 } from "node:timers/promises";
+import { setTimeout as delay25 } from "node:timers/promises";
 async function executeQtNativeReceiptManagerLink(client, input2, timeoutMs, signal, profile) {
   const parsed = SSE_API_RECEIPT_MANAGER_LINK_SCHEMA.safeParse(input2);
   if (!parsed.success) return fail5("bad-args", parsed.error.message);
@@ -36643,7 +39578,7 @@ async function executeQtNativeReceiptManagerLink(client, input2, timeoutMs, sign
       }
       if (value !== null) return value;
       if (performance.now() >= deadline) break;
-      await delay15(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal });
+      await delay25(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal });
     } while (performance.now() < deadline);
     throw new ReceiptLinkError(message, "postcondition-failed", unknownOnFailure);
   };
@@ -36673,8 +39608,8 @@ async function executeQtNativeReceiptManagerLink(client, input2, timeoutMs, sign
       const state = receiptState(snapshot2.nodes, snapshot2.hwnd, policy3);
       return !state.error && state.state === "start" ? snapshot2 : null;
     }, "The receipt link manager did not reach its catalogue start state.");
-    const target2 = exactLinkControl(start.nodes, link2.startTargetAutomationIdSuffix);
-    if (target2.name !== `Belege mit "${args.expectedLinkTarget}" verknüpfen`)
+    const target3 = exactLinkControl(start.nodes, link2.startTargetAutomationIdSuffix);
+    if (target3.name !== `Belege mit "${args.expectedLinkTarget}" verknüpfen`)
       throw new ReceiptLinkError("The exact receipt link start target differs from the acknowledged target.", "stale");
     const show = policy3.actions.showAllReceipts;
     const shown = await press(start, exactLinkControl(start.nodes, show.automationIdSuffix, show.expectedName), policy3.title);
@@ -36909,7 +39844,7 @@ var init_qt_native_receipt_link = __esm({
 });
 
 // src/qt-native-receipt-action.ts
-import { setTimeout as delay16 } from "node:timers/promises";
+import { setTimeout as delay26 } from "node:timers/promises";
 async function executeQtNativeReceiptManagerAction(client, args, timeoutMs, signal, profile) {
   const parsedPolicy = receiptPolicySchema.safeParse(profile?.pageObjectsCatalog.windows.receiptManager);
   if (!parsedPolicy.success) return fail5("invalid-catalog", "The active profile has no complete receipt-manager action policy.");
@@ -36956,8 +39891,8 @@ async function executeQtNativeReceiptManagerAction(client, args, timeoutMs, sign
   if (dirtyBefore.error) return dirtyBefore.error;
   const windowSetBefore = await receiptWindowSet(client, budget(), signal);
   if (windowSetBefore.error) return windowSetBefore.error;
-  const target2 = targets[0];
-  const clickBinding = { method: "qt-accessibility-press", rid: target2.rid, aid: target2.aid, name: target2.name };
+  const target3 = targets[0];
+  const clickBinding = { method: "qt-accessibility-press", rid: target3.rid, aid: target3.aid, name: target3.name };
   let actionReply;
   let after;
   let stateAfter;
@@ -36965,8 +39900,8 @@ async function executeQtNativeReceiptManagerAction(client, args, timeoutMs, sign
     try {
       actionReply = await client.requestAcknowledged("accessibility_action", {
         toolTitle: parsedPolicy.data.title,
-        rid: target2.rid,
-        aid: target2.aid,
+        rid: target3.rid,
+        aid: target3.aid,
         ...action.expectedName ? { expectedName: action.expectedName } : {},
         action: "press"
       }, budget(), signal);
@@ -37004,7 +39939,7 @@ async function executeQtNativeReceiptManagerAction(client, args, timeoutMs, sign
           true
         );
       }
-      await delay16(Math.min(100, Math.max(1, postconditionDeadline - performance.now())));
+      await delay26(Math.min(100, Math.max(1, postconditionDeadline - performance.now())));
       after = await receiptToolSnapshot(client, parsedPolicy.data, budget(), signal, false);
       stateAfter = receiptState(after.nodes, after.hwnd, parsedPolicy.data);
       if (!stateAfter.error && stateAfter.state === action.toState) break;
@@ -37034,8 +39969,8 @@ async function executeQtNativeReceiptManagerAction(client, args, timeoutMs, sign
       actionId,
       pid: client.binding.pid,
       hwnd: before.hwnd,
-      controlAutomationId: target2.aid,
-      controlName: target2.name,
+      controlAutomationId: target3.aid,
+      controlName: target3.name,
       stateBefore: stateBefore.state,
       stateAfter: stateAfter && !stateAfter.error ? stateAfter.state : null,
       stateFingerprintBefore: stateBefore.fingerprint,
@@ -37076,8 +40011,8 @@ async function executeQtNativeReceiptManagerAction(client, args, timeoutMs, sign
       actionId,
       pid: client.binding.pid,
       hwnd: before.hwnd,
-      controlAutomationId: target2.aid,
-      controlName: target2.name,
+      controlAutomationId: target3.aid,
+      controlName: target3.name,
       stateBefore: stateBefore.state,
       stateAfter: stateAfter && !stateAfter.error ? stateAfter.state : null,
       stateFingerprintBefore: stateBefore.fingerprint,
@@ -37096,164 +40031,6 @@ var init_qt_native_receipt_action = __esm({
     "use strict";
     init_qt_native_client();
     init_qt_native_receipts();
-  }
-});
-
-// src/qt-native-extra-result.ts
-import { setTimeout as delay17 } from "node:timers/promises";
-function modelRows(snapshot2) {
-  const table3 = findContainerNode(snapshot2.nodes, TABLE2, "Table");
-  const proof2 = snapshot2.tableProof;
-  if (!table3 || !proof2?.complete || !proof2.rowCount) return void 0;
-  if (proof2.tableRid !== table3.rid || proof2.tableAid !== table3.aid || proof2.hiddenRows.length || proof2.columnCount - proof2.hiddenColumns.length !== 4) {
-    throw new QtNativeTransportError("Die Werte-Info entspricht nicht dem gebundenen Tabellenmodell.", "native-incomplete");
-  }
-  const positions = /* @__PURE__ */ new Map();
-  for (const row of proof2.rows) {
-    row.rids.forEach((rid5, column) => positions.set(rid5, { row: row.row, column }));
-  }
-  const visible = /* @__PURE__ */ new Map();
-  const cells = containerDescendants(snapshot2.nodes, TABLE2, "DataItem", "Table");
-  for (const cell of cells) {
-    if (cell.w <= 0 || cell.h <= 0) continue;
-    const pos = positions.get(cell.rid);
-    if (!pos || proof2.hiddenColumns.includes(pos.column) || proof2.rows[pos.row].names[pos.column] !== cell.name) {
-      throw new QtNativeTransportError("Eine sichtbare Zelle widerspricht dem Werte-Info-Modell.", "native-incomplete");
-    }
-    const columns = visible.get(pos.row) ?? [];
-    columns.push(pos.column);
-    visible.set(pos.row, columns);
-  }
-  const order = [...visible.values()].find((columns) => columns.length === 4);
-  if (!order) return void 0;
-  for (const columns of visible.values()) {
-    if (columns.some((column, i) => i > 0 && order.indexOf(column) <= order.indexOf(columns[i - 1]))) {
-      throw new QtNativeTransportError("Die Spaltenfolge der Werte-Info ist nicht eindeutig.", "native-incomplete");
-    }
-  }
-  return proof2.rows.map((row) => order.map((column) => row.names[column]));
-}
-function resultDetailsFromGrid(snapshot2) {
-  const rows = modelRows(snapshot2);
-  const result = resultDetailsFromNodes(snapshot2.nodes, snapshot2.stats, true, rows);
-  if (!rows) {
-    result.vollstaendig = false;
-    result.vertikalUnvollstaendig = (snapshot2.tableProof?.rowCount ?? 0) > result.anzahl;
-  }
-  return result;
-}
-async function currentWindow(read) {
-  const { owned } = await read.windows();
-  const windows = owned.filter((window2) => psEquals(window2.title, WERTE_INFO_TITLE));
-  if (windows.length > 1) throw new QtNativeTransportError("Die Werte-Info ist nicht eindeutig.", "ambiguous");
-  const window = windows[0];
-  if (window && (window.minimized || window.hung || window.title !== WERTE_INFO_TITLE)) {
-    throw new QtNativeTransportError("Die Werte-Info ist nicht erreichbar.", "window-obstructed");
-  }
-  return window;
-}
-async function openResultWindow(read, snapshot2) {
-  const targets = snapshot2.nodes.filter((node2) => node2.type === "Button" && node2.aid.endsWith(".hoverBtnMehrDetails"));
-  const button = targets[0];
-  if (targets.length !== 1 || !button?.on || !button.w || !button.h || transmissionName(button.name)) {
-    throw new QtNativeTransportError("Der Mehr-Details-Schalter der Ergebnisanzeige ist nicht eindeutig erreichbar.", "precondition-failed");
-  }
-  const result = await read.change("accessibility_action", {
-    expectedRootHwnd: snapshot2.hwnd,
-    action: "press",
-    rid: button.rid,
-    aid: button.aid,
-    expectedName: button.name
-  });
-  if (result.rid !== button.rid || result.aid !== button.aid || result.action !== "press" || result.name !== button.name) {
-    throw new QtNativeTransportError("Die Quittung bezeichnet einen anderen Mehr-Details-Schalter.", "native-contract");
-  }
-}
-var VALUE_TABLE_SUFFIX, TABLE2, catalogEntry, executeQtNativeResultDetails;
-var init_qt_native_extra_result = __esm({
-  "src/qt-native-extra-result.ts"() {
-    "use strict";
-    init_zod();
-    init_qt_native_client();
-    init_qt_native_extra_common();
-    init_qt_native_projections();
-    VALUE_TABLE_SUFFIX = "obj_Wertetabelle";
-    TABLE2 = VALUE_TABLE_SUFFIX;
-    catalogEntry = external_exports.object({ title: external_exports.literal(WERTE_INFO_TITLE), role: external_exports.literal("nonmodal-result-window") });
-    executeQtNativeResultDetails = pageReader(async (read, args) => {
-      if (!catalogEntry.safeParse(read.profile.pageObjectsCatalog.windows.resultComparison).success) {
-        throw new QtNativeTransportError("Das Fenster der Werte-Info fehlt im Produktprofil.", "invalid-catalog");
-      }
-      let window = await currentWindow(read);
-      const geoeffnet = !window;
-      if (!window && args.openIfNeeded === false) {
-        throw new QtNativeTransportError(
-          "Werte-Info ist nicht offen. openIfNeeded=true verwenden oder rechts unten Mehr Details aufklappen.",
-          "precondition-failed"
-        );
-      }
-      const before = await read.snapshot();
-      const dirty = dirtyState(before.nodes);
-      if (!window) {
-        if (dirty === null) throw new QtNativeTransportError("Speicherstatus ist vor dem Öffnen nicht nachgewiesen.", "precondition-failed");
-        await openResultWindow(read, before);
-      }
-      const deadline = performance.now() + Math.min(read.budget(), 8e3);
-      let snapshot2;
-      let details;
-      do {
-        if (!window) window = await currentWindow(read);
-        if (window) {
-          snapshot2 = await read.snapshot(window.title, TABLE2);
-          if (snapshot2.hwnd !== window.hwnd) throw new QtNativeTransportError("Die Werte-Info hat das Fenster gewechselt.", "stale-window");
-          details = resultDetailsFromGrid(snapshot2);
-          if (!geoeffnet || details.vollstaendig || details.vergleichsInvariantFehler.length) break;
-        }
-        await delay17(Math.min(50, read.budget()), void 0, { signal: read.signal });
-      } while (performance.now() < deadline);
-      if (!window || !snapshot2 || !details || geoeffnet && !details.verfuegbar) {
-        throw new QtNativeTransportError("Die Werte-Info wurde nicht mit einer gebundenen Vergleichstabelle geöffnet.", "postcondition-failed");
-      }
-      if (geoeffnet && dirtyState((await read.snapshot()).nodes) !== dirty) {
-        throw new QtNativeTransportError("Der Speicherstatus hat sich beim Öffnen verändert.", "postcondition-failed");
-      }
-      const {
-        uiaKopfzeilen,
-        zeilen,
-        anzahl,
-        vollstaendig,
-        fingerprint,
-        unvollstaendigeZeilen,
-        nichtPositionierteZellenAnzahl,
-        kopfVollstaendig,
-        vergleichsInvariantGeprueft,
-        vergleichsInvariantFehler,
-        vertikalUnvollstaendig
-      } = details;
-      return {
-        ok: true,
-        geoeffnet,
-        fenster: { hwnd: window.hwnd, title: window.title, w: snapshot2.windowRect.w, h: snapshot2.windowRect.h },
-        spalten: {
-          beobachteterWert: "Beobachteter Wert",
-          aktuell: "Aktuell",
-          festgehalten: "Festgehaltener Vergleichswert",
-          differenz: "Differenz",
-          uiaKopfzeilen
-        },
-        zeilen,
-        anzahl,
-        vollstaendig,
-        fingerprint,
-        unvollstaendigeZeilen,
-        nichtPositionierteZellenAnzahl,
-        kopfVollstaendig,
-        vergleichsInvariantGeprueft,
-        vergleichsInvariantFehler,
-        vertikalUnvollstaendig,
-        hinweis: "Festgehalten ist der Vergleichsstand der Was-waere-wenn-Ansicht; Differenz zeigt Aktuell minus Vergleichsstand."
-      };
-    });
   }
 });
 
@@ -37365,7 +40142,7 @@ async function executeQtNativeUiState(client, args, timeoutMs, signal, profile) 
     windowKinds: fenster.filter((window) => window.art !== "system-overlay" && window.art !== "shadow").map((window) => window.art).sort(),
     pruefer,
     baumfehler,
-    leerePflicht: [...leerePflicht].sort(byRequiredField).map((field2) => field2.aid),
+    leerePflicht: [...leerePflicht].sort(byRequiredField).map((field3) => field3.aid),
     checker: {
       aktiv: checker2.aktiv,
       fragen: checker2.fragenWarnungenAngekuendigt,
@@ -37433,9 +40210,9 @@ function projectSection(entries) {
   const verweise = entries.filter((entry2) => psEquals(entry2.typ, "Hyperlink")).map((entry2) => entry2.text);
   return { text: zeilen.join(" "), zeilen, verweise };
 }
-function qtNativeHelpProjection(nodes, windowRect) {
-  const bounds = contentBounds([...nodes], windowRect);
-  const rechts = nodes.filter((node2) => node2.x > bounds.maxX && node2.name).sort(byPosition);
+function qtNativeHelpProjection(nodes2, windowRect) {
+  const bounds = contentBounds([...nodes2], windowRect);
+  const rechts = nodes2.filter((node2) => node2.x > bounds.maxX && node2.name).sort(byPosition);
   const abschnitte = new OrderedSections();
   let aktuell = "Allgemein";
   for (const node2 of rechts) {
@@ -37449,7 +40226,7 @@ function qtNativeHelpProjection(nodes, windowRect) {
   }
   const ausgabe = {};
   for (const [key, entries] of abschnitte.sections()) ausgabe[key] = projectSection(entries);
-  const ueberschrift = nodes.filter((node2) => psEquals(node2.type, "Text") && node2.x >= bounds.minX && node2.x <= bounds.maxX).sort((a, b) => a.y - b.y)[0];
+  const ueberschrift = nodes2.filter((node2) => psEquals(node2.type, "Text") && node2.x >= bounds.minX && node2.x <= bounds.maxX).sort((a, b) => a.y - b.y)[0];
   return { seite: ueberschrift ? ueberschrift.name : null, abschnitte: ausgabe };
 }
 async function executeQtNativeHelp(client, args, timeoutMs, signal, profile) {
@@ -37536,9 +40313,9 @@ function qtNativeTableRowDetails(rowIndex, cells) {
     semanticReadErrors: errors
   };
 }
-function qtNativeTableProjection(nodes) {
+function qtNativeTableProjection(nodes2) {
   const headers2 = [];
-  for (const header of nodes.filter((node2) => psEquals(node2.type, "Header") && node2.name && node2.w > 0).sort((a, b) => a.x - b.x)) {
+  for (const header of nodes2.filter((node2) => psEquals(node2.type, "Header") && node2.name && node2.w > 0).sort((a, b) => a.x - b.x)) {
     if (!headers2.length || Math.abs(header.x - headers2[headers2.length - 1].x) > HEADER_MERGE_PX) headers2.push(header);
   }
   const columnOf = (x) => {
@@ -37552,16 +40329,16 @@ function qtNativeTableProjection(nodes) {
     });
     return best;
   };
-  const cells = nodes.filter((node2) => psEquals(node2.type, "DataItem") && node2.w > 0).sort(byPosition);
-  const rows = [];
+  const cells = nodes2.filter((node2) => psEquals(node2.type, "DataItem") && node2.w > 0).sort(byPosition);
+  const rows2 = [];
   const rowDetails = [];
   let current2 = null;
   let semantics = [];
   let anchorY = -9999;
   const close2 = () => {
     if (current2 === null) return;
-    rowDetails.push(qtNativeTableRowDetails(rows.length, semantics));
-    rows.push(current2);
+    rowDetails.push(qtNativeTableRowDetails(rows2.length, semantics));
+    rows2.push(current2);
   };
   for (const cell of cells) {
     if (current2 === null || Math.abs(cell.y - anchorY) > ROW_BAND_PX) {
@@ -37584,8 +40361,8 @@ function qtNativeTableProjection(nodes) {
   return {
     headers: headers2.map((header) => header.name),
     // The worker casts every slot with [string]: an unobserved cell is '' here while typedValues keeps null.
-    rows: rows.map((row) => row.map((value) => value === null ? "" : value)),
-    rowCount: rows.length,
+    rows: rows2.map((row) => row.map((value) => value === null ? "" : value)),
+    rowCount: rows2.length,
     rowDetails
   };
 }
@@ -37699,6 +40476,108 @@ var init_qt_native_checker = __esm({
   }
 });
 
+// src/qt-native-case-goto.ts
+import { setTimeout as delay27 } from "node:timers/promises";
+async function validationWarnings(read) {
+  const inventory2 = await readProcessWindowInventory(read.client, read.budget(), read.signal);
+  read.nativeDurationMs += inventory2.durationMs;
+  return inventory2.windows.filter((window) => window.pid === read.client.binding.pid && window.title.startsWith("Die Prüfung hat ergeben")).map(({ hwnd: hwnd4, pid: pid7, title }) => ({ hwnd: hwnd4, pid: pid7, title }));
+}
+var SETTLE_MS2, visible, executeQtNativeCaseGoto;
+var init_qt_native_case_goto = __esm({
+  "src/qt-native-case-goto.ts"() {
+    "use strict";
+    init_case_model_projection();
+    init_qt_native_client();
+    init_qt_native_case_model();
+    init_qt_native_extra_common();
+    init_qt_native_pages();
+    init_qt_native_projections();
+    SETTLE_MS2 = 4e3;
+    visible = (text7) => text7.replace(/\s+/gu, " ").trim();
+    executeQtNativeCaseGoto = pageReader(async (read, args) => {
+      const { casePath, hwnd: hwnd4, ...other } = args;
+      if (!isCasePagePath(casePath) || Object.values(other).some((value) => value !== void 0)) {
+        throw new QtNativeTransportError("goto mit casePath erwartet genau einen Seitenpfad des Fallmodells.", "bad-args");
+      }
+      if (!read.client.extensionsAvailable.caseGoto) {
+        throw new QtNativeTransportError("Die geladene Qt-Brücke öffnet keine Seiten über das Fallmodell.", "native-unsupported");
+      }
+      const before = await readCaseModel(read, { hwnd: hwnd4 }, []);
+      const page2 = before.outline.pages.find((entry2) => entry2.path === casePath);
+      if (!page2) throw new QtNativeTransportError("Die Seite '" + casePath + "' ist im geöffneten Fall nicht verfügbar.", "not-found");
+      if (caseBranchLocked(page2.navigationPath)) {
+        throw new QtNativeTransportError("Die Seite '" + casePath + "' gehört zu einem Übermittlungsbereich und bleibt gesperrt.", "blocked");
+      }
+      if (page2.content === "none") throw new QtNativeTransportError("Der Knoten '" + casePath + "' hat keine eigene Seite.", "bad-args");
+      const route3 = "Fallmodell " + page2.navigationPath.join(" / ");
+      const shown = async () => {
+        const model = await readCaseModel(read, { hwnd: hwnd4 }, [casePath]);
+        const raw = model.pages[0];
+        const snapshot2 = await read.snapshot();
+        const heading2 = heading(snapshot2.nodes, read.profile);
+        if (model.outline.current !== casePath || raw?.found !== true || heading2 === null) return { heading: heading2, reached: false };
+        const content = projectCasePage(raw.content);
+        const caption = content.caption ?? "";
+        return { heading: heading2, reached: visible(heading2) === visible(caption || page2.caption) };
+      };
+      const done = (heading2, steps) => ({
+        ok: true,
+        erreicht: true,
+        pageId: null,
+        ueberschrift: heading2,
+        schritte: steps,
+        weg: steps ? [route3] : ["schon dort"],
+        fokusfrei: true,
+        physicalInputUsed: false
+      });
+      try {
+        if (before.outline.current === casePath) {
+          const state = await shown();
+          if (state.reached) return done(state.heading, 0);
+          throw new QtNativeTransportError("Das Modell nennt die Seite als offen, das Fenster zeigt sie nicht.", "precondition-failed");
+        }
+        await read.snapshot();
+        const { pid: pid7, hwnd: window } = read.client.binding;
+        const receipt5 = await read.change(
+          "case_goto",
+          { expectedRootHwnd: window, expectedPid: pid7, title: before.title, path: casePath, expectedCurrent: before.outline.current }
+        );
+        if (receipt5.dispatch !== "case-model-goto" || receipt5.physicalInputUsed !== false) {
+          throw new QtNativeTransportError("Der Seitenwechsel wurde nicht eindeutig bestätigt.", "native-contract", true);
+        }
+        const deadline = performance.now() + Math.max(0, Math.min(SETTLE_MS2, read.budget() - 500));
+        let last = null;
+        for (; ; ) {
+          const state = await shown();
+          if (state.reached) return done(state.heading, 1);
+          last = state.heading;
+          if (performance.now() >= deadline) break;
+          await delay27(25, void 0, { signal: read.signal });
+        }
+        throw new QtNativeTransportError(receipt5.accepted === true ? "Die Seite wurde nicht bestätigt; zuletzt sichtbar: '" + (last ?? "") + "'. Kein zweiter Versuch." : "Das Programm hat den Seitenwechsel abgelehnt. Kein zweiter Versuch.", "navigation-blocked", true);
+      } catch (error62) {
+        if (error62 instanceof CaseModelShapeError) throw new QtNativeTransportError(error62.message, "native-contract", read.actionStarted);
+        if (!(error62 instanceof QtNativeTransportError) || error62.kind !== "dialog-open") throw error62;
+        const warnings = await validationWarnings(read);
+        if (!warnings.length) throw error62;
+        return {
+          ok: false,
+          kind: "warning-dialog",
+          error: "Ein Prüfhinweis blockiert den Seitenwechsel; erst seinen Inhalt lesen.",
+          warnfenster: warnings,
+          naechsterSchritt: "sse_warning_popup_read mit dem gemeldeten Dialog-HWND",
+          outcomeUnknown: read.actionStarted,
+          mutationAttempted: read.actionStarted,
+          pageId: null,
+          weg: [route3],
+          physicalInputUsed: false
+        };
+      }
+    });
+  }
+});
+
 // src/qt-native-goto-projection.ts
 function pagingOrder(year) {
   return [
@@ -37770,8 +40649,8 @@ function pagingOrder(year) {
     "Steuerschuldnerschaft nach § 13b UStG"
   ];
 }
-function gotoRoute(order, start, target2, direction, maxSteps) {
-  const startIndex = repeatedPagingTitles.includes(start) ? -1 : order.indexOf(start), targetIndex = order.indexOf(target2);
+function gotoRoute(order, start, target3, direction, maxSteps) {
+  const startIndex = repeatedPagingTitles.includes(start) ? -1 : order.indexOf(start), targetIndex = order.indexOf(target3);
   const known = startIndex >= 0 && targetIndex >= 0;
   const checkedBack = !direction && known && targetIndex < startIndex;
   const budget = known ? startIndex === targetIndex ? 0 : Math.abs(targetIndex - startIndex) + 20 : startIndex >= 0 ? order.length - 1 - startIndex + 20 : targetIndex >= 0 ? targetIndex + 1 + 20 : order.length + 20;
@@ -37779,47 +40658,47 @@ function gotoRoute(order, start, target2, direction, maxSteps) {
     direction: direction ?? (checkedBack ? "Zurück" : "Weiter"),
     checkedBack,
     budget: maxSteps === void 0 ? budget : Math.min(budget, maxSteps),
-    target: target2,
+    target: target3,
     startIndex,
     targetIndex
   };
 }
-function gotoLanding(route2, order, position3, landing) {
-  if (route2.checkedBack) {
+function gotoLanding(route3, order, position3, landing) {
+  if (route3.checkedBack) {
     if (position3 > 0 && landing === order[position3 - 1]) return { verdict: "continue", position: position3 - 1 };
     if (landing === repeatedPagingTitles[0]) return { verdict: "continue", position: position3 };
     return { verdict: "deviation", position: position3 };
   }
-  if (route2.direction !== "Weiter") return { verdict: "continue", position: order.indexOf(landing) };
+  if (route3.direction !== "Weiter") return { verdict: "continue", position: order.indexOf(landing) };
   if (repeatedPagingTitles.includes(landing)) return { verdict: "continue", position: position3 };
   const index = order.indexOf(landing, position3 + 1);
   if (index < 0) return { verdict: "continue", position: position3 };
-  return { verdict: route2.targetIndex >= 0 && index > route2.targetIndex ? "overshoot" : "continue", position: index };
+  return { verdict: route3.targetIndex >= 0 && index > route3.targetIndex ? "overshoot" : "continue", position: index };
 }
-function visibleNavigationItem(nodes, name2, page2) {
-  const tree2 = findContainerNode(nodes, "NavWidgetSSE", "Tree");
+function visibleNavigationItem(nodes2, name2, page2) {
+  const tree2 = findContainerNode(nodes2, "NavWidgetSSE", "Tree");
   if (!name2 || !tree2 || tree2.w <= 0 || tree2.h <= 0) return null;
-  const matches = containerDescendants(nodes, "NavWidgetSSE", "TreeItem", "Tree").filter((node2) => node2.name === name2 || page2 && knownHeadingMatches(node2.name, page2));
+  const matches = containerDescendants(nodes2, "NavWidgetSSE", "TreeItem", "Tree").filter((node2) => node2.name === name2 || page2 && knownHeadingMatches(node2.name, page2));
   const item3 = matches.length === 1 ? matches[0] : null;
   return item3 && item3.on && item3.w > 0 && item3.h > 0 && item3.x >= tree2.x && item3.y >= tree2.y && item3.y + item3.h <= tree2.y + tree2.h ? item3 : null;
 }
-function selectSearchHit(nodes, target2, page2) {
-  const table3 = findContainerNode(nodes, "DialogSearchResultsTableView", "Table");
-  if (!target2 || !table3) return null;
+function selectSearchHit(nodes2, target3, page2) {
+  const table3 = findContainerNode(nodes2, "DialogSearchResultsTableView", "Table");
+  if (!target3 || !table3) return null;
   const rowFirsts = /* @__PURE__ */ new Map();
-  for (const cell of containerDescendants(nodes, "DialogSearchResultsTableView", "DataItem", "Table")) {
+  for (const cell of containerDescendants(nodes2, "DialogSearchResultsTableView", "DataItem", "Table")) {
     const first = rowFirsts.get(cell.y);
     if (!first || cell.x < first.x) rowFirsts.set(cell.y, cell);
   }
   const titles = new Map([...rowFirsts.values()].map((node2) => [node2.i, node2]));
   const cellOf = /* @__PURE__ */ new Map([[table3.i, null]]);
   const exact = /* @__PURE__ */ new Set(), accepted = /* @__PURE__ */ new Set();
-  for (const node2 of nodes) {
+  for (const node2 of nodes2) {
     if (node2.i === table3.i || !cellOf.has(node2.p)) continue;
     const cell = titles.get(node2.i) ?? cellOf.get(node2.p) ?? null;
     cellOf.set(node2.i, cell);
     if (!cell || !["DataItem", "Text", "Hyperlink"].includes(node2.type)) continue;
-    if (node2.name === target2) exact.add(cell);
+    if (node2.name === target3) exact.add(cell);
     else if (page2 && node2.name && knownHeadingMatches(node2.name, page2)) accepted.add(cell);
   }
   if (exact.size === 1) return [...exact][0];
@@ -37830,10 +40709,10 @@ function summaryFromNodes(snapshot2, label2, occurrence) {
   const texts = snapshot2.nodes.filter((node2) => node2.type === "Text" && node2.name && node2.x >= bounds.minX && node2.x <= bounds.maxX);
   const fields2 = snapshot2.nodes.filter((node2) => ["Edit", "ComboBox", "Spinner"].includes(node2.type) && node2.x >= bounds.minX && node2.x <= bounds.maxX);
   const found = [];
-  for (const field2 of fields2) {
-    const caption = texts.filter((text5) => text5.x < field2.x && Math.abs(text5.y - field2.y) <= 14).sort((a, b) => b.x - a.x)[0];
+  for (const field3 of fields2) {
+    const caption = texts.filter((text7) => text7.x < field3.x && Math.abs(text7.y - field3.y) <= 14).sort((a, b) => b.x - a.x)[0];
     if (caption && (psEquals(caption.name, label2) || caption.name.startsWith(label2)))
-      found.push({ label: caption.name, value: field2.val || field2.name, y: field2.y, x: field2.x });
+      found.push({ label: caption.name, value: field3.val || field3.name, y: field3.y, x: field3.x });
   }
   found.sort((a, b) => a.y - b.y || a.x - b.x);
   const exact = found.filter((item3) => psEquals(item3.label, label2));
@@ -37844,18 +40723,18 @@ function summaryFromNodes(snapshot2, label2, occurrence) {
   }
   return [...unique2.values()].sort((a, b) => a.y - b.y)[occurrence - 1] ?? null;
 }
-function gotoTargetState(snapshot2, profile, target2, page2) {
+function gotoTargetState(snapshot2, profile, target3, page2) {
   const heading2 = page2 ? qtNativeKnownHeading(snapshot2.nodes, profile, page2) : heading(snapshot2.nodes, profile);
-  const headingMatches = page2 ? knownHeadingMatches(heading2, page2) : heading2 !== null && psEquals(heading2, target2);
+  const headingMatches = page2 ? knownHeadingMatches(heading2, page2) : heading2 !== null && psEquals(heading2, target3);
   if (!headingMatches) return { heading: heading2, headingMatches, ready: false };
   const ids = page2 ? pageBindingFieldIds(page2) : [];
   if (ids === null) return { heading: heading2, headingMatches, ready: false };
   const fields2 = page2?.fields ?? {};
   for (const id3 of ids) {
     const raw = fields2[id3];
-    const field2 = raw, relative7 = String(field2.automationIdRelative ?? "");
+    const field3 = raw, relative7 = String(field3.automationIdRelative ?? "");
     const matches = relative7 ? snapshot2.nodes.filter((node2) => node2.aid.endsWith(relative7)) : [];
-    if (matches.length !== 1 || matches[0].type !== field2.controlType) return { heading: heading2, headingMatches, ready: false };
+    if (matches.length !== 1 || matches[0].type !== field3.controlType) return { heading: heading2, headingMatches, ready: false };
   }
   const policies = Object.values(profile.pageObjectsCatalog.focuslessCommits ?? {}).filter((raw) => {
     const policy3 = raw;
@@ -37868,8 +40747,8 @@ function gotoTargetState(snapshot2, profile, target2, page2) {
     if (!suffix || !checks.length || tables.length !== 1 || heading(snapshot2.nodes, profile) !== heading2)
       return { heading: heading2, headingMatches, ready: false };
     for (const rawCheck of checks) {
-      const check4 = rawCheck;
-      const label2 = String(check4.label ?? ""), occurrence = Number(check4.occurrence ?? 1);
+      const check6 = rawCheck;
+      const label2 = String(check6.label ?? ""), occurrence = Number(check6.occurrence ?? 1);
       if (!label2 || !Number.isSafeInteger(occurrence) || occurrence < 1) return { heading: heading2, headingMatches, ready: false };
       const sum = summaryFromNodes(snapshot2, label2, occurrence);
       if (!sum || sum.label !== label2 || !sum.value.trim()) return { heading: heading2, headingMatches, ready: false };
@@ -37889,8 +40768,9 @@ var init_qt_native_goto_projection = __esm({
 });
 
 // src/qt-native-goto.ts
-import { setTimeout as delay18 } from "node:timers/promises";
+import { setTimeout as delay28 } from "node:timers/promises";
 async function executeQtNativeGoto(client, input2, timeoutMs, signal, profile) {
+  if (input2.casePath !== void 0) return executeQtNativeCaseGoto(client, input2, timeoutMs, signal, profile);
   const parsed = SSE_API_GOTO_SCHEMA.safeParse(input2);
   if (!parsed.success || !profile) return { ok: false, backend: "qt", kind: "bad-args", error: parsed.success ? "goto requires a product profile." : parsed.error.message };
   const args = parsed.data;
@@ -37900,13 +40780,13 @@ async function executeQtNativeGoto(client, input2, timeoutMs, signal, profile) {
     if (resolved.status !== "found") return { ok: false, backend: "qt", kind: resolved.status, error: "The target page object is not uniquely defined." };
     page2 = resolved.page;
   }
-  const target2 = page2 ? String(page2.headingNumberedLabel || page2.headingPrefix || page2.heading || "") : args.ziel ?? "";
-  if (!target2) return { ok: false, backend: "qt", kind: "bad-args", error: "The target heading is empty." };
-  if (transmissionName(target2)) return { ok: false, backend: "qt", kind: "blocked", error: "Transmission navigation is not an allowed native goto target." };
+  const target3 = page2 ? String(page2.headingNumberedLabel || page2.headingPrefix || page2.heading || "") : args.ziel ?? "";
+  if (!target3) return { ok: false, backend: "qt", kind: "bad-args", error: "The target heading is empty." };
+  if (transmissionName(target3)) return { ok: false, backend: "qt", kind: "blocked", error: "Transmission navigation is not an allowed native goto target." };
   const activeProfile = profile, started = performance.now(), path3 = [], visited = [];
   let mutationStarted = false, nativeDurationMs = 0, steps = 0, lastHeading = null, phase = "precondition";
   let warnings = [];
-  const validationWarnings = async () => {
+  const validationWarnings2 = async () => {
     const inventory2 = await readProcessWindowInventory(client, budget(), signal);
     nativeDurationMs += inventory2.durationMs;
     warnings = inventory2.windows.filter((w) => w.pid === client.binding.pid && w.title.startsWith("Die Prüfung hat ergeben")).map(({ hwnd: hwnd4, pid: pid7, title }) => ({ hwnd: hwnd4, pid: pid7, title }));
@@ -37918,7 +40798,7 @@ async function executeQtNativeGoto(client, input2, timeoutMs, signal, profile) {
     return remaining;
   };
   const wait = async (deadline) => {
-    await delay18(Math.max(1, Math.min(25, deadline - performance.now(), budget())), void 0, { signal });
+    await delay28(Math.max(1, Math.min(25, deadline - performance.now(), budget())), void 0, { signal });
   };
   const read = async () => {
     const snapshot2 = await readQtNativeSnapshot(client, { hwnd: args.hwnd, maxNodes: 5e3 }, budget(), signal);
@@ -37926,10 +40806,10 @@ async function executeQtNativeGoto(client, input2, timeoutMs, signal, profile) {
     if (snapshot2.stats.truncated || snapshot2.stats.depthLimited || snapshot2.stats.err || snapshot2.stats.cyc || snapshot2.stats.valErr)
       throw new GotoError("The navigation tree is incomplete or contains read errors.", "native-incomplete");
     if (!snapshot2.windowEnabled || snapshot2.modalBlocked) {
-      await validationWarnings();
+      await validationWarnings2();
       throw new GotoError("The exact navigation window is disabled or obstructed.", "window-obstructed");
     }
-    const targetState = gotoTargetState(snapshot2, activeProfile, target2, page2);
+    const targetState = gotoTargetState(snapshot2, activeProfile, target3, page2);
     lastHeading = targetState.heading;
     return { ...snapshot2, targetState };
   };
@@ -38018,7 +40898,7 @@ async function executeQtNativeGoto(client, input2, timeoutMs, signal, profile) {
     let start = lastHeading;
     path3.push(start ?? "");
     if (args.viaSuche !== false) {
-      const navName = page2 ? String(page2.navigationTreeItemName || target2) : target2;
+      const navName = page2 ? String(page2.navigationTreeItemName || target3) : target3;
       if (transmissionName(navName)) throw new GotoError("A transmission branch may not be activated.", "blocked");
       const trees = snapshot2.navigationModelProtocol === 1 ? snapshot2.nodes.filter((node2) => node2.type === "Tree" && node2.aid.endsWith("NavWidgetSSE")) : [];
       const tree2 = trees[0];
@@ -38038,7 +40918,7 @@ async function executeQtNativeGoto(client, input2, timeoutMs, signal, profile) {
         if (snapshot2.targetState.ready) return complete(snapshot2, "Navigationsbaum");
         if (!lastHeading || lastHeading === start) throw new GotoError("The exact navigation-tree activation produced no verified page change; no second navigation dispatched.");
         throw new GotoError(
-          `The exact navigation-tree activation reached '${lastHeading}' instead of '${target2}'; use the exact page heading or a catalogued pageId. No further navigation dispatched.`,
+          `The exact navigation-tree activation reached '${lastHeading}' instead of '${target3}'; use the exact page heading or a catalogued pageId. No further navigation dispatched.`,
           "not-found"
         );
       }
@@ -38109,11 +40989,11 @@ async function executeQtNativeGoto(client, input2, timeoutMs, signal, profile) {
       if (fields2.length > 1) throw new GotoError("The exact catalogue search field is ambiguous.", "ambiguous");
       if (fields2.length === 1) {
         phase = "search-edit";
-        const resultTitle = typeof page2?.searchResultTitle === "string" ? page2.searchResultTitle : target2;
-        const field2 = fields2[0];
-        await dispatch(snapshot2, field2, "replace-edit-text", { expectedValue: field2.val, value: resultTitle });
+        const resultTitle = typeof page2?.searchResultTitle === "string" ? page2.searchResultTitle : target3;
+        const field3 = fields2[0];
+        await dispatch(snapshot2, field3, "replace-edit-text", { expectedValue: field3.val, value: resultTitle });
         snapshot2 = await read();
-        const entered = snapshot2.nodes.filter((node2) => node2.rid === field2.rid && node2.aid === field2.aid && node2.val === resultTitle && node2.on && node2.ro === false);
+        const entered = snapshot2.nodes.filter((node2) => node2.rid === field3.rid && node2.aid === field3.aid && node2.val === resultTitle && node2.on && node2.ro === false);
         if (entered.length !== 1) throw new GotoError("The bound search field did not report the exact target text.", "stale");
         const searchButtons = containerDescendants(snapshot2.nodes, suffix, "Button").filter((node2) => !node2.name && node2.on && node2.w > 0 && node2.h > 0 && node2.x > entered[0].x && Math.abs(node2.y - entered[0].y) <= 12);
         if (searchButtons.length !== 1) throw new GotoError("The exact search button is not uniquely bound.", "ambiguous");
@@ -38128,7 +41008,7 @@ async function executeQtNativeGoto(client, input2, timeoutMs, signal, profile) {
         } while (performance.now() < deadline);
         if (!findContainerNode(snapshot2.nodes, "DialogSearchResultsTableView", "Table"))
           throw new GotoError("The search result table did not become ready.");
-        const searchPage = page2 && resultTitle === target2 && !/^[1-9][0-9]*\.\s*$/u.test(String(page2.headingPrefix ?? "")) ? page2 : void 0;
+        const searchPage = page2 && resultTitle === target3 && !/^[1-9][0-9]*\.\s*$/u.test(String(page2.headingPrefix ?? "")) ? page2 : void 0;
         const hit = selectSearchHit(snapshot2.nodes, resultTitle, searchPage);
         path3.push(`Suche nach '${resultTitle}'`);
         if (hit) {
@@ -38148,25 +41028,25 @@ async function executeQtNativeGoto(client, input2, timeoutMs, signal, profile) {
         if (lastHeading) start = lastHeading;
       }
     }
-    const order = pagingOrder(activeProfile.taxYear), route2 = gotoRoute(order, start ?? "", target2, args.direction, args.maxSteps);
-    let position3 = route2.startIndex, stagnant = 0, consumed = 0;
+    const order = pagingOrder(activeProfile.taxYear), route3 = gotoRoute(order, start ?? "", target3, args.direction, args.maxSteps);
+    let position3 = route3.startIndex, stagnant = 0, consumed = 0;
     let entryContext = /^[1-9][0-9]*\. .+/u.test(start ?? "") ? start : "";
     const transitions = /* @__PURE__ */ new Set();
     visited.push(start ?? "");
-    while (consumed < route2.budget) {
+    while (consumed < route3.budget) {
       phase = "paging";
       snapshot2 = await read();
-      if (snapshot2.targetState.ready) return complete(snapshot2, route2.direction);
+      if (snapshot2.targetState.ready) return complete(snapshot2, route3.direction);
       if (snapshot2.targetState.headingMatches) {
         snapshot2 = await pollPage(lastHeading, 1800, false);
-        if (snapshot2.targetState.ready) return complete(snapshot2, route2.direction);
+        if (snapshot2.targetState.ready) return complete(snapshot2, route3.direction);
         throw new GotoError("The target heading changed before its exact fields, tables or sums were ready; no further navigation dispatched.");
       }
       const previous = lastHeading;
       if (/^[1-9][0-9]*\. .+/u.test(previous ?? "")) entryContext = previous;
-      const next = button(snapshot2, route2.direction);
+      const next = button(snapshot2, route3.direction);
       if (!next) {
-        const opposite = button(snapshot2, route2.direction === "Weiter" ? "Zurück" : "Weiter");
+        const opposite = button(snapshot2, route3.direction === "Weiter" ? "Zurück" : "Weiter");
         if (!opposite) throw new GotoError(`Page '${previous ?? ""}' has neither 'Weiter' nor 'Zurück'; no form path continues.`, "dead-end");
         break;
       }
@@ -38180,21 +41060,21 @@ async function executeQtNativeGoto(client, input2, timeoutMs, signal, profile) {
         if (performance.now() >= deadline) break;
         await wait(deadline);
       } while (performance.now() < deadline);
-      path3.push(`${route2.direction} -> ${lastHeading ?? ""}`);
-      if (snapshot2.targetState.ready) return complete(snapshot2, route2.direction);
+      path3.push(`${route3.direction} -> ${lastHeading ?? ""}`);
+      if (snapshot2.targetState.ready) return complete(snapshot2, route3.direction);
       if (snapshot2.targetState.headingMatches) {
         snapshot2 = await pollPage(previous, 1800, false);
-        if (snapshot2.targetState.ready) return complete(snapshot2, route2.direction);
+        if (snapshot2.targetState.ready) return complete(snapshot2, route3.direction);
         throw new GotoError("The target heading changed before its exact fields, tables or sums were ready; no further navigation dispatched.");
       }
       if (lastHeading === previous) {
-        await validationWarnings();
+        await validationWarnings2();
         if (++stagnant >= 5) throw new GotoError("Five bounded paging attempts produced no page change.", "no-progress");
       } else {
         const transition = `${entryContext}${previous ?? ""}${lastHeading ?? ""}`;
         if (transitions.has(transition)) throw new GotoError("The directed navigation transition repeated; the form path is cycling.", "no-progress");
         transitions.add(transition);
-        const landing = gotoLanding(route2, order, position3, lastHeading ?? "");
+        const landing = gotoLanding(route3, order, position3, lastHeading ?? "");
         if (landing.verdict !== "continue") throw new GotoError(landing.verdict === "deviation" ? "Back history deviated from the checked form path; no further paging action dispatched." : "The form path overshot the target; no further paging action dispatched.", "not-found");
         position3 = landing.position;
         stagnant = 0;
@@ -38204,7 +41084,7 @@ async function executeQtNativeGoto(client, input2, timeoutMs, signal, profile) {
     phase = "late-readback";
     snapshot2 = await pollPage(null, 1200);
     if (snapshot2.targetState.ready) return complete(snapshot2, "spaete Gegenprobe");
-    throw new GotoError(`Page '${target2}' was not reached within the bounded route. Visited: ${[...new Set(visited)].join(" | ")}.`, "not-found");
+    throw new GotoError(`Page '${target3}' was not reached within the bounded route. Visited: ${[...new Set(visited)].join(" | ")}.`, "not-found");
   } catch (error62) {
     const unknown2 = error62 instanceof GotoError ? error62.unknown || mutationStarted : error62 instanceof QtNativeTransportError ? error62.outcomeUnknown || mutationStarted : error62 instanceof QtNativeAcknowledgmentError && error62.mutationResult.mutationAttempted === true || mutationStarted;
     return {
@@ -38229,6 +41109,7 @@ var GotoError;
 var init_qt_native_goto = __esm({
   "src/qt-native-goto.ts"() {
     "use strict";
+    init_qt_native_case_goto();
     init_qt_native_navigation();
     init_operation_schema_goto();
     init_product_profiles();
@@ -38292,13 +41173,13 @@ async function scrollTree(read, args, top) {
     return parseRange(reply.result, false);
   };
   const before = await current2();
-  const target2 = top ? 0 : Math.max(0, Math.min(
+  const target3 = top ? 0 : Math.max(0, Math.min(
     before.maximum,
     before.value + (direction === "up" ? -1 : 1) * before.step * steps
   ));
-  const moved = target2 !== before.value;
-  const confirmed = moved ? parseRange(await read.change("tree_scroll", { ...binding, before, target: target2 }), true) : before;
-  if (confirmed.binding !== before.binding || confirmed.maximum !== before.maximum || confirmed.step !== before.step || confirmed.value !== target2 || moved && confirmed.anchor === before.anchor) {
+  const moved = target3 !== before.value;
+  const confirmed = moved ? parseRange(await read.change("tree_scroll", { ...binding, before, target: target3 }), true) : before;
+  if (confirmed.binding !== before.binding || confirmed.maximum !== before.maximum || confirmed.step !== before.step || confirmed.value !== target3 || moved && confirmed.anchor === before.anchor) {
     throw new QtNativeTransportError("Navigation movement or selection could not be verified.", "postcondition-failed");
   }
   const after = await current2();
@@ -38422,7 +41303,7 @@ var init_qt_native_classification_projection = __esm({
 });
 
 // src/qt-native-classification-session.ts
-import { setTimeout as delay19 } from "node:timers/promises";
+import { setTimeout as delay29 } from "node:timers/promises";
 var ReceiptClassificationSession;
 var init_qt_native_classification_session = __esm({
   "src/qt-native-classification-session.ts"() {
@@ -38535,9 +41416,9 @@ var init_qt_native_classification_session = __esm({
       }
       listIdentity(list) {
         if (!list.rowsComplete || list.count !== this.listBefore.count) return false;
-        const target2 = list.rows.filter((row) => row.primaryText === this.row.primaryText && row.documentNumber === this.row.documentNumber);
-        if (target2.length !== 1) return false;
-        const remaining = list.rows.filter((row) => row !== target2[0]);
+        const target3 = list.rows.filter((row) => row.primaryText === this.row.primaryText && row.documentNumber === this.row.documentNumber);
+        if (target3.length !== 1) return false;
+        const remaining = list.rows.filter((row) => row !== target3[0]);
         for (const before of this.listBefore.rows.filter((row) => row !== this.row)) {
           const index = remaining.findIndex((row) => sameSemanticRow(row, before));
           if (index < 0) return false;
@@ -38561,9 +41442,9 @@ var init_qt_native_classification_session = __esm({
         if (!list.rowsComplete || list.listFingerprint !== this.args.expectedListFingerprint.toUpperCase())
           this.error("The complete receipt list differs from its fresh binding.", "stale");
         this.listBefore = list;
-        const rows = list.rows.filter((row) => row.rowRid === this.args.rowRid && row.rowFingerprint === this.args.rowFingerprint.toUpperCase());
-        if (rows.length !== 1) this.error("The exact receipt row is not unique.", "stale");
-        this.row = rows[0];
+        const rows2 = list.rows.filter((row) => row.rowRid === this.args.rowRid && row.rowFingerprint === this.args.rowFingerprint.toUpperCase());
+        if (rows2.length !== 1) this.error("The exact receipt row is not unique.", "stale");
+        this.row = rows2[0];
         if (!this.listIdentity(list)) this.error("The target's title/document identity is ambiguous.", "stale");
         this.windowsBefore = await receiptWindowSet(this.client, this.budget(), this.signal);
         if (this.windowsBefore.error) this.error(String(this.windowsBefore.error.error), String(this.windowsBefore.error.kind));
@@ -38578,7 +41459,7 @@ var init_qt_native_classification_session = __esm({
           do {
             detail2 = await this.detailRead();
             if (this.boundDetail(detail2)) break;
-            await delay19(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal: this.signal });
+            await delay29(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal: this.signal });
           } while (performance.now() < deadline);
         }
         const selected = receiptList(detail2.nodes, this.policy, detail2.tableProof);
@@ -38599,7 +41480,7 @@ var init_qt_native_classification_session = __esm({
             return window;
           }
           if (!wanted && !window && !inventory2.windows.some((window2) => window2.hwnd === hwnd4)) return null;
-          await delay19(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal: this.signal });
+          await delay29(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal: this.signal });
         } while (performance.now() < deadline);
         this.error("The classification window did not reach its required presence state.", "postcondition-failed", this.modal?.closeStarted === true);
       }
@@ -38611,8 +41492,8 @@ var init_qt_native_classification_session = __esm({
         this.nativeDurationMs += snapshot2.nativeDurationMs;
         if (snapshot2.hwnd !== modal.hwnd || snapshot2.root?.aid !== policy3.rootAutomationId || !snapshot2.windowEnabled || snapshot2.modalBlocked || snapshot2.stats.truncated)
           this.error("The complete exact classification dialog is not readable.", "window-obstructed", modal.staged);
-        const nodes = modal.verified && modal.staged ? snapshot2.nodes.map((node2) => node2.type === "Button" && node2.aid === policy3.saveAutomationId ? { ...node2, on: modal.saveOn } : node2) : snapshot2.nodes;
-        const fingerprint = receiptLinkDialogFingerprint(policy3.title, nodes);
+        const nodes2 = modal.verified && modal.staged ? snapshot2.nodes.map((node2) => node2.type === "Button" && node2.aid === policy3.saveAutomationId ? { ...node2, on: modal.saveOn } : node2) : snapshot2.nodes;
+        const fingerprint = receiptLinkDialogFingerprint(policy3.title, nodes2);
         if (fingerprint !== policy3.fingerprint.toUpperCase())
           this.error("The classification decision fingerprint is unknown.", "fingerprint-mismatch", modal.staged);
         return { snapshot: snapshot2, fingerprint };
@@ -38710,7 +41591,7 @@ var init_qt_native_classification_session = __esm({
             break;
           }
           if (!save || performance.now() >= deadline) this.error("The exact dialog completion button did not become enabled.", "button-not-ready");
-          await delay19(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal: this.signal });
+          await delay29(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal: this.signal });
         }
         modal.closeStarted = true;
         await this.action(snapshot2.hwnd, policy3.title, button, "press");
@@ -38726,7 +41607,7 @@ var init_qt_native_classification_session = __esm({
         do {
           detail2 = await this.detailRead();
           if (exactDetailClose(detail2.nodes, this.policy).length === 0) break;
-          await delay19(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal: this.signal });
+          await delay29(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal: this.signal });
         } while (performance.now() < deadline);
         const list = receiptList(detail2.nodes, this.policy, detail2.tableProof);
         const windows = await receiptWindowSet(this.client, this.budget(), this.signal);
@@ -39165,6 +42046,40 @@ var init_result_utility_fields = __esm({
         pageId: OPTIONAL_STRING,
         page: OPTIONAL_OBJECT
       },
+      case_outline: {
+        modelVersion: OPTIONAL_STRING,
+        current: OPTIONAL_STRING,
+        summary: OPTIONAL_OBJECT,
+        total: OPTIONAL_NON_NEGATIVE_NUMBER,
+        count: OPTIONAL_NON_NEGATIVE_NUMBER,
+        pages: OPTIONAL_ARRAY
+      },
+      case_read: {
+        current: OPTIONAL_STRING,
+        count: OPTIONAL_NON_NEGATIVE_NUMBER,
+        pages: OPTIONAL_ARRAY
+      },
+      case_checker: {
+        modelVersion: OPTIONAL_STRING,
+        state: OPTIONAL_STRING,
+        stateMessage: OPTIONAL_STRING,
+        count: OPTIONAL_NON_NEGATIVE_NUMBER,
+        messages: OPTIONAL_ARRAY
+      },
+      case_note_set: {
+        path: OPTIONAL_STRING,
+        changed: OPTIONAL_BOOLEAN,
+        note: OPTIONAL_STRING,
+        previous: OPTIONAL_STRING
+      },
+      case_changes: {
+        canUndo: OPTIONAL_BOOLEAN,
+        canRedo: OPTIONAL_BOOLEAN,
+        count: OPTIONAL_NON_NEGATIVE_NUMBER,
+        changes: OPTIONAL_ARRAY,
+        redoCount: OPTIONAL_NON_NEGATIVE_NUMBER,
+        redo: OPTIONAL_ARRAY
+      },
       positions: {
         positionen: OPTIONAL_ARRAY,
         anzahl: OPTIONAL_NON_NEGATIVE_NUMBER,
@@ -39316,22 +42231,22 @@ function requireEvidence(value) {
 async function readQtValidation(read, args) {
   const { result, heading: heading2 } = await readFormEvidence(read, args, "validation_preview");
   const data2 = evidence2.parse(result);
-  const { preview: { rows, reason }, fields: fields2 } = data2;
-  requireEvidence(reason === null === rows.length > 0 && rows.every(({ text: text5 }) => text5.trim() && !text5.includes("\0") && Buffer.from(text5).toString() === text5) && rows.reduce((sum, row) => sum + Buffer.byteLength(row.text), 0) <= 64 * 1024);
+  const { preview: { rows: rows2, reason }, fields: fields2 } = data2;
+  requireEvidence(reason === null === rows2.length > 0 && rows2.every(({ text: text7 }) => text7.trim() && !text7.includes("\0") && Buffer.from(text7).toString() === text7) && rows2.reduce((sum, row) => sum + Buffer.byteLength(row.text), 0) <= 64 * 1024);
   requireEvidence(Buffer.byteLength(JSON.stringify(fields2)) <= 128 * 1024);
-  const none = rows.length === 1 && rows[0]?.depth === 0 && rows[0].text === noHints;
+  const none = rows2.length === 1 && rows2[0]?.depth === 0 && rows2[0].text === noHints;
   const messages = [], details = [], ancestors = [];
-  for (const { depth, text: text5 } of rows) {
+  for (const { depth, text: text7 } of rows2) {
     if (none) break;
-    requireEvidence(text5 !== noHints && depth <= ancestors.length);
+    requireEvidence(text7 !== noHints && depth <= ancestors.length);
     if (!depth) {
-      messages.push(text5);
+      messages.push(text7);
       details.push([]);
-    } else if (text5 !== ancestors[depth - 1]) {
-      details.at(-1).push(text5);
+    } else if (text7 !== ancestors[depth - 1]) {
+      details.at(-1).push(text7);
     }
     ancestors.length = depth;
-    ancestors.push(text5);
+    ancestors.push(text7);
   }
   const previewState = reason ? "unknown" : none ? "none" : "messages";
   const preview = { state: previewState, reason, messages, details };
@@ -39390,10 +42305,10 @@ async function current(read) {
   read.nativeDurationMs += reply.durationMs;
   return parseState(reply.result);
 }
-async function move(read, before, target2) {
-  if (before.value === target2) return before;
-  const after = parseState(await read.change("page_scroll", { ...identity3(read), before, target: target2 }));
-  if (!isDeepStrictEqual4(after, { ...before, value: target2, bodyY: 0 - target2 })) {
+async function move(read, before, target3) {
+  if (before.value === target3) return before;
+  const after = parseState(await read.change("page_scroll", { ...identity3(read), before, target: target3 }));
+  if (!isDeepStrictEqual4(after, { ...before, value: target3, bodyY: 0 - target3 })) {
     throw new QtNativeTransportError("Die bestätigte Seitenbewegung entspricht nicht dem Ziel.", "postcondition-failed");
   }
   return after;
@@ -39409,38 +42324,38 @@ async function initial(read) {
   }
   await read.windows();
   const snapshot2 = await read.snapshot();
-  const nodes = splitWindowScope(snapshot2.nodes).own;
+  const nodes2 = splitWindowScope(snapshot2.nodes).own;
   const root = snapshot2.root?.aid;
   if (!root) throw new QtNativeTransportError("Das gebundene Hauptfenster ist unbekannt.", "stale-window");
-  if (nodes.some((node2) => node2.aid === root + AREA)) {
+  if (nodes2.some((node2) => node2.aid === root + AREA)) {
     const range = await current(read);
     const { form: form2 } = boundForm2(snapshot2, range);
     return { range, heading: heading(form2, read.profile) };
   }
-  const content = nodes.filter((node2) => node2.aid === root + CONTENT);
-  const guides = nodes.filter((node2) => node2.aid === root + CONTENT + ".GuideViewer");
-  const frame = content[0], guide = guides[0];
-  if (content.length !== 1 || !frame?.on || !frame.w || !frame.h || guides.length !== 1 || !guide?.on || !guide.w || !guide.h || guide.p !== frame.i || guide.type !== "Group" || !nodes.some((node2) => node2.p === guide.i && node2.type === "Document")) {
+  const content = nodes2.filter((node2) => node2.aid === root + CONTENT);
+  const guides = nodes2.filter((node2) => node2.aid === root + CONTENT + ".GuideViewer");
+  const frame2 = content[0], guide = guides[0];
+  if (content.length !== 1 || !frame2?.on || !frame2.w || !frame2.h || guides.length !== 1 || !guide?.on || !guide.w || !guide.h || guide.p !== frame2.i || guide.type !== "Group" || !nodes2.some((node2) => node2.p === guide.i && node2.type === "Document")) {
     throw new QtNativeTransportError("Kein eindeutig gebundener Seitenbereich.", "scroll-state-unknown");
   }
-  const form = descendants(nodes, frame.i);
+  const form = descendants(nodes2, frame2.i);
   const heading2 = heading(form, read.profile);
   if (!heading2) throw new QtNativeTransportError("Die Überschrift der Einführungsseite fehlt.", "incomplete");
-  const lines = qtNativePageLines(form, frame.x, frame.x + frame.w);
+  const lines = qtNativePageLines(form, frame2.x, frame2.x + frame2.w);
   return { guide: { heading: heading2, lines } };
 }
-function descendants(nodes, root) {
+function descendants(nodes2, root) {
   const seen = /* @__PURE__ */ new Set([root]);
-  return nodes.filter((node2) => {
+  return nodes2.filter((node2) => {
     if (!seen.has(node2.p)) return false;
     seen.add(node2.i);
     return true;
   });
 }
 function boundForm2(snapshot2, range) {
-  const nodes = splitWindowScope(snapshot2.nodes).own;
+  const nodes2 = splitWindowScope(snapshot2.nodes).own;
   const match = (suffix, id3) => {
-    const matches = nodes.filter((node3) => node3.aid === range.rootAid + suffix);
+    const matches = nodes2.filter((node3) => node3.aid === range.rootAid + suffix);
     const node2 = matches[0];
     if (matches.length !== 1 || !node2?.on || !node2.w || !node2.h || node2.rid !== id3) {
       throw new QtNativeTransportError("Der gebundene Formularbereich ist nicht eindeutig lesbar.", "incomplete");
@@ -39452,7 +42367,7 @@ function boundForm2(snapshot2, range) {
   const area = match(AREA, range.areaRid);
   const view = match(AREA + ".qt_scrollarea_viewport", range.viewRid);
   const body = match(AREA + ".qt_scrollarea_viewport.DialogUI", range.bodyRid);
-  const form = descendants(nodes, content.i);
+  const form = descendants(nodes2, content.i);
   if (!form.includes(area) || view.p !== area.i || body.p !== view.i) {
     throw new QtNativeTransportError("Der Seitenbereich liegt außerhalb des gebundenen Formulars.", "incomplete");
   }
@@ -39516,15 +42431,15 @@ var init_qt_native_extra_scroll = __esm({
           bereich: "Inhaltsbereich"
         };
       }
-      const target2 = mode2 === "percent" ? Math.round(before.maximum * percent / 100) : Math.max(0, Math.min(before.maximum, before.value + (direction === "up" ? -1 : 1) * before.view[3]));
-      const after = await move(read, before, target2);
+      const target3 = mode2 === "percent" ? Math.round(before.maximum * percent / 100) : Math.max(0, Math.min(before.maximum, before.value + (direction === "up" ? -1 : 1) * before.view[3]));
+      const after = await move(read, before, target3);
       await verify(read, after);
       return {
         ok: true,
         scrollbar: true,
         vorher: position2(before),
         nachher: position2(after),
-        bewegt: target2 !== before.value,
+        bewegt: target3 !== before.value,
         bereich: "Inhaltsbereich",
         hinweis: "Seitenposition und Inhaltsbewegung frisch geprueft; Zielfelder vor Eingaben neu lesen."
       };
@@ -39532,7 +42447,7 @@ var init_qt_native_extra_scroll = __esm({
     executeQtNativeReadFull = pageReader(async (read) => {
       const start = await initial(read);
       if (start.guide) {
-        const zeilen2 = [...new Set(start.guide.lines.map((line) => line.cells.join("  ::  ")).filter((text5) => text5.trim()))];
+        const zeilen2 = [...new Set(start.guide.lines.map((line) => line.cells.join("  ::  ")).filter((text7) => text7.trim()))];
         return {
           ok: true,
           ueberschrift: start.guide.heading,
@@ -39545,14 +42460,14 @@ var init_qt_native_extra_scroll = __esm({
       }
       let state = start.range;
       const targets = state.maximum ? [20, 40, 60, 80, 100].map((percent) => Math.round(state.maximum * percent / 100)) : [];
-      if (targets.some((target2, i) => target2 - (targets[i - 1] ?? 0) > state.view[3] - 4)) {
+      if (targets.some((target3, i) => target3 - (targets[i - 1] ?? 0) > state.view[3] - 4)) {
         throw new QtNativeTransportError("Die Lesestufen decken die Seite nicht lückenlos ab.", "incomplete");
       }
       const heading2 = start.heading;
       if (!heading2) throw new QtNativeTransportError("Die Seitenüberschrift fehlt.", "incomplete");
       const lines = /* @__PURE__ */ new Map();
-      for (const target2 of [0, ...targets]) {
-        state = await move(read, state, target2);
+      for (const target3 of [0, ...targets]) {
+        state = await move(read, state, target3);
         const { form, view, body, minX, maxX } = boundForm2(await read.snapshot(), state);
         const observed = heading(form, read.profile);
         if (heading2 !== observed) {
@@ -39561,10 +42476,10 @@ var init_qt_native_extra_scroll = __esm({
         await verify(read, state);
         const moving = new Set(descendants(form, body.i));
         const fixed = form.filter((node2) => !moving.has(node2));
-        const append = (nodes, section, offset = 0) => {
-          for (const line of qtNativePageLines(nodes, minX, maxX)) {
-            const text5 = line.cells.join("  ::  ");
-            if (text5.trim() && !lines.has(text5)) lines.set(text5, { section, y: line.y - offset });
+        const append = (nodes2, section, offset = 0) => {
+          for (const line of qtNativePageLines(nodes2, minX, maxX)) {
+            const text7 = line.cells.join("  ::  ");
+            if (text7.trim() && !lines.has(text7)) lines.set(text7, { section, y: line.y - offset });
           }
         };
         append(fixed.filter((node2) => node2.y < view.y), 0);
@@ -39572,7 +42487,7 @@ var init_qt_native_extra_scroll = __esm({
         append(fixed.filter((node2) => node2.y >= view.y), 2);
       }
       if (targets.length) await verify(read, await move(read, state, 0));
-      const zeilen = [...lines].sort((a, b) => a[1].section - b[1].section || a[1].y - b[1].y).map(([text5]) => text5);
+      const zeilen = [...lines].sort((a, b) => a[1].section - b[1].section || a[1].y - b[1].y).map(([text7]) => text7);
       return {
         ok: true,
         ueberschrift: heading2,
@@ -39587,7 +42502,7 @@ var init_qt_native_extra_scroll = __esm({
 });
 
 // src/qt-native-extra.ts
-import { setTimeout as delay20 } from "node:timers/promises";
+import { setTimeout as delay30 } from "node:timers/promises";
 async function checkerBar(read) {
   const { own: own2 } = splitWindowScope((await read.snapshot()).nodes);
   const trees = own2.filter((node2) => node2.type === "Tree" && node2.aid.endsWith(CHECKER_TREE_SUFFIX));
@@ -39627,8 +42542,8 @@ var init_qt_native_extra = __esm({
         const state = await new MenuSession(read, context.title, context.inputTick).observe();
         menues = [...state.menus].sort((a, b) => a.x - b.x).map((item3) => item3.name);
       } else {
-        const { nodes } = await read.snapshot();
-        menues = splitWindowScope(nodes).own.filter((node2) => node2.type === "MenuItem" && node2.name && nodes[node2.p]?.type === "MenuBar").sort((a, b) => a.x - b.x).map((node2) => node2.name);
+        const { nodes: nodes2 } = await read.snapshot();
+        menues = splitWindowScope(nodes2).own.filter((node2) => node2.type === "MenuItem" && node2.name && nodes2[node2.p]?.type === "MenuBar").sort((a, b) => a.x - b.x).map((node2) => node2.name);
       }
       return { ok: true, menues, hinweis: "Mit name='Datei' oeffnen und die Eintraege lesen." };
     });
@@ -39673,7 +42588,7 @@ var init_qt_native_extra = __esm({
       const deadline = performance.now() + (wait || 900);
       let after;
       do {
-        await delay20(Math.min(wait || 50, read.budget()), void 0, { signal: read.signal });
+        await delay30(Math.min(wait || 50, read.budget()), void 0, { signal: read.signal });
         after = await checkerBar(read);
       } while (!wait && (after.tree || after.title) && after.heading === headingBefore && after.dirty === dirtyBefore && performance.now() < deadline);
       const { heading: headingAfter, dirty: dirtyAfter } = after;
@@ -39712,26 +42627,26 @@ var init_qt_native_extra = __esm({
       if (args.validation === true) return readQtValidation(read, args);
       await read.windows();
       const snapshot2 = await read.snapshot();
-      const nodes = splitWindowScope(snapshot2.nodes).own;
-      if (!nodes.length) throw new QtNativeTransportError("Der gebundene Seitenbaum ist leer.", "native-incomplete");
-      const { minX, maxX } = contentBounds(nodes, snapshot2.windowRect);
-      const items = nodes.filter((node2) => node2.type === "TreeItem" && node2.name);
+      const nodes2 = splitWindowScope(snapshot2.nodes).own;
+      if (!nodes2.length) throw new QtNativeTransportError("Der gebundene Seitenbaum ist leer.", "native-incomplete");
+      const { minX, maxX } = contentBounds(nodes2, snapshot2.windowRect);
+      const items = nodes2.filter((node2) => node2.type === "TreeItem" && node2.name);
       const prueferMeldungen = [...new Set(items.filter((node2) => node2.x > maxX && node2.name.length < 120 && !EXCLUDED.some((name2) => psEquals(name2, node2.name))).map((node2) => node2.name))];
       const baumFehler = [...new Set(items.filter((node2) => node2.x < minX && /!\s*$/u.test(node2.name) && !/PrueferWidgetSSE/iu.test(node2.aid)).map((node2) => node2.name))];
-      const leerePflichtfelder = nodes.filter((node2) => node2.type === "ComboBox" && node2.x >= minX && node2.x <= maxX && !node2.val?.trim()).map((node2) => node2.aid.split(".").at(-1));
+      const leerePflichtfelder = nodes2.filter((node2) => node2.type === "ComboBox" && node2.x >= minX && node2.x <= maxX && !node2.val?.trim()).map((node2) => node2.aid.split(".").at(-1));
       const bottom = snapshot2.windowRect.y + snapshot2.windowRect.h;
-      const ergebnisAnzeige = nodes.filter((node2) => node2.y > bottom - 200 && /^-?[\d.]+,\d{2}\s*€?$/u.test(node2.name)).sort((a, b) => a.x - b.x).at(-1)?.name ?? null;
+      const ergebnisAnzeige = nodes2.filter((node2) => node2.y > bottom - 200 && /^-?[\d.]+,\d{2}\s*€?$/u.test(node2.name)).sort((a, b) => a.x - b.x).at(-1)?.name ?? null;
       const beanstandungsfrei = !prueferMeldungen.length && !baumFehler.length && !leerePflichtfelder.length;
-      const checker2 = checkerResults(nodes);
+      const checker2 = checkerResults(nodes2);
       return {
         ok: true,
         beanstandungsfrei,
-        seite: heading(nodes, read.profile),
+        seite: heading(nodes2, read.profile),
         prueferMeldungen,
         baumFehler,
         leerePflichtfelder,
         ergebnisAnzeige,
-        steuerpruefer: { ...checker2, konsistent: checkerResultComplete(checker2, { nodes, stats: snapshot2.stats }) },
+        steuerpruefer: { ...checker2, konsistent: checkerResultComplete(checker2, { nodes: nodes2, stats: snapshot2.stats }) },
         urteil: beanstandungsfrei ? "Keine Beanstandung auf dieser Seite." : "Es liegen Beanstandungen vor."
       };
     });
@@ -39757,7 +42672,7 @@ function resolveCombo(snapshot2, args) {
   if (!combo.aid || combo.val === null) reject("unmapped", "The dropdown has no exact identity or current value.");
   return combo;
 }
-function target(read, combo) {
+function target2(read, combo) {
   return {
     expectedRootHwnd: read.client.binding.hwnd,
     expectedPid: read.client.binding.pid,
@@ -39768,7 +42683,7 @@ function target(read, combo) {
   };
 }
 async function readModel(read, combo) {
-  const { result, durationMs } = await read.client.request("combo_options", target(read, combo), read.budget(), read.signal);
+  const { result, durationMs } = await read.client.request("combo_options", target2(read, combo), read.budget(), read.signal);
   read.nativeDurationMs += durationMs;
   if (!result.ok) throw new QtNativeTransportError(
     String(result.error ?? "The dropdown could not be read."),
@@ -39849,10 +42764,10 @@ var init_qt_native_fields = __esm({
       const option2 = matches[0];
       if (!option2.enabled) reject("blocked", "The exact dropdown option is disabled.");
       const context = await fieldContext2(read, args);
-      const change = option2.index !== model.currentIndex;
-      if (change) {
+      const change2 = option2.index !== model.currentIndex;
+      if (change2) {
         const result = await read.change("combo_select", {
-          ...target(read, combo),
+          ...target2(read, combo),
           expectedWindowTitle: context.title,
           expectedPage,
           expectedInputTick: context.inputTick,
@@ -39881,7 +42796,7 @@ var init_qt_native_fields = __esm({
         after: current2.current,
         expectedAfter,
         page: expectedPage,
-        method: change ? "qt-combo-activated" : "qt-combo-unchanged",
+        method: change2 ? "qt-combo-activated" : "qt-combo-unchanged",
         verified: true,
         physicalInputUsed: false,
         combo: { rid: selected.rid, aid: selected.aid },
@@ -39896,13 +42811,13 @@ var init_qt_native_fields = __esm({
       const locate = async () => {
         const snapshot2 = await read.snapshot();
         const fields2 = containerDescendants(snapshot2.nodes, searchContainerAutomationIdSuffix, "Edit", "Group");
-        const field3 = fields2[0], page3 = heading(snapshot2.nodes, read.profile, true);
-        if (fields2.length !== 1 || !field3 || !field3.aid || field3.rid !== rid5 || field3.ro !== false || !field3.on || field3.w <= 0 || field3.h <= 0 || field3.val === null || !page3)
+        const field4 = fields2[0], page3 = heading(snapshot2.nodes, read.profile, true);
+        if (fields2.length !== 1 || !field4 || !field4.aid || field4.rid !== rid5 || field4.ro !== false || !field4.on || field4.w <= 0 || field4.h <= 0 || field4.val === null || !page3)
           reject("blocked", "set_value requires the fresh runtime ID of the unique writable global search field.");
-        return { field: field3, page: page3 };
+        return { field: field4, page: page3 };
       };
-      const { field: field2, page: page2 } = await locate();
-      if (field2.val !== expectedBefore) reject("precondition-failed", "The current search value differs from the expected value.");
+      const { field: field3, page: page2 } = await locate();
+      if (field3.val !== expectedBefore) reject("precondition-failed", "The current search value differs from the expected value.");
       const context = await fieldContext2(read, args);
       if (value !== expectedBefore) {
         const result = await read.change("accessibility_action", {
@@ -39912,18 +42827,18 @@ var init_qt_native_fields = __esm({
           expectedPage: page2,
           expectedInputTick: context.inputTick,
           rid: rid5,
-          aid: field2.aid,
-          expectedName: field2.name,
+          aid: field3.aid,
+          expectedName: field3.name,
           action: "replace-edit-text",
           expectedValue: expectedBefore,
           value
         });
-        if (result.rid !== rid5 || result.aid !== field2.aid || result.action !== "replace-edit-text" || result.value !== value)
+        if (result.rid !== rid5 || result.aid !== field3.aid || result.action !== "replace-edit-text" || result.value !== value)
           reject("native-contract", "The search edit did not return the exact acknowledged target and value.");
       }
       const after = await locate();
       const guards = fieldGuards(context, await fieldContext2(read, args));
-      if (after.page !== page2 || after.field.aid !== field2.aid)
+      if (after.page !== page2 || after.field.aid !== field3.aid)
         reject("interference", "The page or the global search field changed during the operation.");
       if (after.field.val !== expectedAfter) reject("postcondition-failed", "The global search value did not persist.");
       return {
@@ -39957,7 +42872,7 @@ async function executeQtNativeOperation(operation, args, dependencies, timeoutMs
     const client = dependencies.qtNativeClient ?? await dependencies.qtNativeClientFor(args, timeoutMs, signal);
     const remaining = Math.floor(timeoutMs - (performance14.now() - started));
     if (remaining < 1) throw new QtNativeTransportError("Native operation deadline exceeded before dispatch.", "native-timeout");
-    const execute = operation === "goto" ? executeQtNativeGoto : operation === "known_page_state" ? executeQtNativeKnownPageState : operation === "page" ? internalUstvaPage ? executeQtNativeUstvaPage : executeQtNativePage : operation === "ui_state" ? executeQtNativeUiState : operation === "help" ? executeQtNativeHelp : operation === "read_table" ? executeQtNativeReadTable : operation === "checker_results" ? executeQtNativeCheckerResults : operation === "check" ? executeQtNativeCheck : operation === "checker_close" ? executeQtNativeCheckerClose : operation === "menu" ? executeQtNativeMenu : operation === "read_full" ? executeQtNativeReadFull : operation === "result_details" ? executeQtNativeResultDetails : operation === "scroll_page" ? executeQtNativeScrollPage : operation === "tree_top" ? executeQtNativeTreeTop : operation === "tree_scroll" ? executeQtNativeTreeScroll : operation === "combo_options" ? executeQtNativeComboOptions : operation === "combo_select" ? executeQtNativeComboSelect : operation === "set_value" ? executeQtNativeSetValue : operation === "positions" ? executeQtNativePositions : operation === "ustva_read" ? executeQtNativeUstvaRead : operation === "receipt_manager_action" ? executeQtNativeReceiptManagerAction : operation === "receipt_manager_read" ? executeQtNativeReceiptManagerRead : operation === "receipt_manager_update" ? executeQtNativeReceiptManagerUpdate : operation === "receipt_manager_link" ? executeQtNativeReceiptManagerLink : operation === "receipt_manager_classification_options" ? executeQtNativeClassificationOptions : operation === "receipt_manager_classify" ? executeQtNativeClassify : operation === "receipt_manager_list" ? executeQtNativeReceiptManagerList : operation === "read_page" ? args.form === true ? executeQtNativeFormState : executeQtNativeReadPage : operation === "subpages" ? executeQtNativeSubpages : operation === "find" ? args.scope ? executeQtNativeCatalog : executeQtNativeFind : operation === "snapshot" ? executeQtNativeSnapshot : operation === "table_read" ? executeQtNativeTableRead : typeof args.rid === "string" && args.rid.startsWith("42.") ? executeQtSnapshotGetValue : executeQtNativeGetValue;
+    const execute = operation === "goto" ? executeQtNativeGoto : operation === "known_page_state" ? executeQtNativeKnownPageState : operation === "page" ? internalUstvaPage ? executeQtNativeUstvaPage : executeQtNativePage : operation === "ui_state" ? executeQtNativeUiState : operation === "help" ? executeQtNativeHelp : operation === "case_outline" ? executeQtNativeCaseOutline : operation === "case_read" ? executeQtNativeCaseRead : operation === "case_checker" ? executeQtNativeCaseChecker : operation === "case_changes" ? executeQtNativeCaseChanges : operation === "case_note_set" ? executeQtNativeCaseNoteSet : operation === "read_table" ? executeQtNativeReadTable : operation === "checker_results" ? executeQtNativeCheckerResults : operation === "check" ? executeQtNativeCheck : operation === "checker_close" ? executeQtNativeCheckerClose : operation === "menu" ? executeQtNativeMenu : operation === "read_full" ? executeQtNativeReadFull : operation === "result_details" ? executeQtNativeResultDetails : operation === "scroll_page" ? executeQtNativeScrollPage : operation === "tree_top" ? executeQtNativeTreeTop : operation === "tree_scroll" ? executeQtNativeTreeScroll : operation === "combo_options" ? executeQtNativeComboOptions : operation === "combo_select" ? executeQtNativeComboSelect : operation === "set_value" ? executeQtNativeSetValue : operation === "positions" ? executeQtNativePositions : operation === "ustva_read" ? executeQtNativeUstvaRead : operation === "receipt_manager_action" ? executeQtNativeReceiptManagerAction : operation === "receipt_manager_read" ? executeQtNativeReceiptManagerRead : operation === "receipt_manager_update" ? executeQtNativeReceiptManagerUpdate : operation === "receipt_manager_link" ? executeQtNativeReceiptManagerLink : operation === "receipt_manager_classification_options" ? executeQtNativeClassificationOptions : operation === "receipt_manager_classify" ? executeQtNativeClassify : operation === "receipt_manager_list" ? executeQtNativeReceiptManagerList : operation === "read_page" ? args.form === true ? executeQtNativeFormState : executeQtNativeReadPage : operation === "subpages" ? executeQtNativeSubpages : operation === "find" ? args.scope ? executeQtNativeCatalog : executeQtNativeFind : operation === "snapshot" ? executeQtNativeSnapshot : operation === "table_read" ? executeQtNativeTableRead : typeof args.rid === "string" && args.rid.startsWith("42.") ? executeQtSnapshotGetValue : executeQtNativeGetValue;
     return await execute(client, args, remaining, signal, profile);
   } catch (error62) {
     return {
@@ -39980,6 +42895,9 @@ var init_qt_native_executor = __esm({
     init_qt_native_snapshot();
     init_qt_native_pages();
     init_qt_native_form_state();
+    init_qt_native_case_model();
+    init_qt_native_case_insight();
+    init_qt_native_case_note();
     init_qt_native_catalog();
     init_qt_native_find();
     init_qt_native_ustva();
@@ -40032,13 +42950,18 @@ var init_qt_native_executor = __esm({
       "checker_results",
       "goto",
       "receipt_manager_classification_options",
-      "receipt_manager_classify"
+      "receipt_manager_classify",
+      "case_outline",
+      "case_read",
+      "case_checker",
+      "case_changes",
+      "case_note_set"
     ];
   }
 });
 
 // src/qt-native-save.ts
-import { setTimeout as delay21 } from "node:timers/promises";
+import { setTimeout as delay31 } from "node:timers/promises";
 function ensure2(condition, message, kind = "precondition-failed") {
   if (!condition) throw new QtNativeTransportError(message, kind);
 }
@@ -40057,8 +42980,8 @@ function sameIdentity(before, after) {
     return ["", "-"].includes(value.trim()) ? "" : value;
   };
   return before.transmitted === false && after.transmitted === false && transfer(before) === transfer(after) && ["FileType", "VJahr", "MitElsterVersendetText"].every((key) => {
-    const field2 = key;
-    return String(before.header[field2] ?? "") === String(after.header[field2] ?? "");
+    const field3 = key;
+    return String(before.header[field3] ?? "") === String(after.header[field3] ?? "");
   });
 }
 async function tryQtNativeSave(args, dependencies, timeoutMs, signal, profile) {
@@ -40157,7 +43080,7 @@ async function tryQtNativeSave(args, dependencies, timeoutMs, signal, profile) {
       if (observed.button.on) disabledAt = void 0;
       else if (disabledAt === void 0) disabledAt = now;
       else if (now - disabledAt >= 150) break;
-      await delay21(Math.min(disabledAt === void 0 ? 50 : 150, deadline - now, budget()), void 0, { signal });
+      await delay31(Math.min(disabledAt === void 0 ? 50 : 150, deadline - now, budget()), void 0, { signal });
     }
     const after = await disk();
     ensure2(
@@ -40212,8 +43135,655 @@ var init_qt_native_save = __esm({
   }
 });
 
+// src/qt-native-receipt-run.ts
+import { setTimeout as delay32 } from "node:timers/promises";
+var SHA2563, TRANSITIONAL, BUSY, visible2, single, ReceiptRun;
+var init_qt_native_receipt_run = __esm({
+  "src/qt-native-receipt-run.ts"() {
+    "use strict";
+    init_qt_native_client();
+    init_qt_native_projections();
+    init_qt_native_receipts();
+    SHA2563 = /^[A-F0-9]{64}$/u;
+    TRANSITIONAL = /* @__PURE__ */ new Set(["state-unknown", "profile-contract", "native-incomplete", "window-obstructed", "precondition-failed"]);
+    BUSY = /* @__PURE__ */ new Set(["GUI_QUEUE_TIMEOUT", "GUI_PREPARATION_CANCELLED"]);
+    visible2 = (node2) => node2.w > 0 && node2.h > 0;
+    single = (nodes2, suffix) => {
+      const matches = nodes2.filter((node2) => visible2(node2) && node2.aid.endsWith(suffix));
+      return matches.length === 1 ? matches[0] : void 0;
+    };
+    ReceiptRun = class {
+      constructor(client, policy3, timeoutMs, signal) {
+        this.client = client;
+        this.policy = policy3;
+        this.timeoutMs = timeoutMs;
+        this.signal = signal;
+      }
+      client;
+      policy;
+      timeoutMs;
+      signal;
+      started = performance.now();
+      mutationStarted = false;
+      nativeDurationMs = 0;
+      transitionalError;
+      budget() {
+        const value = Math.floor(this.timeoutMs - (performance.now() - this.started));
+        if (value < 1) throw new QtNativeTransportError("Native receipt deadline expired.", "native-timeout", this.mutationStarted);
+        return value;
+      }
+      async detail() {
+        const snapshot2 = await receiptDetailSnapshot(this.client, this.policy, this.budget(), this.signal);
+        this.nativeDurationMs += snapshot2.nativeDurationMs;
+        if (!snapshot2.windowEnabled || snapshot2.modalBlocked || snapshot2.stats.truncated)
+          throw new QtNativeTransportError("The receipt manager is unavailable, obstructed or not completely readable.", "window-obstructed", this.mutationStarted);
+        const state = receiptState(snapshot2.nodes, snapshot2.hwnd, this.policy);
+        if (state.error) throw new QtNativeTransportError(String(state.error.error), String(state.error.kind), this.mutationStarted);
+        const list = receiptList(snapshot2.nodes, this.policy, snapshot2.tableProof);
+        if ("error" in list) throw new QtNativeTransportError(String(list.error.error), String(list.error.kind), this.mutationStarted);
+        return { snapshot: snapshot2, list, state: state.state };
+      }
+      async inventory() {
+        const measured = await this.client.request("window_inventory", {}, this.budget(), this.signal);
+        this.nativeDurationMs += measured.durationMs;
+        const parsed = processWindowInventorySchema.safeParse(measured.result);
+        if (!parsed.success) throw new QtNativeTransportError("The process window inventory is invalid.", "native-contract", this.mutationStarted);
+        return parsed.data.windows;
+      }
+      async dirty(hwnd4) {
+        const read = await receiptDirtyState(this.client, hwnd4, this.policy.title, this.budget(), this.signal);
+        if (read.error) throw new QtNativeTransportError(String(read.error.error), String(read.error.kind), this.mutationStarted);
+        this.nativeDurationMs += read.durationMs;
+        return read.dirty;
+      }
+      async windowSet() {
+        const read = await receiptWindowSet(this.client, this.budget(), this.signal);
+        if (read.error) throw new QtNativeTransportError(String(read.error.error), String(read.error.kind), this.mutationStarted);
+        this.nativeDurationMs += read.durationMs;
+        return read.fingerprint;
+      }
+      /** Every dispatch is acknowledged; a lost acknowledgement makes the outcome unknown, never retried. */
+      async change(operation, args) {
+        try {
+          const reply = await this.client.requestAcknowledged(operation, args, this.budget(), this.signal);
+          this.nativeDurationMs += reply.durationMs;
+          if (reply.result.mutationAttempted === true) this.mutationStarted = true;
+          if (reply.result.ok !== true) {
+            throw new QtNativeTransportError(
+              String(reply.result.error ?? `${operation} was refused.`),
+              String(reply.result.code ?? "native-action"),
+              reply.result.mutationAttempted === true
+            );
+          }
+          return reply;
+        } catch (error62) {
+          if (error62 instanceof QtNativeAcknowledgmentError && error62.mutationResult.mutationAttempted === true) this.mutationStarted = true;
+          throw error62;
+        }
+      }
+      /** expectedRootHwnd binds the press to the exact window the node was read from. */
+      async press(node2, expectedRootHwnd, toolTitle = this.policy.title) {
+        const reply = await this.change("accessibility_action", {
+          toolTitle,
+          expectedRootHwnd,
+          action: "press",
+          rid: node2.rid,
+          aid: node2.aid,
+          expectedName: node2.name
+        });
+        return {
+          method: "qt-accessibility-press",
+          rid: node2.rid,
+          aid: node2.aid,
+          name: node2.name,
+          receiptAcknowledged: reply.receiptAcknowledged,
+          mutationAckMs: reply.mutationAckMs
+        };
+      }
+      /** Transitional UI states may fail a read; only the deadline turns them into a failure. */
+      async until(waitMs, probe2) {
+        const deadline = performance.now() + waitMs;
+        for (; ; ) {
+          let value;
+          try {
+            value = await probe2();
+          } catch (error62) {
+            if (!(error62 instanceof QtNativeTransportError) || !(TRANSITIONAL.has(error62.kind) || BUSY.has(error62.kind) && !error62.outcomeUnknown)) throw error62;
+            this.transitionalError = error62.message;
+          }
+          if (value !== void 0 || performance.now() >= deadline) return value;
+          await delay32(Math.min(100, Math.max(1, deadline - performance.now())), void 0, { signal: this.signal });
+        }
+      }
+    };
+  }
+});
+
+// src/qt-native-receipt-import.ts
+import { createHash as createHash16 } from "node:crypto";
+import { existsSync as existsSync13, openSync as openSync3, readSync as readSync3, closeSync as closeSync3, readFileSync as readFileSync2, statSync as statSync7 } from "node:fs";
+import { extname as extname5, isAbsolute as isAbsolute9, resolve as resolve18 } from "node:path";
+function pdfHeader(path3) {
+  const handle = openSync3(path3, "r");
+  try {
+    const bytes = Buffer.alloc(5);
+    return readSync3(handle, bytes, 0, 5, 0) === 5 && bytes.toString("latin1") === "%PDF-";
+  } finally {
+    closeSync3(handle);
+  }
+}
+function previewProjection(nodes2, policy3) {
+  const preview = policy3.controls.assetPreview;
+  const area = nodes2.filter((node2) => visible2(node2) && node2.aid.includes(preview.automationIdSuffix)).map((node2) => ({ aid: node2.aid.slice(node2.aid.lastIndexOf(preview.automationIdSuffix)), type: node2.type, name: node2.name, on: node2.on })).sort((left, right) => left.aid.localeCompare(right.aid));
+  const selecting = !!single(nodes2, preview.selectPageAutomationIdSuffix);
+  const image2 = single(nodes2, preview.previewImageAutomationIdSuffix);
+  return {
+    fingerprint: receiptFingerprint(area),
+    selecting,
+    showsPreview: !selecting && !!single(nodes2, preview.previewPageAutomationIdSuffix) && image2?.type === "Image"
+  };
+}
+function importArguments(args, policy3) {
+  const path3 = typeof args.expectedPath === "string" && isAbsolute9(args.expectedPath) ? resolve18(args.expectedPath) : "";
+  const hash5 = typeof args.expectedHash === "string" ? args.expectedHash.toUpperCase() : "";
+  const listFingerprint = typeof args.expectedListFingerprint === "string" ? args.expectedListFingerprint.toUpperCase() : "";
+  const countBefore = args.expectedCountBefore === void 0 ? 0 : Number(args.expectedCountBefore);
+  const waitMs = args.waitMs === void 0 ? 3500 : Number(args.waitMs);
+  if (!path3 || !SHA2563.test(hash5) || !SHA2563.test(listFingerprint))
+    return { error: fail5("bad-args", "expectedPath, expectedHash und expectedListFingerprint sind Pflicht.") };
+  if (!Number.isSafeInteger(countBefore) || countBefore < 0 || countBefore > 1e5 || !Number.isSafeInteger(waitMs) || waitMs < 500 || waitMs > 1e4)
+    return { error: fail5("bad-args", "expectedCountBefore oder waitMs liegt ausserhalb des erlaubten Bereichs.") };
+  if (args.acknowledgeImport !== true)
+    return { error: fail5("acknowledgement-required", "Belegimport braucht acknowledgeImport=true fuer genau die hashgebundene Quelldatei.") };
+  if (!existsSync13(path3) || !statSync7(path3).isFile()) return { error: fail5("not-found", "Belegdatei fehlt.") };
+  const extension = extname5(path3).toLowerCase();
+  if (!policy3.importDialog.supportedExtensions.map((value) => value.toLowerCase()).includes(extension) || !pdfHeader(path3))
+    return { error: fail5("unsupported-format", "Der BelegManager-Import unterstuetzt ausschliesslich gueltige PDF-Dateien; die UI wurde NICHT bedient.") };
+  if (fileHash(path3) !== hash5) return { error: fail5("precondition-failed", "Belegdatei-Hash stimmt nicht; BelegManager wurde NICHT bedient.") };
+  return { path: path3, hash: hash5, listFingerprint, countBefore, waitMs };
+}
+async function tryQtNativeReceiptImport(args, dependencies, timeoutMs, signal, profile) {
+  const parsed = importPolicySchema.safeParse(profile.pageObjectsCatalog.windows.receiptManager);
+  if (!parsed.success) return void 0;
+  const policy3 = parsed.data;
+  const input2 = importArguments(args, policy3);
+  if ("error" in input2) return input2.error;
+  const client = dependencies.qtNativeClient ?? await dependencies.qtNativeClientFor?.(args, timeoutMs, signal);
+  if (!client) return void 0;
+  const run3 = new ReceiptRun(client, policy3, timeoutMs, signal);
+  let createClickBinding;
+  let attachClickBinding;
+  let dialogOpen;
+  try {
+    const before = await run3.detail();
+    if (before.state !== "list" || !before.list.rowsComplete)
+      return fail5("precondition-failed", "Belegliste ist nicht vollstaendig sichtbar; NICHT importiert.");
+    if (before.list.listFingerprint !== input2.listFingerprint || before.list.count !== input2.countBefore)
+      return fail5("stale", "Belegliste oder Zaehler hat sich seit sse_receipt_manager_list geaendert; NICHT importiert.");
+    if (before.list.draftCount !== 0)
+      return fail5("draft-exists", "Vor dem Import existiert mindestens ein Belegentwurf. Diesen zuerst bewusst lesen, vervollstaendigen oder loeschen.");
+    const windowsBefore = await run3.inventory();
+    if (windowsBefore.some((window) => window.class === policy3.importDialog.class))
+      return fail5("precondition-failed", "Ein modaler SSE-Dialog blockiert den Belegimport.");
+    const manager = windowsBefore.filter((window) => window.title === policy3.title);
+    if (manager.length !== 1 || manager[0].hwnd !== before.snapshot.hwnd)
+      return fail5("stale-window", "BelegManager-Fenster ist nicht mehr eindeutig.");
+    const dirtyBefore = await run3.dirty(args.hwnd);
+    const windowSetBefore = await run3.windowSet();
+    const newButton = single(before.snapshot.nodes, policy3.controls.newReceipt.automationIdSuffix);
+    if (!newButton || newButton.type !== "Button" || !newButton.on || newButton.name !== policy3.controls.newReceipt.expectedName)
+      return fail5("precondition-failed", "Katalogisierte Schaltflaeche Neuer Beleg ist nicht genau einmal sichtbar und aktiv.");
+    const existing = JSON.stringify(before.list.rows.map((row) => row.contentFingerprint).sort());
+    createClickBinding = await run3.press(newButton, before.snapshot.hwnd);
+    const created = await run3.until(input2.waitMs, async () => {
+      const read = await run3.detail();
+      const drafts = read.list.rows.filter((row) => row.draft);
+      const add = single(read.snapshot.nodes, policy3.controls.addFile.automationIdSuffix);
+      const preview = previewProjection(read.snapshot.nodes, policy3);
+      return read.list.rowsComplete && read.list.count === input2.countBefore + 1 && drafts.length === 1 && add?.type === "Button" && add.on && add.name === policy3.controls.addFile.expectedName && preview.selecting ? { add, preview } : void 0;
+    });
+    if (!created) throw new QtNativeTransportError(
+      "Neuer Beleg wurde nicht als genau ein gebundener Entwurf mit Dateiflaeche nachgewiesen; nicht erneut anlegen.",
+      "postcondition-failed",
+      true
+    );
+    attachClickBinding = await run3.press(created.add, before.snapshot.hwnd);
+    const dialog2 = await run3.until(input2.waitMs, async () => {
+      const windows = await run3.inventory();
+      const dialogs = windows.filter((window) => window.class === policy3.importDialog.class && window.title === policy3.importDialog.title);
+      return dialogs.length === 1 ? dialogs[0] : dialogs.length > 1 ? null : void 0;
+    });
+    if (!dialog2) throw new QtNativeTransportError(
+      "Dateiflaeche oeffnete nicht genau einen profilierten Belegimport-Dialog; neuen Entwurf vor einem weiteren Versuch bewusst pruefen.",
+      "postcondition-failed",
+      true
+    );
+    dialogOpen = { owner: before.snapshot.hwnd };
+    const selection = await run3.change("file_dialog_open", {
+      expectedTitle: policy3.importDialog.title,
+      expectedOwnerTitle: policy3.title,
+      expectedOwnerHwnd: before.snapshot.hwnd,
+      path: input2.path
+    });
+    if (selection.result.dialogHwnd !== dialog2.hwnd || selection.result.pathShown !== true || selection.result.openPosted !== true)
+      throw new QtNativeTransportError("Die Dialogquittung bestaetigt Pfad und Oeffnen nicht.", "native-contract", true);
+    const dialogPosted = performance.now();
+    let stableSince;
+    let last = {};
+    await run3.until(input2.waitMs + 700, async () => {
+      const observed = stableSince;
+      stableSince = void 0;
+      const windows = await run3.inventory();
+      const dialogClosed = !windows.some((window) => window.hwnd === dialog2.hwnd || window.class === policy3.importDialog.class);
+      if (!dialogClosed) return void 0;
+      dialogOpen = void 0;
+      const read = await run3.detail();
+      const drafts = read.list.rows.filter((row) => row.draft);
+      const preview = previewProjection(read.snapshot.nodes, policy3);
+      const sourceHash = fileHash(input2.path);
+      const windowSetAfter = await run3.windowSet();
+      const dirtyAfter = await run3.dirty(args.hwnd);
+      const values3 = receiptEditableValues(read.snapshot.nodes, policy3);
+      last = {
+        read,
+        drafts,
+        preview,
+        sourceHash,
+        dialogClosed,
+        dirtyAfter,
+        windowSetUnchanged: windowSetAfter === windowSetBefore,
+        existingRowsUnchanged: JSON.stringify(read.list.rows.filter((row) => !row.draft).map((row) => row.contentFingerprint).sort()) === existing,
+        detailFingerprint: detailBindingFingerprint(values3.values)
+      };
+      const verified2 = dialogClosed && sourceHash === input2.hash && preview.showsPreview && preview.fingerprint !== created.preview.fingerprint && read.list.rowsComplete && read.list.count === input2.countBefore + 1 && drafts.length === 1 && last.existingRowsUnchanged === true && last.windowSetUnchanged === true && dirtyAfter === dirtyBefore;
+      if (!verified2) return void 0;
+      stableSince = observed ?? performance.now();
+      return performance.now() - stableSince >= 200 ? true : void 0;
+    });
+    if (dialogOpen) throw new QtNativeTransportError(
+      "Belegimport-Dialog ist nach Oeffnen noch vorhanden; keine Wiederholung.",
+      "postcondition-failed",
+      true
+    );
+    const proof2 = last;
+    const verified = stableSince !== void 0 && performance.now() - stableSince >= 200;
+    const common2 = {
+      backend: "qt",
+      pid: client.binding.pid,
+      hwnd: before.snapshot.hwnd,
+      mainHwnd: client.binding.hwnd,
+      managerHwnd: before.snapshot.hwnd,
+      selected: input2.path,
+      sha256: proof2.sourceHash,
+      countBefore: input2.countBefore,
+      countAfter: proof2.read?.list.count,
+      listFingerprintBefore: input2.listFingerprint,
+      listFingerprintAfter: proof2.read?.list.listFingerprint,
+      importedRow: proof2.drafts?.[0],
+      previewFingerprintBefore: created.preview.fingerprint,
+      previewFingerprintAfter: proof2.preview?.fingerprint,
+      previewChanged: proof2.preview?.fingerprint !== created.preview.fingerprint,
+      ...proof2.detailFingerprint ? { detailFingerprint: proof2.detailFingerprint } : {},
+      fields: proof2.read ? receiptDetailFields(proof2.read.snapshot.nodes) : [],
+      sourceHashStable: proof2.sourceHash === input2.hash,
+      existingRowsUnchanged: proof2.existingRowsUnchanged,
+      dialogClosed: proof2.dialogClosed,
+      windowSetUnchanged: proof2.windowSetUnchanged,
+      ungespeichertVorher: dirtyBefore,
+      ungespeichertNachher: proof2.dirtyAfter,
+      dirtyStateUnchanged: proof2.dirtyAfter === dirtyBefore,
+      physicalInputUsed: false,
+      foregroundLeaseUsed: false,
+      createClickBinding,
+      attachClickBinding,
+      dialogWaitMs: Math.round(performance.now() - dialogPosted),
+      nativeDurationMs: run3.nativeDurationMs
+    };
+    return verified ? { ok: true, ...common2, verified: true, mutationStarted: true, outcomeUnknown: false, resultingState: "completed-verified" } : {
+      ok: false,
+      kind: "postcondition-failed",
+      ...common2,
+      verified: false,
+      mutationStarted: true,
+      outcomeUnknown: true,
+      resultingState: "unknown",
+      cleanupRequired: true,
+      error: "Belegimport wurde ausgeloest, aber Datei-, Vorschau-, Listen-, Fenster-, Dialog- oder Dirty-State-Nachweis ist unvollstaendig; NICHT wiederholen. Den gemeldeten neuen Entwurf zuerst lesen oder loeschen."
+    };
+  } catch (error62) {
+    const kind = error62 instanceof QtNativeTransportError ? error62.kind : "native-contract";
+    const message = error62 instanceof Error ? error62.message : String(error62);
+    if (!run3.mutationStarted) return {
+      ...fail5(kind, message),
+      mutationStarted: false,
+      outcomeUnknown: false,
+      resultingState: "unchanged",
+      physicalInputUsed: false,
+      foregroundLeaseUsed: false
+    };
+    let dialogCancelled = false;
+    if (dialogOpen) {
+      const posted = await run3.change("file_dialog_open", {
+        expectedTitle: policy3.importDialog.title,
+        expectedOwnerTitle: policy3.title,
+        expectedOwnerHwnd: dialogOpen.owner,
+        cancel: true
+      }).then((reply) => reply.result.cancelPosted === true, () => false);
+      dialogCancelled = posted && await run3.until(2e3, async () => {
+        const windows = await run3.inventory();
+        return windows.some((window) => window.class === policy3.importDialog.class) ? void 0 : true;
+      }).catch(() => void 0) === true;
+    }
+    return {
+      ok: false,
+      backend: "qt",
+      kind,
+      verified: false,
+      mutationStarted: true,
+      outcomeUnknown: true,
+      resultingState: "unknown",
+      cleanupRequired: true,
+      physicalInputUsed: false,
+      foregroundLeaseUsed: false,
+      createClickBinding,
+      attachClickBinding,
+      ...dialogOpen ? { dialogCancelled } : {},
+      error: `${message} Belegimport nicht wiederholen; den neuen Entwurf zuerst lesen oder loeschen.`
+    };
+  }
+}
+var control, importPolicySchema, fileHash;
+var init_qt_native_receipt_import = __esm({
+  "src/qt-native-receipt-import.ts"() {
+    "use strict";
+    init_zod();
+    init_qt_native_client();
+    init_qt_native_receipts();
+    init_qt_native_receipt_run();
+    control = external_exports.object({ automationIdSuffix: external_exports.string().min(1), expectedName: external_exports.string().min(1) });
+    importPolicySchema = receiptPolicySchema.and(external_exports.object({
+      controls: external_exports.object({
+        newReceipt: control,
+        addFile: control,
+        assetPreview: external_exports.object({
+          automationIdSuffix: external_exports.string().min(1),
+          selectPageAutomationIdSuffix: external_exports.string().min(1),
+          previewPageAutomationIdSuffix: external_exports.string().min(1),
+          previewImageAutomationIdSuffix: external_exports.string().min(1)
+        })
+      }).passthrough(),
+      importDialog: external_exports.object({
+        title: external_exports.literal("Öffnen"),
+        class: external_exports.literal("#32770"),
+        supportedExtensions: external_exports.array(external_exports.string().min(2)).min(1)
+      }).passthrough()
+    }).passthrough());
+    fileHash = (path3) => createHash16("sha256").update(readFileSync2(path3)).digest("hex").toUpperCase();
+  }
+});
+
+// src/qt-native-receipt-delete.ts
+function deleteArguments(args) {
+  const rowRid = typeof args.rowRid === "string" ? args.rowRid : "";
+  const rowFingerprint = typeof args.rowFingerprint === "string" ? args.rowFingerprint.toUpperCase() : "";
+  const listFingerprint = typeof args.expectedListFingerprint === "string" ? args.expectedListFingerprint.toUpperCase() : "";
+  const countBefore = Number(args.expectedCountBefore);
+  const waitMs = args.waitMs === void 0 ? 3500 : Number(args.waitMs);
+  if (!rowRid || !SHA2563.test(rowFingerprint) || !SHA2563.test(listFingerprint))
+    return fail5("bad-args", "rowRid, rowFingerprint und expectedListFingerprint sind Pflicht.");
+  if (!Number.isInteger(countBefore) || countBefore < 1 || countBefore > 1e5 || !Number.isInteger(waitMs) || waitMs < 500 || waitMs > 1e4)
+    return fail5("bad-args", "expectedCountBefore oder waitMs liegt ausserhalb der Grenzen.");
+  if (args.acknowledgeDelete !== true)
+    return fail5("acknowledgement-required", "Loeschen braucht acknowledgeDelete=true fuer genau die gebundene Belegzeile.");
+  return { rowRid, rowFingerprint, listFingerprint, countBefore, waitMs };
+}
+async function deleteButton(run3) {
+  const control2 = run3.policy.controls.deleteReceipt;
+  const snapshot2 = await readQtNativeSnapshot(run3.client, {
+    maxNodes: 5e3,
+    toolTitle: run3.policy.title,
+    aidSuffixes: [control2.automationIdSuffix]
+  }, run3.budget(), run3.signal);
+  run3.nativeDurationMs += snapshot2.nativeDurationMs;
+  const matches = snapshot2.nodes.filter((node2) => node2.aid.endsWith(control2.automationIdSuffix) && node2.type === "Button" && visible2(node2));
+  return matches.length === 1 && matches[0].name === control2.expectedName && matches[0].on ? matches[0] : void 0;
+}
+async function confirmation(run3) {
+  const expected = run3.policy.deleteConfirmation;
+  const windows = await run3.inventory();
+  const matches = windows.filter((window) => window.title === expected.title);
+  if (matches.length !== 1) return void 0;
+  const snapshot2 = await readQtNativeSnapshot(
+    run3.client,
+    { maxNodes: 200, toolTitle: expected.title, withValues: false },
+    run3.budget(),
+    run3.signal
+  );
+  run3.nativeDurationMs += snapshot2.nativeDurationMs;
+  const texts = snapshot2.nodes.filter((node2) => node2.type === "Text" && visible2(node2));
+  const buttons = snapshot2.nodes.filter((node2) => node2.type === "Button" && visible2(node2));
+  const button = (name2) => buttons.filter((node2) => node2.name === name2 && node2.on);
+  const exact = texts.length === 1 && texts[0].name === expected.text && buttons.length === 2 && button(expected.confirmButton).length === 1 && button(expected.cancelButton).length === 1;
+  return { hwnd: matches[0].hwnd, exact, confirm: button(expected.confirmButton)[0], cancel: button(expected.cancelButton)[0] };
+}
+async function tryQtNativeReceiptDelete(args, dependencies, timeoutMs, signal, profile) {
+  const parsed = deletePolicySchema.safeParse(profile.pageObjectsCatalog.windows.receiptManager);
+  if (!parsed.success) return void 0;
+  const input2 = deleteArguments(args);
+  if ("ok" in input2) return input2;
+  if (!dependencies.qtNativeClient && !dependencies.qtNativeClientFor) return void 0;
+  const policy3 = parsed.data;
+  const started = performance.now();
+  const client = dependencies.qtNativeClient ?? await dependencies.qtNativeClientFor(args, timeoutMs, signal);
+  const run3 = new ReceiptRun(client, policy3, Math.floor(timeoutMs - (performance.now() - started)), signal);
+  let clickBinding = { method: "already-open-detail", clickCount: 0 };
+  let confirmationHwnd;
+  let contentBefore;
+  try {
+    const before = await run3.detail();
+    if (before.state !== "list" || !before.list.rowsComplete)
+      return fail5("precondition-failed", "Belegliste ist nicht vollstaendig sichtbar; NICHT geloescht.");
+    if (before.list.listFingerprint !== input2.listFingerprint || before.list.count !== input2.countBefore)
+      return fail5("stale", "Belegliste oder Zaehler hat sich seit sse_receipt_manager_list geaendert; NICHT geloescht.");
+    const rows2 = before.list.rows.filter((row2) => row2.rowRid === input2.rowRid && row2.rowFingerprint === input2.rowFingerprint);
+    if (rows2.length !== 1) return fail5("stale", `${rows2.length} exakt gebundene Belegzeilen gefunden; NICHT geloescht.`);
+    const row = rows2[0];
+    const windowsBefore = await run3.inventory();
+    if (windowsBefore.some((window) => window.title === policy3.deleteConfirmation.title || window.class === "#32770"))
+      return fail5("precondition-failed", "Ein modaler SSE-Dialog blockiert die Belegloeschung.");
+    const dirtyBefore = await run3.dirty(args.hwnd);
+    const windowSetBefore = await run3.windowSet();
+    const remainingBefore = contentOf(before.list, row.rowRid);
+    contentBefore = contentOf(before.list);
+    const showsRow = (nodes2) => {
+      const editable = receiptEditableValues(nodes2, policy3);
+      return receiptDetailFields(nodes2).length > 0 && editable.complete && detailIdentityMatches(editable.values, row, policy3);
+    };
+    if (!showsRow(before.snapshot.nodes)) {
+      const cells = row.cells.filter((cell) => cell.rid === row.rowRid && cell.name);
+      const target3 = before.snapshot.nodes.filter((node2) => cells.length === 1 && node2.rid === cells[0].rid && node2.type === "DataItem" && node2.aid.endsWith(policy3.list.tableAutomationIdSuffix) && node2.name === cells[0].name);
+      if (target3.length !== 1) return fail5("stale", "Die gebundene Belegzeile ist nicht eindeutig aktivierbar; NICHT geloescht.");
+      const reply = await run3.change("accessibility_action", {
+        toolTitle: policy3.title,
+        expectedRootHwnd: before.snapshot.hwnd,
+        action: "activate-table-cell",
+        rid: target3[0].rid,
+        aid: target3[0].aid,
+        expectedName: target3[0].name
+      });
+      clickBinding = {
+        method: "qt-table-cell-activate",
+        rid: target3[0].rid,
+        aid: target3[0].aid,
+        name: target3[0].name,
+        receiptAcknowledged: reply.receiptAcknowledged,
+        mutationAckMs: reply.mutationAckMs
+      };
+    }
+    const armed = await run3.until(input2.waitMs, async () => {
+      const read = await run3.detail();
+      if (!showsRow(read.snapshot.nodes) || read.list.count !== input2.countBefore) return void 0;
+      return await deleteButton(run3);
+    });
+    if (!armed) throw new QtNativeTransportError(
+      "Die gebundene Belegzeile wurde nicht mit genau einer profilierten Loeschschaltflaeche angezeigt; keine Wiederholung.",
+      "postcondition-failed"
+    );
+    const deleteBinding = await run3.press(armed, before.snapshot.hwnd);
+    const dialog2 = await run3.until(input2.waitMs, async () => await confirmation(run3));
+    if (!dialog2) throw new QtNativeTransportError(
+      "Nach dem Loeschbefehl erschien nicht genau ein Bestaetigungsdialog; keine Wiederholung.",
+      "postcondition-failed"
+    );
+    confirmationHwnd = dialog2.hwnd;
+    if (!dialog2.exact || !dialog2.confirm) throw new QtNativeTransportError(
+      "Loeschdialog stimmt nicht exakt mit Titel, Text und Schaltern des Produktprofils ueberein; NICHT bestaetigt.",
+      "dialog-mismatch"
+    );
+    confirmationHwnd = void 0;
+    const confirmBinding = await run3.press(dialog2.confirm, dialog2.hwnd, policy3.deleteConfirmation.title);
+    let previous;
+    let stableSince = 0;
+    let last;
+    const observeDeleted = async () => {
+      const windows = await run3.inventory();
+      const dialogClosed = !windows.some((window) => window.hwnd === dialog2.hwnd);
+      if (!dialogClosed) return void 0;
+      const read = await run3.detail();
+      const dirtyAfter = await run3.dirty(args.hwnd);
+      const windowSetUnchanged = await run3.windowSet() === windowSetBefore;
+      const deletedRowGone = !read.list.rows.some((candidate) => candidate.rowRid === row.rowRid && candidate.rowFingerprint === row.rowFingerprint);
+      const proof3 = {
+        list: read.list,
+        dialogClosed,
+        dirtyAfter,
+        windowSetUnchanged,
+        deletedRowGone,
+        remainingRowsUnchanged: contentOf(read.list) === remainingBefore
+      };
+      last = proof3;
+      const verified2 = read.list.rowsComplete && read.list.count === input2.countBefore - 1 && deletedRowGone && proof3.remainingRowsUnchanged && windowSetUnchanged && dirtyAfter === dirtyBefore;
+      if (!verified2) {
+        previous = void 0;
+        return void 0;
+      }
+      const key = `${read.list.listFingerprint}|${dirtyAfter}`;
+      if (key !== previous) {
+        previous = key;
+        stableSince = performance.now();
+        return void 0;
+      }
+      return performance.now() - stableSince >= 200 ? true : void 0;
+    };
+    const stable = await run3.until(
+      input2.waitMs + 700,
+      () => observeDeleted().catch((error62) => {
+        previous = void 0;
+        throw error62;
+      })
+    );
+    const proof2 = last;
+    const verified = Boolean(proof2 && proof2.list.rowsComplete && proof2.list.count === input2.countBefore - 1 && proof2.deletedRowGone && proof2.remainingRowsUnchanged && proof2.windowSetUnchanged && proof2.dirtyAfter === dirtyBefore && stable === true);
+    const common2 = {
+      backend: "qt",
+      pid: client.binding.pid,
+      hwnd: before.snapshot.hwnd,
+      mainHwnd: client.binding.hwnd,
+      deletedRow: row,
+      countBefore: input2.countBefore,
+      countAfter: proof2?.list.count ?? null,
+      listFingerprintBefore: input2.listFingerprint,
+      listFingerprintAfter: proof2?.list.listFingerprint ?? null,
+      confirmationFingerprint: policy3.deleteConfirmation.fingerprint.toUpperCase(),
+      confirmationMethod: "qt-accessibility-press",
+      dialogClosed: proof2?.dialogClosed ?? false,
+      remainingRowsUnchanged: proof2?.remainingRowsUnchanged ?? false,
+      windowSetUnchanged: proof2?.windowSetUnchanged ?? false,
+      ungespeichertVorher: dirtyBefore,
+      ungespeichertNachher: proof2?.dirtyAfter ?? null,
+      dirtyStateUnchanged: proof2?.dirtyAfter === dirtyBefore,
+      physicalInputUsed: false,
+      foregroundLeaseUsed: false,
+      clickBinding,
+      deleteBinding,
+      confirmBinding,
+      rowVisibilityMethod: String(clickBinding.method),
+      rowVisibilityAttempts: clickBinding.method === "qt-table-cell-activate" ? 1 : 0,
+      nativeDurationMs: run3.nativeDurationMs
+    };
+    return verified ? { ok: true, ...common2, verified: true, mutationStarted: true, outcomeUnknown: false } : {
+      ok: false,
+      kind: "postcondition-failed",
+      ...common2,
+      verified: false,
+      mutationStarted: true,
+      outcomeUnknown: true,
+      cleanupRequired: true,
+      error: "Loeschung wurde bestaetigt, aber Dialogfreiheit, Zaehler, Restzeilen, Fenster oder Dirty-State sind nicht vollstaendig bewiesen; NICHT wiederholen."
+    };
+  } catch (error62) {
+    const kind = error62 instanceof QtNativeTransportError ? error62.kind : "native-contract";
+    const message = error62 instanceof Error ? error62.message : String(error62);
+    let confirmationCancelled = false;
+    if (confirmationHwnd !== void 0) {
+      const open11 = await confirmation(run3).catch(() => void 0);
+      if (open11?.cancel && open11.hwnd === confirmationHwnd) {
+        confirmationCancelled = await run3.press(open11.cancel, open11.hwnd, policy3.deleteConfirmation.title).then(() => true, () => false) && await run3.until(2e3, async () => (await run3.inventory()).some((window) => window.hwnd === confirmationHwnd) ? void 0 : true).catch(() => void 0) === true;
+      }
+    }
+    if (!run3.mutationStarted) return {
+      ...fail5(kind, message),
+      mutationStarted: false,
+      outcomeUnknown: false,
+      physicalInputUsed: false,
+      foregroundLeaseUsed: false
+    };
+    const listAfterCancel = confirmationCancelled ? await run3.detail().catch(() => void 0) : void 0;
+    const unchanged = !!listAfterCancel && listAfterCancel.list.rowsComplete && listAfterCancel.list.count === input2.countBefore && contentOf(listAfterCancel.list) === contentBefore;
+    return {
+      ok: false,
+      backend: "qt",
+      kind,
+      verified: false,
+      mutationStarted: true,
+      outcomeUnknown: !unchanged,
+      cleanupRequired: !unchanged,
+      resultingState: unchanged ? "unchanged" : "unknown",
+      physicalInputUsed: false,
+      foregroundLeaseUsed: false,
+      clickBinding,
+      ...confirmationHwnd !== void 0 ? { confirmationCancelled, listUnchangedAfterCancel: unchanged } : {},
+      error: `${message} Belegloeschung nicht wiederholen; zuerst die Belegliste lesen.`
+    };
+  }
+}
+var deletePolicySchema, contentOf;
+var init_qt_native_receipt_delete = __esm({
+  "src/qt-native-receipt-delete.ts"() {
+    "use strict";
+    init_zod();
+    init_qt_native_client();
+    init_qt_native_receipts();
+    init_qt_native_snapshot();
+    init_qt_native_receipt_run();
+    deletePolicySchema = receiptPolicySchema.and(external_exports.object({
+      controls: external_exports.object({
+        deleteReceipt: external_exports.object({ automationIdSuffix: external_exports.string().min(1), expectedName: external_exports.string().min(1) })
+      }).passthrough(),
+      deleteConfirmation: external_exports.object({
+        title: external_exports.string().min(1),
+        text: external_exports.string().min(1),
+        confirmButton: external_exports.string().min(1),
+        cancelButton: external_exports.string().min(1),
+        fingerprint: external_exports.string().regex(/^[A-Fa-f0-9]{64}$/u)
+      }).passthrough()
+    }).passthrough());
+    contentOf = (list, exclude) => JSON.stringify(list.rows.filter((row) => row.rowRid !== exclude).map((row) => row.contentFingerprint));
+  }
+});
+
 // src/qt-native-ustva-direct.ts
-import { setTimeout as delay22 } from "node:timers/promises";
+import { setTimeout as delay33 } from "node:timers/promises";
 function requireProof3(value, message, kind = "precondition-failed") {
   if (!value) throw new QtNativeTransportError(message, kind);
 }
@@ -40255,9 +43825,9 @@ function bindRequest(step, args) {
       change: { expectedChecked: args.expectedBefore, checked: args.value }
     };
   }
-  const field2 = Object.values(USTVA_VALUE_FIELDS).find((entry2) => entry2.aid === aid);
+  const field3 = Object.values(USTVA_VALUE_FIELDS).find((entry2) => entry2.aid === aid);
   requireProof3(
-    field2 && kind === field2.page && args.trackResults === false,
+    field3 && kind === field3.page && args.trackResults === false,
     "Das Betragsfeld gehört nicht zur gebundenen UStVA-Seite.",
     "blocked"
   );
@@ -40273,20 +43843,20 @@ function bindRequest(step, args) {
     aid,
     page: page2,
     destination: page2,
-    manual: field2.manualOnly && kind === "overview",
+    manual: field3.manualOnly && kind === "overview",
     change: { expectedValue: args.expectedBefore, value: args.value }
   };
 }
-function targetOf(nodes, request) {
-  const matches = nodes.filter((node2) => node2.aid.endsWith(request.aid) && node2.type === request.type);
-  const field2 = matches[0];
-  requireProof3(field2 && matches.length === 1, "Das UStVA-Ziel ist nicht eindeutig gebunden.", matches.length ? "ambiguous" : "not-found");
-  requireProof3(field2.on && field2.w > 0 && field2.h > 0 && !transmissionName(field2.name) && (request.type !== "Edit" || field2.ro === false), "Das UStVA-Ziel ist inaktiv oder gesperrt.", "blocked");
+function targetOf(nodes2, request) {
+  const matches = nodes2.filter((node2) => node2.aid.endsWith(request.aid) && node2.type === request.type);
+  const field3 = matches[0];
+  requireProof3(field3 && matches.length === 1, "Das UStVA-Ziel ist nicht eindeutig gebunden.", matches.length ? "ambiguous" : "not-found");
+  requireProof3(field3.on && field3.w > 0 && field3.h > 0 && !transmissionName(field3.name) && (request.type !== "Edit" || field3.ro === false), "Das UStVA-Ziel ist inaktiv oder gesperrt.", "blocked");
   if (request.type === "Edit" && request.manual) {
-    const flags = nodes.filter((node2) => node2.type === "CheckBox" && node2.aid.endsWith(USTVA_FLAGS.manual_input));
+    const flags = nodes2.filter((node2) => node2.type === "CheckBox" && node2.aid.endsWith(USTVA_FLAGS.manual_input));
     requireProof3(flags.length === 1 && flags[0]?.checked === true, "Das Kennzeichen für manuelle Eingabe fehlt.", "manual-input-disabled");
   }
-  return field2;
+  return field3;
 }
 async function observe7(read, expectedTitle) {
   let observed;
@@ -40296,18 +43866,18 @@ async function observe7(read, expectedTitle) {
     read.budget(),
     read.signal,
     read.profile,
-    (nodes2, windows2) => {
-      observed = { nodes: nodes2, windows: windows2 };
+    (nodes3, windows2) => {
+      observed = { nodes: nodes3, windows: windows2 };
     }
   );
   requireProof3(page2.ok && observed, page2.error ?? "Die UStVA-Seite ist unvollständig.", page2.kind ?? "ustva-incomplete");
   read.nativeDurationMs += Number(page2.nativeDurationMs);
-  const { nodes, windows } = observed;
+  const { nodes: nodes2, windows } = observed;
   requireProof3(windows.main.title === expectedTitle && !windows.main.hung, "Das gebundene Fallfenster hat sich geändert.", "interference");
   const fingerprint = textSha256(JSON.stringify(windows.inventory.windows.filter((window) => !isSystemOverlay(window)).map((w) => [w.hwnd, w.pid, w.class, w.title, w.x, w.y, w.w, w.h, w.minimized])));
-  const dirty = dirtyState(nodes);
+  const dirty = dirtyState(nodes2);
   requireProof3(dirty !== null, "Der Speicherzustand ist nicht lesbar.", "ustva-incomplete");
-  return { nodes, dirty, fingerprint, heading: page2.ueberschrift, overview: normalizeUstvaCurrentPage(page2) };
+  return { nodes: nodes2, dirty, fingerprint, heading: page2.ueberschrift, overview: normalizeUstvaCurrentPage(page2) };
 }
 function settlementCents(page2) {
   const evidence3 = settlement.safeParse(page2);
@@ -40326,8 +43896,8 @@ async function executeQtNativeUstvaStep(step, args, dependencies, timeoutMs, sig
     read.nativeDurationMs += identity5.nativeDurationMs;
     const before = await observe7(read, identity5.title);
     requireProof3(before.heading === request.page, "Die geöffnete UStVA-Seite weicht von der Anforderung ab.", "ustva-page");
-    const field2 = targetOf(before.nodes, request);
-    const old = request.type === "CheckBox" ? field2.checked : field2.val;
+    const field3 = targetOf(before.nodes, request);
+    const old = request.type === "CheckBox" ? field3.checked : field3.val;
     const navigation2 = request.type === "Button";
     requireProof3(navigation2 || old === args.expectedBefore, "Der UStVA-Vorwert hat sich geändert.");
     requireProof3(
@@ -40335,16 +43905,16 @@ async function executeQtNativeUstvaStep(step, args, dependencies, timeoutMs, sig
       "Der aktuelle Voranmeldezeitraum ist nicht eindeutig lesbar.",
       "ustva-incomplete"
     );
-    const change = navigation2 || old !== args.expectedAfter;
+    const change2 = navigation2 || old !== args.expectedAfter;
     const expectedSettlement = request.aid === USTVA_VALUE_FIELDS.special_advance_payment.aid ? settlementCents(before.overview) + amountCents(old) - amountCents(args.expectedAfter) : null;
     const guardInput = !client.binding.desktop;
-    if (change) {
+    if (change2) {
       requireProof3(read.budget() >= 150, "Kein Zeitbudget für Änderung und Rücklesung.", "timeout");
       const proof2 = await read.change("accessibility_action", {
         action: request.action,
-        aid: field2.aid,
-        rid: field2.rid,
-        expectedName: field2.name,
+        aid: field3.aid,
+        rid: field3.rid,
+        expectedName: field3.name,
         expectedRootHwnd: client.binding.hwnd,
         expectedPid: client.binding.pid,
         expectedWindowTitle: identity5.title,
@@ -40353,7 +43923,7 @@ async function executeQtNativeUstvaStep(step, args, dependencies, timeoutMs, sig
         ...navigation2 ? {} : { ...request.change, expectedCasePath: args.expectedCasePath }
       });
       requireProof3(
-        proof2.action === request.action && proof2.aid === field2.aid && proof2.rid === field2.rid && proof2.name === field2.name,
+        proof2.action === request.action && proof2.aid === field3.aid && proof2.rid === field3.rid && proof2.name === field3.name,
         "Die Bestätigung gehört nicht zur gebundenen UStVA-Aktion.",
         "native-contract"
       );
@@ -40365,8 +43935,8 @@ async function executeQtNativeUstvaStep(step, args, dependencies, timeoutMs, sig
     }
     const deadline = performance.now() + Math.min(navigation2 ? 3e3 : 500, read.budget());
     let after = await observe7(read, identity5.title);
-    while (change && after.fingerprint === before.fingerprint && after.heading === request.page && (navigation2 || !after.dirty) && performance.now() < deadline && read.budget() > 50) {
-      await delay22(20, void 0, { signal });
+    while (change2 && after.fingerprint === before.fingerprint && after.heading === request.page && (navigation2 || !after.dirty) && performance.now() < deadline && read.budget() > 50) {
+      await delay33(20, void 0, { signal });
       after = await observe7(read, identity5.title);
     }
     const current2 = await verifyQtCaseBinding(client, args, read.budget(), signal, profile);
@@ -40390,7 +43960,7 @@ async function executeQtNativeUstvaStep(step, args, dependencies, timeoutMs, sig
     };
     if (navigation2) return {
       ...common2,
-      clicked: field2.name,
+      clicked: field3.name,
       method: "qt-accessible-press",
       navigiert: true,
       ueberschriftVorher: before.heading,
@@ -40401,12 +43971,12 @@ async function executeQtNativeUstvaStep(step, args, dependencies, timeoutMs, sig
     const fresh = targetOf(after.nodes, request);
     const actual = request.type === "CheckBox" ? fresh.checked : fresh.val;
     requireProof3(
-      fresh.aid === field2.aid && fresh.rid === field2.rid && fresh.name === field2.name && JSON.stringify(before.overview.period) === JSON.stringify(after.overview.period),
+      fresh.aid === field3.aid && fresh.rid === field3.rid && fresh.name === field3.name && JSON.stringify(before.overview.period) === JSON.stringify(after.overview.period),
       "Das Feld oder der Voranmeldezeitraum änderte sich während der Aktion.",
       "interference"
     );
     requireProof3(
-      actual === args.expectedAfter && after.dirty === (change || before.dirty) && (expectedSettlement === null || expectedSettlement === settlementCents(after.overview)),
+      actual === args.expectedAfter && after.dirty === (change2 || before.dirty) && (expectedSettlement === null || expectedSettlement === settlementCents(after.overview)),
       "Die UStVA-Änderung ist fachlich nicht bestätigt. Zustand vor weiteren Änderungen prüfen.",
       "postcondition-failed"
     );
@@ -40421,7 +43991,7 @@ async function executeQtNativeUstvaStep(step, args, dependencies, timeoutMs, sig
     };
     if (request.type === "CheckBox") return {
       ...confirmed,
-      method: change ? "qt-checkbox" : "noop-already-target",
+      method: change2 ? "qt-checkbox" : "noop-already-target",
       wanted: args.value,
       checkbox: { rid: fresh.rid, aid: fresh.aid, name: fresh.name }
     };
@@ -40445,7 +44015,7 @@ async function executeQtNativeUstvaStep(step, args, dependencies, timeoutMs, sig
       summen: [],
       ergebnisDiff: [],
       ergebnisVerfolgt: false,
-      commit: change ? "qt-editing-finished" : "noop-already-target"
+      commit: change2 ? "qt-editing-finished" : "noop-already-target"
     };
   } catch (error62) {
     const known = error62 instanceof QtNativeTransportError;
@@ -40487,7 +44057,7 @@ var init_qt_native_ustva_direct = __esm({
 });
 
 // src/table-cursor-proofs.ts
-import { createHash as createHash16 } from "node:crypto";
+import { createHash as createHash17 } from "node:crypto";
 function publicCursorResult(result) {
   const {
     cursorBinding: _binding,
@@ -40515,7 +44085,7 @@ function sameContext(before, after) {
   return after.hwnd === before.hwnd && after.pid === before.pid && after.dpi === before.dpi && after.dirty === before.dirty && after.windowTitle === before.windowTitle && after.windowFingerprint === before.windowFingerprint && JSON.stringify(after.clientOrigin) === JSON.stringify(before.clientOrigin) && after.snapshot.navigationBinding.contentSignature === before.snapshot.navigationBinding.contentSignature;
 }
 function tableCursorModelFingerprint(model) {
-  return createHash16("sha256").update(JSON.stringify({
+  return createHash17("sha256").update(JSON.stringify({
     table: model.table,
     rows: model.rows,
     readRows: model.readRows,
@@ -40679,8 +44249,8 @@ var init_table_cursor_proofs = __esm({
       proofCheck;
       nativeViewport;
     };
-    rejectProof = (check4) => {
-      throw new CursorProofFailure(check4);
+    rejectProof = (check6) => {
+      throw new CursorProofFailure(check6);
     };
     objectSchema = external_exports.object({
       id: external_exports.number().int().positive(),
@@ -40707,7 +44277,7 @@ var init_table_write_budget = __esm({
 });
 
 // src/table-profiled-row.ts
-import { setTimeout as delay23 } from "node:timers/promises";
+import { setTimeout as delay34 } from "node:timers/promises";
 function singleEdit(values3) {
   if (!Array.isArray(values3) || values3.length > headers.length || values3.filter((value) => value !== null).length !== 1) return;
   const description = values3[2], amount2 = values3[3];
@@ -40741,13 +44311,13 @@ function isProfiledTable(args, catalog) {
 }
 function requireProfiledTable(before) {
   const binding = before.cursorFocusBinding;
-  if (!binding || binding.tableName !== "/.Bankgebuehren.Tab" || !binding.tableAid.endsWith("/.Bankgebuehren.Tab") || before.table.class !== "DialogUITable" || before.table.modelClass !== "DialogUITableModel" || before.table.rows !== before.rows || !same2(before.headers, headers) || before.hiddenColumns.length || before.hiddenRows.length || !before.windowEnabled || before.modalBlocked)
+  if (!binding || binding.tableName !== "/.Bankgebuehren.Tab" || !binding.tableAid.endsWith("/.Bankgebuehren.Tab") || before.table.class !== "DialogUITable" || before.table.modelClass !== "DialogUITableModel" || before.table.rows !== before.rows || !same3(before.headers, headers) || before.hiddenColumns.length || before.hiddenRows.length || !before.windowEnabled || before.modalBlocked)
     return rejectProof("profiled-row-table");
   return binding;
 }
 function checkModel(before, after, row, edit) {
   const binding = before.cursorFocusBinding, fresh = after.cursorFocusBinding;
-  if (!binding || !fresh || binding.tableId !== fresh.tableId || binding.modelId !== fresh.modelId || binding.tableAid !== fresh.tableAid || before.tableCount !== after.tableCount || !after.windowEnabled || after.modalBlocked || after.table.rows !== after.rows || before.table.modelClass !== after.table.modelClass || !same2(before.headers, after.headers) || !same2(before.hiddenColumns, after.hiddenColumns) || !same2(before.hiddenRows, after.hiddenRows) || after.rows !== before.rows - (edit ? 0 : 1)) {
+  if (!binding || !fresh || binding.tableId !== fresh.tableId || binding.modelId !== fresh.modelId || binding.tableAid !== fresh.tableAid || before.tableCount !== after.tableCount || !after.windowEnabled || after.modalBlocked || after.table.rows !== after.rows || before.table.modelClass !== after.table.modelClass || !same3(before.headers, after.headers) || !same3(before.hiddenColumns, after.hiddenColumns) || !same3(before.hiddenRows, after.hiddenRows) || after.rows !== before.rows - (edit ? 0 : 1)) {
     rejectProof("profiled-row-model-structure");
   }
   for (let i = 0; i < after.rows; i++) {
@@ -40760,7 +44330,7 @@ function checkModel(before, after, row, edit) {
       } else if (edit?.column === 2 && i === row && column === 2) {
         if (now.display !== edit.value || now.edit !== edit.value || was.flags !== now.flags || was.checkState !== now.checkState)
           rejectProof("profiled-row-description-readback");
-      } else if (!same2(was, now)) rejectProof("profiled-row-untouched-cell");
+      } else if (!same3(was, now)) rejectProof("profiled-row-untouched-cell");
     }
   }
 }
@@ -40780,11 +44350,11 @@ async function tryProfiledRowMutation(operation, args, catalog, dependencies, re
     const start = amountCents(before.summary), end2 = amountCents(args.expectedAfter);
     if (start === null || start !== amountCents(args.expectedBefore) || end2 === null) return rejectProof("profiled-row-summary-before");
     const candidates = findQtNativeTableTargets(before, String(args.text));
-    let target2 = candidates.length === 1 ? candidates[0] : void 0;
-    if (!target2 && candidates.length > 1 && typeof args.targetRid === "string")
-      target2 = await readQtNativeTargetIdentity(client, before, String(args.text), args.targetRid, remaining(), signal);
-    if (!target2 || target2.row === before.rows - 1) return rejectProof("profiled-row-unique-target");
-    const { row, column } = target2;
+    let target3 = candidates.length === 1 ? candidates[0] : void 0;
+    if (!target3 && candidates.length > 1 && typeof args.targetRid === "string")
+      target3 = await readQtNativeTargetIdentity(client, before, String(args.text), args.targetRid, remaining(), signal);
+    if (!target3 || target3.row === before.rows - 1) return rejectProof("profiled-row-unique-target");
+    const { row, column } = target3;
     const cells = before.values[row], net = amountCents(cells[6].display);
     if (candidates.length > 1 && before.values.some((other, index) => index !== row && other.every((cell, index2) => cell.display === cells[index2].display && cell.checkState === cells[index2].checkState)))
       return rejectProof("profiled-row-ambiguous-row");
@@ -40832,7 +44402,7 @@ async function tryProfiledRowMutation(operation, args, catalog, dependencies, re
       for (const wait of [15, 30, 55, 90, 150, 250, 400, 600, 800]) {
         if (after.rows !== before.rows || after.cursorFocusBinding?.modelFingerprint !== binding.modelFingerprint || after.cursorFocusBinding?.modelId !== binding.modelId || after.summary !== before.summary) break;
         if (remaining() <= wait) break;
-        await delay23(wait, void 0, { signal });
+        await delay34(wait, void 0, { signal });
         after = await readQtNativeCompleteTable(client, nativeArgs, remaining(), signal);
       }
     }
@@ -40858,7 +44428,7 @@ async function tryProfiledRowMutation(operation, args, catalog, dependencies, re
       if (!inverse.receiptAcknowledged || !restored.mutationAttempted || restored.row !== row || restored.column !== edit.column || restored.targetRid !== proof2.fieldRid || restored.fieldRid !== proof2.fieldRid) rejectProof("profiled-row-rollback-receipt");
       const reread = await readQtNativeCompleteTable(client, nativeArgs, remaining(), signal);
       const state = await readPageGuard(client, headingSuffix, remaining, signal);
-      if (reread.cursorFocusBinding?.modelFingerprint !== binding.modelFingerprint || reread.cursorFocusBinding.modelId !== binding.modelId || reread.cursorFocusBinding.tableId !== binding.tableId || reread.summary !== before.summary || !same2(reread.values, before.values) || state.title !== guard.title || !same2(state.checker, guard.checker)) rejectProof("profiled-row-rollback-readback");
+      if (reread.cursorFocusBinding?.modelFingerprint !== binding.modelFingerprint || reread.cursorFocusBinding.modelId !== binding.modelId || reread.cursorFocusBinding.tableId !== binding.tableId || reread.summary !== before.summary || !same3(reread.values, before.values) || state.title !== guard.title || !same3(state.checker, guard.checker)) rejectProof("profiled-row-rollback-readback");
       return {
         ok: false,
         kind: "checker-regression",
@@ -40949,7 +44519,7 @@ async function tryProfiledRowMutation(operation, args, catalog, dependencies, re
     };
   }
 }
-var page, headers, policy2, nativeResult, same2;
+var page, headers, policy2, nativeResult, same3;
 var init_table_profiled_row = __esm({
   "src/table-profiled-row.ts"() {
     "use strict";
@@ -40985,15 +44555,15 @@ var init_table_profiled_row = __esm({
       targetRid: external_exports.string().min(1),
       fieldRid: external_exports.string().min(1)
     });
-    same2 = (left, right) => JSON.stringify(left) === JSON.stringify(right);
+    same3 = (left, right) => JSON.stringify(left) === JSON.stringify(right);
   }
 });
 
 // src/table-profiled-add.ts
-import { isDeepStrictEqual as same3 } from "node:util";
+import { isDeepStrictEqual as same4 } from "node:util";
 function plan(values3) {
   const [, date5 = "", description = "", amount2 = ""] = values3;
-  if (values3.length > 7 || values3.some((text5, i) => text5 !== "" && (i < 1 || i > 3)) || !/^[^\u0000-\u001f\u007f]{0,160}$/u.test(description) || amount2.length > 18) return;
+  if (values3.length > 7 || values3.some((text7, i) => text7 !== "" && (i < 1 || i > 3)) || !/^[^\u0000-\u001f\u007f]{0,160}$/u.test(description) || amount2.length > 18) return;
   if (date5) {
     if (!/^\d\d\.\d\d$/u.test(date5)) return;
     const day = Number(date5.slice(0, 2)), month = Number(date5.slice(3));
@@ -41005,7 +44575,7 @@ function plan(values3) {
 }
 function checkAppend(before, after, entry2, total) {
   const old = requireProfiledTable(before), fresh = requireProfiledTable(after);
-  if (old.tableAid !== fresh.tableAid || old.tableId !== fresh.tableId || old.modelId !== fresh.modelId || after.tableCount !== before.tableCount || after.rows !== before.rows + 1 || !same3(before.values.slice(0, -1), after.values.slice(0, -2)) || !same3(before.values.at(-1), after.values.at(-1))) rejectProof("append-untouched-model");
+  if (old.tableAid !== fresh.tableAid || old.tableId !== fresh.tableId || old.modelId !== fresh.modelId || after.tableCount !== before.tableCount || after.rows !== before.rows + 1 || !same4(before.values.slice(0, -1), after.values.slice(0, -2)) || !same4(before.values.at(-1), after.values.at(-1))) rejectProof("append-untouched-model");
   const row = after.values[before.rows - 1], slot = before.values.at(-1);
   for (const [column, cell] of row.entries()) {
     if (column === 3 || column === 6) {
@@ -41013,17 +44583,17 @@ function checkAppend(before, after, entry2, total) {
         rejectProof("append-gross-net");
     } else if (column === 1 || column === 2) {
       const expected = column === 1 ? entry2.date : entry2.description;
-      if (!same3(cell, { ...slot[column], display: expected, edit: expected })) rejectProof("append-text-readback");
-    } else if (!same3(cell, slot[column])) rejectProof("append-defaults");
+      if (!same4(cell, { ...slot[column], display: expected, edit: expected })) rejectProof("append-text-readback");
+    } else if (!same4(cell, slot[column])) rejectProof("append-defaults");
   }
   if (amountCents(after.summary) !== total) rejectProof("append-total-readback");
   return row;
 }
 async function tryProfiledAdd(operation, args, catalog, dependencies, remaining, signal) {
   if (!catalog || !isProfiledTable(args, catalog)) return;
-  const rows = operation === "table_add" ? [{ werte: args.werte }] : args.zeilen;
+  const rows2 = operation === "table_add" ? [{ werte: args.werte }] : args.zeilen;
   const plans = [];
-  for (const row of rows) {
+  for (const row of rows2) {
     const next = plan(row.werte);
     if (!next) return;
     plans.push(next);
@@ -41090,7 +44660,7 @@ async function tryProfiledAdd(operation, args, catalog, dependencies, remaining,
       confirmed = reply.result.mutationAttempted === true;
       const proof2 = receipt.parse(reply.result);
       const columns = [1, 2, 3].filter((column) => !!item3.values[column]);
-      if (!reply.receiptAcknowledged || proof2.row !== row || !same3(Object.keys(proof2.cellRids), columns.map(String)) || new Set(Object.values(proof2.cellRids)).size !== columns.length) rejectProof("append-receipt");
+      if (!reply.receiptAcknowledged || proof2.row !== row || !same4(Object.keys(proof2.cellRids), columns.map(String)) || new Set(Object.values(proof2.cellRids)).size !== columns.length) rejectProof("append-receipt");
       foregroundBefore ||= proof2.targetForegroundBefore;
       foregroundAfter ||= proof2.targetForegroundAfter;
       const after = await read();
@@ -41312,9 +44882,9 @@ async function executeUstvaOperation(operation, args, timeoutMs, signal, execute
       }, mutationEffects(args.expectedCurrent !== args.value));
     }
     case "ustva_set_flag": {
-      const flag = String(args.flag);
-      const aid = USTVA_FLAGS[flag];
-      if (!aid) throw new ExecutorArgumentError(`Unbekanntes UStVA-Flag: '${flag}'.`);
+      const flag2 = String(args.flag);
+      const aid = USTVA_FLAGS[flag2];
+      if (!aid) throw new ExecutorArgumentError(`Unbekanntes UStVA-Flag: '${flag2}'.`);
       const seite = await resolveUstvaPageHeading(args, step, "overview");
       if ("failure" in seite) return seite.failure;
       const result = await step("toggle", {
@@ -41326,15 +44896,15 @@ async function executeUstvaOperation(operation, args, timeoutMs, signal, execute
         ...optionalWindow(args),
         ...caseBinding(args)
       }, followupBudget);
-      return withUstvaMetadata(result, { flag }, mutationEffects(args.expectedBefore !== args.expectedAfter));
+      return withUstvaMetadata(result, { flag: flag2 }, mutationEffects(args.expectedBefore !== args.expectedAfter));
     }
     case "ustva_change_value": {
-      const field2 = String(args.field);
-      const definition = USTVA_VALUE_FIELDS[field2];
-      if (!definition) throw new ExecutorArgumentError(`Unbekanntes UStVA-Wertfeld: '${field2}'.`);
+      const field3 = String(args.field);
+      const definition = USTVA_VALUE_FIELDS[field3];
+      if (!definition) throw new ExecutorArgumentError(`Unbekanntes UStVA-Wertfeld: '${field3}'.`);
       if (definition.manualOnly && args.manualInputConfirmed !== true) {
         throw new ExecutorArgumentError(
-          `UStVA-Feld '${field2}' ist nur bei bewusst aktivierter manueller Erfassung erlaubt; manualInputConfirmed=true fehlt.`
+          `UStVA-Feld '${field3}' ist nur bei bewusst aktivierter manueller Erfassung erlaubt; manualInputConfirmed=true fehlt.`
         );
       }
       if (definition.manualOnly && args.acknowledgeSharedManualAmounts !== true) {
@@ -41354,7 +44924,7 @@ async function executeUstvaOperation(operation, args, timeoutMs, signal, execute
           return {
             ok: false,
             kind: "ustva-page",
-            error: `UStVA-Feld '${field2}' braucht den Bereich '${definition.page}'; aktuell ist '${String(page2.pageKind ?? page2.page ?? "")}' offen.`,
+            error: `UStVA-Feld '${field3}' braucht den Bereich '${definition.page}'; aktuell ist '${String(page2.pageKind ?? page2.page ?? "")}' offen.`,
             effects: mutationEffects(false)
           };
         }
@@ -41393,7 +44963,7 @@ async function executeUstvaOperation(operation, args, timeoutMs, signal, execute
       }, followupBudget);
       return withUstvaMetadata(
         result,
-        { field: field2, manualOnly: definition.manualOnly },
+        { field: field3, manualOnly: definition.manualOnly },
         mutationEffects(args.expectedBefore !== args.expectedAfter)
       );
     }
@@ -41446,12 +45016,16 @@ function createQtNativeRouting(config2, profile, dependencies, finish) {
   async function direct(operation, args, timeoutMs, signal, internalUstvaPage, execute) {
     if ((operation === "goto" || operation === "scroll") && args.navigationPath && !enabled2)
       return operationError("navigationPath erfordert ein konfiguriertes Qt-Backend.", "bad-args");
+    if (operation === "goto" && args.casePath !== void 0 && !enabled2)
+      return operationError("casePath erfordert ein konfiguriertes Qt-Backend.", "bad-args");
     if (!enabled2 && (operation === "read_page" && args.form === true || operation === "check" && args.validation === true))
       return operationError("Diese Formularabfrage erfordert ein konfiguriertes Qt-Backend.", "bad-args");
     if (operation === "find" && args.includeStatus !== void 0 && args.scope !== "navigation" && args.scope !== "current")
       return operationError("includeStatus erfordert scope=navigation oder current.", "bad-args");
     if (operation === "find" && args.offset !== void 0 && !args.scope)
       return operationError("offset erfordert einen Qt-Katalog.", "bad-args");
+    if (!enabled2 && SSE_QT_ONLY_OPERATIONS.includes(operation))
+      return operationError("Diese Operation erfordert ein konfiguriertes Qt-Backend.", "bad-args");
     if (operation === "find" && args.scope && !enabled2)
       return operationError("Diese Suche erfordert ein konfiguriertes Qt-Backend.", "bad-args");
     if (operation === "get_value" && args.selectorNamespace === "qt-object" && !enabled2)
@@ -41462,11 +45036,11 @@ function createQtNativeRouting(config2, profile, dependencies, finish) {
       return finish(await measure(run3), bound.resourceRefs);
     }
     if (isUstvaOperation(operation)) {
-      return executeUstvaOperation(operation, args, timeoutMs, signal, async (nested, nestedArgs, remaining, nestedSignal) => {
-        if (enabled2 && (nested === "toggle" || nested === "tracked_set_value" || nested === "click")) {
-          const bound = configuredArgs(nested, parseApiOperationArgs(nested, nestedArgs), config2);
+      return executeUstvaOperation(operation, args, timeoutMs, signal, async (nested2, nestedArgs, remaining, nestedSignal) => {
+        if (enabled2 && (nested2 === "toggle" || nested2 === "tracked_set_value" || nested2 === "click")) {
+          const bound = configuredArgs(nested2, parseApiOperationArgs(nested2, nestedArgs), config2);
           const run3 = () => executeQtNativeUstvaStep(
-            nested,
+            nested2,
             bound.args,
             dependencies,
             remaining ?? DEFAULT_OPERATION_TIMEOUT_MS,
@@ -41475,7 +45049,7 @@ function createQtNativeRouting(config2, profile, dependencies, finish) {
           );
           return finish(await measure(run3), bound.resourceRefs);
         }
-        return execute(nested, nestedArgs, remaining, nestedSignal);
+        return execute(nested2, nestedArgs, remaining, nestedSignal);
       }, { nativeFollowup: enabled2 });
     }
     return void 0;
@@ -41530,7 +45104,7 @@ function createQtNativeRouting(config2, profile, dependencies, finish) {
           case "checker_reset":
             return tryQtNativeCheckerReset(args, dependencies, budget, signal, profile);
           case "click":
-            return tryQtNativePageButton(args, dependencies, budget, signal, profile);
+            return tryQtNativePageButton(args, dependencies, budget, signal, profile).then((result2) => result2 ?? tryQtNativeGuideLink(args, dependencies, remaining(), signal, profile));
           case "dialog_answer":
             return tryQtNativeDialogAnswer(args, dependencies, budget, signal, profile);
           case "warning_popup_read":
@@ -41547,6 +45121,10 @@ function createQtNativeRouting(config2, profile, dependencies, finish) {
             return tryQtNativeField(operation, args, dependencies, budget, signal, profile);
           case "save":
             return tryQtNativeSave(args, dependencies, budget, signal, profile);
+          case "receipt_manager_import":
+            return tryQtNativeReceiptImport(args, dependencies, budget, signal, profile);
+          case "receipt_manager_delete":
+            return tryQtNativeReceiptDelete(args, dependencies, budget, signal, profile);
           case "table_add":
           case "table_add_rows":
             return tryProfiledAdd(operation, args, profile.pageObjectsCatalog, dependencies, remaining, signal);
@@ -41572,9 +45150,19 @@ function createQtNativeRouting(config2, profile, dependencies, finish) {
     return { timeoutMs };
   }
   const fillFields = enabled2 ? (actions, budget, signal) => measure(() => tryQtNativeFillFields(actions, dependencies, budget, signal, profile)) : void 0;
-  return { direct, profiled, isProfiled, fillFields };
+  function viaWorker(operation, args, timeoutMs, signal, worker) {
+    const route3 = enabled2 ? EXPORT_ROUTES[operation] : void 0;
+    return route3 ? exportStep(route3, operation, args, timeoutMs, signal, worker) : worker(operation, args, timeoutMs, signal);
+  }
+  async function exportStep(route3, operation, args, timeoutMs, signal, worker) {
+    const start = performance.now();
+    const native = await measure(() => route3(args, dependencies, timeoutMs ?? DEFAULT_OPERATION_TIMEOUT_MS, signal, profile));
+    return native ?? worker(operation, args, timeoutMs === void 0 ? void 0 : Math.max(1, Math.floor(timeoutMs - (performance.now() - start))), signal);
+  }
+  const nested = (worker) => (operation, args, timeoutMs, signal) => viaWorker(operation, args, timeoutMs, signal, worker);
+  return { enabled: enabled2, direct, profiled, isProfiled, fillFields, viaWorker, nested };
 }
-var profiles;
+var profiles, fileDialogSelect, EXPORT_ROUTES;
 var init_qt_native_routing = __esm({
   "src/qt-native-routing.ts"() {
     "use strict";
@@ -41582,6 +45170,7 @@ var init_qt_native_routing = __esm({
     init_configured_args();
     init_executor_errors();
     init_operation_catalog();
+    init_operation_traits();
     init_qt_native_dialog_answer();
     init_qt_native_checker_card();
     init_qt_native_accessibility_probe();
@@ -41592,11 +45181,19 @@ var init_qt_native_routing = __esm({
     init_qt_native_checker_reset();
     init_qt_native_warning();
     init_qt_native_menus();
+    init_qt_native_csv_export();
+    init_qt_native_export_folder();
+    init_qt_native_position_create();
+    init_qt_native_save_dialog();
+    init_qt_native_save_as();
+    init_qt_native_guide_link();
     init_qt_native_navigation_buttons();
     init_qt_native_auxiliary();
     init_qt_native_public_fields();
     init_qt_native_executor();
     init_qt_native_save();
+    init_qt_native_receipt_import();
+    init_qt_native_receipt_delete();
     init_qt_native_ustva_direct();
     init_table_profiled_add();
     init_ustva_executor();
@@ -41628,8 +45225,18 @@ var init_qt_native_routing = __esm({
       "windows",
       "dialog_list",
       "dialog_answer",
-      "close"
+      "close",
+      "receipt_manager_import",
+      "receipt_manager_delete"
     ];
+    fileDialogSelect = async (args, dependencies, budget, signal, profile) => await tryQtNativeExportFolder(args, dependencies, budget, signal, profile) ?? tryQtNativeSaveNewDialog(args, dependencies, budget, signal, profile);
+    EXPORT_ROUTES = {
+      export_csv: tryQtNativeCsvExport,
+      file_dialog_select: fileDialogSelect,
+      save_as: tryQtNativeSaveAs,
+      position_create: tryQtNativePositionCreate,
+      menu_click: tryQtNativeCaseSaveDialog
+    };
   }
 });
 
@@ -41643,9 +45250,9 @@ async function executeNativeSteppedCursor(client, phase, args, initial2, before,
   const fingerprint = tableCursorModelFingerprint(before), transactionNonce = randomUUID4();
   const visibleRows = Array.from({ length: before.rows }, (_, row) => row).filter((row) => !before.hiddenRows.includes(row));
   if (targetRow !== void 0 && !visibleRows.includes(targetRow)) rejectProof("native-seek-target-row");
-  const rows = targetRow === void 0 ? visibleRows : visibleRows.slice(0, visibleRows.indexOf(targetRow) + 1);
+  const rows2 = targetRow === void 0 ? visibleRows : visibleRows.slice(0, visibleRows.indexOf(targetRow) + 1);
   const policy3 = numberPolicy(before, initial2);
-  if (!rows.length || before.hiddenColumns.includes(0) || !/^Nr\.?$/u.test(String(before.headers[0])) || before.rows > 1e3 || before.values.some((row) => (row[0].flags & 33) !== 33 || (row[0].flags & 16) !== 0 || row[0].checkState !== null || row[0].display !== null && typeof row[0].display !== "string" || row[0].edit !== null && typeof row[0].edit !== "string")) {
+  if (!rows2.length || before.hiddenColumns.includes(0) || !/^Nr\.?$/u.test(String(before.headers[0])) || before.rows > 1e3 || before.values.some((row) => (row[0].flags & 33) !== 33 || (row[0].flags & 16) !== 0 || row[0].checkState !== null || row[0].display !== null && typeof row[0].display !== "string" || row[0].edit !== null && typeof row[0].edit !== "string")) {
     rejectProof("native-step-number-model");
   }
   const numberModel = before.values.map((row) => ({ display: row[0].display, edit: row[0].edit, flags: row[0].flags }));
@@ -41716,14 +45323,14 @@ async function executeNativeSteppedCursor(client, phase, args, initial2, before,
     cleanupRequired = false;
     let model = await verifyModel();
     model = await focusOnce(model);
-    for (let sequence = 0; sequence <= rows.length; sequence++) {
+    for (let sequence = 0; sequence <= rows2.length; sequence++) {
       if (remaining() < 1500) rejectProof("native-step-deadline-reserve");
       const parent = heldLease;
       if (spent.has(parent.nonce)) rejectProof("native-step-lease-replay");
       const focus = nativeFocusBinding(model, binding, true);
       if (focus.currentIndex[1] !== 0) rejectProof("native-step-number-current-column");
       const key = sequence === 0 ? "home" : "down", stepNonce = randomUUID4();
-      const expectedRow = sequence === 0 ? rows[0] : rows[sequence];
+      const expectedRow = sequence === 0 ? rows2[0] : rows2[sequence];
       if (expectedRow === void 0) rejectProof("native-step-row-budget");
       currentPhase = `native-step-${key}`;
       spent.add(parent.nonce);
@@ -41766,7 +45373,7 @@ async function executeNativeSteppedCursor(client, phase, args, initial2, before,
       model = await verifyModel();
       const current2 = nativeFocusBinding(model, binding, true);
       if (current2.currentIndex[0] !== checkpoint.row || current2.currentIndex[1] !== checkpoint.column) rejectProof("native-step-model-current-index");
-      if (checkpoint.row === rows.at(-1)) {
+      if (checkpoint.row === rows2.at(-1)) {
         if (!checkpoint.rowFullyContained) rejectProof(targetRow === void 0 ? "native-step-last-row-clipped" : "native-seek-target-row-clipped");
         final = model;
         const lastCheckpoint = await phase("checkpoint", binding);
@@ -42279,9 +45886,9 @@ var init_table_cursor_position = __esm({
 // src/table-cursor-edit-roles.ts
 function amountEqual(actual, expected) {
   const normalize = (value) => {
-    const text5 = String(value ?? "").trim().replace(/\s|€/gu, "");
-    const canonical = text5.includes(",") ? text5.replaceAll(".", "").replace(",", ".") : text5;
-    return /^[+-]?[0-9]+(?:\.[0-9]{1,2})?$/u.test(canonical) ? Number(canonical) : null;
+    const text7 = String(value ?? "").trim().replace(/\s|€/gu, "");
+    const canonical4 = text7.includes(",") ? text7.replaceAll(".", "").replace(",", ".") : text7;
+    return /^[+-]?[0-9]+(?:\.[0-9]{1,2})?$/u.test(canonical4) ? Number(canonical4) : null;
   };
   const a = normalize(actual), b = normalize(expected);
   return a !== null && b !== null && a === b;
@@ -42297,17 +45904,17 @@ function bindRequestedNativeEditRoles(model, row, columns, args, tableAid, catal
   const values3 = args.werte;
   if (!Array.isArray(values3) || values3.length > columns.length) return rejectProof("mutation-requested-values-shape");
   const expected = /* @__PURE__ */ new Map();
-  for (let visible = 0; visible < columns.length; visible++) {
-    const wanted = values3[visible];
+  for (let visible3 = 0; visible3 < columns.length; visible3++) {
+    const wanted = values3[visible3];
     if (wanted === null || wanted === void 0) continue;
     if (typeof wanted !== "string") return rejectProof("mutation-requested-value-type");
-    const column = columns[visible], header = String(model.headers[column] ?? ""), prior = model.values[row][column];
+    const column = columns[visible3], header = String(model.headers[column] ?? ""), prior = model.values[row][column];
     if ((prior.flags & 16) !== 0 || prior.checkState !== null) {
       if (!["true", "false"].includes(wanted)) rejectProof("mutation-requested-checkbox-value");
       expected.set(column, { wanted, edit: typeof prior.edit === "boolean" ? wanted === "true" : prior.edit, mode: "checkbox" });
       continue;
     }
-    const profiled = Object.values(catalog?.pages ?? {}).flatMap((page2) => Object.values(page2.tables ?? {})).filter((table3) => table3.automationIdSection && table3.sumLabel === args.sumLabel && table3.sumOccurrence === (args.sumOccurrence ?? 1) && tableAid.split(/[./]/u).includes(table3.automationIdSection)).flatMap((table3) => table3.columns).filter((profile) => profile.index === visible && profile.header === header && profile.controlType === "ComboBox" && profile.valueKind === "enum" && profile.writePolicy === "typed-selection-required");
+    const profiled = Object.values(catalog?.pages ?? {}).flatMap((page2) => Object.values(page2.tables ?? {})).filter((table3) => table3.automationIdSection && table3.sumLabel === args.sumLabel && table3.sumOccurrence === (args.sumOccurrence ?? 1) && tableAid.split(/[./]/u).includes(table3.automationIdSection)).flatMap((table3) => table3.columns).filter((profile) => profile.index === visible3 && profile.header === header && profile.controlType === "ComboBox" && profile.valueKind === "enum" && profile.writePolicy === "typed-selection-required");
     if (profiled.length > 1) rejectProof("mutation-requested-enum-profile-ambiguous");
     if (profiled.length === 1) {
       expected.set(column, { wanted, edit: knownEditRole(model, row, column, wanted), mode: "exact" });
@@ -42337,22 +45944,22 @@ var init_table_cursor_edit_roles = __esm({
 
 // src/table-uia-delete-result.ts
 function normalizeUiaTableDeleteResult(args, result) {
-  const visible = publicCursorResult(result);
+  const visible3 = publicCursorResult(result);
   if (!result.ok && result.mutationStarted === false && result.outcomeUnknown === false && result.resultingState === "unchanged" && result.rolledBack !== true && result.rollbackAttempted !== true && result.geloescht !== true && result.mutationPostProof === void 0) {
-    return { ...visible, verified: false, retryable: false };
+    return { ...visible3, verified: false, retryable: false };
   }
   const parsed = proofSchema.safeParse(result.mutationPostProof);
   if (parsed.success) {
     const proof2 = parsed.data;
     const common2 = proof2.removedRow < proof2.rowsBefore && result.mutationStarted === true && result.outcomeUnknown === false && result.reconciliationRequired !== true && result.cleanupRequired !== true && typeof result.before === "string" && typeof result.after === "string" && amountEqual(result.before, args.expectedBefore);
     if (common2 && proof2.outcome === "deleted-exact" && result.ok && result.verified === true && result.geloescht === true && result.nochVorhanden === false && result.rolledBack !== true && result.rollbackAttempted !== true && proof2.rowsAfter === proof2.rowsBefore - 1 && proof2.beforeFingerprint !== proof2.afterFingerprint && proof2.dirtyAfterDelete === proof2.dirtyAfter && amountEqual(result.after, args.expectedAfter) && (!Object.hasOwn(result, "ungespeichertVorher") || result.ungespeichertVorher === proof2.dirtyBefore) && (!Object.hasOwn(result, "ungespeichertNachher") || result.ungespeichertNachher === proof2.dirtyAfter) && (!Object.hasOwn(result, "dirtyStateUnchanged") || result.dirtyStateUnchanged === (proof2.dirtyBefore === proof2.dirtyAfter))) {
-      return { ...visible, retryable: false };
+      return { ...visible3, retryable: false };
     }
     const restored = proof2.outcome === "restored" && result.rolledBack === true && result.rollbackAttempted === true && result.resultingState === "restored" && typeof result.rollbackValue === "string" && amountEqual(result.rollbackValue, args.expectedBefore) && amountEqual(result.after, result.after) && !amountEqual(result.after, args.expectedAfter);
-    if (common2 && !result.ok && result.verified === false && result.geloescht === false && result.nochVorhanden === true && proof2.rowsAfter === proof2.rowsBefore && proof2.beforeFingerprint === proof2.afterFingerprint && result.ungespeichertVorher === proof2.dirtyBefore && result.ungespeichertNachher === proof2.dirtyAfter && result.dirtyStateUnchanged === (proof2.dirtyBefore === proof2.dirtyAfter) && (proof2.dirtyBefore === proof2.dirtyAfter || !proof2.dirtyBefore && proof2.dirtyAfterDelete && proof2.dirtyAfter) && restored) return { ...visible, retryable: false };
+    if (common2 && !result.ok && result.verified === false && result.geloescht === false && result.nochVorhanden === true && proof2.rowsAfter === proof2.rowsBefore && proof2.beforeFingerprint === proof2.afterFingerprint && result.ungespeichertVorher === proof2.dirtyBefore && result.ungespeichertNachher === proof2.dirtyAfter && result.dirtyStateUnchanged === (proof2.dirtyBefore === proof2.dirtyAfter) && (proof2.dirtyBefore === proof2.dirtyAfter || !proof2.dirtyBefore && proof2.dirtyAfterDelete && proof2.dirtyAfter) && restored) return { ...visible3, retryable: false };
   }
   return {
-    ...visible,
+    ...visible3,
     ok: false,
     verified: false,
     kind: typeof result.kind === "string" ? result.kind : "cursor-proof-failed",
@@ -42508,7 +46115,7 @@ async function executeTableCursorMutation(operation, requestArgs, worker, depend
     }
     stage = "mutation-requested-role-preflight";
     const requestedRoles = operation === "table_update" ? bindRequestedNativeEditRoles(before, matched.row, columns, args, binding.snapshot.navigationBinding.tableRootAid, pageObjectsCatalog) : /* @__PURE__ */ new Map();
-    const target2 = {
+    const target3 = {
       ...matched,
       text: args.text,
       tableAid: binding.snapshot.navigationBinding.tableRootAid,
@@ -42522,7 +46129,7 @@ async function executeTableCursorMutation(operation, requestArgs, worker, depend
     if (ping.result.ok !== true || ping.result.pid !== binding.pid || ping.result.hwnd !== binding.hwnd || ping.result.recoveryRequired !== false || ping.result.mutationAcknowledgmentRequired !== false || !ping.result.capabilities || typeof ping.result.capabilities !== "object" || ping.result.capabilities.tableFocusOnlyProtocol !== 1 || ping.result.capabilities.tablePositionNumberProtocol !== 1) rejectProof("mutation-native-position-protocol");
     const nativeIdentity = ping.result.capabilities.tableTargetIdentityProtocol === 1 && typeof before.values[matched.row][matched.column].display === "string";
     const targetProof = async (model) => {
-      if (!nativeIdentity) return phase("mutation-target", binding, { target: target2, ...args.targetRid === void 0 ? {} : { targetRid: args.targetRid } });
+      if (!nativeIdentity) return phase("mutation-target", binding, { target: target3, ...args.targetRid === void 0 ? {} : { targetRid: args.targetRid } });
       try {
         return { ok: true, mutationTarget: await readQtNativeTargetIdentity(client, model, String(args.text), args.targetRid, remaining(), signal) };
       } catch (error62) {
@@ -42583,7 +46190,7 @@ async function executeTableCursorMutation(operation, requestArgs, worker, depend
       hwnd: binding.hwnd,
       pid: binding.pid,
       targetRid: args.targetRid ?? proof2.targetRid,
-      __tableMutationBinding: { schemaVersion: 1, operation, binding, target: target2 }
+      __tableMutationBinding: { schemaVersion: 1, operation, binding, target: target3 }
     }, mutationTimeout, signal);
     if (!result.ok) {
       if (result.mutationStarted === false && result.outcomeUnknown !== true) return { ...publicCursorResult(result), retryable: false };
@@ -42618,8 +46225,8 @@ async function executeTableCursorMutation(operation, requestArgs, worker, depend
     const actual = operation === "table_update" ? after.values.filter((_, row) => row !== matched.row) : after.values;
     if (after.rows !== before.rows - (operation === "table_delete" ? 1 : 0) || JSON.stringify(untouched) !== JSON.stringify(actual) || JSON.stringify(after.hiddenRows) !== JSON.stringify(before.hiddenRows.filter((row) => row !== matched.row).map((row) => operation === "table_delete" && row > matched.row ? row - 1 : row))) rejectProof("mutation-native-untouched-rows");
     if (operation === "table_update") {
-      for (let visible = 0; visible < columns.length; visible++) {
-        const column = columns[visible], prior = before.values[matched.row][column], current2 = after.values[matched.row][column];
+      for (let visible3 = 0; visible3 < columns.length; visible3++) {
+        const column = columns[visible3], prior = before.values[matched.row][column], current2 = after.values[matched.row][column];
         const requested = requestedRoles.get(column);
         if (prior.flags !== current2.flags) rejectProof("mutation-native-target-flags");
         if (requested) {
@@ -42992,8 +46599,8 @@ var init_table_cursor_executor = __esm({
 function tableAddCursorFailure(original, cursor) {
   const code = (value, allowed) => typeof value === "string" && allowed.has(value) ? value : "unclassified";
   const count = (value) => typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 400 ? value : null;
-  const flag = (key) => typeof cursor[key] === "boolean" ? cursor[key] : null;
-  const combinedFlag = (key) => original[key] === true || cursor[key] === true ? true : flag(key);
+  const flag2 = (key) => typeof cursor[key] === "boolean" ? cursor[key] : null;
+  const combinedFlag = (key) => original[key] === true || cursor[key] === true ? true : flag2(key);
   const cleanupRequired = combinedFlag("cleanupRequired");
   const activation = cursor.cursorActivation;
   const footer = activation && typeof activation === "object" ? activation.footerFocus : void 0;
@@ -43028,13 +46635,13 @@ function tableAddCursorFailure(original, cursor) {
         stopKind: code(cursor.stopKind, stopKinds),
         steps: count(cursor.steps),
         schritte: count(cursor.schritte),
-        outcomeUnknown: flag("outcomeUnknown"),
-        reconciliationRequired: flag("reconciliationRequired"),
-        cleanupRequired: flag("cleanupRequired"),
-        activationSubmitted: footerFocusAttempted === true ? true : flag("activationSubmitted"),
-        physicalInputAttempted: flag("physicalInputAttempted"),
-        physicalInputUsed: flag("physicalInputUsed"),
-        nativeWholeModelUnchanged: flag("nativeWholeModelUnchanged"),
+        outcomeUnknown: flag2("outcomeUnknown"),
+        reconciliationRequired: flag2("reconciliationRequired"),
+        cleanupRequired: flag2("cleanupRequired"),
+        activationSubmitted: footerFocusAttempted === true ? true : flag2("activationSubmitted"),
+        physicalInputAttempted: flag2("physicalInputAttempted"),
+        physicalInputUsed: flag2("physicalInputUsed"),
+        nativeWholeModelUnchanged: flag2("nativeWholeModelUnchanged"),
         footerFocusAttempted,
         ...nativePosition ? { nativePosition } : {},
         ...positionCheckpoint ? { positionCheckpoint } : {}
@@ -43159,10 +46766,10 @@ async function executeTableAddSeek(original, args, readArgs, worker, dependencie
     if (gridBudget < TABLE_WRITE_MINIMUM_BUDGET_MS || signal?.aborted) return deadline("append-deadline-reserve");
     const { werte, comboExpectedBefore: _combo, ...binding } = args;
     const appended = await worker("table_add_rows", { ...binding, zeilen: [{ werte }] }, gridBudget, signal);
-    const rows = Array.isArray(appended.zeilen) ? appended.zeilen : [];
-    const cells = rows[0]?.zellen;
+    const rows2 = Array.isArray(appended.zeilen) ? appended.zeilen : [];
+    const cells = rows2[0]?.zellen;
     if (appended.ok !== true) return appended;
-    if (appended.completedCount !== 1 || rows.length !== 1 || !Array.isArray(cells)) {
+    if (appended.completedCount !== 1 || rows2.length !== 1 || !Array.isArray(cells)) {
       return {
         ...appended,
         ok: false,
@@ -43216,7 +46823,7 @@ var init_table_add_seek = __esm({
 });
 
 // src/api-executor.ts
-import { existsSync as existsSync10, mkdirSync as mkdirSync3, readdirSync as readdirSync3, rmdirSync } from "node:fs";
+import { existsSync as existsSync14, mkdirSync as mkdirSync3, readdirSync as readdirSync5, rmdirSync } from "node:fs";
 import { dirname as dirname12 } from "node:path";
 import { performance as performance18 } from "node:perf_hooks";
 function withResourceIdentity4(redactPaths, result, resourceRefs = {}) {
@@ -43241,7 +46848,7 @@ function createApiExecutor(config2, rawWorker, dependencies = {}) {
     return result;
   }) : rawWorker;
   const local = async (operation, task) => telemetry?.enabled ? await telemetry.runNodeLocal(operation, task) : await task();
-  const win3211 = (task) => telemetry?.enabled ? telemetry.runWin32(task) : task();
+  const win3215 = (task) => telemetry?.enabled ? telemetry.runWin32(task) : task();
   const roots = resourceRoots(config2);
   const profilesRoot = dependencies.profilesRoot ?? defaultProfilesRoot;
   const profile = loadProductProfile(config2.profileId, profilesRoot);
@@ -43296,7 +46903,7 @@ function createApiExecutor(config2, rawWorker, dependencies = {}) {
         return operationError("readMode:grid ist ein reiner Leser und kann nicht mit noKeys:false kombiniert werden.", "bad-args");
       }
       if (operation === "desktop_status" && dependencies.nativeDesktopStatus) {
-        return redactPaths(await win3211(() => dependencies.nativeDesktopStatus(timeoutMs ?? DEFAULT_OPERATION_TIMEOUT_MS, signal)));
+        return redactPaths(await win3215(() => dependencies.nativeDesktopStatus(timeoutMs ?? DEFAULT_OPERATION_TIMEOUT_MS, signal)));
       }
       const direct = await qt.direct(
         operation,
@@ -43413,7 +47020,7 @@ function createApiExecutor(config2, rawWorker, dependencies = {}) {
           roots,
           profile,
           worker,
-          ...dependencies.nativeProduct ? { nativeProductInfo: (ms, abort) => win3211(() => dependencies.nativeProduct("product_info", {}, ms, abort)) } : {},
+          ...dependencies.nativeProduct ? { nativeProductInfo: (ms, abort) => win3215(() => dependencies.nativeProduct("product_info", {}, ms, abort)) } : {},
           workspaceDir: config2.workspaceDir,
           resultDir: config2.resultDir,
           timeoutMs,
@@ -43425,7 +47032,7 @@ function createApiExecutor(config2, rawWorker, dependencies = {}) {
       if (operation === "case_create") {
         return redactPaths(await executeCaseCreate(args, timeoutMs, signal, {
           execute: executeOperation,
-          worker,
+          worker: qt.nested(worker),
           resolveTarget: (raw) => {
             const configured2 = configuredArgs("case_create", raw, config2);
             return { path: String(configured2.args.targetPath ?? ""), ref: configured2.resourceRefs.targetRef ?? "" };
@@ -43443,6 +47050,9 @@ function createApiExecutor(config2, rawWorker, dependencies = {}) {
           executionError
         });
       }
+      if (operation === "receipt_manager_bulk_upsert" && qt.enabled) {
+        return redactPaths(await executeReceiptBulkUpsertComposite(args, timeoutMs, signal, executeOperation));
+      }
       if (operation === "receipt_manager_bulk_upsert") {
         const configured2 = configuredArgs(operation, args, config2);
         return await executeReceiptManagerBulkPlan(args, configured2, timeoutMs, signal, {
@@ -43453,23 +47063,23 @@ function createApiExecutor(config2, rawWorker, dependencies = {}) {
       }
       const configured = configuredArgs(operation, args, config2);
       if (dependencies.nativeDesktopStatus && (operation === "dialog_list" || operation === "windows" && (args.process === void 0 || args.process === "SSE"))) {
-        const route2 = await tryNativeDesktopInventory(
+        const route3 = await tryNativeDesktopInventory(
           operation,
           args,
           timeoutMs ?? DEFAULT_OPERATION_TIMEOUT_MS,
-          (budget) => win3211(() => dependencies.nativeDesktopStatus(budget, signal, true)),
+          (budget) => win3215(() => dependencies.nativeDesktopStatus(budget, signal, true)),
           signal
         );
-        if ("result" in route2) return redactPaths(route2.result);
-        timeoutMs = route2.timeoutMs;
+        if ("result" in route3) return redactPaths(route3.result);
+        timeoutMs = route3.timeoutMs;
       }
-      if (operation === "screenshot" && typeof configured.args.path === "string" && existsSync10(configured.args.path)) {
+      if (operation === "screenshot" && typeof configured.args.path === "string" && existsSync14(configured.args.path)) {
         throw new ExecutorArgumentError("Screenshot-Zieldatei existiert bereits; fuer Kontrollbilder immer eine neue results:-Referenz verwenden.");
       }
       if (qt.isProfiled(operation)) {
-        const route2 = await qt.profiled(operation, configured, timeoutMs, signal);
-        if ("result" in route2) return route2.result;
-        timeoutMs = route2.timeoutMs;
+        const route3 = await qt.profiled(operation, configured, timeoutMs, signal);
+        if ("result" in route3) return route3.result;
+        timeoutMs = route3.timeoutMs;
       }
       if (operation === "checker_open") {
         return redactPaths(await executeCheckerOpen(
@@ -43494,12 +47104,12 @@ function createApiExecutor(config2, rawWorker, dependencies = {}) {
         );
       }
       if (operation === "desktop_stop" && dependencies.nativeDesktopStop) {
-        return redactPaths(await win3211(() => dependencies.nativeDesktopStop(configured.args, timeoutMs ?? DEFAULT_OPERATION_TIMEOUT_MS, signal)));
+        return redactPaths(await win3215(() => dependencies.nativeDesktopStop(configured.args, timeoutMs ?? DEFAULT_OPERATION_TIMEOUT_MS, signal)));
       }
       if (operation === "desktop_start" && dependencies.nativeDesktopStart) {
         return withResourceIdentity4(
           redactPaths,
-          await win3211(() => dependencies.nativeDesktopStart(configured.args, timeoutMs ?? DEFAULT_OPERATION_TIMEOUT_MS, signal)),
+          await win3215(() => dependencies.nativeDesktopStart(configured.args, timeoutMs ?? DEFAULT_OPERATION_TIMEOUT_MS, signal)),
           configured.resourceRefs
         );
       }
@@ -43513,7 +47123,7 @@ function createApiExecutor(config2, rawWorker, dependencies = {}) {
         const result2 = await executeLaunchOperation(configured.args, timeoutMs, signal, worker, dependencies.nativeLaunchProbe, dependencies.nativeLaunch);
         return withResourceIdentity4(redactPaths, result2, configured.resourceRefs);
       }
-      if (operation === "list_cases" && typeof configured.args.dir === "string" && existsSync10(configured.args.dir)) {
+      if (operation === "list_cases" && typeof configured.args.dir === "string" && existsSync14(configured.args.dir)) {
         const effectiveTimeoutMs = timeoutMs ?? DEFAULT_OPERATION_TIMEOUT_MS;
         const localStartedAt = performance18.now();
         try {
@@ -43552,7 +47162,7 @@ function createApiExecutor(config2, rawWorker, dependencies = {}) {
         }
       }
       let createdExportDirectory;
-      if (operation === "export_csv" && typeof configured.args.dir === "string" && configured.resourceRefs.resultRef?.startsWith("results:") && !existsSync10(configured.args.dir)) {
+      if (operation === "export_csv" && typeof configured.args.dir === "string" && configured.resourceRefs.resultRef?.startsWith("results:") && !existsSync14(configured.args.dir)) {
         const firstCreatedDirectory = mkdirSync3(configured.args.dir, { recursive: true });
         if (firstCreatedDirectory === void 0) {
           throw new ExecutorArgumentError(
@@ -43564,12 +47174,12 @@ function createApiExecutor(config2, rawWorker, dependencies = {}) {
       const workerStartedAt = performance18.now();
       let result;
       try {
-        result = await worker(operation, configured.args, timeoutMs, signal);
+        result = await qt.viaWorker(operation, configured.args, timeoutMs, signal, worker);
       } finally {
         if (createdExportDirectory && result?.ok !== true) {
           try {
             let candidate = configured.args.dir;
-            while (typeof candidate === "string" && existsSync10(candidate) && readdirSync3(candidate).length === 0) {
+            while (typeof candidate === "string" && existsSync14(candidate) && readdirSync5(candidate).length === 0) {
               rmdirSync(candidate);
               if (candidate === createdExportDirectory) break;
               candidate = dirname12(candidate);
@@ -43617,6 +47227,7 @@ var init_api_executor = __esm({
     init_capabilities();
     init_case_file();
     init_checker_executor();
+    init_receipt_bulk_upsert();
     init_bulk_plan_executor();
     init_case_create_executor();
     init_executor_errors();
@@ -44217,12 +47828,12 @@ function createOperationResultSchema(operation) {
         physicalInputUsed: false,
         foregroundLeaseUsed: false
       };
-      for (const [field2, expected] of Object.entries(exactControllerFields)) {
-        if (result[field2] !== expected) {
+      for (const [field3, expected] of Object.entries(exactControllerFields)) {
+        if (result[field3] !== expected) {
           context.addIssue({
             code: external_exports.ZodIssueCode.custom,
-            path: [field2],
-            message: `session-controller-busy braucht ${field2}=${String(expected)}.`
+            path: [field3],
+            message: `session-controller-busy braucht ${field3}=${String(expected)}.`
           });
         }
       }
@@ -44240,12 +47851,12 @@ function createOperationResultSchema(operation) {
           foregroundLeaseUsed: false
         });
       }
-      for (const [field2, expected] of Object.entries(exactIsolationFields)) {
-        if (result[field2] !== expected) {
+      for (const [field3, expected] of Object.entries(exactIsolationFields)) {
+        if (result[field3] !== expected) {
           context.addIssue({
             code: external_exports.ZodIssueCode.custom,
-            path: [field2],
-            message: `${String(result.reason)} braucht ${field2}=${String(expected)}.`
+            path: [field3],
+            message: `${String(result.reason)} braucht ${field3}=${String(expected)}.`
           });
         }
       }
@@ -44746,10 +48357,10 @@ function createResultSchemas() {
   return Object.freeze(Object.fromEntries(
     SSE_API_OPERATIONS.map((operation) => {
       const schema = inlineResultSchemas[operation];
-      const required2 = schema.required?.filter((field2) => !commonFields.has(field2));
+      const required2 = schema.required?.filter((field3) => !commonFields.has(field3));
       const compactSchema = {
         ...schema,
-        properties: Object.fromEntries(Object.entries(schema.properties).filter(([field2]) => !commonFields.has(field2))),
+        properties: Object.fromEntries(Object.entries(schema.properties).filter(([field3]) => !commonFields.has(field3))),
         allOf: [{ $ref: "#/definitions/OperationResultEnvelope" }]
       };
       if (required2?.length) compactSchema.required = required2;
@@ -44794,8 +48405,8 @@ var init_api_discovery = __esm({
       inputJsonSchema(SSE_API_RESULT_OUTPUT_SCHEMAS[operation])
     ]));
     commonResultEnvelope = inputJsonSchema(SSE_API_RESULT_ENVELOPE_SCHEMA);
-    commonFields = new Set(Object.keys(SSE_API_RESULT_COMMON_FIELDS).filter((field2) => SSE_API_OPERATIONS.every((operation) => JSON.stringify(inlineResultSchemas[operation].properties[field2]) === JSON.stringify(commonResultEnvelope.properties[field2]))));
-    commonResultEnvelope.properties = Object.fromEntries(Object.entries(commonResultEnvelope.properties).filter(([field2]) => commonFields.has(field2)));
+    commonFields = new Set(Object.keys(SSE_API_RESULT_COMMON_FIELDS).filter((field3) => SSE_API_OPERATIONS.every((operation) => JSON.stringify(inlineResultSchemas[operation].properties[field3]) === JSON.stringify(commonResultEnvelope.properties[field3]))));
+    commonResultEnvelope.properties = Object.fromEntries(Object.entries(commonResultEnvelope.properties).filter(([field3]) => commonFields.has(field3)));
     resultDefinitions = Object.freeze({ OperationResultEnvelope: commonResultEnvelope });
     SSE_API_DISCOVERY = Object.freeze({
       schemaVersion: 1,
@@ -44893,8 +48504,8 @@ var init_api_openapi = __esm({
     resultEnvelopeComponent = Object.freeze({
       ...structuredClone(SSE_API_DISCOVERY.definitions.OperationResultEnvelope),
       type: "object",
-      properties: Object.fromEntries(Object.entries(commonResultEnvelope2.properties).map(([field2, value]) => [
-        field2,
+      properties: Object.fromEntries(Object.entries(commonResultEnvelope2.properties).map(([field3, value]) => [
+        field3,
         structuredClone(resultValueReferences.get(JSON.stringify(value)) ?? value)
       ])),
       required: ["ok"],
@@ -45368,13 +48979,13 @@ async function readJson(request) {
   if (chunks.length === 0) {
     throw new ApiRequestError("Anfragekoerper darf bei POST nicht leer sein.");
   }
-  let text5;
+  let text7;
   try {
-    text5 = new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks));
+    text7 = new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks));
   } catch {
     throw new ApiRequestError("Anfragekoerper muss gueltiges UTF-8 enthalten.");
   }
-  return JSON.parse(text5);
+  return JSON.parse(text7);
 }
 function parseOperationRequest(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
@@ -45688,14 +49299,14 @@ async function listenSseApiServer(server, host, port) {
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     throw new Error("SSE-API-Port muss eine ganze Zahl zwischen 1 und 65535 sein.");
   }
-  await new Promise((resolve18, reject2) => {
+  await new Promise((resolve19, reject2) => {
     const onError = (error62) => {
       server.off("listening", onListening);
       reject2(error62);
     };
     const onListening = () => {
       server.off("error", onError);
-      resolve18();
+      resolve19();
     };
     server.once("error", onError);
     server.once("listening", onListening);
@@ -45994,12 +49605,12 @@ function waitForStartingSpare(maxWaitMs, signal) {
   if (!(budgetMs > 0) || signal?.aborted || isWarmSpareReady()) return Promise.resolve();
   const awaited = oldestStartingSpare();
   if (awaited) setSparePriority(awaited.child, osConstants.priority.PRIORITY_NORMAL);
-  return new Promise((resolve18) => {
+  return new Promise((resolve19) => {
     const finish = () => {
       clearTimeout(timer);
       poolChangeListeners.delete(onPoolChange);
       signal?.removeEventListener("abort", finish);
-      resolve18();
+      resolve19();
     };
     const onPoolChange = () => {
       if (isWarmSpareReady() || startingSpareWaitMs() <= 0) finish();
@@ -46087,7 +49698,7 @@ var init_worker_read_deadline = __esm({
 
 // src/gui-launch-lifetime.ts
 import { spawn as spawn2 } from "node:child_process";
-import { createHash as createHash17 } from "node:crypto";
+import { createHash as createHash18 } from "node:crypto";
 import { dirname as dirname14, join as join15 } from "node:path";
 import { fileURLToPath as fileURLToPath4 } from "node:url";
 import { performance as performance20 } from "node:perf_hooks";
@@ -46101,25 +49712,25 @@ async function readGuiLaunchJob(signal, dependencies = {}) {
     ["gui-launch-lifetime.cs", manifest.sourceSha256, 64 * 1024],
     ["gui-launch-lifetime.exe", manifest.exeSha256, 128 * 1024]
   ]) {
-    if (typeof expected !== "string" || !/^[A-F0-9]{64}$/u.test(expected) || createHash17("sha256").update(await readFileBounded(join15(ROOT, name2), maximum)).digest("hex").toUpperCase() !== expected) {
+    if (typeof expected !== "string" || !/^[A-F0-9]{64}$/u.test(expected) || createHash18("sha256").update(await readFileBounded(join15(ROOT, name2), maximum)).digest("hex").toUpperCase() !== expected) {
       throw new Error("GUI lifetime probe integrity failed.");
     }
   }
   if (signal?.aborted) throw new Error("aborted");
-  return new Promise((resolve18, reject2) => {
+  return new Promise((resolve19, reject2) => {
     const child = (dependencies.spawnProcess ?? spawn2)(join15(ROOT, "gui-launch-lifetime.exe"), [], {
       detached: true,
       windowsHide: true,
       shell: false,
       stdio: ["ignore", "pipe", "pipe"]
     });
-    let output2 = "", errors = "", failure10, settled = false;
+    let output2 = "", errors = "", failure10, settled2 = false;
     let timer;
     let cleanupTimer;
     const abort = () => stop2("aborted");
     const settle2 = (error62, value) => {
-      if (settled) return;
-      settled = true;
+      if (settled2) return;
+      settled2 = true;
       clearTimeout(timer);
       clearTimeout(cleanupTimer);
       signal?.removeEventListener("abort", abort);
@@ -46134,10 +49745,10 @@ async function readGuiLaunchJob(signal, dependencies = {}) {
         child.on("error", () => {
         });
         reject2(error62);
-      } else resolve18(value);
+      } else resolve19(value);
     };
     const stop2 = (message) => {
-      if (settled) return;
+      if (settled2) return;
       failure10 ??= new Error(message);
       if (cleanupTimer) return;
       cleanupTimer = setTimeout(
@@ -46234,8 +49845,8 @@ var init_gui_launch_lifetime = __esm({
 
 // src/worker.ts
 import { spawn as spawn3 } from "node:child_process";
-import { createHash as createHash18, randomUUID as randomUUID6 } from "node:crypto";
-import { closeSync as closeSync3, openSync as openSync3, unlinkSync as unlinkSync3, writeFileSync as writeFileSync3 } from "node:fs";
+import { createHash as createHash19, randomUUID as randomUUID6 } from "node:crypto";
+import { closeSync as closeSync4, openSync as openSync4, unlinkSync as unlinkSync3, writeFileSync as writeFileSync3 } from "node:fs";
 import { tmpdir } from "node:os";
 import { fileURLToPath as fileURLToPath5 } from "node:url";
 import { dirname as dirname15, join as join16 } from "node:path";
@@ -46253,7 +49864,7 @@ function createWorkerArgumentsFile(args) {
     );
   }
   const path3 = join16(tmpdir(), `sse-args-${randomUUID6().replaceAll("-", "")}.json`);
-  const descriptor2 = openSync3(path3, "wx", 384);
+  const descriptor2 = openSync4(path3, "wx", 384);
   let failure10;
   try {
     writeFileSync3(descriptor2, bytes);
@@ -46261,7 +49872,7 @@ function createWorkerArgumentsFile(args) {
     failure10 = error62;
   } finally {
     try {
-      closeSync3(descriptor2);
+      closeSync4(descriptor2);
     } catch (error62) {
       failure10 ??= error62;
     }
@@ -46288,17 +49899,17 @@ function removeWorkerArgumentsFile(path3) {
 function summarizeWorkerDiagnostic(value) {
   if (value.length <= MAX_WORKER_DIAGNOSTIC_CHARACTERS) return value;
   const bytes = Buffer.from(value, "utf8");
-  const digest3 = createHash18("sha256").update(bytes).digest("hex");
+  const digest3 = createHash19("sha256").update(bytes).digest("hex");
   return `${value.slice(0, MAX_WORKER_DIAGNOSTIC_CHARACTERS)}
 [Diagnose gekuerzt: ${bytes.length} UTF-8-Bytes, sha256=${digest3}]`;
 }
-function parseWorkerResult(text5, operation) {
+function parseWorkerResult(text7, operation) {
   let parsed;
   try {
-    parsed = JSON.parse(text5);
+    parsed = JSON.parse(text7);
   } catch {
     throw new WorkerError(
-      `Antwort von '${operation}' war kein JSON. Anfang: ${text5.slice(0, 400)}`,
+      `Antwort von '${operation}' war kein JSON. Anfang: ${text7.slice(0, 400)}`,
       "parse"
     );
   }
@@ -46354,14 +49965,14 @@ function callWorker(op, args = {}, timeoutMs = DEFAULT_TIMEOUT_MS, signal, telem
       )
     );
   }
-  return new Promise((resolve18, reject2) => {
+  return new Promise((resolve19, reject2) => {
     const invoke = () => callWorkerUnsynchronised(op, args, timeoutMs, signal);
     const run3 = telemetry?.enabled ? telemetry.bindContext(() => telemetry.measureWorkerPreparation(invoke)) : invoke;
     const queued = {
       op,
       args,
       timeoutMs,
-      resolve: resolve18,
+      resolve: resolve19,
       reject: reject2,
       run: run3,
       ...telemetry?.enabled ? { finishQueue: telemetry.beginWorkerQueue() } : {}
@@ -46466,7 +50077,7 @@ async function dispatchWorkerOnDesktop(op, args, timeoutMs, signal, desk, marker
     String(Math.max(30, Math.floor(timeoutMs / 1e3) - 5))
   ] : ["-NoLogo", "-NoProfile", "-NonInteractive", "-File", WORKER, "-Op", op, "-ArgsFile", argsFile];
   if (!workerRuntimeFailure) setImmediate(refillWarmSpareLater);
-  return new Promise((resolve18, reject2) => {
+  return new Promise((resolve19, reject2) => {
     let child;
     if (spare) {
       child = spare.child;
@@ -46504,7 +50115,7 @@ async function dispatchWorkerOnDesktop(op, args, timeoutMs, signal, desk, marker
     const errChunks = [];
     let outBytes = outChunks.reduce((total, chunk) => total + chunk.length, 0);
     let errBytes = 0;
-    let settled = false;
+    let settled2 = false;
     let timeoutError = null;
     let argumentCleanupError = null;
     let graceTimer;
@@ -46518,18 +50129,18 @@ async function dispatchWorkerOnDesktop(op, args, timeoutMs, signal, desk, marker
     };
     const withCleanupResult = (error62) => argumentCleanupError ? new WorkerError(`${error62.message} ${argumentCleanupError.message}`, error62.kind) : error62;
     const rejectTermination = () => {
-      if (settled || !timeoutError) return;
+      if (settled2 || !timeoutError) return;
       workerRuntimeFailure ??= new WorkerError(
         "SSE-Workerprozessbaum konnte nicht nachweislich beendet werden. API neu starten und vor weiteren Aenderungen laufende SSE-/PowerShell-Prozesse sowie den sichtbaren Fallzustand kontrollieren.",
         "worker-isolation-lost"
       );
-      settled = true;
+      settled2 = true;
       cleanup();
       const terminationError = workerRuntimeFailure ? new WorkerError(`${timeoutError.message} ${workerRuntimeFailure.message}`, timeoutError.kind) : timeoutError;
       reject2(withCleanupResult(terminationError));
     };
     const killTree = () => {
-      if (settled) return;
+      if (settled2) return;
       if (process.platform === "win32" && child.pid) {
         const killer = spawn3(TASKKILL, ["/PID", String(child.pid), "/T", "/F"], {
           windowsHide: true,
@@ -46537,13 +50148,13 @@ async function dispatchWorkerOnDesktop(op, args, timeoutMs, signal, desk, marker
         });
         killer.once("error", () => void 0);
         killer.once("close", () => {
-          if (!settled && !hardTimer) hardTimer = setTimeout(rejectTermination, 2e3);
+          if (!settled2 && !hardTimer) hardTimer = setTimeout(rejectTermination, 2e3);
         });
       }
       if (!hardTimer) hardTimer = setTimeout(rejectTermination, 5e3);
     };
     const beginTermination = (error62) => {
-      if (settled || timeoutError) return;
+      if (settled2 || timeoutError) return;
       timeoutError = error62;
       child.kill();
       graceTimer = setTimeout(killTree, 5e3);
@@ -46588,14 +50199,14 @@ async function dispatchWorkerOnDesktop(op, args, timeoutMs, signal, desk, marker
       errBytes = collect(chunk, errChunks, errBytes, MAX_WORKER_STDERR_BYTES, "Fehlerausgabe");
     });
     child.on("error", (e) => {
-      if (settled) return;
-      settled = true;
+      if (settled2) return;
+      settled2 = true;
       cleanup();
       reject2(withCleanupResult(new WorkerError(`PowerShell liess sich nicht starten: ${e.message}`, "spawn")));
     });
     child.on("close", () => {
-      if (settled) return;
-      settled = true;
+      if (settled2) return;
+      settled2 = true;
       cleanup();
       if (timeoutError) {
         reject2(withCleanupResult(timeoutError));
@@ -46605,17 +50216,17 @@ async function dispatchWorkerOnDesktop(op, args, timeoutMs, signal, desk, marker
         reject2(argumentCleanupError);
         return;
       }
-      let text5;
+      let text7;
       let err;
       try {
         const decoder = new TextDecoder("utf-8", { fatal: true });
-        text5 = decoder.decode(Buffer.concat(outChunks, outBytes)).trim();
+        text7 = decoder.decode(Buffer.concat(outChunks, outBytes)).trim();
         err = decoder.decode(Buffer.concat(errChunks, errBytes)).trim();
       } catch {
         reject2(new WorkerError(`Antwort von '${op}' war kein gueltiges UTF-8.`, "parse"));
         return;
       }
-      if (!text5) {
+      if (!text7) {
         const stderr = summarizeWorkerDiagnostic(err);
         reject2(
           new WorkerError(
@@ -46626,7 +50237,7 @@ async function dispatchWorkerOnDesktop(op, args, timeoutMs, signal, desk, marker
         return;
       }
       try {
-        resolve18(parseWorkerResult(text5, op));
+        resolve19(parseWorkerResult(text7, op));
       } catch (error62) {
         const stderr = summarizeWorkerDiagnostic(err);
         const message = error62 instanceof Error ? error62.message : String(error62);
@@ -46709,11 +50320,11 @@ var init_abort = __esm({
 // src/jsonl-logger.ts
 import {
   appendFileSync,
-  existsSync as existsSync11,
+  existsSync as existsSync15,
   lstatSync as lstatSync3,
   mkdirSync as mkdirSync4,
   renameSync as renameSync2,
-  statSync as statSync5,
+  statSync as statSync8,
   unlinkSync as unlinkSync4
 } from "node:fs";
 import { dirname as dirname16 } from "node:path";
@@ -46723,7 +50334,7 @@ function requirePositiveInteger(value, name2) {
   }
 }
 function assertRegularFile(path3) {
-  if (!existsSync11(path3)) return;
+  if (!existsSync15(path3)) return;
   const info = lstatSync3(path3);
   if (!info.isFile() || info.isSymbolicLink()) {
     throw new Error(`Logpfad ist keine regulaere Datei: ${path3}`);
@@ -46769,18 +50380,18 @@ function createRotatingJsonlLogger(options) {
   const rotate = () => {
     assertRegularFile(options.logPath);
     assertRegularFile(previousPath);
-    if (existsSync11(previousPath)) unlinkSync4(previousPath);
-    if (existsSync11(options.logPath)) renameSync2(options.logPath, previousPath);
+    if (existsSync15(previousPath)) unlinkSync4(previousPath);
+    if (existsSync15(options.logPath)) renameSync2(options.logPath, previousPath);
     logBytes = 0;
   };
   try {
     mkdirSync4(dirname16(options.logPath), { recursive: true });
     assertRegularFile(previousPath);
-    if (existsSync11(previousPath) && statSync5(previousPath).size > options.maxBytes) {
+    if (existsSync15(previousPath) && statSync8(previousPath).size > options.maxBytes) {
       unlinkSync4(previousPath);
     }
     assertRegularFile(options.logPath);
-    logBytes = existsSync11(options.logPath) ? statSync5(options.logPath).size : 0;
+    logBytes = existsSync15(options.logPath) ? statSync8(options.logPath).size : 0;
     if (logBytes > options.maxBytes) {
       const oversizedBytes = logBytes;
       unlinkSync4(options.logPath);
@@ -46830,14 +50441,14 @@ var init_jsonl_logger = __esm({
 });
 
 // src/qt-native-package.ts
-import { createHash as createHash19 } from "node:crypto";
+import { createHash as createHash20 } from "node:crypto";
 import { lstatSync as lstatSync4, realpathSync as realpathSync5 } from "node:fs";
 import { join as join17 } from "node:path";
 function verifiedFile(path3, expected, maximumBytes) {
   const info = lstatSync4(path3);
   if (!info.isFile() || info.isSymbolicLink()) throw new Error("Native package entries must be regular files.");
   const bytes = readFileBounded(path3, maximumBytes);
-  if (createHash19("sha256").update(bytes).digest("hex") !== expected) throw new Error("Native package file digest mismatch.");
+  if (createHash20("sha256").update(bytes).digest("hex") !== expected) throw new Error("Native package file digest mismatch.");
   return bytes;
 }
 function loadQtNativePackage(config2, profile) {
@@ -46893,7 +50504,7 @@ var init_qt_native_package = __esm({
 import { spawn as spawn4 } from "node:child_process";
 import { randomBytes as randomBytes2 } from "node:crypto";
 import { Duplex } from "node:stream";
-import { isAbsolute as isAbsolute9 } from "node:path";
+import { isAbsolute as isAbsolute10 } from "node:path";
 async function bootstrapBroker(child, bootstrap, timeoutMs, signal) {
   return new Promise((resolveReady, reject2) => {
     let bytes = Buffer.alloc(0), done = false;
@@ -46964,21 +50575,21 @@ async function bootstrapBroker(child, bootstrap, timeoutMs, signal) {
 }
 async function startQtNativeBroker(options) {
   const started = performance.now();
-  const { package: nativePackage, target: target2, expectedImage, signal } = options;
+  const { package: nativePackage, target: target3, expectedImage, signal } = options;
   if (signal?.aborted) throw new QtNativeTransportError("Native startup cancelled before launch.", "aborted");
-  if (!Number.isSafeInteger(target2.pid) || target2.pid < 1 || target2.pid > 4294967295 || !Number.isSafeInteger(target2.hwnd) || target2.hwnd < 1 || !isAbsolute9(expectedImage) || /[\u0000-\u001f]/u.test(expectedImage) || target2.desktop !== void 0 && !/^[A-Za-z0-9_-]{1,64}$/u.test(target2.desktop)) {
+  if (!Number.isSafeInteger(target3.pid) || target3.pid < 1 || target3.pid > 4294967295 || !Number.isSafeInteger(target3.hwnd) || target3.hwnd < 1 || !isAbsolute10(expectedImage) || /[\u0000-\u001f]/u.test(expectedImage) || target3.desktop !== void 0 && !/^[A-Za-z0-9_-]{1,64}$/u.test(target3.desktop)) {
     throw new QtNativeTransportError("Invalid native target binding.", "native-binding");
   }
   if (!Number.isSafeInteger(options.timeoutMs) || options.timeoutMs < 1 || options.timeoutMs > 6e4) {
     throw new QtNativeTransportError("Invalid native startup deadline.", "native-deadline");
   }
   const request = {
-    ...target2,
+    ...target3,
     mode: "attach",
     expectedImage,
     expectedProfile: nativePackage.manifest.profile,
     dll: nativePackage.bridgePath,
-    pipe: `\\\\.\\pipe\\sse-qt-read-${target2.pid}-${randomBytes2(8).toString("hex")}`,
+    pipe: `\\\\.\\pipe\\sse-qt-read-${target3.pid}-${randomBytes2(8).toString("hex")}`,
     nonce: randomBytes2(32).toString("hex")
   };
   const body = Buffer.from(JSON.stringify(request));
@@ -47023,7 +50634,7 @@ async function startQtNativeBroker(options) {
   try {
     const loaded = await bootstrapBroker(child, Buffer.concat([header, body]), options.timeoutMs, signal);
     verifyStartup();
-    if (loaded.ok !== true || loaded.pipePeerVerified !== true || loaded.binaryIdentityVerified !== true || loaded.bindingDiscovered !== true || loaded.bridgeImageVerified !== true || loaded.controllerPid !== process.pid || loaded.brokerPid !== child.pid || loaded.ownerPid !== child.pid || loaded.pid !== target2.pid || loaded.hwnd !== target2.hwnd || typeof loaded.ownerCreationTime !== "string" || !/^[1-9][0-9]{0,19}$/u.test(loaded.ownerCreationTime) || loaded.bridgeBuildIdentity !== nativePackage.manifest.buildIdentity || typeof loaded.image !== "string" || loaded.image.toLowerCase() !== expectedImage.toLowerCase()) {
+    if (loaded.ok !== true || loaded.pipePeerVerified !== true || loaded.binaryIdentityVerified !== true || loaded.bindingDiscovered !== true || loaded.bridgeImageVerified !== true || loaded.controllerPid !== process.pid || loaded.brokerPid !== child.pid || loaded.ownerPid !== child.pid || loaded.pid !== target3.pid || loaded.hwnd !== target3.hwnd || typeof loaded.ownerCreationTime !== "string" || !/^[1-9][0-9]{0,19}$/u.test(loaded.ownerCreationTime) || loaded.bridgeBuildIdentity !== nativePackage.manifest.buildIdentity || typeof loaded.image !== "string" || loaded.image.toLowerCase() !== expectedImage.toLowerCase()) {
       throw new QtNativeTransportError("Native broker did not verify the requested binding and package.", "native-peer");
     }
     const actualProfile = loaded.profile;
@@ -47031,7 +50642,7 @@ async function startQtNativeBroker(options) {
       if (actualProfile?.[key] !== value) throw new QtNativeTransportError("Native broker profile mismatch.", "native-peer");
     }
     const binding = { ...request, creationTime: loaded.creationTime };
-    if (target2.creationTime !== void 0 && binding.creationTime !== target2.creationTime) {
+    if (target3.creationTime !== void 0 && binding.creationTime !== target3.creationTime) {
       throw new QtNativeTransportError("Native target process creation time changed.", "native-peer");
     }
     let remaining = Math.floor(options.timeoutMs - (performance.now() - started));
@@ -47147,12 +50758,12 @@ var init_native_loader_mode = __esm({
 
 // src/native-desktop-start.ts
 import { execFile as execFile4 } from "node:child_process";
-import { createHash as createHash20 } from "node:crypto";
-import { statSync as statSync6 } from "node:fs";
-import { win32 as win324 } from "node:path";
+import { createHash as createHash21 } from "node:crypto";
+import { statSync as statSync9 } from "node:fs";
+import { win32 as win328 } from "node:path";
 import { performance as performance21 } from "node:perf_hooks";
 function localPath(value) {
-  const path3 = win324.normalize(value);
+  const path3 = win328.normalize(value);
   if (!/^[A-Za-z]:\\/u.test(path3) || /["\u0000-\u001f]/u.test(path3) || path3.length > 32767)
     throw failure5("bad-args", "Native desktop start requires an absolute local path.");
   return path3;
@@ -47163,7 +50774,7 @@ function prepareNativeDesktopStart(options) {
   if (typeof name2 !== "string" || !/^[A-Za-z0-9_-]{1,64}$/u.test(name2) || typeof mode2 !== "string" || !Object.hasOwn(profile.startModes, mode2))
     throw failure5("bad-args", "Invalid desktop name or unsupported SSE start mode.");
   const executable = localPath(typeof args.exe === "string" ? args.exe : options.executable);
-  if (win324.basename(executable).toLowerCase() !== profile.executable.name.toLowerCase() || win324.basename(win324.dirname(executable)).toLowerCase() !== profile.executable.installationFolderName.toLowerCase())
+  if (win328.basename(executable).toLowerCase() !== profile.executable.name.toLowerCase() || win328.basename(win328.dirname(executable)).toLowerCase() !== profile.executable.installationFolderName.toLowerCase())
     throw failure5("unsupported-version", "Executable path differs from the selected product profile.");
   const timeoutSec = args.timeoutSec ?? 30;
   if (typeof timeoutSec !== "number" || !Number.isInteger(timeoutSec) || timeoutSec < 3 || timeoutSec > 90)
@@ -47172,7 +50783,7 @@ function prepareNativeDesktopStart(options) {
   if (args.file !== void 0) {
     if (typeof args.file !== "string" || !args.file) throw failure5("bad-args", "Invalid case path.");
     const path3 = localPath(args.file), types = Object.values(profile.startModes);
-    const match = new RegExp(`\\.(${types.map((type) => type.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")).join("|")})([0-9]{4})(?:_Backup)?$`, "iu").exec(win324.basename(path3));
+    const match = new RegExp(`\\.(${types.map((type) => type.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")).join("|")})([0-9]{4})(?:_Backup)?$`, "iu").exec(win328.basename(path3));
     if (!match) throw failure5("unsupported-case", "Case extension is not supported by the selected product profile.");
     if (match[1].toLowerCase() !== profile.startModes[mode2].toLowerCase()) throw failure5("mode-mismatch", "Start mode and case type differ.");
     const taxYear = Number(match[2]);
@@ -47180,7 +50791,7 @@ function prepareNativeDesktopStart(options) {
       throw failure5("unsupported-year", "Case year is not allowed for the selected start mode.");
     let regular = false;
     try {
-      regular = statSync6(path3).isFile();
+      regular = statSync9(path3).isFile();
     } catch {
     }
     if (!regular) throw failure5("not-found", "Case file does not exist or is not a regular file.");
@@ -47195,7 +50806,7 @@ function parseNativeDesktopStart(value, prepared, options) {
   const profile = options.profile;
   const windows = (items) => items.map((window) => ({
     ...window,
-    titleFingerprint: createHash20("sha256").update(window.title, "utf8").digest("hex").toUpperCase()
+    titleFingerprint: createHash21("sha256").update(window.title, "utf8").digest("hex").toUpperCase()
   }));
   const product = {
     path: result.product.image,
@@ -47209,7 +50820,7 @@ function parseNativeDesktopStart(value, prepared, options) {
     fileVersion: result.product.fileVersion,
     productName: result.product.productName,
     companyName: result.product.companyName,
-    folder: win324.basename(win324.dirname(result.product.image))
+    folder: win328.basename(win328.dirname(result.product.image))
   };
   return {
     ok: true,
@@ -47253,7 +50864,7 @@ async function executeNativeDesktopStart(options) {
     };
     const body = Buffer.from(JSON.stringify(request));
     if (body.length > 65536) throw failure5("native-request-size", "Native desktop start request exceeds its bound.");
-    const result = await new Promise((resolve18, reject2) => {
+    const result = await new Promise((resolve19, reject2) => {
       const child = execFile4(options.package.loaderPath, ["--stdin"], {
         windowsHide: true,
         encoding: "buffer",
@@ -47300,14 +50911,14 @@ async function executeNativeDesktopStart(options) {
             if (failed.loaderBuildIdentity !== options.package.manifest.buildIdentity || failed.desktop !== prepared.name || !failed.outcomeUnknown && (failed.processStillRunning || !failed.markerRemoved))
               throw failure5("native-contract", "Native cleanup result is inconsistent.", true);
             const { loaderBuildIdentity: _identity, loaderMs, ...reported } = failed;
-            resolve18({ ...reported, backend: "win32", nativeMs: loaderMs });
+            resolve19({ ...reported, backend: "win32", nativeMs: loaderMs });
             return;
           }
           const success2 = parseNativeDesktopStart(raw, prepared, options);
           const owned = readDesktopMarker(markerPath);
           if (!owned || owned.owner !== "sse" || owned.name !== prepared.name || owned.pid !== success2.pid)
             throw failure5("native-binding", "Desktop ownership changed after launch handoff.", true);
-          resolve18(success2);
+          resolve19(success2);
         } catch (error63) {
           reject2(error63 instanceof QtNativeTransportError ? error63 : failure5("native-contract", "Native launch result could not be verified.", true));
         }
@@ -47385,7 +50996,7 @@ var init_native_desktop_start = __esm({
 
 // src/native-launch.ts
 import { spawn as spawn5 } from "node:child_process";
-import { win32 as win325 } from "node:path";
+import { win32 as win329 } from "node:path";
 function projectNativeLaunch(raw, prepared, options) {
   const parsed = receipt2.safeParse(raw);
   if (!parsed.success || parsed.data.loaderBuildIdentity !== options.package.manifest.buildIdentity) return uncertain2("native-contract");
@@ -47417,7 +51028,7 @@ function projectNativeLaunch(raw, prepared, options) {
     fileVersion,
     productName,
     companyName,
-    folder: win325.basename(win325.dirname(image2))
+    folder: win329.basename(win329.dirname(image2))
   };
   return {
     ok: true,
@@ -47439,14 +51050,14 @@ function projectNativeLaunch(raw, prepared, options) {
   };
 }
 function runVisibleLauncher(loader, input2, timeoutMs, signal, spawnProcess = spawn5) {
-  return new Promise((resolve18, reject2) => {
+  return new Promise((resolve19, reject2) => {
     const child = spawnProcess(loader, ["--stdin"], { windowsHide: true, detached: true, stdio: "pipe" });
     const chunks = [], diagnostics = [];
-    let bytes = 0, stopped = false, settled = false;
+    let bytes = 0, stopped = false, settled2 = false;
     let cleanup;
     const fail15 = () => {
-      if (settled) return;
-      settled = true;
+      if (settled2) return;
+      settled2 = true;
       child.stdin.destroy();
       child.stdout.destroy();
       child.stderr.destroy();
@@ -47455,7 +51066,7 @@ function runVisibleLauncher(loader, input2, timeoutMs, signal, spawnProcess = sp
       reject2(new Error("Native startup receipt missing."));
     };
     const stop2 = () => {
-      if (stopped || settled) return;
+      if (stopped || settled2) return;
       stopped = true;
       clearTimeout(timer);
       cleanup = setTimeout(fail15, 750);
@@ -47469,11 +51080,11 @@ function runVisibleLauncher(loader, input2, timeoutMs, signal, spawnProcess = sp
     child.stdin.on("error", stop2);
     child.stdout.on("error", stop2);
     child.stderr.on("error", stop2);
-    const capture2 = (target2) => (chunk) => {
-      if (stopped || settled) return;
+    const capture2 = (target3) => (chunk) => {
+      if (stopped || settled2) return;
       bytes += chunk.length;
       if (bytes > 256 * 1024) return stop2();
-      target2.push(chunk);
+      target3.push(chunk);
     };
     child.stderr.on("data", capture2(diagnostics));
     child.stdout.on("data", capture2(chunks));
@@ -47485,13 +51096,13 @@ function runVisibleLauncher(loader, input2, timeoutMs, signal, spawnProcess = sp
       const read = (buffers) => JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(buffers)));
       try {
         if (unsupportedLoaderMode(code, exitSignal, chunks.length, Buffer.concat(diagnostics))) {
-          settled = true;
-          return resolve18(void 0);
+          settled2 = true;
+          return resolve19(void 0);
         }
         if (code !== 0 || diagnostics.length) return fail15();
         const reply = read(chunks);
-        settled = true;
-        resolve18(reply);
+        settled2 = true;
+        resolve19(reply);
       } catch {
         fail15();
       }
@@ -47620,8 +51231,8 @@ var init_native_launch = __esm({
 
 // src/native-launch-probe.ts
 import { execFile as execFile5 } from "node:child_process";
-import { createHash as createHash21 } from "node:crypto";
-import { win32 as win326 } from "node:path";
+import { createHash as createHash22 } from "node:crypto";
+import { win32 as win3210 } from "node:path";
 function projectNativeLaunchProbe(value, marker, options) {
   const state = observation.parse(value);
   const plan2 = options.plan;
@@ -47642,7 +51253,7 @@ function projectNativeLaunchProbe(value, marker, options) {
   } else if (state.windows.length) throw failure6();
   const windows = state.windows.map((window) => ({
     ...window,
-    titleFingerprint: createHash21("sha256").update(window.title, "utf8").digest("hex").toUpperCase()
+    titleFingerprint: createHash22("sha256").update(window.title, "utf8").digest("hex").toUpperCase()
   }));
   return {
     ok: true,
@@ -47660,7 +51271,7 @@ function projectNativeLaunchProbe(value, marker, options) {
 }
 function runLoader(options, input2, timeout) {
   const { signal } = options;
-  return new Promise((resolve18, reject2) => {
+  return new Promise((resolve19, reject2) => {
     const child = execFile5(options.package.loaderPath, ["--stdin"], {
       windowsHide: true,
       encoding: "buffer",
@@ -47671,7 +51282,7 @@ function runLoader(options, input2, timeout) {
       const decode3 = (buffer) => JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(buffer));
       if (error62) {
         if (error62.killed || signal?.aborted) return reject2(failure6(signal?.aborted ? "aborted" : "native-timeout"));
-        if (unsupportedLoaderMode(error62.code, error62.signal, stdout.length, stderr)) return resolve18(void 0);
+        if (unsupportedLoaderMode(error62.code, error62.signal, stdout.length, stderr)) return resolve19(void 0);
         try {
           const diagnostic = decode3(stderr);
           if (diagnostic.ok === false && diagnostic.kind && [
@@ -47687,7 +51298,7 @@ function runLoader(options, input2, timeout) {
         return reject2(failure6("native-binding"));
       }
       try {
-        resolve18(decode3(stdout));
+        resolve19(decode3(stdout));
       } catch {
         reject2(failure6());
       }
@@ -47707,7 +51318,7 @@ async function executeNativeLaunchProbe(options) {
     if (!Number.isSafeInteger(timeoutMs) || timeoutMs > 3e5 || timeoutMs < request.budgetMs + 1e3 || request.startedBeforeMs < request.startedAfterMs) throw failure6("native-deadline");
     const receipt5 = productReceipt.safeParse(product);
     const markerPath = desktopMarkerPath();
-    if (!receipt5.success || profile.status !== "supported" || profile.operationAccess !== "full" || !profile.nativeQtVersion || !path.safeParse(markerPath).success || !path.safeParse(executable).success || receipt5.data.path.toLowerCase() !== executable.toLowerCase() || receipt5.data.fileMajor !== profile.engineFileMajor || receipt5.data.taxYear !== profile.taxYear || receipt5.data.fileVersion.replace(/[^0-9.,]/gu, "").replaceAll(",", ".") !== profile.verifiedBuild || win326.basename(executable).toLowerCase() !== profile.executable.name.toLowerCase() || win326.basename(win326.dirname(executable)).toLowerCase() !== profile.executable.installationFolderName.toLowerCase()) return void 0;
+    if (!receipt5.success || profile.status !== "supported" || profile.operationAccess !== "full" || !profile.nativeQtVersion || !path.safeParse(markerPath).success || !path.safeParse(executable).success || receipt5.data.path.toLowerCase() !== executable.toLowerCase() || receipt5.data.fileMajor !== profile.engineFileMajor || receipt5.data.taxYear !== profile.taxYear || receipt5.data.fileVersion.replace(/[^0-9.,]/gu, "").replaceAll(",", ".") !== profile.verifiedBuild || win3210.basename(executable).toLowerCase() !== profile.executable.name.toLowerCase() || win3210.basename(win3210.dirname(executable)).toLowerCase() !== profile.executable.installationFolderName.toLowerCase()) return void 0;
     const readMarker = () => resolveDesktopMarkerForOperation(markerPath, "launch", false);
     const marker = readMarker();
     if (marker && request.expectedCreationTime !== void 0) throw failure6("native-binding");
@@ -47896,19 +51507,19 @@ var init_native_product_contract = __esm({
 });
 
 // src/native-product-instances.ts
-import { createHash as createHash22 } from "node:crypto";
+import { createHash as createHash23 } from "node:crypto";
 import { stat as stat10 } from "node:fs/promises";
-import { win32 as win327 } from "node:path";
+import { win32 as win3211 } from "node:path";
 function caseIdentity(title, command, options) {
   const raw = /[a-z]:\\.*$/iu.exec(title)?.[0];
   if (command && !isProfileCaseFileName(command, options.profile)) throw new QtNativeTransportError("Ungültige Fallbindung.", "native-binding");
   const candidate = raw && isProfileCaseFileName(raw, options.profile) ? raw : null;
   if ([candidate, command].some((value) => value && (/[:*?"<>|\0]/u.test(value.slice(2)) || value.includes("…")))) return;
   const truncated = !!candidate?.includes("...");
-  if (candidate && !truncated) return { path: candidate, name: win327.basename(candidate), source: "title", truncated };
-  const name2 = candidate && win327.basename(candidate);
-  if (command && (!name2 || win327.basename(command).toUpperCase() === name2.toUpperCase()))
-    return { path: command, name: win327.basename(command), source: "command-line", truncated };
+  if (candidate && !truncated) return { path: candidate, name: win3211.basename(candidate), source: "title", truncated };
+  const name2 = candidate && win3211.basename(candidate);
+  if (command && (!name2 || win3211.basename(command).toUpperCase() === name2.toUpperCase()))
+    return { path: command, name: win3211.basename(command), source: "command-line", truncated };
   return { path: null, name: name2, source: name2 ? "title-leaf" : null, truncated };
 }
 async function observeCase(path3, options, signal) {
@@ -47946,7 +51557,7 @@ async function projectNativeInstances(state, options) {
       hwnd: hwnd4,
       pid: pid7,
       title,
-      titleFingerprint: createHash22("sha256").update(title).digest("hex").toUpperCase(),
+      titleFingerprint: createHash23("sha256").update(title).digest("hex").toUpperCase(),
       x,
       y,
       w,
@@ -47987,7 +51598,7 @@ var init_native_product_instances = __esm({
 });
 
 // src/native-product-restore.ts
-import { createHash as createHash23 } from "node:crypto";
+import { createHash as createHash24 } from "node:crypto";
 function restoreArguments(options) {
   const { args } = options;
   return {
@@ -47999,8 +51610,8 @@ function restoreArguments(options) {
     deadlineUnixMs: Date.now() + options.timeoutMs - 200
   };
 }
-function isMain(target2, title) {
-  return target2 && target2.mainTitle && target2.cls === "Qt692QWindowIcon" && target2.titleFingerprint === title && (target2.w >= 900 || target2.minimiert) && target2.visible && target2.enabled && !target2.hung && target2.ownerHwnd === 0 && target2.rootOwnerHwnd === target2.hwnd;
+function isMain(target3, title) {
+  return target3 && target3.mainTitle && target3.cls === "Qt692QWindowIcon" && target3.titleFingerprint === title && (target3.w >= 900 || target3.minimiert) && target3.visible && target3.enabled && !target3.hung && target3.ownerHwnd === 0 && target3.rootOwnerHwnd === target3.hwnd;
 }
 function toolTitles(options) {
   const tool = external_exports.object({
@@ -48057,11 +51668,11 @@ function parseNativeRestore(raw, marker, options) {
       error: "Wiederherstellung nicht bestätigt. Fensterzustand vor weiteren Aktionen prüfen."
     };
   }
-  const target2 = before.find((w) => w.hwnd === hwnd4);
-  if (!target2 || !isMain(target2, titleFingerprint) || target2.minimiert !== attempted) throw invalid2();
+  const target3 = before.find((w) => w.hwnd === hwnd4);
+  if (!target3 || !isMain(target3, titleFingerprint) || target3.minimiert !== attempted) throw invalid2();
   const titles = toolTitles(options), prior = peers(before, hwnd4, [], titles);
   const other = attempted ? peers(after, hwnd4, before, titles) : prior;
-  const end2 = attempted ? after.find((w) => w.hwnd === hwnd4) : target2;
+  const end2 = attempted ? after.find((w) => w.hwnd === hwnd4) : target3;
   const targetUnchanged = !!isMain(end2, titleFingerprint);
   const peerWindowsUnchanged = prior.count === other.count && prior.fingerprint === other.fingerprint;
   const restored = attempted && targetUnchanged && end2?.minimiert === false;
@@ -48155,30 +51766,30 @@ var init_native_product_restore = __esm({
       ]).optional()
     }).strict();
     invalid2 = () => new QtNativeTransportError("Die native Wiederherstellung ist nicht sicher belegt.", "native-contract", true);
-    sha = (text5) => createHash23("sha256").update(text5).digest("hex").toUpperCase();
+    sha = (text7) => createHash24("sha256").update(text7).digest("hex").toUpperCase();
   }
 });
 
 // src/native-product.ts
 import { execFile as execFile6 } from "node:child_process";
-import { createHash as createHash24 } from "node:crypto";
-import { win32 as win328 } from "node:path";
+import { createHash as createHash25 } from "node:crypto";
+import { win32 as win3212 } from "node:path";
 function failure7(kind = "native-contract", unknown2 = false) {
   return new QtNativeTransportError("Die native Produktabfrage konnte nicht sicher abgeschlossen werden.", kind, unknown2);
 }
 function identity4(file2, profile) {
   if (!file2.exists) return { ...file2, supported: false, reason: "Programmdatei existiert nicht." };
-  const name2 = win328.basename(file2.path), folder = win328.basename(win328.dirname(file2.path));
+  const name2 = win3212.basename(file2.path), folder2 = win3212.basename(win3212.dirname(file2.path));
   const fileNameOk = name2.toLowerCase() === profile.executable.name.toLowerCase();
-  const folderOk = folder.toLowerCase() === profile.executable.installationFolderName.toLowerCase();
+  const folderOk = folder2.toLowerCase() === profile.executable.installationFolderName.toLowerCase();
   const fallback = /^\s*(\d+)/u.exec(file2.fileVersion)?.[1];
   const major = file2.fileMajor || (fallback ? Number(fallback) : null);
-  const supported = fileNameOk && folderOk && major === profile.engineFileMajor;
-  const reason = !fileNameOk ? "Dateiname '" + name2 + "' ist nicht " + profile.executable.name + "." : !folderOk ? "Installationsordner '" + folder + "' ist nicht " + profile.executable.installationFolderName + "." : major !== profile.engineFileMajor ? "Engine-Hauptversion '" + (major ?? "") + "' ist nicht " + profile.engineFileMajor + "." : profile.product + " verifiziert.";
+  const supported2 = fileNameOk && folderOk && major === profile.engineFileMajor;
+  const reason = !fileNameOk ? "Dateiname '" + name2 + "' ist nicht " + profile.executable.name + "." : !folderOk ? "Installationsordner '" + folder2 + "' ist nicht " + profile.executable.installationFolderName + "." : major !== profile.engineFileMajor ? "Engine-Hauptversion '" + (major ?? "") + "' ist nicht " + profile.engineFileMajor + "." : profile.product + " verifiziert.";
   return {
     ...file2,
-    folder,
-    supported,
+    folder: folder2,
+    supported: supported2,
     reason,
     taxYear: profile.taxYear,
     expectedFileMajor: profile.engineFileMajor,
@@ -48190,16 +51801,16 @@ function buildDrift(profile, versionText = "") {
   const verified = profile.verifiedBuild, current2 = versionText.replace(/[^0-9.,]/gu, "").replaceAll(",", ".");
   return { verified, current: current2, drifted: !verified || verified !== current2 };
 }
-function health(state, profile, supported) {
+function health(state, profile, supported2) {
   const { windows, canary, title } = state;
-  if (!supported.size) return {
+  if (!supported2.size) return {
     running: false,
     windows: [],
     buildDrift: buildDrift(profile),
     note: state.processes.length ? "Keine unterstuetzte Instanz von '" + profile.product + "'. Andere Produktprofile werden nicht gesteuert." : profile.product + " laeuft nicht."
   };
   const main2 = windows[0];
-  if (supported.size !== 1 || !main2 || !(main2.w >= 900 || main2.minimiert) || !/SteuerSparErklärung/iu.test(main2.title) || !/^Qt\d+QWindowIcon$/u.test(main2.cls) || windows.slice(1).some((w) => !(isSystemOverlay({ ...w, class: w.cls }) && !w.title) && !isNativeTipsWindow(w))) return void 0;
+  if (supported2.size !== 1 || !main2 || !(main2.w >= 900 || main2.minimiert) || !/SteuerSparErklärung/iu.test(main2.title) || !/^Qt\d+QWindowIcon$/u.test(main2.cls) || windows.slice(1).some((w) => !(isSystemOverlay({ ...w, class: w.cls }) && !w.title) && !isNativeTipsWindow(w))) return void 0;
   if (!canary || canary.hwnd !== main2.hwnd || canary.ok && canary.ms > 1500 || title && !windows.some((window) => window.title === title)) throw failure7();
   const process2 = state.processes.find((p) => p.pid === main2.pid);
   if (!process2.image.exists) throw failure7();
@@ -48225,14 +51836,14 @@ async function projectNativeProduct(value, marker, options) {
   if (state.operation !== operation || state.loaderBuildIdentity !== options.package.manifest.buildIdentity || state.executable.path !== options.executable || state.marker?.name !== marker?.name || state.marker?.pid !== marker?.pid || state.marker?.owner !== marker?.owner || state.marker?.schemaVersion !== marker?.schemaVersion)
     throw failure7("native-binding");
   if (new Set(state.processes.map((p) => p.pid)).size !== state.processes.length || new Set(state.windows.map((w) => w.hwnd)).size !== state.windows.length || state.windows.some((w, index, list) => index > 0 && w.w * w.h > list[index - 1].w * list[index - 1].h) || operation !== "health" && state.canary || operation === "product_info" && state.windows.length) throw failure7();
-  const supported = /* @__PURE__ */ new Set();
+  const supported2 = /* @__PURE__ */ new Set();
   const processes = state.processes.map((p) => {
     const file2 = identity4(p.image, profile);
-    if (file2.supported) supported.add(p.pid);
-    const same4 = p.image.path.toLowerCase() === options.executable.toLowerCase();
+    if (file2.supported) supported2.add(p.pid);
+    const same5 = p.image.path.toLowerCase() === options.executable.toLowerCase();
     const installed = state.executable;
-    if (same4 && (p.image.exists !== installed.exists || p.image.exists && installed.exists && (p.image.fileMajor !== installed.fileMajor || p.image.fileVersion !== installed.fileVersion || p.image.productName !== installed.productName || p.image.companyName !== installed.companyName))) throw failure7("native-binding");
-    const eligible = p.image.exists && same4 && p.image.fileMajor === profile.engineFileMajor;
+    if (same5 && (p.image.exists !== installed.exists || p.image.exists && installed.exists && (p.image.fileMajor !== installed.fileMajor || p.image.fileVersion !== installed.fileVersion || p.image.productName !== installed.productName || p.image.companyName !== installed.companyName))) throw failure7("native-binding");
+    const eligible = p.image.exists && same5 && p.image.fileMajor === profile.engineFileMajor;
     if (p.eligible !== eligible || p.commandRead && (!eligible || operation !== "instances") || !p.commandRead && p.commandCase !== null)
       throw failure7("native-binding");
     return {
@@ -48286,11 +51897,11 @@ async function projectNativeProduct(value, marker, options) {
       policy: profile.policy
     };
   }
-  if (state.processes.some((p) => p.eligible !== supported.has(p.pid))) return void 0;
-  if (state.windows.some((w) => !supported.has(w.pid))) throw failure7("native-binding");
+  if (state.processes.some((p) => p.eligible !== supported2.has(p.pid))) return void 0;
+  if (state.windows.some((w) => !supported2.has(w.pid))) throw failure7("native-binding");
   if (operation === "windows" || operation === "dialog_list") {
     if (marker || options.args.process !== void 0 && options.args.process !== "SSE") return void 0;
-    if (supported.size && state.windowCoordinates !== "system-aware") throw failure7("native-binding");
+    if (supported2.size && state.windowCoordinates !== "system-aware") throw failure7("native-binding");
     const metadata = { ok: true, backend: "win32", nativeMs: state.loaderMs };
     if (operation === "windows") return { ...metadata, windows: state.windows.map(titled) };
     const selected = state.windows.filter((w) => options.args.pid === void 0 || w.pid === options.args.pid);
@@ -48298,12 +51909,12 @@ async function projectNativeProduct(value, marker, options) {
     if (new Set(selected.map((w) => w.pid)).size !== 1) return void 0;
     return projectSimpleDialogList(selected, metadata);
   }
-  if (marker && (!marker.pid || !supported.has(marker.pid) || state.windows.some((w) => w.pid !== marker.pid))) return void 0;
-  const data2 = operation === "health" ? health(state, profile, supported) : await projectNativeInstances(state, options);
+  if (marker && (!marker.pid || !supported2.has(marker.pid) || state.windows.some((w) => w.pid !== marker.pid))) return void 0;
+  const data2 = operation === "health" ? health(state, profile, supported2) : await projectNativeInstances(state, options);
   return data2 && { ...common2, ...data2 };
 }
 async function load(options, marker, markerPath) {
-  return new Promise((resolve18, reject2) => {
+  return new Promise((resolve19, reject2) => {
     const { executable, operation, profile } = options;
     const restore = operation === "window_restore" ? restoreArguments(options) : void 0;
     const child = execFile6(options.package.loaderPath, ["--stdin"], {
@@ -48317,10 +51928,10 @@ async function load(options, marker, markerPath) {
       const uncertain3 = !!(restore && marker && child.pid);
       if (error62) {
         if (error62.killed || options.signal?.aborted) return reject2(failure7(options.signal?.aborted ? "aborted" : "native-timeout", uncertain3));
-        if (unsupportedLoaderMode(error62.code, error62.signal, stdout.length, stderr)) return resolve18(void 0);
+        if (unsupportedLoaderMode(error62.code, error62.signal, stdout.length, stderr)) return resolve19(void 0);
         try {
           const diagnostic = decode3(stderr);
-          if (!restore && diagnostic.kind === "unsupported-product-state") return resolve18(void 0);
+          if (!restore && diagnostic.kind === "unsupported-product-state") return resolve19(void 0);
           if (["worker-busy", "worker-isolation-lost", "desktop-marker-invalid", "ownership"].includes(diagnostic.kind ?? ""))
             return reject2(failure7(diagnostic.kind));
         } catch {
@@ -48328,7 +51939,7 @@ async function load(options, marker, markerPath) {
         return reject2(failure7("native-binding", uncertain3));
       }
       try {
-        resolve18(decode3(stdout));
+        resolve19(decode3(stdout));
       } catch {
         reject2(failure7("native-contract", uncertain3));
       }
@@ -48397,7 +52008,7 @@ var init_native_product = __esm({
     init_qt_native_client();
     init_native_tips_window();
     init_qt_native_projections();
-    titled = (w) => ({ ...w, titleFingerprint: createHash24("sha256").update(w.title).digest("hex").toUpperCase() });
+    titled = (w) => ({ ...w, titleFingerprint: createHash25("sha256").update(w.title).digest("hex").toUpperCase() });
   }
 });
 
@@ -48446,14 +52057,14 @@ var init_qt_native_health = __esm({
 
 // src/native-close.ts
 import { execFile as execFile7 } from "node:child_process";
-import { win32 as win329 } from "node:path";
+import { win32 as win3213 } from "node:path";
 import { performance as performance22 } from "node:perf_hooks";
 function parseNativeClose(value, options) {
   const parsed = receipt4.safeParse(value);
   if (!parsed.success) throw fail14("native-contract", "Die Schließbestätigung ist unvollständig.", true);
   const r = parsed.data;
   const hard = r.wasHung || options.args.force === true;
-  if (r.loaderBuildIdentity !== options.package.manifest.buildIdentity || r.hwnd !== options.args.hwnd || r.pid !== void 0 && options.args.pid !== void 0 && r.pid !== options.args.pid || r.creationTime !== void 0 && options.creationTime !== void 0 && r.creationTime !== options.creationTime || r.pid !== void 0 !== (r.creationTime !== void 0) || !r.outcomeUnknown && r.pid !== void 0 !== (r.stillRunning !== null) || r.discardChanges !== (options.args.discardChanges === true) || options.args.save === true || r.tipsVerified && (hard || r.discardChanges || !r.pid || r.kind === "close-unsupported") || (r.ok ? r.kind || r.error || !r.mutationAttempted || r.closeRequested === r.killed : !r.kind || !r.error) || r.outcomeUnknown !== (r.mutationAttempted && !r.ok) || r.ok !== (r.stillRunning === false) || r.mutationAttempted && (!r.pid || (hard ? !r.discardChanges || r.unsavedChanges !== void 0 : r.unsavedChanges === void 0 || r.unsavedChanges && !r.discardChanges)) || r.killed && (!r.ok || !r.mutationAttempted || !hard) || r.closeRequested && (!r.mutationAttempted || hard) || r.speichernAntwort !== null && (!r.closeRequested || !r.unsavedChanges || !r.discardChanges || !["nein", "nicht speichern", "verwerfen"].includes(r.speichernAntwort.toLowerCase())))
+  if (r.loaderBuildIdentity !== options.package.manifest.buildIdentity || r.hwnd !== options.args.hwnd || r.pid !== void 0 && options.args.pid !== void 0 && r.pid !== options.args.pid || r.creationTime !== void 0 && options.creationTime !== void 0 && r.creationTime !== options.creationTime || r.pid !== void 0 !== (r.creationTime !== void 0) || !r.outcomeUnknown && r.pid !== void 0 !== (r.stillRunning !== null) || r.discardChanges !== (options.args.discardChanges === true) || options.args.save === true || r.tipsVerified && (hard || !r.pid || r.kind === "close-unsupported") || (r.ok ? r.kind || r.error || !r.mutationAttempted || r.closeRequested === r.killed : !r.kind || !r.error) || r.outcomeUnknown !== (r.mutationAttempted && !r.ok) || r.ok !== (r.stillRunning === false) || r.mutationAttempted && (!r.pid || (hard ? !r.discardChanges || r.unsavedChanges !== void 0 : r.unsavedChanges === void 0 || r.unsavedChanges && !r.discardChanges)) || r.killed && (!r.ok || !r.mutationAttempted || !hard) || r.closeRequested && (!r.mutationAttempted || hard) || r.speichernAntwort !== null && (!r.closeRequested || r.unsavedChanges === void 0 || !r.discardChanges || !["nein", "nicht speichern", "verwerfen"].includes(r.speichernAntwort.toLowerCase())))
     throw fail14("native-contract", "Widersprüchliche Prozess- oder Schließbestätigung.", true);
   if (r.kind === "close-unsupported") {
     if (!r.mutationAttempted && r.pid && r.unsavedChanges === void 0) return void 0;
@@ -48489,7 +52100,7 @@ async function executeNativeClose(options) {
     if (force && !discardChanges) throw fail14("confirmation-required", "force=true verlangt discardChanges=true.");
     const markerPath = desktopMarkerPath();
     if (resolveDesktopMarkerForOperation(markerPath, "close", false)) return;
-    const image2 = win329.normalize(options.executable);
+    const image2 = win3213.normalize(options.executable);
     if (!/^[A-Za-z]:\\/u.test(image2) || /["\u0000-\u001f]/u.test(image2)) throw fail14("bad-args", "Ein absoluter Programmpfad ist erforderlich.");
     const remaining = Math.floor(options.timeoutMs - (performance22.now() - started));
     if (!Number.isSafeInteger(options.timeoutMs) || options.timeoutMs > MAX_NATIVE_CLOSE_TIMEOUT_MS || remaining < 7500)
@@ -48506,7 +52117,7 @@ async function executeNativeClose(options) {
       markerPath,
       deadlineUnixMs: Date.now() + remaining - 500
     });
-    const result = await new Promise((resolve18, reject2) => {
+    const result = await new Promise((resolve19, reject2) => {
       const child = execFile7(options.package.loaderPath, ["--stdin"], {
         windowsHide: true,
         encoding: "buffer",
@@ -48516,13 +52127,13 @@ async function executeNativeClose(options) {
       }, (error62, stdout, stderr) => {
         try {
           if (error62 && !options.signal?.aborted && !error62.killed && unsupportedLoaderMode(error62.code, error62.signal, stdout.length, stderr))
-            return resolve18(void 0);
+            return resolve19(void 0);
           if (error62 || options.signal?.aborted) throw fail14(
             options.signal?.aborted ? "aborted" : error62?.killed ? "native-timeout" : "native-transport",
             "Die Schließbestätigung fehlt. Instanzen und Dialoge vor weiteren Schritten prüfen.",
             Boolean(child.pid)
           );
-          resolve18(parseNativeClose(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(stdout)), options));
+          resolve19(parseNativeClose(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(stdout)), options));
         } catch (error63) {
           reject2(error63 instanceof QtNativeTransportError ? error63 : fail14("native-contract", "Ungültige Schließbestätigung.", true));
         }
@@ -48595,7 +52206,7 @@ var init_native_close = __esm({
 // src/native-desktop-stop.ts
 import { execFile as execFile8 } from "node:child_process";
 import { performance as performance23 } from "node:perf_hooks";
-import { win32 as win3210 } from "node:path";
+import { win32 as win3214 } from "node:path";
 function parseNativeDesktopStop(value, marker, options) {
   const result = resultSchema2.parse(value);
   if (result.loaderBuildIdentity !== options.package.manifest.buildIdentity || result.desktop !== void 0 && result.desktop !== marker.name || result.pid !== void 0 && result.pid !== marker.pid || result.discardChanges !== (options.args.discardChanges === true) || result.weitereInstanzen.some((window) => window.pid === marker.pid) || result.weitereInstanzen.length > 0 && (result.ok || !result.markerBeibehalten || result.desktopMarkeEntfernt || result.kind !== "desktop-other-instances") || result.ok && (!result.processExited || !result.desktopMarkeEntfernt || result.markerBeibehalten || result.outcomeUnknown || !result.mutationAttempted || result.pid !== marker.pid || result.desktop !== marker.name) || result.hartBeendet && (options.args.discardChanges !== true || !result.mutationAttempted) || result.speichernAntwort !== null && (!result.mutationAttempted || options.args.discardChanges !== true || !["nein", "nicht speichern", "verwerfen"].includes(result.speichernAntwort.toLowerCase()) || result.antwortMethode !== "uia-invoke") || result.outcomeUnknown !== (result.mutationAttempted && !result.processExited) || !result.ok && (!result.kind || !result.error))
@@ -48620,7 +52231,7 @@ async function executeNativeDesktopStop(options) {
       throw failure8("native-deadline", "Native desktop stop needs a bounded deadline including provider checks and verified exit.");
     const markerPath = desktopMarkerPath(), marker = readDesktopMarker(markerPath);
     if (!marker?.pid || marker.owner !== "sse") throw failure8("ownership", "A valid owned SSE desktop marker with PID is required.");
-    const image2 = win3210.normalize(options.executable);
+    const image2 = win3214.normalize(options.executable);
     if (!/^[A-Za-z]:\\/u.test(image2) || /["\u0000-\u001f]/u.test(image2)) throw failure8("bad-args", "An absolute configured executable is required.");
     const remaining = Math.floor(options.timeoutMs - (performance23.now() - started));
     if (remaining < 11500) throw failure8("native-deadline", "Insufficient time remains for close ownership checks.");
@@ -48635,7 +52246,7 @@ async function executeNativeDesktopStop(options) {
       waitMs: 12e3,
       deadlineUnixMs: Date.now() + remaining - 500
     };
-    const result = await new Promise((resolve18, reject2) => {
+    const result = await new Promise((resolve19, reject2) => {
       const child = execFile8(options.package.loaderPath, ["--stdin"], {
         windowsHide: true,
         encoding: "buffer",
@@ -48652,7 +52263,7 @@ async function executeNativeDesktopStop(options) {
           const reported = parseNativeDesktopStop(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(stdout)), marker, options);
           if (reported.ok && readDesktopMarker(markerPath) !== null)
             throw failure8("native-binding", "An ownership marker exists after the confirmed process exit.", true);
-          resolve18(reported);
+          resolve19(reported);
         } catch (error63) {
           reject2(error63 instanceof QtNativeTransportError ? error63 : failure8("native-contract", "Native stop result could not be verified.", true));
         }
@@ -48721,7 +52332,7 @@ var init_native_desktop_stop = __esm({
 
 // src/qt-native-discovery.ts
 import { execFile as execFile9 } from "node:child_process";
-import { isAbsolute as isAbsolute10 } from "node:path";
+import { isAbsolute as isAbsolute11 } from "node:path";
 function parseQtNativeDiscovery(value, options) {
   const found = discoverySchema.parse(value);
   if (found.loaderBuildIdentity !== options.package.manifest.buildIdentity || found.image.toLowerCase() !== options.expectedImage.toLowerCase() || found.desktop !== options.marker?.name || options.hwnd !== void 0 && found.hwnd !== options.hwnd || options.hwnd === void 0 && options.marker?.pid !== void 0 && options.marker?.pid !== null && found.pid !== options.marker.pid) {
@@ -48738,7 +52349,7 @@ async function discoverQtNativeTarget(options) {
   if (!Number.isSafeInteger(options.timeoutMs) || options.timeoutMs < 1 || options.timeoutMs > 6e4) {
     throw failure9("native-deadline", "Invalid native discovery deadline.");
   }
-  if (!isAbsolute10(options.expectedImage) || /[\u0000-\u001f]/u.test(options.expectedImage) || options.hwnd !== void 0 && (!Number.isSafeInteger(options.hwnd) || options.hwnd < 1)) {
+  if (!isAbsolute11(options.expectedImage) || /[\u0000-\u001f]/u.test(options.expectedImage) || options.hwnd !== void 0 && (!Number.isSafeInteger(options.hwnd) || options.hwnd < 1)) {
     throw failure9("native-binding", "Invalid native discovery selector.");
   }
   const marker = options.marker;
@@ -48905,14 +52516,14 @@ function createQtNativeRuntime(config2, profile, shutdown, dependencies = {}) {
     if (retiring.has(session)) return;
     const record2 = { settled: false };
     retiring.set(session, record2);
-    const settled = () => {
+    const settled2 = () => {
       record2.settled = true;
       changed();
     };
     try {
-      void Promise.resolve(session.close()).then(settled, settled);
+      void Promise.resolve(session.close()).then(settled2, settled2);
     } catch {
-      settled();
+      settled2();
     }
   }
   function pruneRetirements() {
@@ -48948,7 +52559,7 @@ function createQtNativeRuntime(config2, profile, shutdown, dependencies = {}) {
       throw error62;
     }
   }
-  async function target2(args, deadline, signal) {
+  async function target3(args, deadline, signal) {
     const settleUntil = Math.min(performance24.now() + NAMED_WINDOW_SETTLE_MS, deadline);
     for (; ; ) {
       try {
@@ -49006,7 +52617,7 @@ function createQtNativeRuntime(config2, profile, shutdown, dependencies = {}) {
     startupAbort = new AbortController();
     const startupSignal = startupAbort.signal;
     const pending = withCombinedAbortSignal([signal, shutdown, startupSignal], async (combined) => {
-      const binding = await target2(args, deadline, combined);
+      const binding = await target3(args, deadline, combined);
       if (combined.aborted || stopped || expectedRevision !== revision) throw failure10("Native attachment was cancelled before launch.", "aborted");
       if (!matchesMarker(binding, currentMarker(), explicit))
         throw failure10("Native target does not match the current desktop and implicit owner binding.", "native-binding");
@@ -49320,7 +52931,7 @@ __export(api_runtime_exports, {
 });
 import { setMaxListeners } from "node:events";
 import { realpathSync as realpathSync6 } from "node:fs";
-import { dirname as dirname17, isAbsolute as isAbsolute11, join as join18, relative as relative6 } from "node:path";
+import { dirname as dirname17, isAbsolute as isAbsolute12, join as join18, relative as relative6 } from "node:path";
 function installApiShutdown(server, shutdown, log, options = {}) {
   const forceAfterMs = options.forceAfterMs ?? 1e4;
   if (!Number.isFinite(forceAfterMs) || forceAfterMs < 1) {
@@ -49393,7 +53004,7 @@ function attachScreenshotImage(resultDir, operation, args, result) {
     const safeRoot = realpathSync6(resultDir);
     const imagePath = realpathSync6(path3);
     const fromRoot = relative6(safeRoot, imagePath);
-    if (fromRoot.startsWith("..") || isAbsolute11(fromRoot)) {
+    if (fromRoot.startsWith("..") || isAbsolute12(fromRoot)) {
       return {
         ...result,
         imageReadError: "Kontrollbild liegt ausserhalb des konfigurierten Ergebnisbereichs; Bildinhalt wurde nicht gelesen."

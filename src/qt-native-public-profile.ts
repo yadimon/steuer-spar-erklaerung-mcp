@@ -11,6 +11,7 @@ export type FieldSpec = {
   pageId: string;
   fieldId: string;
   relativeAid: string;
+  valueKind: "text" | "boolean" | "currency";
 };
 
 export function ensure(value: unknown, kind: string, message: string): asserts value {
@@ -24,12 +25,17 @@ const textFields = new Map([
   ["gew.anlagevermoegen_wirtschaftsgut", ["belegnummer"]],
   ["gew_erfass.anlagevermoegen_wirtschaftsgut", ["belegnummer"]],
 ]);
+// Currency edits proven to take and keep SSE's own display form. Page totals stay with the worker.
+const currencyFields = new Map([
+  ["est.sonstige_werbungskosten_fahrten", ["kontofuehrungsgebuehren_pauschal"]],
+]);
+const currencyLiteral = /^(0|[1-9]\d{0,2}(\.\d{3})*),\d{2}$/u;
 const fieldSchema = z.object({
   controlType: z.enum(["Edit", "CheckBox"]),
-  valueKind: z.enum(["text", "boolean"]),
+  valueKind: z.enum(["text", "boolean", "currency"]),
   automationIdRelative: z.string().startsWith(".").min(2),
   automationIdSuffix: z.string().startsWith(".").min(2),
-  verification: z.object({ fieldReadback: z.literal(true), resultComparison: z.literal(false), pageTotals: z.array(z.never()).length(0) }),
+  verification: z.object({ fieldReadback: z.literal(true), resultComparison: z.boolean(), pageTotals: z.array(z.never()).length(0) }),
   writeTool: z.string().optional(),
 });
 
@@ -42,12 +48,17 @@ export function validFieldInput({ type, args }: FieldSpec) {
   return type === "CheckBox" || [args.expectedBefore, args.value, args.expectedAfter].every(literal);
 }
 
+/** SSE reformats other currency input on commit. Only its display form is written literally. */
+function currencyInput(args: Args) {
+  return typeof args.value === "string" && args.value === args.expectedAfter && currencyLiteral.test(args.value);
+}
+
 /** Match only exact public catalogue variants before acquiring a client. No partial plan may be submitted. */
 export function publicFieldProfile(operation: FieldOperation, args: Args, profile: ProductProfile): FieldSpec | undefined {
   if (profile.id !== "2025" || args.contains) return;
   const toggle = operation === "toggle";
   const aid = typeof args.aid === "string" ? args.aid : "";
-  if (!toggle && (args.trackResults === true || !empty(args.sumChecks) || !empty(args.resultLabels)
+  if (!toggle && (!empty(args.sumChecks) || !empty(args.resultLabels)
     || (args.valueKind !== undefined && args.valueKind !== "text")
     || typeof args.expectedCasePath !== "string" || typeof args.expectedCaseHash !== "string")) return;
   const candidates: FieldSpec[] = [];
@@ -59,12 +70,16 @@ export function publicFieldProfile(operation: FieldOperation, args: Args, profil
       if (args.fieldId !== undefined && args.fieldId !== fieldId) continue;
       const parsed = fieldSchema.safeParse(raw);
       if (!parsed.success) continue;
-      const { controlType: type, automationIdRelative: relativeAid, automationIdSuffix: suffix, valueKind, writeTool } = parsed.data;
-      if (toggle ? type !== "CheckBox" || valueKind !== "boolean" || writeTool !== "sse_toggle"
-        : type !== "Edit" || valueKind !== "text" || writeTool || !textFields.get(pageId)?.includes(fieldId)) continue;
+      const { controlType: type, automationIdRelative: relativeAid, automationIdSuffix: suffix, valueKind, writeTool,
+        verification } = parsed.data;
+      const currency = valueKind === "currency" && currencyFields.get(pageId)?.includes(fieldId) === true;
+      if (toggle ? type !== "CheckBox" || valueKind !== "boolean" || writeTool !== "sse_toggle" || verification.resultComparison
+        : type !== "Edit" || writeTool
+          || !(currency || (valueKind === "text" && !verification.resultComparison && textFields.get(pageId)?.includes(fieldId)))
+          || (currency && !currencyInput(args))) continue;
       if (!relativeAid.endsWith(suffix) || transmissionName(relativeAid)) continue;
       if (args.pageId === undefined && aid !== suffix && !aid.endsWith(relativeAid)) continue;
-      candidates.push({ args, pageId, fieldId, type, relativeAid });
+      candidates.push({ args, pageId, fieldId, type, relativeAid, valueKind });
     }
   }
   if (candidates.length === 1) return candidates[0];

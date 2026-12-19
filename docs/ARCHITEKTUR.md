@@ -151,7 +151,7 @@ verbleibenden Grenzen stehen in [NATIVE-QT.md](NATIVE-QT.md).
   Gesamtkatalog und OpenAPI-Abruf selbst; es gibt keinen separat gepflegten
   oder permissiveren API-Vertrag. Wiederkehrende Blattverträge wie optionaler
   Text, Flag, SHA-256 und Guard-Objekt werden dort als gemeinsame Komponenten
-  referenziert. Auch der für alle 103 Operationen identische
+  referenziert. Auch der für alle 108 Operationen identische
   `ok/kind/error/ms`-Umschlag liegt einmal als `OperationResultEnvelope` vor;
   jedes `Result_<operation>` ergänzt per `allOf` seine eigenen Fachfelder. Das
   hält die vollständiger gewordenen Result-Schemas unter dem Größenbudget,
@@ -671,6 +671,8 @@ auf einen ansonsten exakten Detailread bei Bedarf ein weiterer reiner
 Listenread im selben Prozess. Nur ein vollständiges, hashgleiches semantisches
 Zeilen-Multiset hebt diesen Zwischenzustand auf; der öffentliche Einzelread
 bleibt unverändert fail-closed.
+Mit Qt-Backend entfällt dieser Workerplan: Die API setzt denselben Ablauf aus
+den öffentlichen Einzeloperationen zusammen ([NATIVE-QT.md](NATIVE-QT.md)).
 
 Ein Plan spart wiederholte Workerstarts, indem er mehrere fachlich gebundene
 Schritte im selben isolierten Prozess ausführt. Er hebt weder Dialog- noch
@@ -797,9 +799,10 @@ und Nachprüfungen bleiben bestehen. Es gibt dafür keinen öffentlichen
 Konfigurationsschalter. Mit konfiguriertem Qt-Paket besitzen
 `receipt_manager_action`, `receipt_manager_read`, `receipt_manager_update`,
 `receipt_manager_link` und beide Klassifikationsoperationen neben
-`receipt_manager_list` direkte native Handler. `receipt_manager_import`,
-`receipt_manager_delete` und `receipt_manager_bulk_upsert` bleiben
-workerbasiert. Die folgenden Beschreibungen unterscheiden diese Wege; allein
+`receipt_manager_list` direkte native Handler. Auch `receipt_manager_import`
+und `receipt_manager_delete` laufen dann ohne physische Eingabe über Qt, und
+`receipt_manager_bulk_upsert` setzt sich aus diesen Einzeloperationen zusammen.
+Ohne Qt-Paket bleiben diese drei workerbasiert. Die folgenden Beschreibungen unterscheiden diese Wege; allein
 ein vorhandener Handler beweist keine vollständige Live-Abdeckung.
 
 Der vorgesehene Weg sind stattdessen eigene, eng gefasste Operationen je
@@ -1043,7 +1046,7 @@ Gewinnaktualisierungsnotiz mit `OK` beschränkt; Recovery-Dateien werden nicht
 automatisch verworfen. Das Manifest trennt `status` von `operationAccess`:
 2025 trägt `full`, 2024 `verification-only`. Freigabe und voller Betriebsraum
 öffnen sich nur bei `supported` **und** `full`; eine reine Status-Promotion
-bleibt daher fail-closed. `capabilities.operationPolicy` klassifiziert alle 103
+bleibt daher fail-closed. `capabilities.operationPolicy` klassifiziert alle 108
 Operationen als Lesen, Navigation, bedingtes Focusless-Schreiben, Mutation,
 destruktiv oder Cleanup und nennt Opt-in- sowie Build-Drift-Gates. Ein zweiter
 MCP-Server pro Jahr ist nicht vorgesehen, solange sich nur Profildaten ändern.

@@ -113,6 +113,57 @@ export function registerDesktopTools(registry: McpRegistry): void {
     },
   );
 
+  registerApiTool("sse_case_outline", {
+    title: "Gliederung des Falls lesen",
+    description: "Liest die vollstaendige Gliederung des geoeffneten Falls aus dem Datenmodell des Programms: jede verfuegbare Seite mit " +
+      "Pfad (fuer sse_case_read und als casePath fuer sse_goto), Titel, navigationPath, Art (page, list, entry, summary), " +
+      "Inhaltstyp, ob sie Daten enthaelt und ob sie eine Notiz traegt (note, Filter withNote). " +
+      "Es wird nichts angeklickt oder aufgeklappt; die sichtbare Seite bleibt stehen. current nennt die gerade offene Seite. " +
+      "summary nennt die Zaehler der Fortschrittsanzeige des Programms: Abschnitte und davon besuchte, Fehler, Warnungen und " +
+      "Hinweise des Pruefers, Notizen, als unfertig Markiertes und Stellen mit Altdaten. " +
+      "Mit text sucht das Programm selbst im ganzen Fall und liefert nur die Seiten, auf denen der Text als Beschriftung oder " +
+      "eingetragener Wert steht, etwa ein Name oder ein Betrag in der Schreibweise des Programms (1.234,56). " +
+      "gesperrt=true kennzeichnet Uebermittlungsbereiche, die gesperrt bleiben. Erfordert das Qt-Backend.",
+  });
+
+  registerApiTool("sse_case_read", {
+    title: "Seiten des Falls ohne Navigation lesen",
+    description: "Liest 1 bis 20 Seiten des geoeffneten Falls direkt aus dem Datenmodell des Programms, ohne sie zu oeffnen: " +
+      "Eingabefelder mit Beschriftung, Wert, Auswahlliste und Schreibbarkeit, Tabellen mit allen Zeilen, Verweise auf Unterseiten " +
+      "und Warnungen der Seite, dazu die Notiz der Seite (note). Die Pfade stammen aus sse_case_outline. Die sichtbare Seite und der Fall bleiben unveraendert. " +
+      "Nicht verfuegbare Seiten liefern not-found, Uebermittlungsbereiche blocked. Zum Aendern die Seite mit sse_goto und " +
+      "casePath oeffnen und die Schreibwerkzeuge verwenden. Erfordert das Qt-Backend.",
+  });
+
+  registerApiTool("sse_case_checker", {
+    title: "Pruefhinweise des Falls lesen",
+    description: "Liest die Hinweise, die der Steuerpruefer des Programms fuer den geoeffneten Fall bereithaelt, direkt aus dem " +
+      "Datenmodell: Warnungen und Tipps mit vollem Text, Art (warning, info), ob sie als gelesen gelten, und ihren Zielen. " +
+      "Ein Ziel nennt eine Seite (path als casePath fuer sse_goto oder fuer sse_case_read, mit navigationPath), ein Feld oder " +
+      "eine Programmfunktion (command). Das Prueferfenster wird nicht geoeffnet und keine Pruefung gestartet; die sichtbare " +
+      "Seite und der Fall bleiben unveraendert. gesperrt=true kennzeichnet Ziele in Uebermittlungsbereichen. " +
+      "Erfordert das Qt-Backend.",
+  });
+
+  registerApiTool("sse_case_note_set", {
+    title: "Notiz der offenen Seite setzen",
+    description: "Setzt, aendert oder entfernt die Notiz der gerade offenen Seite, so wie der Mensch es im Notizfenster des Programms " +
+      "tut, aber ohne Tastatur und Maus: Das Programm oeffnet sein Notizfenster, uebernimmt den Text in den Fall und schliesst das " +
+      "Fenster wieder. casePath muss die offene Seite nennen (sonst zuerst sse_goto mit casePath). Ein leerer Text entfernt die Notiz. " +
+      "Das Ergebnis nennt die Notiz laut Datenmodell (note), die vorige (previous) und changed; bei gleichem Text geschieht nichts. " +
+      "Ist das Notizfenster schon offen, wird nichts geschrieben (dialog-open), weil es ungesendeten Text enthalten kann. " +
+      "Der Fall gilt danach als geaendert; gespeichert wird erst mit sse_save. Notizen zeigt sse_case_outline (note, withNote), " +
+      "ihren Text sse_case_read. Seiten in Uebermittlungsbereichen bleiben gesperrt. Erfordert das Qt-Backend.",
+  });
+
+  registerApiTool("sse_case_changes", {
+    title: "Rueckgaengig-Liste des Falls lesen",
+    description: "Liest die Schritte, die das Programm in dieser Sitzung rueckgaengig machen kann, neueste zuerst: Beschreibung " +
+      "(zum Beispiel die Eingabe), Seite (path, navigationPath) und Feld. redo nennt die wiederherstellbaren Schritte. " +
+      "Damit laesst sich pruefen, was seit dem Oeffnen geaendert wurde, bevor gespeichert wird. Es wird nichts rueckgaengig " +
+      "gemacht und nichts angeklickt. Die Beschreibungen koennen eingegebene Werte enthalten. Erfordert das Qt-Backend.",
+  });
+
   registerApiTool("sse_position_create", {
     title: "Einnahmenposition anlegen",
     description: "Legt auf 'Erlöse Lieferungen/Leistungen' genau eine leere Einnahmenposition mit 19 % an. " +

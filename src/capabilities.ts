@@ -57,6 +57,18 @@ const fallbackStages = [
       "keinen vollen Cursorlauf zur Schreibvorbereitung anfordern. Interne gebundene Positionierung bleibt Teil der Transaktion.",
   },
   {
+    intent: "Ganzen Fall ueberblicken oder Seiten lesen, ohne sie zu oeffnen",
+    operations: ["case_outline", "case_read", "case_checker", "case_changes"],
+    rule: "Gliederung, Seiteninhalt, Pruefhinweise und Rueckgaengig-Liste kommen aus dem Datenmodell des Programms; nichts wird angeklickt. " +
+      "Zum Aendern die Seite mit goto und casePath oeffnen.",
+  },
+  {
+    intent: "Notiz an einer Seite hinterlassen, lesen oder entfernen",
+    operations: ["case_outline", "case_read", "goto", "case_note_set"],
+    rule: "case_outline kennzeichnet Seiten mit Notiz (note, Filter withNote), case_read liefert den Text. Zum Schreiben die Seite mit goto und " +
+      "casePath oeffnen, dann case_note_set; ein leerer Text entfernt die Notiz. Die Aenderung gilt erst nach save als gespeichert.",
+  },
+  {
     intent: "Unbekannte Controls entdecken",
     operations: ["snapshot", "find", "positions"],
     rule: "Erst lesen; AutomationId oder RuntimeId aus demselben frischen Zustand uebernehmen.",

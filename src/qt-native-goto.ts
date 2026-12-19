@@ -1,4 +1,5 @@
 import { setTimeout as delay } from "node:timers/promises";
+import { executeQtNativeCaseGoto } from "./qt-native-case-goto.js";
 import { navigationResult } from "./qt-native-navigation.js";
 import type { WorkerResult } from "./api-contract.js";
 import { SSE_API_GOTO_SCHEMA } from "./operation-schema-goto.js";
@@ -20,6 +21,7 @@ export async function executeQtNativeGoto(
   client: QtNativeClient, input: Readonly<Record<string, unknown>>, timeoutMs: number,
   signal?: AbortSignal, profile?: ProductProfile,
 ): Promise<WorkerResult> {
+  if (input.casePath !== undefined) return executeQtNativeCaseGoto(client, input, timeoutMs, signal, profile);
   const parsed = SSE_API_GOTO_SCHEMA.safeParse(input);
   if (!parsed.success || !profile) return { ok: false, backend: "qt", kind: "bad-args", error: parsed.success ? "goto requires a product profile." : parsed.error.message };
   const args = parsed.data;

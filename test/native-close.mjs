@@ -36,6 +36,13 @@ const answer = { ...discard, unsavedChanges: true, speichernAntwort: "Nein" };
 const forced = { ...discard, force: true };
 const killed = { ...discard, killed: true, closeRequested: false, unsavedChanges: undefined };
 assert.equal(parse(answer, discard).speichernAntwort, "Nein");
+// The tips window may stay beside an answered save question; a forced end or a hung process never counts it as verified.
+assert.deepEqual([parse({ ...answer, tipsVerified: true }, discard).speichernAntwort, parse({ ...answer, tipsVerified: true }, discard).tipsVerified],
+  ["Nein", true]);
+assert.equal(parse({ ...discard, tipsVerified: true }, discard).tipsVerified, true);
+// The product asks to save changed settings even while its save button is off; the discard release covers that answer too.
+assert.deepEqual([parse({ ...answer, unsavedChanges: false }, discard).speichernAntwort, parse({ ...answer, unsavedChanges: false }, discard).unsavedChanges],
+  ["Nein", false]);
 assert.equal(parse(killed, forced).killed, true);
 assert.equal(parse({ ...killed, wasHung: true }, discard).killed, true);
 const refused = { ok: false, error: "Synthetic refusal", kind: "confirmation-required", stillRunning: true,
@@ -60,9 +67,9 @@ for (const [patch, input] of [
   [{ closeProtocol: 2 }], [{ loaderBuildIdentity: "Other" }], [{ stillRunning: true }], [{ outcomeUnknown: true }],
   [{ mutationAttempted: false }], [{ closeRequested: false }], [{ sollteSpeichern: true }], [{ unsavedChanges: true }],
   [{ unsavedChanges: undefined }], [{ wasHung: true }], [{ killed: true }], [{ speichernAntwort: "Nein" }],
-  [answer], [{ ...answer, speichernAntwort: "Ja" }, discard], [{ ...answer, unsavedChanges: false }, discard],
+  [answer], [{ ...answer, speichernAntwort: "Ja" }, discard], [{ ...answer, unsavedChanges: false }],
   [killed, discard], [{ ...killed, closeRequested: true }, forced], [{ ...killed, discardChanges: false, wasHung: true }],
-  [{ ...killed, tipsVerified: true }, forced], [{ ...answer, tipsVerified: true }, discard],
+  [{ ...killed, tipsVerified: true }, forced], [{ ...killed, wasHung: true, tipsVerified: true }, discard],
   [{ ...unsupported, tipsVerified: true }],
   [{ ...killed, ...unanswered, kind: "postcondition-failed" }, forced],
   [{ ...unanswered, outcomeUnknown: false }], [{ ...unanswered, kind: "close-unsupported" }],

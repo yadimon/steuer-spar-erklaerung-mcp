@@ -1,6 +1,7 @@
 import { setTimeout as delay } from "node:timers/promises";
 import type { WorkerResult } from "./api-contract.js";
 import { ensure, type FieldSpec } from "./qt-native-public-profile.js";
+import type { TrackedStep } from "./qt-native-public-results.js";
 import type { FieldSession, Observation } from "./qt-native-public-session.js";
 
 type Value = string | boolean;
@@ -12,7 +13,8 @@ function otherFields(observation: Observation, spec: FieldSpec) {
     .map(field => [field.fieldId, field.present, field.value, field.enabled, field.readOnly]));
 }
 
-function evidence(spec: FieldSpec, before: Observation, after: Observation, wanted: Value, expected: Value, pid: number) {
+function evidence(spec: FieldSpec, before: Observation, after: Observation, wanted: Value, expected: Value, pid: number,
+  tracked?: TrackedStep) {
   const changed = before.value !== wanted;
   const inputGuard = { aktiv: before.guard.tick !== null, baseline: before.guard.tick, beobachtet: after.guard.tick,
     vorher: before.guard.tick, nachher: after.guard.tick, eingriffErkannt: false };
@@ -27,12 +29,12 @@ function evidence(spec: FieldSpec, before: Observation, after: Observation, want
   };
   return {
     ...common, fensterGuard: windowGuard, seite: after.heading, pageId: spec.pageId, fieldId: spec.fieldId,
-    valueKind: "text", bindung: "qt-case-hash", pid, epochVorher: before.state?.epoch, epochNachher: after.state?.epoch,
+    valueKind: spec.valueKind, bindung: "qt-case-hash", pid, epochVorher: before.state?.epoch, epochNachher: after.state?.epoch,
     feld: { vorher: before.value, vorherRaw: before.value, vorherAnzeige: before.value, angefordert: wanted,
       nachher: after.value, nachherRaw: after.value, nachherAnzeige: after.value, erwartet: expected,
       ok: after.value === expected, formatAware: false },
-    summen: [], ergebnisDiff: [], ergebnisVerfolgt: false, ergebnisVollstaendig: true,
-    ergebnisZeilenVorher: 0, ergebnisZeilenNachher: 0, ungespeichert: after.dirty,
+    summen: [], ergebnisDiff: tracked?.diff ?? [], ergebnisVerfolgt: !!tracked, ergebnisVollstaendig: tracked?.complete ?? true,
+    ergebnisZeilenVorher: tracked?.rowsBefore ?? 0, ergebnisZeilenNachher: tracked?.rowsAfter ?? 0, ungespeichert: after.dirty,
     commit: changed ? "qt-editing-finished" : "noop-already-target",
     commitDetails: { aid: after.node.aid, rid: after.node.rid, physicalInputUsed: false, foregroundLeaseUsed: false },
   };
@@ -73,9 +75,11 @@ export async function executeFieldStep(read: FieldSession, spec: FieldSpec, reve
       backend: "qt", mutationStarted: false, physicalInputUsed: false, outcomeUnknown: false, resultingState: "unchanged" };
   }
   const after = await apply(read, spec, before, wanted, reverse);
-  const proof = evidence(spec, before, after, wanted, expected, read.client.binding.pid);
   const change = before.value !== wanted;
-  if (after.value === wanted && after.value === expected && (reverse || !change || after.dirty)) {
+  // Reverse steps restore a proven value; like the worker's rollback they are not result-tracked.
+  const tracked = read.tracking && !reverse ? await read.tracking.after(change) : undefined;
+  const proof = evidence(spec, before, after, wanted, expected, read.client.binding.pid, tracked);
+  if (after.value === wanted && after.value === expected && (reverse || !change || after.dirty) && (tracked?.complete ?? true)) {
     return { ...proof, ok: true, verified: true };
   }
   let restored = after;

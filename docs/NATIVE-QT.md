@@ -319,6 +319,8 @@ weiterhin fehlende Markierung. Die Quittung enthält PID und Erstellungszeit.
 
 Die Probe kann auch einen vom Worker gestarteten Prozess prüfen. Sie bindet
 Programm, Startzeitfenster, PID und bei nativem Start die exakte Erstellungszeit.
+Das Startzeitfenster endet einen Zeitgebertakt nach der Startquittung, weil die
+Uhr der Laufzeitumgebung der Systemuhr um bis zu einen Takt nachlaufen kann.
 Drei stabile Beobachtungen und ein abschließender Vergleich der Fensterliste
 sichern die Bereitschaft. Bei unklaren Fenstern kann der Worker innerhalb der
 Restfrist die UIA-/MSAA-Prüfung übernehmen. Die Übergabe betrifft nur die
@@ -327,11 +329,34 @@ Lesung. Nach einer fehlenden Startquittung bleibt der Prozesszustand zu klären.
 [Schließen](../src/native-close.ts) über `close` bindet das Hauptfenster
 der sichtbaren Instanz und hält das Prozessobjekt. Der Helfer prüft den
 Speicherzustand über COM-UIA und sendet einmal `WM_CLOSE`. Ein bekanntes,
-eindeutig zugeordnetes Tipps-Fenster darf beim normalen Schließen mit
-verschwinden. `save: true` ist gesperrt. Ungespeicherte Änderungen erfordern
-vorheriges Speichern oder `discardChanges: true`. Auch `force: true` oder
-das Beenden eines hängenden Prozesses setzt die ausdrückliche Freigabe zum
-Verwerfen voraus. Ein Erfolg erfordert das bestätigte Prozessende.
+eindeutig zugeordnetes Tipps-Fenster darf beim Schließen mit verschwinden,
+auch neben einer Speicherrückfrage. Nur `force: true` und ein hängender
+Prozess bleiben mit Tipps-Fenster beim Worker. `save: true` ist gesperrt.
+Ungespeicherte Änderungen erfordern vorheriges Speichern oder
+`discardChanges: true`. Auch `force: true` oder das Beenden eines hängenden
+Prozesses setzt die ausdrückliche Freigabe zum Verwerfen voraus. Ein Erfolg
+erfordert das bestätigte Prozessende.
+
+Das Programm fragt beim Schließen auch dann nach dem Speichern, wenn nur
+Einstellungen des Falls geändert sind und der Speichern-Button aus ist.
+`discardChanges: true` deckt beide Rückfragen ab; `unsavedChanges` nennt
+weiterhin nur den Zustand des Speichern-Buttons vor dem Schließen. Ohne die
+Freigabe meldet `close` den offenen Dialog. Eine Rückfrage ist kurz sichtbar,
+bevor sie ihr Hauptfenster sperrt. Der Helfer beurteilt ein neues Fenster
+deshalb erst, wenn zwei aufeinanderfolgende Beobachtungen
+[dasselbe Bild](../native/qt/bridge-close-settle.h) zeigen.
+
+Ein eben erst gestartetes Programm beendet sich verzögert, solange eine beim
+Start begonnene Hintergrundabfrage noch auf ihre Antwort wartet. Die
+[Brücke](../native/qt/bridge-exit-wait.h) verkürzt diese Wartezeit mit dem
+programmeigenen Abbruchschalter. Sie sucht ihn über die Form des Codes, der
+ihn liest und setzt, und verlangt genau eine Wartestelle und genau eine
+Setzstelle für dieselbe Adresse im Datenbereich. Gesetzt wird der Schalter
+erst mit dem Ende der Ereignisschleife, also wenn das Beenden nicht mehr
+abgebrochen werden kann. Findet die Brücke die Stelle nicht eindeutig, bleibt
+alles unverändert. `ping` meldet den Zustand als `exitWaitAbort`. Ein Prozess
+ohne Brücke, etwa nach `launch` ohne weiteren Qt-Aufruf, beendet sich wie
+bisher.
 
 ## Desktopstatus, Start und Stop
 
@@ -519,7 +544,9 @@ scheitert mit `native-incomplete`; `find` meldet wie bisher `incomplete` und
 `»…« bearbeiten`-Verweise als read-only-Projektion; Anlegen und Löschen bleiben
 gesperrt. Ist nach einem Seitenwechsel bereits die erwartete Überschrift,
 aber noch nicht der vollständige Inhalt sichtbar, liest `positions` dieselbe
-Übersicht höchstens dreimal innerhalb der ursprünglichen Frist. Es führt dabei
+Übersicht in kurzen Abständen bis zu zwanzigmal innerhalb der ursprünglichen
+Frist; die Pausen dazwischen ergeben zusammen etwa eine halbe Sekunde. Der Inhalt der Übersicht erschien in
+der Praxis später, als zwei kurze Pausen abdecken. Es führt dabei
 keine weitere Navigation aus. Für eine weitere Lesung muss ausreichend Zeit
 für die Brückenwarteschlange bleiben; ein Abbruch bleibt als solcher erkennbar.
 Ein Seitenwechsel, ein abgeschnittener Baum oder
@@ -670,6 +697,157 @@ machen den abgebrochenen Auftrag nicht erfolgreich. Der vollständige normale
 Such-/Tabellen-/Belegablauf benötigt einen eigenen Live-Nachweis; ein bestandener
 Timeout-/Bereinigungsvertrag ersetzt ihn nicht.
 
+### Fallmodell des Programms lesen
+
+`case_outline` und `case_read` verwenden das Datenmodell hinter dem
+Navigationsbaum. Die [Brücke](../native/qt/bridge-case-model.h) nimmt das
+Modellelement der ersten Baumzeile und ruft darauf ausschließlich lesende,
+exportierte Funktionen der Programmbibliothek `Dm.dll` auf: die Gliederung
+als JSON-Text, die Suche eines Knotens über seinen Pfad und den Inhalt eines
+Knotens als JSON. Dieselben Funktionen nutzt das Programm für seine eigene
+Darstellung. Es wird keine Seite geöffnet und keine Auswahl geändert.
+
+Vor jedem Aufruf prüft die Brücke Fenster, Prozess und Fenstertitel, genau
+einen Navigationsbaum, dessen Modellklasse, den GUI-Thread und den Typ des
+Modellelements. Seitenpfade bestehen aus druckbaren ASCII-Zeichen und sind
+in Länge und Anzahl begrenzt. Die JSON-Werte des Herstellers kommen als Wert
+zurück und werden in der Brücke freigegeben; das setzt dieselbe Laufzeit- und
+JSON-Bibliothek voraus. Die [Kompatibilitätsliste](../native/qt/compatibility.json)
+bindet deshalb den genauen Stand von `Dm.dll`. Ein Zugriffsfehler in der
+Herstellerbibliothek wird abgefangen, als `case-model-fault` gemeldet und
+sperrt weitere Modellabfragen dieser Sitzung. Der Dateiname der Modelldatei
+des Herstellers verlässt den Prozess nicht in einem Ergebnis: Die
+[Projektion](../src/case-model-projection.ts) übernimmt nur benannte Felder.
+
+Der [Executor](../src/qt-native-case-model.ts) bindet zuerst den Fall wie alle
+Leseoperationen und liest dann Gliederung und angeforderte Seiten in einer
+einzigen Anfrage. Eine Seite, die in der Gliederung fehlt, wird nicht
+ausgegeben. Übermittlungsbereiche folgen derselben Namensregel wie der
+Navigationskatalog. Weichen Gliederung und Seiteninhalt in der Inhaltsart
+voneinander ab, endet der Aufruf mit `native-contract`.
+
+`goto` mit `casePath` öffnet eine Seite über denselben Weg, den die
+Oberfläche des Programms bei jedem Seitenwechsel nimmt: Die Brücke lässt
+sich vom Modellknoten dessen eigenen Sprungpfad geben und reicht ihn an die
+Navigationsfunktion des Modells weiter. Ein Sprungpfad wird nie aus Text
+zusammengesetzt. Vorher gelten dieselben Bindungen wie beim Lesen;
+zusätzlich muss die Seite offen sein, die der Aufrufer zuletzt gelesen hat,
+das Fenster frei von Dialogen und Menüs sein und der Knoten existieren. Der
+Aufruf ist eine eingezäunte Änderung mit Quittung. Fehler nach der Auslösung
+gelten als unbekannter Ausgang. Der [Executor](../src/qt-native-case-goto.ts)
+löst genau einmal aus und wartet begrenzt, bis das Modell die Seite als
+offen nennt und die Überschrift im Fenster der Überschrift der Seite im
+Modell entspricht: der eigenen Überschrift des Seiteninhalts, sonst dem Namen
+im Navigationsbaum.
+
+Die Zähler in `summary` liefert die Sitzung des Programms selbst; es ist
+derselbe Aufruf, aus dem die Oberfläche ihre Fortschrittsanzeige speist. Die
+Brücke fragt sie nur für `case_outline` ab, weil das Programm dabei seine
+Prüfhinweise neu zählt.
+
+Der Filter `text` von `case_outline` fragt die Suchfunktion des Modells
+Seite für Seite in der Reihenfolge der Gliederung. Der Suchtext wird vorher
+in den Zeichensatz des Programms übertragen; lässt sich ein Zeichen dort
+nicht darstellen, lehnt die Brücke ab, statt ein ähnliches Zeichen zu
+suchen. Die Antwort nennt nur Seitenpfade. Der Executor verlangt, dass jeder
+Treffer eine Seite der Gliederung ist, und lässt Übermittlungsbereiche weg.
+Ein ganzer Fall wird in mehreren Aufrufen durchsucht: Jeder hält die
+Oberfläche des Programms nur für einen begrenzten Abschnitt an und nennt den
+Eintrag der Gliederung, an dem der nächste fortsetzt. Der Executor verlangt,
+dass jeder Abschnitt weiterkommt, dass Gliederung und offene Seite zwischen
+den Abschnitten gleich bleiben und dass keine Seite zweimal genannt wird.
+Zähler und Notizmarken liest nur der erste Aufruf.
+
+`case_checker` und `case_changes` lesen über dasselbe Modellelement zwei
+Objekte der Sitzung: das Prüfermodell und den Rückgängig-Stapel. Die Brücke
+erreicht beide über exportierte Zugriffsfunktionen und lässt sich ihren
+Inhalt als JSON-Wert geben, das Prüfermodell über dessen eigene exportierte
+Funktion, den Stapel über seine Beschreibung als Datenwert. Die exportierte
+Funktion des Prüfermodells wird direkt aufgerufen; deshalb prüft die Brücke
+vorher, dass das Objekt genau diese Klasse hat. Eine neue Prüfung wird nicht
+angestoßen: Auch das Prüferfenster des Programms liest das Modell, wie es
+steht. Es gelten dieselben Bindungen und dieselbe Fehlerbehandlung wie beim
+Lesen der Seiten. Der [Executor](../src/qt-native-case-insight.ts) liest
+zuerst die Gliederung und bindet jedes Ziel an eine Seite, die der Fall
+anbietet; die [Projektion](../src/case-insight-projection.ts) übernimmt nur
+benannte Felder und wandelt Absatzmarken in Klartext um.
+
+Seitennotizen liest die Brücke über drei weitere exportierte Funktionen des
+Modellelements: ob eine Seite eine Notiz tragen kann, ob sie eine trägt, und
+deren Text. `case_outline` erhält die Pfade aller Seiten mit Notiz,
+`case_read` den Text der gelesenen Seiten.
+
+`case_note_set` schreibt eine Notiz nicht am Modell vorbei. Ein direkter
+Schreibaufruf am Modellelement ändert zwar den Text, kennzeichnet den Fall
+aber nicht als geändert; die Notiz ginge beim Schließen ohne Rückfrage
+verloren. Die [Brücke](../native/qt/bridge-case-note.h) nutzt deshalb das
+Notizfenster des Programms. Sie hat drei einzeln quittierte Schritte:
+
+1. `show` ruft über den programmeigenen Befehlseingang den Befehl auf, mit
+   dem auch die Schaltfläche der Werkzeugleiste das Notizfenster öffnet. Der
+   Befehl läuft über die Warteschlange des Programms; das Fenster erscheint
+   kurz danach.
+2. `write` setzt den Text in das Eingabefeld des Fensters und ruft dessen
+   eigene Übernahmefunktion auf. Danach liest die Brücke die Notiz aus dem
+   Modell und gibt sie zurück.
+3. `hide` schließt das Fenster.
+
+Vor jedem Schritt prüft die Brücke Fenster, Prozess, Fenstertitel und
+Fallmodell, dass die genannte Seite die offene ist und eine Notiz tragen
+kann, und dass kein Dialog oder Menü über dem Hauptfenster liegt. `write`
+verlangt außerdem genau ein sichtbares Notizfenster der erwarteten Klasse mit
+genau einem Eingabefeld, dessen Text der Notiz des Modells entspricht. Der
+Befehl schaltet das Fenster um; `show` wird deshalb abgelehnt, wenn es schon
+offen ist. Der Text wird in den Zeichensatz des Programms (Windows-1252)
+gewandelt; was sich nicht verlustfrei wandeln lässt, lehnt die Brücke vor
+jeder Wirkung ab.
+
+Der [Executor](../src/qt-native-case-note.ts) liest Gliederung und
+Notizstand, lehnt gesperrte, unbekannte und nicht offene Seiten ab und lässt
+ein Notizfenster unberührt, das schon offen ist: Es kann ungesendeten Text
+des Menschen enthalten. Nach `show` wartet er, bis das Fenster die Notiz
+dieser Seite zeigt, und löst keinen Schritt zweimal aus. Das Fenster folgt
+der offenen Seite; deshalb bindet jeder Schritt die Seite neu.
+
+Die synthetischen Tests prüfen [Projektion, Filter, Sperren und
+Ablehnungen](../test/qt-native-case-model.mjs), den
+[Seitenwechsel](../test/qt-native-case-goto.mjs) über Schema, Routing und
+Executor, [Prüfhinweise und Rückgängig-Liste](../test/qt-native-case-insight.mjs)
+sowie das [Schreiben von Notizen](../test/qt-native-case-note.mjs) mit
+verspätetem Fenster, fremdem Fensterinhalt und abweichender Rückmeldung.
+Die Live-Reise
+`npm run test:live-case-model` vergleicht das Modell am offiziellen Musterfall
+mit der geöffneten Seite und der sichtbaren Tabelle und öffnet jede freie
+Seite des Falls einmal über ihren Pfad. Die Textsuche muss einen Wert der
+zweiten Seite und einen ungespeicherten Zellentext genau auf dessen Seite
+finden. Sie hält außerdem die Hinweise des
+Modells gegen das Prüferfenster des Programms und die Rückgängig-Liste gegen
+eine neu angelegte Tabellenzeile. Eine Notiz wird gesetzt, geändert, von
+einer anderen Seite aus gelesen und wieder entfernt. `npm run perf:api-mega`
+speichert zusätzlich eine Notiz mit dem Fall und liest sie nach dem
+Wiederöffnen aus dem Modell.
+
+#### Bekannte, noch nicht angebundene Wege
+
+Die Untersuchung des Fallmodells hat weitere Wege des Programms gezeigt, die
+ohne Tastatur und Maus auskämen. Sie sind am Programm beobachtet, aber nicht
+Teil der API. Vor einer Anbindung braucht jeder einen eigenen Vertrag,
+synthetische Gegenfälle und eine Live-Reise.
+
+| Weg | Beobachtet | Offen |
+| --- | --- | --- |
+| Zustand der Falldatei | Das Modell nennt, ob die Datei neu, importiert oder schreibgeschützt ist, und ihren Datenstand. | Nutzen gegenüber `ui_state` und `case_hash` klären; Vertrag und Reise fehlen. |
+| Versionen des Inhalts | Das Modell nennt die Version des Steuerinhalts und der eingebundenen Übermittlungsbibliothek. | Abgrenzung zu `product_info`; nur lesend sinnvoll. |
+| Erläuterungen je Seite | Neben der Notiz führt das Modell je Seite eine Erläuterung mit eigenem Text. | Lesen wäre wie bei Notizen möglich; ein Schreibweg ist nicht untersucht. |
+| Zustände je Seite | Besucht, als fertig oder unfertig markiert, Altdaten vorhanden. Die Gliederung liefert bisher nur die Summen in `summary`. | Projektion je Seite; die Suche im Navigationsbaum liest einen Teil davon schon über die Baumzeilen. |
+| Seite als fertig oder unfertig markieren | Das Programm führt dafür eigene Befehle für die offene Seite. | Wirkung auf den Fall, Rücknahme und Nachweis über das Modell sind nicht belegt. |
+| Befehlseingang des Programms | Über ihn lassen sich benannte Programmbefehle auslösen und ihre Verfügbarkeit abfragen. `case_note_set` nutzt genau einen davon. | Nur einzeln freigegebene Befehle mit eigenem Vertrag; kein freies Durchreichen. Befehle für Übermittlung, Versand und Druck bleiben ausgeschlossen. |
+| Prüfung nach einer Änderung | Die Prüfhinweise von `case_checker` sind der Stand, den das Programm gerade führt. | Ob und wann das Programm sie nach einer regelrelevanten Änderung selbst erneuert, ist nicht belegt. |
+
+Nicht verwendet werden die sitzungsweiten Variablen des Programms: Sie
+enthalten Lizenzangaben und gehören in keine Antwort. Die Variablen des
+Datenschemas lassen sich nicht stabil lesen.
+
 ## Interne Belegtransaktionen
 
 Die folgenden nativen Belegwege bleiben im normalen API-/MCP-Betrieb gesperrt.
@@ -689,8 +867,44 @@ Zielidentität, allen übrigen Zeilen, Belegzähler, Fenstermenge und Dirty-Stat
 Unbekannte Ausgänge werden nicht wiederholt. Ein Rollback schreibt ausschließlich
 eindeutig eigene, weiterhin unveränderte Zielwerte zurück und prüft den Abschluss.
 Ohne beweisbaren Abschluss meldet die API `cleanupRequired`. Die interaktive
-Belegfreigabe und die Profilgrenzen gelten auch für diesen Pfad. Ein innerhalb
-des Worker-Batchs ausgeführtes Upsert verwendet weiterhin dessen bestehenden Pfad.
+Belegfreigabe und die Profilgrenzen gelten auch für diesen Pfad.
+
+`receipt_manager_import` prüft Endung, PDF-Kopf und SHA-256 der Quelldatei sowie
+Liste, Zähler, Entwurfsfreiheit, Fenstermenge und Dirty-State, bevor es etwas
+auslöst. Danach drückt es im GUI-Thread die katalogisierten Schaltflächen
+„Neuer Beleg“ und „Datei auswählen“. Den dadurch geöffneten nativen
+Öffnen-Dialog bedient die Brücke im SSE-Prozess: Sie verlangt genau einen
+sichtbaren Dialog dieses Prozesses mit profiliertem Titel, dem BelegManager als
+Besitzer, Dateiname-Beschriftung und Öffnen-Schalter, setzt den exakten Pfad,
+liest ihn zurück und stellt Öffnen erst danach in die Nachrichtenschlange.
+Erfolg verlangt einen geschlossenen Dialog, die Vorschauseite mit Bild statt
+der Auswahlseite, genau einen neuen Entwurf, unveränderte übrige Belege,
+Fenstermenge und Dirty-State sowie eine unveränderte Quelldatei, jeweils in
+zwei Beobachtungen. Scheitert der Ablauf bei offenem Dialog, bricht die Brücke
+genau diesen Dialog ab; der Entwurf wird gemeldet und nie automatisch erneut
+angelegt. Der Weg braucht weder Vordergrund noch physische Eingabe und
+funktioniert auch auf dem versteckten Desktop.
+
+`receipt_manager_delete` bindet Liste, Zähler, Zeile, Fenstermenge und Dirty-State
+und wählt die Zeile über die Tabellenzelle. Danach drückt es den profilierten
+Toolbarbefehl „Löschen“; der namenlose Löschbefehl der Belegdatei in der
+Vorschau trägt eine andere AutomationId und ist nie erreichbar. Die Bestätigung
+muss genau einmal mit profiliertem Titel, Text und den zwei Antworten
+erscheinen, sonst beantwortet die API sie mit der profilierten Abbruchantwort.
+Ist die Bestätigungsantwort einmal ausgelöst, folgt nie mehr eine Gegenantwort.
+Erfolg verlangt einen geschlossenen Dialog, genau eine Zeile weniger,
+unveränderte übrige Belege, Fenstermenge und Dirty-State in zwei
+Beobachtungen.
+
+Mit Qt-Backend setzt die API `receipt_manager_bulk_upsert` aus den öffentlichen
+Einzeloperationen Liste, Lesen, Import, Update und Klassifikation zusammen,
+statt den Worker-Plan zu starten. Jeder Schritt trägt dabei seine eigenen
+Bindungen und Prüfungen. Nach einem Import liest der Plan den neuen Entwurf
+einmal, damit das Update genau den vom Einzelread gemeldeten Detail-Fingerabdruck
+bindet. Identitätsprüfung, Abbruch beim ersten unklaren Eintrag, Rücknahme
+importierter Entwürfe über `receipt_manager_delete` und der abschließende
+Listenvergleich folgen dem bisherigen Plan. Ohne Qt-Backend bleibt der
+Worker-Plan zuständig.
 
 `receipt_manager_link` bindet Zielseite, Start- und Footertext sowie die vollständige
 Belegliste ohne Entwürfe. Jede binäre Checkboxänderung prüft im GUI-Thread das
@@ -707,10 +921,15 @@ weder wiederholt noch durch eine Gegenänderung verdeckt; unsichere Zustände me
 
 ## Speichern
 
-Für `save` muss der aktuelle vollständige Pfad aus dem Titel oder der
-Qt-Dokumenteigenschaft hervorgehen. Ein Startargument allein reicht auch
-bei passendem Dateinamen und Hash nicht. Bei gekürztem Titel ohne aktuellen
-Qt-Pfad, offener Suche, Korrekturen und Fällen mit vorhandenem oder
+Für `save` muss der aktuelle vollständige Pfad aus dem Titel, der
+Qt-Dokumenteigenschaft oder dem Datenmodell von SSE hervorgehen. Ein
+Startargument allein reicht auch bei passendem Dateinamen und Hash nicht.
+SSE setzt die Qt-Dokumenteigenschaft nicht. Die [Brücke](../native/qt/bridge-model-file.h)
+liest deshalb über exportierte, nur lesende Zugriffe von `Dm.dll` und
+`DMBasicServices.dll` den Dateinamen, den das Modell für den offenen Fall
+führt. Der Lader prüft beide Bibliotheken über ihren SHA-256-Wert. Ist das
+Modell nicht lesbar, liefert die Brücke keinen Beleg. Bei gekürztem Titel
+ohne Pfadbeleg, offener Suche, Korrekturen und Fällen mit vorhandenem oder
 unbekanntem Übermittlungsstatus gilt weiterhin der Worker-Vertrag.
 Die API prüft den Vorher-Hash und den stabilen Dateistand. Der GUI-Thread
 bindet den Schalter „Sichern“ an Hauptfenster, Fall und Seite und vergleicht
@@ -738,10 +957,29 @@ Auf der Wirtschaftsgutseite von `Gew` und `GewErfass` ist es `belegnummer`.
 Für beide Operationen muss der Katalog das Rücklesen des Feldes ohne
 Ergebnisvergleich oder Seitensummen vorsehen.
 
-Auf dem sichtbaren Desktop muss `trackResults: false` bei den Textfeldern
-ausdrücklich gesetzt sein. Auf dem isolierten Desktop gilt dies auch als
-Standard. Angeforderte Ergebnis- oder Summenvergleiche und andere Feldprofile
-bleiben beim Worker. Unzulässiger Text in einem erkannten Profil wird abgelehnt.
+Als Betragsfeld ist `kontofuehrungsgebuehren_pauschal` unter
+`est.sonstige_werbungskosten_fahrten` freigegeben. Es hat keine Seitensummen.
+Qt schreibt nur, wenn `value` und
+`expectedAfter` übereinstimmen und schon der Anzeigeform von SSE entsprechen,
+etwa `18,00` oder `1.234,00`. SSE würde jede andere Eingabe beim Übernehmen
+umformatieren. Solche Eingaben bleiben deshalb beim Worker.
+
+Wie beim Worker verfolgt ein Schreiben auf dem sichtbaren Desktop
+standardmäßig die Werte-Info. Auf dem isolierten Desktop geschieht das nur mit
+`trackResults: true`. Die [Qt-Verfolgung](../src/qt-native-public-results.ts)
+prüft zuerst Fallbindung, Seite, Vorwert und Epoche. Erst dann öffnet sie die
+Werte-Info über „Mehr Details“, falls sie noch nicht offen ist. Ist neben
+Tipps und Werte-Info ein weiteres Werkzeugfenster offen, entscheidet der
+Worker vor jeder Aktion. Ein frisch geöffnetes Fenster muss zweimal gleich und
+vollständig gelesen werden; scheitert das, schließt die Verfolgung es wieder.
+Nach jedem geänderten Wert liest sie die Tabelle nach 500 ms erneut. `ergebnisDiff`
+nennt wie beim Worker die Zeilen, deren Spalte „Aktuell“ sich nicht nur in der
+Schreibweise geändert hat. Eine unvollständige
+Lesung gilt als verfehlte Nachbedingung und nimmt den eigenen Wert zurück.
+Ein Fenster, das die Verfolgung selbst geöffnet hat, schließt sie am Ende über
+den Qt-Weg von `window_close`. `fill_fields` hält es über den ganzen Plan offen.
+Rücknahmeschritte werden wie beim Worker nicht verfolgt. `resultLabels`,
+Summenvergleiche und andere Feldprofile bleiben beim Worker. Unzulässiger Text in einem erkannten Profil wird abgelehnt.
 Die API prüft vor jeder Änderung den Vorwert und anschließend den Zielwert
 und Speicherstatus. Ein bereits erreichter Zielwert wird ohne Eingriff geprüft.
 Öffnet das Textfeld beim Einfügen eine eigene Vervollständigungsliste, darf
@@ -768,8 +1006,47 @@ Voraussetzungen sind die genaue AutomationId aus dem
 [Navigationsprofil](../src/qt-native-navigation-buttons.ts), die passende
 Fallart und beide Seitenüberschriften. Der Aufruf prüft die tatsächliche
 Zielseite und den unveränderten Speicherzustand. Nach einem ausgelösten
-Qt-Befehl gibt es keinen Mausklick zur Wiederholung. Andere Aufrufe wie
-Radioauswahl, Baumerweiterung oder die freie Textsuche bleiben beim Worker.
+Qt-Befehl gibt es keinen Mausklick zur Wiederholung. Für `name: "Zurück"`
+ohne AutomationId genügen beide verschiedenen Seitenüberschriften in jeder
+Fallart. Die Seite muss genau eine aktive, sichtbare Schaltfläche „Zurück“
+zeigen, sonst entscheidet der Worker vor jeder Aktion. „Zurück“ folgt dem
+Seitenverlauf der Sitzung. Andere Aufrufe wie Radioauswahl, Baumerweiterung
+oder die freie Textsuche bleiben beim Worker.
+
+Links der Anleitung neben einer Seite folgt `click` über den
+[Anleitungslink](../src/qt-native-guide-link.ts) ebenfalls ohne Mausklick,
+auch auf dem isolierten Desktop. Die Anleitung ist Webinhalt, dessen Links
+keine Accessibility-Aktion anbieten. Die [Brücke](../native/qt/bridge-web-link.h)
+lässt deshalb die Seite selbst den einen Link mit genau diesem Text anklicken
+und meldet deren Antwort über ein Ticket. Voraussetzungen sind `name` ohne
+AutomationId und beide verschiedenen Seitenüberschriften. Der
+Accessibility-Baum muss genau einen aktiven, sichtbaren Link dieses Namens in
+der Anleitung zeigen und kein gleichnamiges Bedienelement außerhalb. Sonst
+entscheidet der Worker vor jeder Aktion, ebenso bei einer Brücke ohne
+`webLinkProtocol`. Findet die Seite den Link nicht genau einmal sichtbar,
+klickt sie nichts, und der Zustand gilt als unverändert. Nach dem Klick
+belegt nur die erwartete Zielseite den Erfolg. Bleibt sie aus, ist der
+Ausgang unbekannt, und die API wiederholt den Klick nicht. Ein Link, der nur
+ein Symbol zeigt, heißt wie sein Accessibility-Knoten nach seinem Titel. Öffnet
+oder schließt das Programm beim Seitenwechsel sein eigenes Fenster
+Steuer-Spar-Tipps, gilt das nicht als Störung.
+
+`position_create` legt eine leere Einnahmenposition über die
+[Positionsanlage](../src/qt-native-position-create.ts) ohne Mausklick an. Die
+Abfolge entspricht der des Workers. Der Erfassungslink der Anleitung öffnet
+die neue Position, die Bezeichnung wird in das eine beschreibbare Namensfeld
+geschrieben, „Zurück“ führt zur Übersicht, und der Link „»Name« bearbeiten“
+öffnet die neue Zeile als Beleg noch einmal. Vor dem ersten Link gelten die
+Bedingungen des Workers: Fall und Hash stimmen, die getrennte Sicherung ist
+bytegleich, die Übersicht „Erlöse Lieferungen/Leistungen“ ist vollständig
+gelesen, und ihr Inventar entspricht `expectedPositions`. Was davon
+abweicht, entscheidet und meldet der Worker, ebenso ohne `webLinkProtocol`.
+Jeder Schritt wartet begrenzt auf seine vollständig geladene Seite. Die neue
+Position muss leer sein, 19 Prozent zeigen und darf keinen vergebenen Namen
+tragen. Nach dem ersten Link endet jeder Zweifel mit
+`position-create-incomplete` und `cleanupRequired: true`. Die API wiederholt
+nichts und löscht nichts. Hat die Seite den Erfassungslink nachweislich
+nicht angeklickt, bleibt der Zustand unverändert.
 
 ## Menüs und Nebenfenster
 
@@ -786,11 +1063,122 @@ nur das gebundene aktive Menü, falls ein angegebener Name dazu passt.
 Erfolg verlangt, dass anschließend kein Popup mehr sichtbar ist.
 
 `menu_click` unterstützt im offenen Menü „Extras“ ausschließlich die
-exakten Einträge „Steuerprüfer“ und „Werte-Info Strg+F8“. Das zugehörige
+exakten Einträge „Steuerprüfer“, „Werte-Info Strg+F8“ und „BelegManager“. Das zugehörige
 Werkzeug muss geschlossen sein. Die [Menüaktion](../src/qt-native-menu-trigger.ts)
 benötigt genau einen aktiven, gebundenen Eintrag. Nach dem Auslösen prüft
 die API das geschlossene Menü, das neu sichtbare Werkzeug, unveränderte
 Nebenfenster und den Speicherstatus. Andere Einträge behalten den Worker-Weg.
+
+SSE baut den BelegManager innerhalb des ausgelösten Befehls als
+anwendungsmodales Fenster auf und bleibt dabei länger im Befehl, als eine
+Brückenanfrage dauern darf. Die Brücke stellt diesen einen Befehl deshalb in
+die Ereigniswarteschlange und prüft die Bindung beim Ausführen erneut. Den
+Ausgang belegen danach das vollständige Fensterinventar und der
+Speicherstatus des Hauptfensters, den die Brücke trotz des modalen
+BelegManagers lesen darf. Eine Leseanfrage, die vor ihrer Ausführung
+abgebrochen wurde, weil SSE den BelegManager noch aufbaut, wird bis zum Ende
+von `waitMs` wiederholt.
+
+`export_csv` öffnet über den [Qt-Export](../src/qt-native-csv-export.ts) das
+Menü „Datei“ und löst darin genau den gebundenen Eintrag „Export für das
+Finanzamt (CSV-Dateien)“ aus. Auch der Exportdialog ist anwendungsmodal; die
+Brücke stellt den Befehl deshalb ebenso in die Ereigniswarteschlange. Danach
+kann der Menüzustand nicht mehr gelesen werden. Das vollständige
+Fensterinventar belegt deshalb, dass das Popup geschlossen und genau ein
+Exportdialog erschienen ist. Die API beschreibt den Dialog wie der Worker:
+Sie nimmt die Qt-Schaltflächen unter denselben zwei relativen Prüfpunkten und
+bildet daraus denselben Entscheidungs-Fingerprint. `dialog_answer` des
+Workers erkennt den Dialog dadurch unverändert. Andere Nebenfenster als
+Steuer-Spar-Tipps und Werte-Info, ein bereits offener Exportdialog oder eine
+Brücke ohne `csvExportTriggerProtocol` lassen den Aufruf vor dem Öffnen des
+Menüs beim Worker. Erscheint der Dialog, lässt sich aber nicht exakt so
+beschreiben, meldet die API ihn als offen und beantwortet nichts.
+
+Die [Exportantwort](../src/qt-native-csv-export-answer.ts) beantwortet
+„Schließen“ im Exportdialog und „OK“ in der Meldung „Export erfolgreich
+durchgeführt!“ ohne Mausklick. Der übergebene Fingerprint muss frisch dem
+entsprechen, den der Worker für den Qt-Baum bildet: der
+Zwei-Punkt-Beschreibung des Exportdialogs oder der vierteiligen
+Dialogbeschreibung der Meldung. Der Dialog muss das aktive modale Fenster
+sein. Danach muss er innerhalb von `waitMs` aus dem vollständigen
+Fensterinventar verschwinden. Ein danach neu erschienenes Fenster beschreibt
+Qt nicht; die Antwort meldet es zur frischen Lesung. Jede Antwort, die die
+Brücke vor dem Auslösen ablehnt, bleibt beim Worker.
+
+Der Exportlink „Klicken Sie hier, um Ihre Daten zu exportieren“ bietet in Qt
+keine zugängliche Aktion. Wie bei den Links der Anleitung lässt die Brücke
+deshalb die Seite des Dialogs selbst den einen Link mit diesem Text anklicken.
+Sie nimmt dafür nur den aktiven modalen Exportdialog an, den Titel und
+Fensterhandle benennen. Als Beleg gilt wie beim Worker: Der Exportdialog
+bleibt offen, und innerhalb von `waitMs` erscheint als einziges neues Fenster
+der Windows-Dialog „Ausgabe-Verzeichnis wählen“. Die Antwort nennt ihn unter
+`newDialogs` als gesehen, nicht als gelesen. Schaltflächen und Fingerprint
+fehlen, denn die Brücke liest keine fremden Windows-Dialoge.
+`file_dialog_select` bindet ihn über Titel und Besitzer. Wer ihn stattdessen
+beantworten will, liest ihn mit `dialog_list` über den Worker. Hat die Seite
+nachweislich nichts angeklickt, bleibt der Zustand unverändert. Bleibt der
+Ordnerdialog aus oder erscheint etwas anderes, ist der Ausgang unbekannt.
+Eine Brücke ohne `exportLinkProtocol` lässt den Link beim Worker.
+
+Solange der Exportdialog offen ist, liest `dialog_list` ihn über die
+[Qt-Exportliste](../src/qt-native-csv-export-list.ts), allein oder unter
+seiner Erfolgsmeldung. Beide Beschreibungen tragen den Fingerprint, den der
+Worker bildet, sodass jeder der beiden Antwortwege sie annimmt. Die Fenster
+erscheinen wie beim Worker nach absteigender Fläche. Die Schaltflächen
+nennen als Quelle `qt-accessibility`, und `qtReadOk` ersetzt die UIA- und
+MSAA-Marken. Daneben dürfen nur das Hauptfenster, Steuer-Spar-Tipps und
+Eingabeanzeigen des Systems offen sein. Den Ordnerdialog des Betriebssystems
+und jedes andere Fenster beschreibt Qt nicht. Dann liest der Worker, ebenso
+wenn sich die Fensterliste während der Lesung ändert.
+
+Den Ordnerdialog „Ausgabe-Verzeichnis wählen“ bedient
+`file_dialog_select` über den [Qt-Exportordner](../src/qt-native-export-folder.ts)
+ebenfalls ohne Mausklick. Die Brücke schreibt den exakten, leeren Zielordner
+in das Ordnerfeld des Dialogs und löst dessen Befehl „Ordner auswählen“ aus.
+Vorher legt sie den Fokus auf diesen Befehl. Mit dem Fokus im Feld würde der
+Dialog den Ordner nur öffnen, statt ihn auszuwählen. Der Dialog muss dem
+gebundenen Hauptfenster gehören, während genau ein CSV-Exportfenster wartet.
+Danach muss er innerhalb von `waitMs` verschwinden. Andere Datei- und
+Ordnerdialoge, ein nicht leerer Ordner und eine Brücke ohne
+`exportFolderProtocol` bleiben beim Worker.
+
+`save_as` läuft über [Qt-Speichern-unter](../src/qt-native-save-as.ts) ohne
+Tasten und Mausklicks. Die Brücke löst den gebundenen Eintrag „Speichern
+unter...“ im Menü „Datei“ aus, schreibt den exakten Zielpfad in das
+Dateinamenfeld des Windows-Dialogs und löst dessen Befehl „Speichern“ aus.
+Der Dialog muss dem gebundenen Hauptfenster gehören und einen Titel der Form
+„… speichern“ tragen. Vorher gelten die Bedingungen des Workers: Quelldatei
+und Hash stimmen, die Zieldatei fehlt, der Zielordner besteht, und neben dem
+Hauptfenster ist höchstens Steuer-Spar-Tipps offen. Was davon abweicht,
+bleibt beim Worker, ebenso eine Brücke ohne `saveAsProtocol`. Als Beleg
+dient dieselbe Rücklesung wie beim Worker. Der Dialog ist verschwunden, die
+Zieldatei liest sich zweimal gleich, die Quelldatei ist unverändert, das
+Fenster nennt den Zielpfad, und die Kopfdaten weisen denselben Fall aus.
+Erkennt die Brücke den Dialog nicht, bricht sie ihn ab und meldet den
+unveränderten Zustand. Eine Rückfrage nach dem Speichern beantwortet sie
+nicht. Das Ergebnis nennt dann die offenen Dialoge und einen unbekannten
+Ausgang.
+
+`case_create` führt die Schritte des Fallassistenten ohne Mausklick aus,
+sobald die Startseite gelesen ist. Den Startlink löst die Anleitung selbst
+aus. Die Auswahl des Navigator-Modus und „Weiter“ sind Schaltflächendrücke
+auf der Seite „Beginn der Datenbearbeitung“. Die Auswahl bleibt auf ihrer
+Seite und hat keinen eigenen lesbaren Zustand. Erst „Weiter“ mit der
+erwarteten Zielseite belegt sie. Den Speicherdialog eines Falls ohne Datei
+öffnet der [Qt-Speicherdialog](../src/qt-native-save-dialog.ts) über
+denselben gebundenen Menüeintrag wie `save_as`. Vorher müssen die Seite der
+Stammdaten, das eine Fallfenster und das geschlossene Menü „Datei“ gelesen
+sein. `file_dialog_select` trägt danach den neuen Pfad ein und löst
+„Speichern“ aus. Dafür muss der Dialog dem gebundenen Hauptfenster gehören
+und einen Titel der Form „… speichern“ tragen. Das Ziel ist eine neue
+Falldatei des Profils in einem bestehenden Ordner, und daneben ist
+höchstens Steuer-Spar-Tipps offen. Wie beim Worker muss der Dialog
+innerhalb von `waitMs` verschwinden und die neue Datei sich zweimal gleich
+lesen. Bleibt ein weiterer Dialog offen, meldet das Ergebnis einen
+unbekannten Ausgang und bestätigt nichts. Zeigt die native Lesung den
+Startlink nicht, liest der Worker die Seite einmal. Die Prüfung auf
+Startdialoge vor dem ersten Fallfenster bleibt beim Worker, und der
+Assistent braucht weiterhin den sichtbaren Desktop.
 
 Die [Menübrücke](../native/qt/bridge-menu.h) prüft Qt-Menü, Popup-Fenster
 und gegebenenfalls Schatten zusammen. Sie sendet keine Tasten und holt SSE
@@ -801,9 +1189,15 @@ Menüprotokoll ausdrücklich als nicht unterstützt meldet.
 
 `window_close` und `dismiss` dürfen über Qt genau ein nichtmodales Fenster
 „Steuer-Spar-Tipps“ oder das Vergleichsfenster der Werte-Info schließen.
+`window_close` schließt außerdem den exakt adressierten BelegManager. Er ist
+das einzige modale Fenster, das die Brücke schließt, und nur, wenn er selbst
+das aktive modale Fenster ist. `dismiss` lässt den BelegManager stehen.
 `window_close` bindet PID und Fensterhandle sowie Titel oder Titelfingerabdruck.
 `dismiss` kann auch bestätigen, dass kein Nebenfenster offen ist.
-Mehrere Nebenfenster und andere Dialogtypen bleiben beim Worker.
+Schließt `window_close` den BelegManager oder die Werte-Info, darf daneben
+genau ein passives Fenster „Steuer-Spar-Tipps“ desselben Hauptfensters offen
+sein. Es bleibt stehen und muss danach unverändert vorhanden sein.
+Weitere Nebenfenster und andere Dialogtypen bleiben beim Worker.
 Nach dem Schließen muss das ursprüngliche Fensterhandle verschwunden sein.
 Alle anderen Fenster müssen unverändert nachweisbar bleiben.
 
@@ -830,8 +1224,8 @@ prüft die Struktur und das Bild erneut und bildet `bodyFingerprint` als
 SHA-256 des erkannten UTF-8-Textes. Nur `includeImage: true` gibt das Bild
 zurück. Leerer OCR-Text genügt nicht.
 
-`dialog_answer` unterstützt über Qt nur „Jetzt ignorieren“ für diese
-Prüfungswarnung im Vollprofil 2025. HWND und beide Fingerabdrücke müssen
+`dialog_answer` unterstützt über Qt neben dem CSV-Export nur „Jetzt
+ignorieren“ für diese Prüfungswarnung im Vollprofil 2025. HWND und beide Fingerabdrücke müssen
 frisch passen. Ein Übermittlungsbezug sperrt die Aktion. Vor dem einmaligen
 Klick prüft die Brücke die aktive modale Bindung, die genaue Schaltfläche,
 den Eingabestand, Baum und Bild. Anschließend prüft sie das Verschwinden
@@ -890,7 +1284,11 @@ Vergleichstabelle einschließlich nicht sichtbarer Modellzeilen.
 `combo_options` und `combo_select` lesen
 eine geschlossene, flache Auswahlliste einschließlich der unsichtbaren
 Einträge. Für die Auswahl müssen Feld, Modell, bisheriger Wert und
-eindeutiger Zieltext stimmen. `set_value` bleibt auf das globale Suchfeld
+eindeutiger Zieltext stimmen. Die Auswahl meldet wie eine Auswahl von Hand
+beide Signale der Liste, zuerst die Zeile und dann ihren Text. Die Formulare
+des Programms übernehmen die Auswahl aus dem Textsignal in den Steuerfall;
+ohne es zeigt die Liste den neuen Wert, der Steuerfall behält den alten.
+Ob der Steuerfall die Auswahl trägt, zeigt `case_read`. `set_value` bleibt auf das globale Suchfeld
 mit frischer Runtime-ID beschränkt. `check` liest die Hinweise der Seite.
 `checker_run` startet den globalen Prüfer über den ausgeschalteten,
 profilierten Schalter. Bei aktiver Leiste liest die API nur das Ergebnis.

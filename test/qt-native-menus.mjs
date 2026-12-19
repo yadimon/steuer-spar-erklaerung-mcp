@@ -3,6 +3,13 @@ import { loadProductProfile } from "../dist/product-profiles.js";
 import { MenuSession } from "../dist/qt-native-menu-session.js";
 import { tryQtNativeMenu } from "../dist/qt-native-menus.js";
 import "./qt-native-menu-trigger.mjs";
+import "./qt-native-csv-export.mjs";
+import "./qt-native-csv-export-answer.mjs";
+import "./qt-native-csv-export-link.mjs";
+import "./qt-native-csv-export-list.mjs";
+import "./qt-native-export-folder.mjs";
+import "./qt-native-save-as.mjs";
+import "./qt-native-save-dialog.mjs";
 
 const profile = loadProductProfile("2025");
 const title = "SteuerSparErklärung 2025";

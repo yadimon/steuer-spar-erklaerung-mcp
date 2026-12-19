@@ -4,6 +4,7 @@ import { PageRead, type PageSnapshot } from "./qt-native-extra-common.js";
 import { executeQtNativeKnownPageState, qtNativeHeading, qtNativeKnownHeading } from "./qt-native-pages.js";
 import { dirtyState, isSystemOverlay, textSha256, transmissionName } from "./qt-native-projections.js";
 import { ensure, type FieldSpec } from "./qt-native-public-profile.js";
+import type { ResultTracking } from "./qt-native-public-results.js";
 import type { QtSnapshotNode } from "./qt-native-snapshot.js";
 import { verifyQtCaseBinding } from "./qt-native-ustva-case.js";
 
@@ -37,7 +38,10 @@ function resolveTarget(spec: FieldSpec, snapshot: PageSnapshot) {
 /** Every forward and reverse step shares the original window and user-input proofs. */
 export class FieldSession extends PageRead {
   immediateReadbacks = 0;
+  /** Present on a visible desktop unless the caller disabled result comparison. */
+  tracking?: ResultTracking;
   private initial?: Guard;
+  private windowChangeAccepted = false;
   private heading?: string;
   private epoch: unknown;
   private readonly identities = new Map<string, string>();
@@ -53,10 +57,17 @@ export class FieldSession extends PageRead {
     const fingerprint = textSha256(JSON.stringify(inventory.windows.filter(w => !isSystemOverlay(w)).map(
       w => [w.hwnd, w.pid, w.title, w.class, w.x, w.y, w.w, w.h, w.minimized])));
     const guard = { title: context.title, tick: this.client.binding.desktop ? null : context.inputTick, fingerprint };
+    if (this.windowChangeAccepted && this.initial) this.initial = { ...this.initial, fingerprint };
+    this.windowChangeAccepted = false;
     this.initial ??= guard;
     ensure(guard.title === this.initial.title && guard.tick === this.initial.tick && fingerprint === this.initial.fingerprint,
       "interference", "Eingabe oder Fensterbindung hat sich geändert.");
     return guard;
+  }
+
+  /** The comparison window this session just opened is part of the window set from the next guard on. */
+  acceptWindowChange() {
+    this.windowChangeAccepted = true;
   }
 
   async observe(spec: FieldSpec, ownChange = false): Promise<Observation> {

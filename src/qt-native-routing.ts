@@ -4,6 +4,7 @@ import { configuredArgs, type ConfiguredArguments } from "./configured-args.js";
 import type { ExecutionTelemetry } from "./execution-telemetry.js";
 import { operationError } from "./executor-errors.js";
 import { parseApiOperationArgs } from "./operation-catalog.js";
+import { SSE_QT_ONLY_OPERATIONS } from "./operation-traits.js";
 import type { ProductProfile } from "./product-profiles.js";
 import { tryQtNativeDialogAnswer, tryQtNativeDialogList } from "./qt-native-dialog-answer.js";
 import { tryQtNativeCheckerCard } from "./qt-native-checker-card.js";
@@ -16,11 +17,19 @@ import { tryQtNativeCheckerRun } from "./qt-native-checker-run.js";
 import { tryQtNativeCheckerReset } from "./qt-native-checker-reset.js";
 import { tryQtNativeWarning } from "./qt-native-warning.js";
 import { tryQtNativeMenu } from "./qt-native-menus.js";
+import { tryQtNativeCsvExport } from "./qt-native-csv-export.js";
+import { tryQtNativeExportFolder } from "./qt-native-export-folder.js";
+import { tryQtNativePositionCreate } from "./qt-native-position-create.js";
+import { tryQtNativeCaseSaveDialog, tryQtNativeSaveNewDialog } from "./qt-native-save-dialog.js";
+import { tryQtNativeSaveAs } from "./qt-native-save-as.js";
+import { tryQtNativeGuideLink } from "./qt-native-guide-link.js";
 import { tryQtNativePageButton } from "./qt-native-navigation-buttons.js";
 import { tryQtNativeAuxiliary } from "./qt-native-auxiliary.js";
 import { tryQtNativeField, tryQtNativeFillFields } from "./qt-native-public-fields.js";
 import { executeQtNativeOperation, isQtNativeOperation, type QtNativeExecutorDependencies } from "./qt-native-executor.js";
 import { tryQtNativeSave } from "./qt-native-save.js";
+import { tryQtNativeReceiptImport } from "./qt-native-receipt-import.js";
+import { tryQtNativeReceiptDelete } from "./qt-native-receipt-delete.js";
 import { executeQtNativeUstvaStep } from "./qt-native-ustva-direct.js";
 import { tryProfiledAdd } from "./table-profiled-add.js";
 import { executeUstvaOperation, isUstvaOperation, type NestedApiExecutor } from "./ustva-executor.js";
@@ -29,11 +38,25 @@ const profiles = [
   "checker_run", "save", "table_add", "table_add_rows", "menu", "menu_close", "menu_click", "checker_reset", "warning_popup_read",
   "toggle", "tracked_set_value", "window_close", "dismiss", "click", "checker_open", "checker_detail", "collect", "screenshot", "scroll", "accessibility_probe",
   "product_info", "instances", "health", "window_restore", "windows", "dialog_list", "dialog_answer", "close",
+  "receipt_manager_import", "receipt_manager_delete",
 ] as const satisfies readonly SseApiOperation[];
 type ProfiledOperation = typeof profiles[number];
 function isProfiled(operation: SseApiOperation): operation is ProfiledOperation {
   return profiles.some(value => value === operation);
 }
+
+type WorkerCall = (operation: SseApiOperation, args: Record<string, unknown>, timeoutMs: number | undefined,
+  signal?: AbortSignal) => Promise<WorkerResult>;
+type ExportRoute = typeof tryQtNativeCsvExport;
+/** Worker operations whose configured arguments a Qt route may take first. */
+// The export folder and a new case's save dialog are told apart by their titles.
+const fileDialogSelect: ExportRoute = async (args, dependencies, budget, signal, profile) =>
+  await tryQtNativeExportFolder(args, dependencies, budget, signal, profile)
+    ?? tryQtNativeSaveNewDialog(args, dependencies, budget, signal, profile);
+const EXPORT_ROUTES: Partial<Record<SseApiOperation, ExportRoute>> = {
+  export_csv: tryQtNativeCsvExport, file_dialog_select: fileDialogSelect, save_as: tryQtNativeSaveAs,
+  position_create: tryQtNativePositionCreate, menu_click: tryQtNativeCaseSaveDialog,
+};
 
 /** Only validated public arguments reach these routes. A result, including a refusal, is always terminal. */
 export function createQtNativeRouting(
@@ -48,12 +71,16 @@ export function createQtNativeRouting(
     signal: AbortSignal | undefined, internalUstvaPage: boolean, execute: NestedApiExecutor) {
     if ((operation === "goto" || operation === "scroll") && args.navigationPath && !enabled)
       return operationError("navigationPath erfordert ein konfiguriertes Qt-Backend.", "bad-args");
+    if (operation === "goto" && args.casePath !== undefined && !enabled)
+      return operationError("casePath erfordert ein konfiguriertes Qt-Backend.", "bad-args");
     if (!enabled && ((operation === "read_page" && args.form === true) || (operation === "check" && args.validation === true)))
       return operationError("Diese Formularabfrage erfordert ein konfiguriertes Qt-Backend.", "bad-args");
     if (operation === "find" && args.includeStatus !== undefined && args.scope !== "navigation" && args.scope !== "current")
       return operationError("includeStatus erfordert scope=navigation oder current.", "bad-args");
     if (operation === "find" && args.offset !== undefined && !args.scope)
       return operationError("offset erfordert einen Qt-Katalog.", "bad-args");
+    if (!enabled && (SSE_QT_ONLY_OPERATIONS as readonly string[]).includes(operation))
+      return operationError("Diese Operation erfordert ein konfiguriertes Qt-Backend.", "bad-args");
     if (operation === "find" && args.scope && !enabled)
       return operationError("Diese Suche erfordert ein konfiguriertes Qt-Backend.", "bad-args");
     if (operation === "get_value" && args.selectorNamespace === "qt-object" && !enabled)
@@ -127,7 +154,8 @@ export function createQtNativeRouting(
           case "screenshot": return tryQtNativeScreenshot(args, dependencies, budget, signal);
           case "collect": return tryQtNativeCollect(args, dependencies, budget, signal, profile);
           case "checker_reset": return tryQtNativeCheckerReset(args, dependencies, budget, signal, profile);
-          case "click": return tryQtNativePageButton(args, dependencies, budget, signal, profile);
+          case "click": return tryQtNativePageButton(args, dependencies, budget, signal, profile)
+            .then(result => result ?? tryQtNativeGuideLink(args, dependencies, remaining(), signal, profile));
           case "dialog_answer": return tryQtNativeDialogAnswer(args, dependencies, budget, signal, profile);
           case "warning_popup_read": return tryQtNativeWarning(args, dependencies, budget, signal, profile);
           case "menu":
@@ -138,6 +166,8 @@ export function createQtNativeRouting(
           case "toggle":
           case "tracked_set_value": return tryQtNativeField(operation, args, dependencies, budget, signal, profile);
           case "save": return tryQtNativeSave(args, dependencies, budget, signal, profile);
+          case "receipt_manager_import": return tryQtNativeReceiptImport(args, dependencies, budget, signal, profile);
+          case "receipt_manager_delete": return tryQtNativeReceiptDelete(args, dependencies, budget, signal, profile);
           case "table_add":
           case "table_add_rows": return tryProfiledAdd(operation, args, profile.pageObjectsCatalog, dependencies, remaining, signal);
         }
@@ -155,5 +185,23 @@ export function createQtNativeRouting(
   }
   const fillFields = enabled ? (actions: readonly { id: string; args: Record<string, unknown> }[], budget: number, signal?: AbortSignal) =>
     measure(() => tryQtNativeFillFields(actions, dependencies, budget, signal, profile)) : undefined;
-  return { direct, profiled, isProfiled, fillFields };
+  // Runs inside the executor's export folder lifecycle. A declined Qt route
+  // leaves the worker only the remaining request budget.
+  // Every other operation receives the worker's own promise, without added scheduling steps.
+  function viaWorker(operation: SseApiOperation, args: Record<string, unknown>, timeoutMs: number | undefined,
+    signal: AbortSignal | undefined, worker: WorkerCall): Promise<WorkerResult> {
+    const route = enabled ? EXPORT_ROUTES[operation] : undefined;
+    return route ? exportStep(route, operation, args, timeoutMs, signal, worker) : worker(operation, args, timeoutMs, signal);
+  }
+  async function exportStep(route: ExportRoute, operation: SseApiOperation, args: Record<string, unknown>,
+    timeoutMs: number | undefined, signal: AbortSignal | undefined, worker: WorkerCall): Promise<WorkerResult> {
+    const start = performance.now();
+    const native = await measure(() => route(args, dependencies, timeoutMs ?? DEFAULT_OPERATION_TIMEOUT_MS, signal, profile));
+    return native ?? worker(operation, args, timeoutMs === undefined ? undefined
+      : Math.max(1, Math.floor(timeoutMs - (performance.now() - start))), signal);
+  }
+  /** The worker for a composite's bound private steps, with the same Qt routes in front. */
+  const nested = (worker: WorkerCall): WorkerCall => (operation, args, timeoutMs, signal) =>
+    viaWorker(operation, args, timeoutMs, signal, worker);
+  return { enabled, direct, profiled, isProfiled, fillFields, viaWorker, nested };
 }

@@ -97,6 +97,14 @@ export const UI_OCCURRENCE = z.number().int("Vorkommen muss eine ganze Zahl sein
 export const UI_COORDINATE = z.number().int("Koordinate muss eine ganze Zahl sein.")
   .min(-SSE_OPERATION_LIMITS.coordinateAbsolute).max(SSE_OPERATION_LIMITS.coordinateAbsolute)
   .describe("Absolute virtuelle Windows-Bildschirmkoordinate");
+/** One page of the open case as the program's own data model names it. */
+export const CASE_PAGE_PATH = z.string().max(512).regex(/^(?:@\([01]\))?\/\.[\x21-\x7e]{1,506}$/u, "Seitenpfad des Fallmodells erwartet");
+/** One line the program's own text search is asked for. */
+export const CASE_SEARCH_TEXT = z.string().min(2).max(100)
+  .regex(/^[^\s\p{Cc}][^\p{Cc}]*[^\s\p{Cc}]$/u, "Eine Zeile ohne Steuerzeichen und ohne Rand-Leerraum erwartet");
+/** A page note: lines and tabs, no other control character. */
+export const CASE_NOTE_TEXT = z.string().max(4000)
+  .regex(/^(?:[^\p{Cc}]|[\n\t])*$/u, "Text ohne Steuerzeichen ausser Zeilenvorschub und Tabulator erwartet");
 export const GOTO_MAX_STEPS = z.number().int("maxSteps muss eine ganze Zahl sein.").min(1)
   .max(SSE_OPERATION_LIMITS.gotoSteps).describe("Harte Obergrenze der Navigationsschritte");
 export const TABLE_MAX_ROWS = z.number().int("maxRows muss eine ganze Zahl sein.").min(1)

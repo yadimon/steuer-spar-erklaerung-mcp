@@ -3,6 +3,7 @@
 #include <cwctype>
 #include <map>
 #include "bridge-windows.h"
+#include "bridge-model-file.h"
 // The kernel's normalised Win32 path, the same source the peer comparison reads, never the loader's launch spelling.
 static std::wstring currentProcessImage() {
     wchar_t image[32768]{}; DWORD size = 32768;
@@ -28,15 +29,41 @@ static bool exactLaunchCase(const std::string &path) {
     auto launched = arguments.last();
     return launched.replace('/', '\\').compare(expected, Qt::CaseInsensitive) == 0;
 }
+// SSE leaves QWidget::windowFilePath empty; its model knows the open file.
+// An unreadable model gives no proof, which keeps the caller on the worker.
+static QString modelCasePath(QWidget *root, Json &context) {
+    const auto views = root->findChildren<QTreeView *>(QStringLiteral("NavWidgetSSE"));
+    auto *model = views.size() == 1 ? views.front()->model() : nullptr;
+    if (!model || model->thread() != QThread::currentThread()
+        || std::strcmp(model->metaObject()->className(), "NavigationViewModel") != 0 || model->rowCount() < 1) {
+        context["casePathSource"] = "model-unavailable";
+        return {};
+    }
+    try {
+        const auto path = ModelCaseFile().read(model->index(0, 0));
+        context["casePathSource"] = "model";
+        return QString::fromStdWString(path);
+    } catch (...) {
+        // Vendor code may throw its own types; any of them means no proof.
+        context["casePathSource"] = "model-unavailable";
+        return {};
+    }
+}
 // A document path supplied by Qt is current, unlike the launch arguments
 // after Save As. A disagreement must always invalidate the binding.
-static Json windowCaseMatch(QWidget *window, const Json &request) {
+static Json windowCaseMatch(QWidget *window, const Json &request, Json &context) {
     if (!window || !request.contains("expectedCasePath")) return nullptr;
     auto active = window->windowFilePath();
+    if (!active.isEmpty()) context["casePathSource"] = "window";
+    else active = modelCasePath(window, context);
     if (active.isEmpty()) return nullptr;
     const auto path = request.at("expectedCasePath").get<std::string>();
     auto expected = QString::fromUtf8(path.data(), static_cast<qsizetype>(path.size()));
     return active.replace('/', '\\').compare(expected.replace('/', '\\'), Qt::CaseInsensitive) == 0;
+}
+static Json windowCaseMatch(QWidget *window, const Json &request) {
+    Json ignored = Json::object();
+    return windowCaseMatch(window, request, ignored);
 }
 static Json windowContext(const Json &request) {
     const auto image = currentProcessImage();
@@ -57,7 +84,7 @@ static Json windowContext(const Json &request) {
         context["title"] = QString::fromWCharArray(title, length).toUtf8().toStdString();
         context["inputTick"] = input.dwTime;
         context["exactLaunchCase"] = exactLaunchCase(request.value("expectedCasePath", std::string()));
-        context["windowCaseMatch"] = windowCaseMatch(boundRoot, request);
+        context["windowCaseMatch"] = windowCaseMatch(boundRoot, request, context);
     }
     return context;
 }

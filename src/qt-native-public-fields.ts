@@ -3,6 +3,8 @@ import type { ProductProfile } from "./product-profiles.js";
 import type { QtNativeExecutorDependencies } from "./qt-native-executor.js";
 import { executeFieldPlan, failedField, type BoundField, type PlannedField } from "./qt-native-public-bulk.js";
 import { publicFieldProfile, validFieldInput, type Args, type FieldOperation, type FieldSpec } from "./qt-native-public-profile.js";
+import { TIPS_TITLE, WERTE_INFO_TITLE } from "./qt-native-projections.js";
+import { ResultTracking } from "./qt-native-public-results.js";
 import { FieldSession } from "./qt-native-public-session.js";
 import { executeFieldStep } from "./qt-native-public-step.js";
 
@@ -15,9 +17,30 @@ async function openSession(spec: FieldSpec, dependencies: QtNativeExecutorDepend
   const started = performance.now();
   const client = dependencies.qtNativeClient ?? await dependencies.qtNativeClientFor?.(spec.args, budget, signal);
   if (!client) return;
-  // The worker defaults result comparison on for visible desks, off for private ones.
-  if (spec.type === "Edit" && !client.binding.desktop && spec.args.trackResults !== false) return;
-  return new FieldSession(client, profile, budget - (performance.now() - started), signal);
+  const session = new FieldSession(client, profile, budget - (performance.now() - started), signal);
+  // Like the worker: result comparison is on for visible desks and off for private ones unless the caller decides.
+  if (spec.type !== "Edit" || (spec.args.trackResults ?? !client.binding.desktop) !== true) return session;
+  // The worker checks binding, page and preconditions before it opens the comparison. A failed
+  // precondition opens nothing; the step then reports it. Another tool window keeps the worker path.
+  const before = await session.observe(spec);
+  const { owned } = await session.windows();
+  if (owned.some(window => window.title !== TIPS_TITLE && window.title !== WERTE_INFO_TITLE)) return;
+  if (before.value !== spec.args.expectedBefore
+    || (spec.args.expectedEpoch !== undefined && before.state?.epoch !== spec.args.expectedEpoch)) return session;
+  session.tracking = await ResultTracking.start(session);
+  session.acceptWindowChange();
+  return session;
+}
+
+/** A window opened for the comparison is closed after the step or plan, as the worker does per field. */
+async function closeTracking(read: FieldSession, result: WorkerResult): Promise<WorkerResult> {
+  if (!read.tracking) return result;
+  const { closed: ergebnisFensterGeschlossen, outcomeUnknown } = await read.tracking.close();
+  const completed = Array.isArray(result.completed) ? (result.completed as Array<Record<string, unknown>>)
+    .map(item => ({ ...item, result: { ...(item.result as WorkerResult), ergebnisFensterGeschlossen } })) : undefined;
+  // A close that may have changed windows needs inspection; the field values themselves stay proven.
+  return { ...result, ergebnisFensterGeschlossen, ...(outcomeUnknown ? { cleanupRequired: true } : {}),
+    ...(completed ? { completed } : {}) };
 }
 
 /** An unsupported variant may decline before the first dispatch. All Qt outcomes are terminal. */
@@ -30,7 +53,8 @@ export async function tryQtNativeField(operation: FieldOperation, args: Args, de
   try {
     read = await openSession(spec, dependencies, budget, signal, profile);
     if (!read) return;
-    return { ...await executeFieldStep(read, spec), nativeDurationMs: read.nativeDurationMs };
+    const result = await executeFieldStep(read, spec).catch((error: unknown) => failedField(error, read));
+    return { ...await closeTracking(read, result), nativeDurationMs: read.nativeDurationMs };
   } catch (error) { return failedField(error, read); }
 }
 
@@ -61,5 +85,5 @@ export async function tryQtNativeFillFields(actions: readonly PlannedField[], de
   try { read = await openSession(fields[0]!.spec, dependencies, budget, signal, profile); }
   catch (error) { return executeFieldPlan(fields, undefined, started, failedField(error)); }
   if (!read) return;
-  return executeFieldPlan(fields, read, started);
+  return closeTracking(read, await executeFieldPlan(fields, read, started));
 }

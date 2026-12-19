@@ -7,6 +7,7 @@ import { type ExecutionTelemetry, sanitizeWorkerPerformance } from "./execution-
 import { SSE_CAPABILITIES } from "./capabilities.js";
 import { CaseFileParserFallbackError, listCaseFiles, readCaseFileInfo } from "./case-file.js";
 import { executeCheckerOpen } from "./checker-executor.js";
+import { executeReceiptBulkUpsertComposite } from "./receipt-bulk-upsert.js";
 import {
   executeFillFieldsPlan,
   executeReceiptManagerBulkPlan,
@@ -320,7 +321,7 @@ export function createApiExecutor(
       if (operation === "case_create") {
         return redactPaths(await executeCaseCreate(args, timeoutMs, signal, {
           execute: executeOperation,
-          worker,
+          worker: qt.nested(worker),
           resolveTarget: (raw) => {
             const configured = configuredArgs("case_create", raw, config);
             return { path: String(configured.args.targetPath ?? ""), ref: configured.resourceRefs.targetRef ?? "" };
@@ -335,6 +336,9 @@ export function createApiExecutor(
           worker, finish, native: qt.fillFields,
           executionError,
         });
+      }
+      if (operation === "receipt_manager_bulk_upsert" && qt.enabled) {
+        return redactPaths(await executeReceiptBulkUpsertComposite(args, timeoutMs, signal, executeOperation));
       }
       if (operation === "receipt_manager_bulk_upsert") {
         const configured = configuredArgs(operation, args, config);
@@ -456,7 +460,7 @@ export function createApiExecutor(
       const workerStartedAt = performance.now();
       let result: WorkerResult | undefined;
       try {
-        result = await worker(operation, configured.args, timeoutMs, signal);
+        result = await qt.viaWorker(operation, configured.args, timeoutMs, signal, worker);
       } finally {
         if (createdExportDirectory && result?.ok !== true) {
           try {

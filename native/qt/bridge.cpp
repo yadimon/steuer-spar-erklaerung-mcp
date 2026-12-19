@@ -58,6 +58,33 @@ static QPointer<QWidget> boundRoot;
 static bool rootResolved = false;
 static constexpr DWORD MAX_FRAME = 16 * 1024 * 1024;
 #include "bridge-window-context.h"
+#include "bridge-exit-wait.h"
+static std::atomic<bool> exitWaitRequested{false};
+static std::atomic<bool> exitWaitArmed{false};
+static const std::uint8_t *exitWaitFlag() {
+    const auto *base = reinterpret_cast<const std::uint8_t*>(GetModuleHandleW(nullptr));
+    const auto *nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + reinterpret_cast<const IMAGE_DOS_HEADER*>(base)->e_lfanew);
+    exitWait::Span code, data;
+    int codeSections = 0, dataSections = 0;
+    const auto *section = IMAGE_FIRST_SECTION(nt);
+    for (WORD i = 0; i < nt->FileHeader.NumberOfSections; ++i, ++section) {
+        const exitWait::Span span{base + section->VirtualAddress, section->Misc.VirtualSize};
+        if (section->Characteristics & IMAGE_SCN_MEM_EXECUTE) { code = span; ++codeSections; }
+        else if (!std::memcmp(section->Name, ".data\0\0\0", 8) && (section->Characteristics & IMAGE_SCN_MEM_WRITE)) { data = span; ++dataSections; }
+    }
+    return codeSections == 1 && dataSections == 1 ? exitWait::locate(code, data) : nullptr;
+}
+// Only the end of the event loop sets the flag: from then on the exit can no longer be cancelled.
+static void armExitWaitAbort() {
+    auto *app = QCoreApplication::instance();
+    if (!app || exitWaitRequested.exchange(true)) return;
+    auto *flag = const_cast<std::uint8_t*>(exitWaitFlag());
+    if (!flag) return;
+    QMetaObject::invokeMethod(app, [app, flag] {
+        if (QObject::connect(app, &QCoreApplication::aboutToQuit, app, [flag] { *static_cast<volatile std::uint8_t*>(flag) = 1; }))
+            exitWaitArmed = true;
+    }, Qt::QueuedConnection);
+}
 struct NativeSession {
     HANDLE pipe = INVALID_HANDLE_VALUE;
     HANDLE owner = nullptr;
@@ -78,8 +105,8 @@ static bool ownerAlive(const std::shared_ptr<NativeSession> &session) {
 static bool alwaysFenced(const std::string &op) {
     return op == "profiled_row_mutation" || op == "menu_trigger" || op == "warning_dismiss"
         || op == "page_scroll" || op == "tree_scroll" || op == "combo_select" || op == "navigation_go" || op == "navigation_reveal"
-        || op == "menu_open" || op == "menu_close" || op == "auxiliary_close"
-        || op == "checker_expand" || op == "checker_collapse";
+        || op == "menu_open" || op == "menu_close" || op == "auxiliary_close" || op == "file_dialog_open"
+        || op == "checker_expand" || op == "checker_collapse" || op == "web_link_activate" || op == "case_goto" || op == "case_note";
 }
 static bool isMutation(const std::string &op) {
     return alwaysFenced(op) || op == "table_set_cell" || op == "field_set_value" || op == "select_navigation" || op == "save_disposable"
@@ -245,6 +272,10 @@ static Json tableCursorFocusBinding(QTableView *view, const Json &model);
 #include "bridge-scroll-probe.h"
 #include "bridge-accessibility-probe.h"
 #include "bridge-auxiliary.h"
+#include "bridge-file-dialog.h"
+#include "bridge-web-link.h"
+#include "bridge-case-model.h"
+#include "bridge-case-note.h"
 
 static Json nativeWidgetScreenRect(QWidget *widget) {
     if (!widget || !boundRoot || !belongsTo(widget, boundRoot) || !widget->isVisible()) return nullptr;
@@ -273,7 +304,12 @@ static Json execute(const Json &request) {
         return {{"ok", false}, {"code", "RECOVERY_REQUIRED"}, {"mutationAttempted", false},
             {"error", "A previous session lost confirmation of a mutation; inspect the current state before further writes"}};
     }
-    if (isMutation(op) && op != "warning_dismiss" && (op == "accessibility_action" ? accessibilityActionObstructed(root, request)
+    // auxiliary_close admits only the exact modal receipt manager as its own target;
+    // file_dialog_open addresses only the native dialog that is itself the modal,
+    // and a web link inside a dialog proves that dialog to be the active modal.
+    const bool ownModalTarget = op == "warning_dismiss" || op == "auxiliary_close" || op == "file_dialog_open"
+        || (op == "web_link_activate" && request.contains("dialogTitle"));
+    if (isMutation(op) && !ownModalTarget && (op == "accessibility_action" ? accessibilityActionObstructed(root, request)
         : (!root->isEnabled() || QApplication::activeModalWidget()))) {
         return noMutationError("window-obstructed", "The bound window is disabled or blocked by a modal dialog");
     }
@@ -281,8 +317,9 @@ static Json execute(const Json &request) {
     if (op == "ping") {
         result = {{"ok", true}, {"pid", GetCurrentProcessId()}, {"hwnd", config.window},
             {"qtVersion", qVersion()}, {"guiThread", true}, {"rootClass", root->metaObject()->className()},
-            {"bridgeProtocol", 1}, {"creationTime", std::to_string(config.creationTime)},
-            {"capabilities", {{"checkerCardProtocol", 1}, {"menuTriggerProtocol", 1},
+            {"bridgeProtocol", 1}, {"creationTime", std::to_string(config.creationTime)}, {"exitWaitAbort", exitWaitArmed.load()},
+            {"capabilities", {{"checkerCardProtocol", 1}, {"menuTriggerProtocol", 1}, {"csvExportTriggerProtocol", 1}, {"exportFolderProtocol", 1},
+                {"saveAsProtocol", 1}, {"webLinkProtocol", 1}, {"exportLinkProtocol", 1}, {"caseModelProtocol", 1}, {"caseGotoProtocol", 1}, {"caseInsightProtocol", 1}, {"caseTextProtocol", 2}, {"caseSummaryProtocol", 1}, {"caseNoteProtocol", 1},
                 {"tableFocusOnlyProtocol", 1}, {"tablePositionNumberProtocol", 1},
                 {"profiledRowMutationProtocol", 1}, {"profiledRowAddProtocol", 1}, {"tableTargetIdentityProtocol", 1}}},
             {"sessionGeneration", generation.load()}, {"ownerPid", config.ownerProcessId},
@@ -313,6 +350,12 @@ static Json execute(const Json &request) {
         result = qtMenu(root, request, op);
     } else if (op == "auxiliary_state" || op == "auxiliary_close") {
         result = qtAuxiliary(root, request, op == "auxiliary_close");
+    } else if (op == "web_link_activate") {
+        result = webLinkActivate(root, request);
+    } else if (op == "web_link_result") {
+        result = webLinkResult(request);
+    } else if (op == "file_dialog_open") {
+        result = qtFileDialogOpen(root, request);
     } else if (op == "form_state") {
         result = qtFormState(root, request);
     } else if (op == "validation_preview") {
@@ -321,6 +364,11 @@ static Json execute(const Json &request) {
         result = qtCommandCatalog(root, request);
     } else if (op == "navigation_catalog" || op == "navigation_lookup" || op == "navigation_go" || op == "navigation_reveal") {
         result = navigationModel(root, request, op == "navigation_go" || op == "navigation_reveal");
+    } else if (op == "case_model" || op == "case_goto" || op == "case_insight") {
+        result = caseModel(root, request, op == "case_goto" ? CaseModelRequest::Open
+            : op == "case_insight" ? CaseModelRequest::Insight : CaseModelRequest::Read);
+    } else if (op == "case_note_state" || op == "case_note") {
+        result = caseNote(root, request, op == "case_note");
     } else if (op == "page_scroll" || op == "page_scroll_state") {
         result = pageScroll(root, request, op == "page_scroll");
     } else if (op == "tree_scroll" || op == "tree_scroll_state") {

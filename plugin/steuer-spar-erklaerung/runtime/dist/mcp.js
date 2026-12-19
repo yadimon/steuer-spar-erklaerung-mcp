@@ -73,7 +73,12 @@ var init_api_contract = __esm({
       "archive_cases",
       "backup_cases",
       "case_create",
+      "case_changes",
+      "case_checker",
       "case_hash",
+      "case_note_set",
+      "case_outline",
+      "case_read",
       "center_cases",
       "center_refresh",
       "check",
@@ -20798,7 +20803,7 @@ var init_api_transport_failure = __esm({
 });
 
 // src/operation-schema-primitives.ts
-var SSE_START_MODES, SSE_CLICK_PATTERNS, SSE_API_CLICK_PATTERNS, SSE_DIALOG_BUTTONS, SSE_START_MODE, WINDOWS_DEVICE_SEGMENT, RESOURCE_PATH, PRODUCT_LETTER_NAME, PRODUCT_LETTER_FILENAME, PRODUCT_LETTER_REF, RESOURCE_REF, CASE_REF, CASE_COPY_TARGET_REF, RESULT_REF, WORKSPACE_REF, TEXT_WRITE_REF, BACKUP_REF, BARE_RESOURCE_REF, VERIFY_SOURCE_REF, SHA256, SSE_OPERATION_LIMITS, WINDOW_HANDLE, PROCESS_ID, UI_WAIT_MS, UI_OCCURRENCE, UI_COORDINATE, GOTO_MAX_STEPS, TABLE_MAX_ROWS, SNAPSHOT_MAX_NODES, USTVA_PERIOD_KEY;
+var SSE_START_MODES, SSE_CLICK_PATTERNS, SSE_API_CLICK_PATTERNS, SSE_DIALOG_BUTTONS, SSE_START_MODE, WINDOWS_DEVICE_SEGMENT, RESOURCE_PATH, PRODUCT_LETTER_NAME, PRODUCT_LETTER_FILENAME, PRODUCT_LETTER_REF, RESOURCE_REF, CASE_REF, CASE_COPY_TARGET_REF, RESULT_REF, WORKSPACE_REF, TEXT_WRITE_REF, BACKUP_REF, BARE_RESOURCE_REF, VERIFY_SOURCE_REF, SHA256, SSE_OPERATION_LIMITS, WINDOW_HANDLE, PROCESS_ID, UI_WAIT_MS, UI_OCCURRENCE, UI_COORDINATE, CASE_PAGE_PATH, CASE_SEARCH_TEXT, CASE_NOTE_TEXT, GOTO_MAX_STEPS, TABLE_MAX_ROWS, SNAPSHOT_MAX_NODES, USTVA_PERIOD_KEY;
 var init_operation_schema_primitives = __esm({
   "src/operation-schema-primitives.ts"() {
     "use strict";
@@ -20899,6 +20904,9 @@ var init_operation_schema_primitives = __esm({
     UI_WAIT_MS = external_exports.number().int("Wartezeit muss eine ganze Zahl sein.").min(SSE_OPERATION_LIMITS.uiWaitMs.min).max(SSE_OPERATION_LIMITS.uiWaitMs.max).describe("Wartezeit nach der UI-Aktion in Millisekunden");
     UI_OCCURRENCE = external_exports.number().int("Vorkommen muss eine ganze Zahl sein.").min(1).max(SSE_OPERATION_LIMITS.occurrence).describe("1-basierte Position bei mehreren gleich benannten Treffern");
     UI_COORDINATE = external_exports.number().int("Koordinate muss eine ganze Zahl sein.").min(-SSE_OPERATION_LIMITS.coordinateAbsolute).max(SSE_OPERATION_LIMITS.coordinateAbsolute).describe("Absolute virtuelle Windows-Bildschirmkoordinate");
+    CASE_PAGE_PATH = external_exports.string().max(512).regex(/^(?:@\([01]\))?\/\.[\x21-\x7e]{1,506}$/u, "Seitenpfad des Fallmodells erwartet");
+    CASE_SEARCH_TEXT = external_exports.string().min(2).max(100).regex(/^[^\s\p{Cc}][^\p{Cc}]*[^\s\p{Cc}]$/u, "Eine Zeile ohne Steuerzeichen und ohne Rand-Leerraum erwartet");
+    CASE_NOTE_TEXT = external_exports.string().max(4e3).regex(/^(?:[^\p{Cc}]|[\n\t])*$/u, "Text ohne Steuerzeichen ausser Zeilenvorschub und Tabulator erwartet");
     GOTO_MAX_STEPS = external_exports.number().int("maxSteps muss eine ganze Zahl sein.").min(1).max(SSE_OPERATION_LIMITS.gotoSteps).describe("Harte Obergrenze der Navigationsschritte");
     TABLE_MAX_ROWS = external_exports.number().int("maxRows muss eine ganze Zahl sein.").min(1).max(SSE_OPERATION_LIMITS.tableRows).describe("Harte Obergrenze der zu lesenden Tabellenzeilen");
     SNAPSHOT_MAX_NODES = external_exports.number().int("maxNodes muss eine ganze Zahl sein.").min(1).max(SSE_OPERATION_LIMITS.snapshotNodes).describe("Harte Obergrenze der UIA-Knoten im Snapshot");
@@ -20999,6 +21007,26 @@ var init_mcp_schemas_desktop = __esm({
       }).strict(),
       "sse_desktop_status": external_exports.object({}).strict(),
       "sse_page": external_exports.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
+      "sse_case_outline": external_exports.object({
+        under: CASE_PAGE_PATH.optional().describe("Nur diese Seite und ihre Unterseiten, als Pfad aus einer frueheren Gliederung"),
+        withData: external_exports.boolean().optional().describe("true: nur Seiten, die laut Programm Daten enthalten"),
+        withNote: external_exports.boolean().optional().describe("true: nur Seiten, die eine Notiz tragen"),
+        text: CASE_SEARCH_TEXT.optional().describe(
+          "Nur Seiten, auf denen dieser Text steht: in einer Beschriftung oder in einem eingetragenen Wert. Gross-/Kleinschreibung ist egal"
+        ),
+        hwnd: WINDOW_HANDLE.optional()
+      }).strict(),
+      "sse_case_read": external_exports.object({
+        paths: external_exports.array(CASE_PAGE_PATH).min(1).max(20).describe("1 bis 20 verschiedene Seitenpfade aus sse_case_outline"),
+        hwnd: WINDOW_HANDLE.optional()
+      }).strict(),
+      "sse_case_checker": external_exports.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
+      "sse_case_changes": external_exports.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
+      "sse_case_note_set": external_exports.object({
+        casePath: CASE_PAGE_PATH.describe("Pfad der offenen Seite aus sse_case_outline; eine andere Seite zuerst mit sse_goto und casePath oeffnen"),
+        text: CASE_NOTE_TEXT.describe("Neuer Notiztext im Zeichensatz des Programms (Windows-1252), Zeilen mit Zeilenvorschub; leer entfernt die Notiz"),
+        hwnd: WINDOW_HANDLE.optional()
+      }).strict(),
       "sse_positions": external_exports.object({
         aktion: external_exports.literal("list").optional().describe("Vorgabe und einzig zugelassene Aktion: 'list'"),
         hwnd: WINDOW_HANDLE.optional()
@@ -21186,12 +21214,15 @@ var init_mcp_schemas_diagnostics = __esm({
 });
 
 // src/operation-schema-goto.ts
-var NAVIGATION_PATH, SSE_API_GOTO_SCHEMA;
+var GOTO_CASE_PATH, NAVIGATION_PATH, SSE_API_GOTO_SCHEMA;
 var init_operation_schema_goto = __esm({
   "src/operation-schema-goto.ts"() {
     "use strict";
     init_zod();
     init_operation_schema_primitives();
+    GOTO_CASE_PATH = CASE_PAGE_PATH.describe(
+      "Seitenpfad aus sse_case_outline. Nur mit Qt: öffnet genau diese Seite, auch Listen, Einträge und Zusammenfassungen."
+    );
     NAVIGATION_PATH = external_exports.array(external_exports.string().min(1).max(1024)).min(1).max(24).describe(
       "Exakte Folge der Knotennamen aus sse_find mit scope=navigation. Nur mit Qt, ohne Such- oder Blätterweg."
     );
@@ -21202,6 +21233,7 @@ var init_operation_schema_goto = __esm({
         "Stabile Page-Object-ID; bindet dynamische Ueberschriften und Pflichtfelder semantisch"
       ),
       navigationPath: NAVIGATION_PATH.optional(),
+      casePath: GOTO_CASE_PATH.optional(),
       maxSteps: GOTO_MAX_STEPS.optional(),
       direction: external_exports.enum(["Weiter", "Zurück"]).optional().describe(
         "Feste Richtung: 'Weiter' folgt dem Blaetterpfad, 'Zurück' dem Seitenverlauf"
@@ -21214,8 +21246,14 @@ var init_operation_schema_goto = __esm({
         context.addIssue({ code: external_exports.ZodIssueCode.custom, message: "navigationPath ist nicht mit Blätteroptionen kombinierbar." });
       }
       const hasHeading = value.name !== void 0 || value.ziel !== void 0;
+      if (value.casePath !== void 0) {
+        if (hasHeading || Object.entries(value).some(([key, given]) => given !== void 0 && key !== "casePath" && key !== "hwnd")) {
+          context.addIssue({ code: external_exports.ZodIssueCode.custom, message: "casePath ist nur mit hwnd kombinierbar." });
+        }
+        return;
+      }
       if (hasHeading === (value.pageId !== void 0)) {
-        context.addIssue({ code: external_exports.ZodIssueCode.custom, message: "Genau pageId oder name/ziel ist erforderlich." });
+        context.addIssue({ code: external_exports.ZodIssueCode.custom, message: "Genau pageId, name/ziel oder casePath ist erforderlich." });
       }
       if (value.name !== void 0 && value.ziel !== void 0 && value.name !== value.ziel) {
         context.addIssue({ code: external_exports.ZodIssueCode.custom, message: "'name' und 'ziel' widersprechen sich." });
@@ -21828,6 +21866,7 @@ var init_mcp_schemas_ui = __esm({
       }).strict(),
       "sse_goto": external_exports.object({
         navigationPath: NAVIGATION_PATH.optional(),
+        casePath: GOTO_CASE_PATH.optional(),
         name: external_exports.string().optional().describe("Ueberschrift der Zielseite, z. B. 'Einnahmen: Freiberufler'"),
         pageId: external_exports.string().min(1).max(200).optional().describe(
           "Bevorzugte stabile pageId aus sse_page_objects; erkennt auch dynamische nummerierte Ueberschriften"
@@ -22365,6 +22404,11 @@ var init_operation_catalog = __esm({
       "sse_scroll": "scroll",
       "sse_launch": "launch",
       "sse_case_create": "case_create",
+      "sse_case_outline": "case_outline",
+      "sse_case_read": "case_read",
+      "sse_case_checker": "case_checker",
+      "sse_case_note_set": "case_note_set",
+      "sse_case_changes": "case_changes",
       "sse_save": "save",
       "sse_file_dialog_select": "file_dialog_select",
       "sse_fill_fields": "fill_fields",
@@ -23540,6 +23584,40 @@ var init_result_utility_fields = __esm({
         catalog: OPTIONAL_OBJECT,
         pageId: OPTIONAL_STRING,
         page: OPTIONAL_OBJECT
+      },
+      case_outline: {
+        modelVersion: OPTIONAL_STRING,
+        current: OPTIONAL_STRING,
+        summary: OPTIONAL_OBJECT,
+        total: OPTIONAL_NON_NEGATIVE_NUMBER,
+        count: OPTIONAL_NON_NEGATIVE_NUMBER,
+        pages: OPTIONAL_ARRAY
+      },
+      case_read: {
+        current: OPTIONAL_STRING,
+        count: OPTIONAL_NON_NEGATIVE_NUMBER,
+        pages: OPTIONAL_ARRAY
+      },
+      case_checker: {
+        modelVersion: OPTIONAL_STRING,
+        state: OPTIONAL_STRING,
+        stateMessage: OPTIONAL_STRING,
+        count: OPTIONAL_NON_NEGATIVE_NUMBER,
+        messages: OPTIONAL_ARRAY
+      },
+      case_note_set: {
+        path: OPTIONAL_STRING,
+        changed: OPTIONAL_BOOLEAN,
+        note: OPTIONAL_STRING,
+        previous: OPTIONAL_STRING
+      },
+      case_changes: {
+        canUndo: OPTIONAL_BOOLEAN,
+        canRedo: OPTIONAL_BOOLEAN,
+        count: OPTIONAL_NON_NEGATIVE_NUMBER,
+        changes: OPTIONAL_ARRAY,
+        redoCount: OPTIONAL_NON_NEGATIVE_NUMBER,
+        redo: OPTIONAL_ARRAY
       },
       positions: {
         positionen: OPTIONAL_ARRAY,
@@ -43389,7 +43467,11 @@ var init_operation_traits = __esm({
     SSE_READ_ONLY_OPERATIONS = [
       "accessibility_probe",
       "capabilities",
+      "case_changes",
+      "case_checker",
       "case_hash",
+      "case_outline",
+      "case_read",
       "center_cases",
       "checker_results",
       "dialog_list",
@@ -43428,6 +43510,7 @@ var init_operation_traits = __esm({
       "position_create",
       "archive_cases",
       "case_create",
+      "case_note_set",
       "click",
       "click_point",
       "close",
@@ -44118,6 +44201,26 @@ function registerDesktopTools(registry2) {
       description: "Listet Positionen auf der vollstaendig gelesenen Uebersicht 'Erloese Lieferungen/Leistungen' oder 'Betriebsausgaben: Eigene Positionen'. Unvollstaendige, unbenannte oder mehrdeutige Zeilen sowie ein noch fehlender Seiteninhalt liefern position-inventory-incomplete statt eines scheinbar leeren Bestands. Dann den Zustand frisch lesen und die betroffene Position gezielt in SSE pruefen. Eine neue Einnahmenposition mit 19 % wird separat ueber sse_position_create angelegt. Das Loeschen ganzer Positionen bleibt gesperrt."
     }
   );
+  registerApiTool("sse_case_outline", {
+    title: "Gliederung des Falls lesen",
+    description: "Liest die vollstaendige Gliederung des geoeffneten Falls aus dem Datenmodell des Programms: jede verfuegbare Seite mit Pfad (fuer sse_case_read und als casePath fuer sse_goto), Titel, navigationPath, Art (page, list, entry, summary), Inhaltstyp, ob sie Daten enthaelt und ob sie eine Notiz traegt (note, Filter withNote). Es wird nichts angeklickt oder aufgeklappt; die sichtbare Seite bleibt stehen. current nennt die gerade offene Seite. summary nennt die Zaehler der Fortschrittsanzeige des Programms: Abschnitte und davon besuchte, Fehler, Warnungen und Hinweise des Pruefers, Notizen, als unfertig Markiertes und Stellen mit Altdaten. Mit text sucht das Programm selbst im ganzen Fall und liefert nur die Seiten, auf denen der Text als Beschriftung oder eingetragener Wert steht, etwa ein Name oder ein Betrag in der Schreibweise des Programms (1.234,56). gesperrt=true kennzeichnet Uebermittlungsbereiche, die gesperrt bleiben. Erfordert das Qt-Backend."
+  });
+  registerApiTool("sse_case_read", {
+    title: "Seiten des Falls ohne Navigation lesen",
+    description: "Liest 1 bis 20 Seiten des geoeffneten Falls direkt aus dem Datenmodell des Programms, ohne sie zu oeffnen: Eingabefelder mit Beschriftung, Wert, Auswahlliste und Schreibbarkeit, Tabellen mit allen Zeilen, Verweise auf Unterseiten und Warnungen der Seite, dazu die Notiz der Seite (note). Die Pfade stammen aus sse_case_outline. Die sichtbare Seite und der Fall bleiben unveraendert. Nicht verfuegbare Seiten liefern not-found, Uebermittlungsbereiche blocked. Zum Aendern die Seite mit sse_goto und casePath oeffnen und die Schreibwerkzeuge verwenden. Erfordert das Qt-Backend."
+  });
+  registerApiTool("sse_case_checker", {
+    title: "Pruefhinweise des Falls lesen",
+    description: "Liest die Hinweise, die der Steuerpruefer des Programms fuer den geoeffneten Fall bereithaelt, direkt aus dem Datenmodell: Warnungen und Tipps mit vollem Text, Art (warning, info), ob sie als gelesen gelten, und ihren Zielen. Ein Ziel nennt eine Seite (path als casePath fuer sse_goto oder fuer sse_case_read, mit navigationPath), ein Feld oder eine Programmfunktion (command). Das Prueferfenster wird nicht geoeffnet und keine Pruefung gestartet; die sichtbare Seite und der Fall bleiben unveraendert. gesperrt=true kennzeichnet Ziele in Uebermittlungsbereichen. Erfordert das Qt-Backend."
+  });
+  registerApiTool("sse_case_note_set", {
+    title: "Notiz der offenen Seite setzen",
+    description: "Setzt, aendert oder entfernt die Notiz der gerade offenen Seite, so wie der Mensch es im Notizfenster des Programms tut, aber ohne Tastatur und Maus: Das Programm oeffnet sein Notizfenster, uebernimmt den Text in den Fall und schliesst das Fenster wieder. casePath muss die offene Seite nennen (sonst zuerst sse_goto mit casePath). Ein leerer Text entfernt die Notiz. Das Ergebnis nennt die Notiz laut Datenmodell (note), die vorige (previous) und changed; bei gleichem Text geschieht nichts. Ist das Notizfenster schon offen, wird nichts geschrieben (dialog-open), weil es ungesendeten Text enthalten kann. Der Fall gilt danach als geaendert; gespeichert wird erst mit sse_save. Notizen zeigt sse_case_outline (note, withNote), ihren Text sse_case_read. Seiten in Uebermittlungsbereichen bleiben gesperrt. Erfordert das Qt-Backend."
+  });
+  registerApiTool("sse_case_changes", {
+    title: "Rueckgaengig-Liste des Falls lesen",
+    description: "Liest die Schritte, die das Programm in dieser Sitzung rueckgaengig machen kann, neueste zuerst: Beschreibung (zum Beispiel die Eingabe), Seite (path, navigationPath) und Feld. redo nennt die wiederherstellbaren Schritte. Damit laesst sich pruefen, was seit dem Oeffnen geaendert wurde, bevor gespeichert wird. Es wird nichts rueckgaengig gemacht und nichts angeklickt. Die Beschreibungen koennen eingegebene Werte enthalten. Erfordert das Qt-Backend."
+  });
   registerApiTool("sse_position_create", {
     title: "Einnahmenposition anlegen",
     description: "Legt auf 'Erlöse Lieferungen/Leistungen' genau eine leere Einnahmenposition mit 19 % an. Bindet Fenster, Falldatei, Hash, bytegleiche Sicherung sowie alle vorhandenen Namen und Nettosummen. Ein vorhandener unvollstaendiger Teilbestand sperrt die Anlage vor dem ersten Klick. Prueft danach Name, leere Tabelle und unveraenderte Altpositionen. Speichert nicht. Bei einem Fehler nach Beginn bleiben Teilstand und cleanupRequired sichtbar; keine blinde Wiederholung und kein automatisches Loeschen einer moeglicherweise bearbeiteten Position."
@@ -45407,7 +45510,7 @@ function registerUiTools(registry2) {
     "sse_goto",
     {
       title: "Seite ansteuern",
-      description: "Navigiert über pageId oder Überschrift und unterscheidet mit Qt gleichnamige Ziele über navigationPath. Mit navigationPath aus sse_find(scope=navigation) gilt nur der vollständige Pfad, auch bei eingeklappten Zweigen. Fehlende, gesperrte und mehrdeutige Pfade stoppen den Lauf. Die pageId erkennt auch nummerierte Seiten. Ohne Pfad kann bei fehlendem Baumeintrag die globale Suche und danach das Blättern folgen. useSearch=false wählt nur den Blätterweg. Weiter folgt dem Formular, Zurück dem geprüften Verlauf. Bei Abweichungen, Prüfhinweisen oder Schleifen stoppt die Navigation. Die Antwort enthält Weg und aktuelle Seite. Unbestätigte Qt-Aktionen werden nicht wiederholt. Der Baumklick des Workers braucht den sichtbaren Desktop.",
+      description: "Navigiert über pageId oder Überschrift und unterscheidet mit Qt gleichnamige Ziele über navigationPath. Mit casePath aus sse_case_outline öffnet Qt genau diese Seite in einem Schritt, auch Listen, Einträge und Zusammenfassungen; casePath steht allein. Mit navigationPath aus sse_find(scope=navigation) gilt nur der vollständige Pfad, auch bei eingeklappten Zweigen. Fehlende, gesperrte und mehrdeutige Pfade stoppen den Lauf. Die pageId erkennt auch nummerierte Seiten. Ohne Pfad kann bei fehlendem Baumeintrag die globale Suche und danach das Blättern folgen. useSearch=false wählt nur den Blätterweg. Weiter folgt dem Formular, Zurück dem geprüften Verlauf. Bei Abweichungen, Prüfhinweisen oder Schleifen stoppt die Navigation. Die Antwort enthält Weg und aktuelle Seite. Unbestätigte Qt-Aktionen werden nicht wiederholt. Der Baumklick des Workers braucht den sichtbaren Desktop.",
       inputSchema: SSE_MCP_TOOL_SCHEMAS.sse_goto.shape,
       outputSchema: apiResultOutputSchema("goto")
     },

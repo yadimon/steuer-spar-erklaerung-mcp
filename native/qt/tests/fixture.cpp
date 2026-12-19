@@ -389,6 +389,8 @@ int main(int argc, char **argv) {
     rate->lineEdit()->setObjectName("syntheticRateEdit"); rate->addItems({"", "7 %", "19 %"});
     auto *rateModel = modelField("syntheticRateModel", "Unactivated", 1, 1); editLayout->addWidget(rate, 1, 0);
     QObject::connect(rate, &QComboBox::activated, rateModel, [rate, rateModel](int) { rateModel->setText(rate->currentText()); });
+    // A form may take a choice from its text alone, so the fixture records that signal apart from the row signal.
+    QObject::connect(rate, &QComboBox::textActivated, rate, [rate](const QString &text) { rate->setProperty("syntheticTextActivated", text); });
     auto *checkModel = modelField("syntheticCheckModel", "true", 2, 0);
     QObject::connect(check, &QCheckBox::toggled, checkModel, [checkModel](bool value) { checkModel->setText(value?"true":"false"); });
     auto *date = new QDateEdit(QDate(2025, 1, 1), editPanel); date->setObjectName("syntheticDate");
@@ -535,6 +537,7 @@ int main(int argc, char **argv) {
                 else if (command == "preparation-probe-arm") {
                     if (!preparationProbe || !preparationProbe->armNameRead()) { std::cout << "preparation-probe-refused" << std::endl; return; }
                 }
+                else if (command == "rate-text-activated") { std::cout << rate->property("syntheticTextActivated").toString().toStdString() << std::endl; return; }
                 else if (command == "date-commit-count") { std::cout << date->property("syntheticCommitCount").toInt() << std::endl; return; }
                 else if (command == "accessibility-status") rateModel->setText(QAccessible::isActive() ? "active" : "inactive");
                 else if (command == "reset-accessibility-status") rateModel->setText("Unactivated");

@@ -13,12 +13,16 @@ static Json qtAuxiliary(QWidget *root, const Json &request, bool close) {
     const auto title = request.at("title").get<std::string>();
     const bool tips = title == "Steuer-Spar-Tipps";
     const bool comparison = title == "Werte-Info: Werte vergleichen - Was wäre wenn";
+    // SSE runs the receipt manager as the application-modal window; it may be
+    // the active modal only when it is the exact target.
+    const bool manager = title == "BelegManager";
+    auto *modal = QApplication::activeModalWidget();
     const auto refused = [&]() {
         return close ? noMutationError("precondition-failed", "The exact owned auxiliary window or its peers changed") : state;
     };
-    if ((!tips && !comparison) || !id || id == config.window || request.at("pid") != pid
+    if ((!tips && !comparison && !manager) || !id || id == config.window || request.at("pid") != pid
         || request.at("mainHwnd") != config.window || !root->isVisible() || root->isMinimized() || !root->isEnabled()
-        || QApplication::activeModalWidget() || QApplication::activePopupWidget()
+        || (modal && !(manager && static_cast<std::uint64_t>(modal->winId()) == id)) || QApplication::activePopupWidget()
         || inventory.at("windows") != request.at("windows") || inventory.at("untitledWindows") != request.at("untitledWindows")
         || inventory.at("visibleWindowCount") != inventory.at("windows").size() + inventory.at("untitledWindows").size())
         return refused();
@@ -27,21 +31,31 @@ static Json qtAuxiliary(QWidget *root, const Json &request, bool close) {
         return (cls.rfind("UAC ", 0) == 0 || cls.rfind("UAC_", 0) == 0) && window.at("w") <= 80 && window.at("h") <= 80;
     };
     for (const auto &other : inventory.at("untitledWindows")) if (!overlay(other)) return refused();
-    bool foundMain = false, foundTarget = false;
+    // SSE keeps its passive tips window open beside a case. Closing another
+    // tool leaves it untouched; the caller proves it unchanged afterwards.
+    const auto passiveTips = [&](const Json &window) {
+        const auto peer = reinterpret_cast<HWND>(window.at("hwnd").get<std::uint64_t>());
+        return !tips && window.at("title") == "Steuer-Spar-Tipps" && window.at("class").get<std::string>().rfind("Qt", 0) == 0
+            && window.at("w") > 0 && window.at("h") > 0 && window.at("w") <= 850 && window.at("h") <= 650
+            && GetWindow(peer, GW_OWNER) == reinterpret_cast<HWND>(config.window)
+            && GetWindowThreadProcessId(peer, nullptr) == GetCurrentThreadId();
+    };
+    bool foundMain = false, foundTarget = false, foundTips = false;
     for (const auto &window : inventory.at("windows")) {
         if (window.at("hwnd") == config.window) foundMain = true;
         else if (window.at("hwnd") == id) {
             if (window.at("title") != title || window.at("class").get<std::string>().rfind("Qt", 0) != 0
-                || window.at("w") <= 0 || window.at("h") <= 0 || window.at("w") > (tips ? 850 : 900)
-                || window.at("h") > (tips ? 650 : 700)) return refused();
+                || window.at("w") <= 0 || window.at("h") <= 0 || window.at("w") > (tips ? 850 : manager ? 16384 : 900)
+                || window.at("h") > (tips ? 650 : manager ? 16384 : 700)) return refused();
             foundTarget = true;
-        } else if (!overlay(window)) return refused();
+        } else if (passiveTips(window) && !foundTips) foundTips = true;
+        else if (!overlay(window)) return refused();
     }
     if (!close) state["mainOwner"] = GetWindow(handle, GW_OWNER) == reinterpret_cast<HWND>(config.window);
     if (!foundMain || !foundTarget || GetWindow(handle, GW_OWNER) != reinterpret_cast<HWND>(config.window)
         || GetWindowThreadProcessId(handle, nullptr) != GetCurrentThreadId()) return refused();
     QPointer<QWidget> target = QWidget::find(static_cast<WId>(id));
-    if (!target || target == root || !target->isWindow() || target->isModal() || !target->isVisible()
+    if (!target || target == root || !target->isWindow() || (target->isModal() != (manager && modal == target)) || !target->isVisible()
         || !target->isEnabled() || target->isMinimized() || target->signalsBlocked() || !target->parentWidget()
         || target->parentWidget()->window() != root || utf8(target->windowTitle()) != title) return refused();
     // WA_DeleteOnClose is not required: a close handler can also schedule

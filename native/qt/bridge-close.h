@@ -1,4 +1,5 @@
 #pragma once
+#include "bridge-close-settle.h"
 
 // Visible close never removes a marker or escalates WM_CLOSE to termination.
 static Json visibleCloseWindows(HDESK desktop, DWORD pid) {
@@ -129,7 +130,7 @@ static Json nativeVisibleClose(const Json &request) {
         // The worker's nonmodal 'tips' never gets a separate close or answer.
         if (windows.size() != 1) {
             const auto &tips = windows.front() == *main ? windows.back() : windows.front();
-            if (windows.size() != 2 || force || discard || hung || tips.at("hung") == true || tips.at("minimiert") == true
+            if (windows.size() != 2 || force || hung || tips.at("hung") == true || tips.at("minimiert") == true
                 || (tips.at("cls") != "Qt692QWindowIcon" && tips.at("cls") != "Qt692QWindow")
                 || tips.at("title") != "Steuer-Spar-Tipps" || tips.at("owner") != request.at("hwnd")
                 || tips.at("w") <= 0 || tips.at("h") <= 0 || tips.at("w") > 850 || tips.at("h") > 650)
@@ -159,19 +160,29 @@ static Json nativeVisibleClose(const Json &request) {
             result["closeRequested"] = true;
             const auto limit = std::min(deadline, StopClock::now() + std::chrono::seconds(20));
             std::set<HWND> answered;
-            while (!stopExited(process.value, 100)) {
+            CloseSettle<Json> settle;
+            DWORD pause = 100;
+            while (!stopExited(process.value, pause)) {
+                pause = 100;
                 if (StopClock::now() > limit) throw DiscoveryError("postcondition-failed", "The process did not exit after WM_CLOSE");
                 Json open; try { open = visibleCloseWindows(desktop, pid); }
                 catch (const WindowInventoryError &) { continue; }
-                if (std::all_of(open.begin(), open.end(), [&](const auto &w) {
-                    return stopHwnd(w) == hwnd || std::find(windows.begin(), windows.end(), w) != windows.end();
-                })) continue;
+                // The passive tips window stays beside a save question and is never itself a question.
+                const auto added = [&](const auto &w) {
+                    return stopHwnd(w) != hwnd && std::find(windows.begin(), windows.end(), w) == windows.end();
+                };
+                if (std::none_of(open.begin(), open.end(), added)) { settle.reset(); continue; }
                 if (stopExited(process.value)) break;
-                const auto dialog = std::find_if(open.begin(), open.end(), [hwnd](const auto &w) { return stopHwnd(w) != hwnd; });
-                if (dialog == open.end() || !discard || !dirty || open.size() != 2 || std::find(open.begin(), open.end(), *main) == open.end()
+                const auto dialog = std::find_if(open.begin(), open.end(), added);
+                // An answered question may stay visible for a moment beside its re-enabled main window.
+                if (dialog != open.end() && answered.count(stopHwnd(*dialog))) { settle.reset(); continue; }
+                const bool blocked = !IsWindowEnabled(hwnd), ready = dialog != open.end() && IsWindowEnabled(stopHwnd(*dialog));
+                if (!settle.admit({{"windows", open}, {"mainBlocked", blocked}, {"dialogReady", ready}})) { pause = 30; continue; }
+                // The product also asks to save changed settings while its save button is off; discard covers both questions.
+                if (dialog == open.end() || !discard || std::count_if(open.begin(), open.end(), added) != 1
+                    || std::find(open.begin(), open.end(), *main) == open.end()
                     || IsWindowEnabled(hwnd) || GetWindow(stopHwnd(*dialog), GW_OWNER) != hwnd || !IsWindowEnabled(stopHwnd(*dialog)))
                     throw DiscoveryError("dialog-open", "A new window requires a fresh sse_dialog_list reading");
-                if (answered.count(stopHwnd(*dialog))) continue;
                 if (answered.size() >= 3) throw DiscoveryError("dialog-open", "Save question limit reached");
                 uia.deadline = std::min(limit, StopClock::now() + std::chrono::seconds(4));
                 const auto initial = uia.tree(stopHwnd(*dialog));
@@ -184,6 +195,7 @@ static Json nativeVisibleClose(const Json &request) {
                     throw DiscoveryError("state-unknown", "Close dialog identity changed");
                 guard(2000); answered.insert(stopHwnd(*dialog));
                 stopChecked(pattern->Invoke(), "discard invocation");
+                settle.reset();
                 result["speichernAntwort"] = narrow(fresh.elements[choice].name);
             }
         }

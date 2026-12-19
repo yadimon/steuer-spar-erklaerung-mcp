@@ -145,7 +145,11 @@ static Json qtComboSelect(QWidget *root, const Json &request) {
     combo->setCurrentIndex(target);
     if (!live() || combo->currentIndex() != target || utf8(combo->currentText()) != request.at("value"))
         return error("stale", "The dropdown changed while setting the selected model position");
+    // A person's choice raises both signals, the row and then its text. The program's forms take the choice from the text.
     combo->activated(target);
+    if (!live() || combo->currentIndex() != target)
+        return error("stale", "The dropdown changed while its choice was announced");
+    combo->textActivated(combo->itemText(target));
     return {{"ok", true}, {"rid", request.at("rid")}, {"aid", request.at("aid")}, {"index", target},
         {"value", request.at("value")}, {"physicalInputUsed", false}};
 }
