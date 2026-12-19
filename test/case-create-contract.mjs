@@ -1011,14 +1011,14 @@ try {
   }
 
   {
-    // Der Qt-Snapshot exponiert den Startlink erst nach einem UIA-Baumlauf.
-    // Der Assistent muss genau diesen Read direkt ueber den Worker ausfuehren.
+    // Zeigt die native Lesung den Startlink nicht, materialisiert ihn erst der
+    // UIA-Baumlauf des Workers; genau dann liest der Assistent ein zweites Mal.
     const { worker, calls } = scriptedWorker();
     let nativeSubpageCalls = 0;
     const execute = (operation, args, timeoutMs, signal) => {
       if (operation === "subpages") {
         nativeSubpageCalls += 1;
-        return Promise.resolve({ ok: true, anzahl: 0, unterseiten: [] });
+        return Promise.resolve({ ok: true, anzahl: 1, unterseiten: [{ schalter: "Daten übernehmen", typ: "Hyperlink", aktiviert: true }] });
       }
       return worker(operation, args, timeoutMs, signal);
     };
@@ -1027,9 +1027,34 @@ try {
       profile: { taxYear: 2025, startModes: { einurvor: "GewErfass" }, additionalCaseYears: { einurvor: [2026] } },
     });
     assert.equal(result.ok, true, JSON.stringify(result));
-    assert.equal(nativeSubpageCalls, 0);
+    assert.equal(nativeSubpageCalls, 1);
     assert.equal(calls.filter((entry) => entry.operation === "subpages").length, 1);
     assert.equal(calls.filter((entry) => entry.operation === "click")[0].args.name, "Jetzt beginnen");
+    assert.equal(closes(calls).length, 0);
+    resetTarget();
+  }
+  {
+    // Bindet schon die native Lesung den einen Startlink, wird der Worker dafuer nicht gefragt;
+    // der bereits native Speicherdialog braucht auch keine zweite Dialoglesung.
+    const { worker, calls } = scriptedWorker();
+    const native = [];
+    const answers = {
+      subpages: () => ({ ok: true, anzahl: 1, unterseiten: [{ schalter: "Jetzt beginnen", typ: "Hyperlink", aktiviert: true }] }),
+      menu_click: () => ({ ok: true, backend: "qt", ausgeloest: SAVE_ENTRY, saveDialogOpened: true, dialogTitle: saveDialog.title,
+        cleanupRequired: false }),
+    };
+    const route = (operation, args, timeoutMs, signal) => {
+      native.push(...Object.keys(answers).filter(name => name === operation));
+      return Promise.resolve((answers[operation] ?? (() => worker(operation, args, timeoutMs, signal)))());
+    };
+    const result = await executeCaseCreate({ targetRef: TARGET, mode: "einurvor" }, 240_000, undefined, {
+      execute: route, worker: route, resolveTarget: () => ({ path: targetPath, ref: TARGET }),
+      profile: { taxYear: 2025, startModes: { einurvor: "GewErfass" }, additionalCaseYears: { einurvor: [2026] } },
+    });
+    assert.equal(result.ok, true, JSON.stringify(result));
+    assert.deepEqual(native, ["subpages", "menu_click"]);
+    assert.deepEqual(operationsOf(calls).filter(operation => ["subpages", "menu_click", "dialog_list"].includes(operation)), []);
+    assert.deepEqual(result.steps.slice(-6), ["click", "click", "click", "menu_click", "file_dialog_select", "instances"]);
     assert.equal(closes(calls).length, 0);
     resetTarget();
   }

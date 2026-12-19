@@ -217,4 +217,54 @@ for (const failed of [
   assert.equal(failed.writes.length, 1);
   assert.deepEqual(failed.workers, []);
 }
+
+// The case wizard has no file in its window title. Its mode choice stays on the page and is proven by "Weiter".
+{
+  const wizardTitle = "Gewinn-Erfassung/Umsatz-/Gewerbesteuer 2026: SteuerSparErklärung für das Steuerjahr 2025 [31.32] - Gewinn-Erfassung";
+  const CHOICE = "Beginn der Datenbearbeitung";
+  const footer = "main.centralWidget.ClientFrameSSE.ClientFooterSSE.HoverButton";
+  const mode = { name: "Navigator-Modus", aid: "main.DialogUI./.lgRF.grpNavAuswahl.grpNavigatormodus.btnNavigatormodusEinURVor" };
+  const next = { name: "Weiter", aid: footer }, back = { name: "Zurück", aid: footer };
+  const choicePage = () => snapshot(CHOICE, [mode, back, next]);
+  const choose = { hwnd: 42, aid: "btnNavigatormodusEinURVor", expectedPageBefore: CHOICE, waitMs: 100 };
+  const advance = { hwnd: 42, name: "Weiter", expectedPageBefore: CHOICE, expectedPageAfter: master.heading, waitMs: 1200 };
+
+  const chosen = await run(choose, [choicePage(), choicePage(), choicePage(), choicePage(), choicePage(), choicePage()],
+    { windowTitle: wizardTitle });
+  assert.equal(chosen.result.ok, true, JSON.stringify(chosen.result));
+  assert.deepEqual([chosen.result.backend, chosen.result.method, chosen.result.verified, chosen.result.navigiert,
+    chosen.result.ueberschriftNachher, chosen.result.clicked], ["qt", "qt-accessible-press", null, false, CHOICE, "Navigator-Modus"]);
+  assert.deepEqual([chosen.writes.length, chosen.writes[0].aid, chosen.writes[0].expectedName, chosen.writes[0].expectedPage],
+    [1, mode.aid, "Navigator-Modus", CHOICE]);
+  assert.deepEqual(chosen.workers, []);
+
+  const advanced = await run(advance, [choicePage(), snapshot(master.heading, [back, next])], { windowTitle: wizardTitle });
+  assert.equal(advanced.result.ok, true, JSON.stringify(advanced.result));
+  assert.deepEqual([advanced.result.verified, advanced.result.navigiert, advanced.result.ueberschriftNachher, advanced.result.clicked],
+    [true, true, master.heading, "Weiter"]);
+  assert.deepEqual([advanced.writes.length, advanced.writes[0].aid, advanced.writes[0].expectedName], [1, next.aid, "Weiter"]);
+  assert.deepEqual(advanced.workers, []);
+
+  // Outside the wizard's own page pair neither control has a Qt route: the worker decides before any press.
+  for (const input of [
+    { ...choose, expectedPageBefore: master.heading },
+    { ...choose, expectedPageAfter: master.heading },
+    { ...choose, aid: "btnNavigatormodusAndere" },
+    { ...advance, expectedPageAfter: vat.heading },
+    { ...advance, expectedPageBefore: master.heading, expectedPageAfter: vat.heading },
+  ]) {
+    const declined = await run(input, [choicePage(), choicePage()], { windowTitle: wizardTitle });
+    assert.deepEqual([declined.writes.length, declined.workers, declined.result.kind], [0, ["click"], "synthetic-worker"], JSON.stringify(input));
+  }
+  // Two visible "Weiter" buttons are the worker's to resolve.
+  const repeated = await run(advance, [snapshot(CHOICE, [mode, next, { ...next, aid: footer + "2" }])], { windowTitle: wizardTitle });
+  assert.deepEqual([repeated.writes.length, repeated.workers], [0, ["click"]]);
+  // A page that does not change after "Weiter" is a blocked navigation, never a success.
+  const stuck = await run({ ...advance, waitMs: 100 }, Array.from({ length: 12 }, choicePage), { windowTitle: wizardTitle });
+  assert.deepEqual([stuck.result.ok, stuck.result.kind, stuck.writes.length, stuck.workers], [false, "navigation-blocked", 1, []]);
+  // A mode choice that leaves its page is not what was asked for.
+  const left = await run(choose, [choicePage(), snapshot(master.heading, [back, next])], { windowTitle: wizardTitle });
+  assert.deepEqual([left.result.ok, left.result.kind, left.writes.length, left.workers], [false, "postcondition-failed", 1, []]);
+}
+
 process.stdout.write("Qt navigation buttons verified with exact routes, independent readbacks and terminal dispatch failures.\n");

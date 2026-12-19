@@ -19,6 +19,7 @@ import { tryQtNativeMenu } from "./qt-native-menus.js";
 import { tryQtNativeCsvExport } from "./qt-native-csv-export.js";
 import { tryQtNativeExportFolder } from "./qt-native-export-folder.js";
 import { tryQtNativePositionCreate } from "./qt-native-position-create.js";
+import { tryQtNativeCaseSaveDialog, tryQtNativeSaveNewDialog } from "./qt-native-save-dialog.js";
 import { tryQtNativeSaveAs } from "./qt-native-save-as.js";
 import { tryQtNativeGuideLink } from "./qt-native-guide-link.js";
 import { tryQtNativePageButton } from "./qt-native-navigation-buttons.js";
@@ -47,9 +48,13 @@ type WorkerCall = (operation: SseApiOperation, args: Record<string, unknown>, ti
   signal?: AbortSignal) => Promise<WorkerResult>;
 type ExportRoute = typeof tryQtNativeCsvExport;
 /** Worker operations whose configured arguments a Qt route may take first. */
+// The export folder and a new case's save dialog are told apart by their titles.
+const fileDialogSelect: ExportRoute = async (args, dependencies, budget, signal, profile) =>
+  await tryQtNativeExportFolder(args, dependencies, budget, signal, profile)
+    ?? tryQtNativeSaveNewDialog(args, dependencies, budget, signal, profile);
 const EXPORT_ROUTES: Partial<Record<SseApiOperation, ExportRoute>> = {
-  export_csv: tryQtNativeCsvExport, file_dialog_select: tryQtNativeExportFolder, save_as: tryQtNativeSaveAs,
-  position_create: tryQtNativePositionCreate,
+  export_csv: tryQtNativeCsvExport, file_dialog_select: fileDialogSelect, save_as: tryQtNativeSaveAs,
+  position_create: tryQtNativePositionCreate, menu_click: tryQtNativeCaseSaveDialog,
 };
 
 /** Only validated public arguments reach these routes. A result, including a refusal, is always terminal. */
@@ -190,5 +195,8 @@ export function createQtNativeRouting(
     return native ?? worker(operation, args, timeoutMs === undefined ? undefined
       : Math.max(1, Math.floor(timeoutMs - (performance.now() - start))), signal);
   }
-  return { enabled, direct, profiled, isProfiled, fillFields, viaWorker };
+  /** The worker for a composite's bound private steps, with the same Qt routes in front. */
+  const nested = (worker: WorkerCall): WorkerCall => (operation, args, timeoutMs, signal) =>
+    viaWorker(operation, args, timeoutMs, signal, worker);
+  return { enabled, direct, profiled, isProfiled, fillFields, viaWorker, nested };
 }

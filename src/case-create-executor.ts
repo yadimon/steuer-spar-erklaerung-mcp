@@ -287,14 +287,16 @@ export async function executeCaseCreate(
       await wait(START_PAGE_POLL_MS);
     }
 
-    // Der Startassistent exponiert seine Links im nativen Qt-Snapshot erst,
-    // nachdem ein UIA-Baumlauf sie materialisiert hat. Diesen einen
-    // Wizard-Read deshalb bewusst ueber den Worker binden; der folgende
-    // Klick verifiziert weiterhin die exakte Seite und RuntimeId.
-    const subpages = await step("subpages", { hwnd }, budgetMs, dependencies.worker);
-    const begin = asArray<Record<string, unknown>>(subpages.unterseiten).filter((entry) =>
-      String(entry.schalter ?? "") === wizard.beginLink && entry.typ === "Hyperlink" && entry.aktiviert === true);
-    if (begin.length !== 1) fail("wizard-page", `Der Startlink '${wizard.beginLink}' ist auf '${startHeading}' nicht eindeutig aktiv gebunden.`);
+    // Fehlt der Startlink in der nativen Lesung, materialisiert erst ein
+    // UIA-Baumlauf des Workers die Links der Anleitung. Der folgende Klick
+    // bindet weiterhin die exakte Seite und den einen Link.
+    const named = (read: WorkerResult) => asArray<Record<string, unknown>>(read.unterseiten)
+      .filter((entry) => String(entry.schalter ?? "") === wizard.beginLink);
+    let links = named(await step("subpages", { hwnd }));
+    if (!links.length) links = named(await step("subpages", { hwnd }, budgetMs, dependencies.worker));
+    if (links.length !== 1 || links[0]!.typ !== "Hyperlink" || links[0]!.aktiviert !== true) {
+      fail("wizard-page", `Der Startlink '${wizard.beginLink}' ist auf '${startHeading}' nicht eindeutig aktiv gebunden.`);
+    }
 
     // GuideViewer can recycle an accessibility RuntimeId between workers.
     // Bind the one semantic link afresh, including its type and exact page,
@@ -317,14 +319,15 @@ export async function executeCaseCreate(
     let saveDialogOpened = false;
     try {
       // Qt-Popups koennen beim Fokuswechsel zwischen Arbeitern verschwinden.
-      // Der private Worker-Aufruf verbraucht das Popup vor der Lease-Freigabe.
+      // Der private Aufruf verbraucht das Popup vor der Lease-Freigabe.
       const opened = await step("menu_click", { name: wizard.saveMenuEntry, hwnd,
         __caseCreateSaveDialog: { kind: "case-create", expectedPage: wizard.masterDataHeading,
           expectedDialogTitle: wizard.saveDialogTitle } }, 20_000, dependencies.worker);
       assertCaseCreateSaveDialog(opened, wizard.saveDialogTitle);
       saveDialogOpened = true;
       const dialogDeadline = Math.min(deadline, now() + 5_000);
-      for (;;) {
+      // Der Qt-Weg hat genau diesen einen Dialog bereits im Fensterinventar gebunden.
+      while (opened.backend !== "qt") {
         const dialogs = await step("dialog_list", { pid });
         const saveDialogs = asArray<Record<string, unknown>>(dialogs.dialogs).filter((dialog) =>
           String(dialog.kind ?? "") === "native-dialog" && String(dialog.title ?? "") === wizard.saveDialogTitle);

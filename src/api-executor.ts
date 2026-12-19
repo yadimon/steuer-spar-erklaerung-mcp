@@ -321,7 +321,7 @@ export function createApiExecutor(
       if (operation === "case_create") {
         return redactPaths(await executeCaseCreate(args, timeoutMs, signal, {
           execute: executeOperation,
-          worker,
+          worker: qt.nested(worker),
           resolveTarget: (raw) => {
             const configured = configuredArgs("case_create", raw, config);
             return { path: String(configured.args.targetPath ?? ""), ref: configured.resourceRefs.targetRef ?? "" };

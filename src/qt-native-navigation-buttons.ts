@@ -1,5 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises";
 import type { WorkerResult } from "./api-contract.js";
+import { CASE_CREATE_WIZARDS } from "./case-create-state.js";
 import type { ProductProfile } from "./product-profiles.js";
 import { destructiveAction } from "./qt-native-action-policy.js";
 import { QtNativeAcknowledgmentError, QtNativeTransportError } from "./qt-native-client.js";
@@ -20,22 +21,30 @@ const links = [
 /** SSE's "Zurück" returns to the previously shown page of the session, so only both bound headings authorize it. */
 const BACK = "Zurück";
 
-/** Navigation only. A free button, a text selector or a partial route cannot authorize a press. */
+/**
+ * Navigation only. A free button, a text selector or a partial route cannot authorize a press.
+ * The case wizard adds its two own controls: the mode choice, which stays on its page and is
+ * proven by the following step, and "Weiter" from that page to the master data.
+ */
 function route(args: Args, profile: ProductProfile) {
   const { expectedPageBefore: from, expectedPageAfter: to } = args;
-  if (profile.id !== "2025" || typeof from !== "string" || typeof to !== "string"
-    || !from || !to || from === to || args.rid || args.contains || args.acknowledgeDestructive
-    || (args.pattern && args.pattern !== "invoke") || (args.type && args.type !== "Button")
-    || transmissionName(from) || transmissionName(to)) return;
-  if (args.name === BACK && args.aid === undefined) return { aid: null, from, to, destination: null };
+  if (profile.id !== "2025" || typeof from !== "string" || !from || args.rid || args.contains || args.acknowledgeDestructive
+    || (args.pattern && args.pattern !== "invoke") || (args.type && args.type !== "Button") || transmissionName(from)) return;
+  const wizard = Object.values(CASE_CREATE_WIZARDS).find(item => item.modeChoiceHeading === from);
+  if (wizard && to === undefined && args.name === undefined && args.aid === wizard.modeChoiceAid)
+    return { aid: "." + wizard.modeChoiceAid, name: null, from, to: from, destination: null, wizard: true };
+  if (typeof to !== "string" || !to || from === to || transmissionName(to)) return;
+  if (args.aid === undefined && args.name === BACK) return { aid: null, name: BACK, from, to, destination: null, wizard: false };
+  if (args.aid === undefined && wizard && args.name === wizard.nextButton && to === wizard.masterDataHeading)
+    return { aid: null, name: wizard.nextButton, from, to, destination: null, wizard: true };
   if (typeof args.aid !== "string" || args.name) return;
   const aid = args.aid.startsWith(".") ? args.aid : "." + args.aid;
   const pages = profile.pageObjectsCatalog.pages;
   const link = links.find(item => item.aid === aid);
   if (link && pages[company]?.heading === from && pages[link.page]?.heading === to)
-    return { aid, from, to, destination: link.page };
+    return { aid, name: null, from, to, destination: link.page, wizard: false };
   if (classifyUstvaPageHeading(from) === "overview" && Object.values(USTVA_SECTIONS).some(s => s.aid === aid && s.targetPage === to))
-    return { aid, from, to, destination: null };
+    return { aid, name: null, from, to, destination: null, wizard: false };
   return undefined;
 }
 
@@ -80,14 +89,15 @@ export async function tryQtNativePageButton(
     const identity = await verifyQtCaseBinding(client, args, read.budget(), signal, profile);
     read.nativeDurationMs += identity.nativeDurationMs;
     const { title } = identity;
-    if (link.aid && (link.destination ? !/\.GewErfass2026$/iu.test(title) : !/\.(?:Gew2025|GewErfass2026)$/iu.test(title))) return;
+    // A case that is still in its wizard has no file in the title.
+    if (link.aid && !link.wizard && (link.destination ? !/\.GewErfass2026$/iu.test(title) : !/\.(?:Gew2025|GewErfass2026)$/iu.test(title))) return;
     const before = await observe(read, title);
     const pages = profile.pageObjectsCatalog.pages;
     requireProof(before.heading === link.from && (!link.destination || qtNativeKnownHeading(before.nodes, profile, pages[company]!) === link.from),
       "precondition-failed", "Die erwartete Ausgangsseite ist nicht aktiv.");
     const { aid } = link;
-    const matches = before.nodes.filter(n => aid ? n.aid.endsWith(aid) : n.type === "Button" && n.name === BACK && n.on && n.w > 0 && n.h > 0);
-    // The worker may still resolve a hidden or repeated "Zurück". Nothing has been dispatched here.
+    const matches = before.nodes.filter(n => aid ? n.aid.endsWith(aid) : n.type === "Button" && n.name === link.name && n.on && n.w > 0 && n.h > 0);
+    // The worker may still resolve a hidden or repeated footer button. Nothing has been dispatched here.
     if (!aid && matches.length !== 1) return;
     const button = matches[0];
     requireProof(button && matches.length === 1, matches.length ? "ambiguous" : "not-found", "Navigationsziel nicht eindeutig.");
@@ -115,8 +125,10 @@ export async function tryQtNativePageButton(
     "interference", "Eingabe, Fenster oder Speicherzustand hat sich bei der Navigation geändert.");
     requireProof(after.heading === link.to && (!link.destination || qtNativeKnownHeading(after.nodes, profile, pages[link.destination]!) === link.to),
       after.heading === link.from ? "navigation-blocked" : "postcondition-failed", "Zielseite nicht bestätigt. Zustand vor weiterer Navigation lesen.");
-    return { ok: true, backend: "qt", verified: true, clicked: button.name, node: button, pattern: "invoke", kandidaten: 1,
-      ueberschriftVorher: before.heading, ueberschriftNachher: after.heading, navigiert: true, method: "qt-accessible-press", dialoge: [],
+    // A press that stays on its page has no state of its own to read back.
+    const moved = link.to !== link.from;
+    return { ok: true, backend: "qt", verified: moved ? true : null, clicked: button.name, node: button, pattern: "invoke", kandidaten: 1,
+      ueberschriftVorher: before.heading, ueberschriftNachher: after.heading, navigiert: moved, method: "qt-accessible-press", dialoge: [],
       ungespeichertVorher: before.dirty, ungespeichertNachher: after.dirty, nativeDurationMs: read.nativeDurationMs,
       inputDispatched: false, physicalInputUsed: false, mutationStarted: true, outcomeUnknown: false };
   } catch (error) {

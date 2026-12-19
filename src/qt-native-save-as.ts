@@ -1,4 +1,4 @@
-import { existsSync, statSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { win32 } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import type { WorkerResult } from "./api-contract.js";
@@ -7,24 +7,17 @@ import type { ProductProfile } from "./product-profiles.js";
 import { QtNativeAcknowledgmentError, QtNativeTransportError } from "./qt-native-client.js";
 import type { QtNativeExecutorDependencies } from "./qt-native-executor.js";
 import { PageRead } from "./qt-native-extra-common.js";
-import { MenuSession, requireMenu } from "./qt-native-menu-session.js";
+import { MenuSession } from "./qt-native-menu-session.js";
 import {
   findContainerNode, isSystemOverlay, readProcessWindowInventory, splitWindowScope, TIPS_TITLE, type QtProcessWindow,
 } from "./qt-native-projections.js";
+import { DIALOG_WAIT_MS, ENTERABLE, isFolder, isSaveAsDialog, openSaveAsDialog, SAVE_AS_LABEL } from "./qt-native-save-dialog.js";
 import { verifyQtCaseBinding } from "./qt-native-ustva-case.js";
 
-export const SAVE_AS_LABEL = "Speichern unter... Strg+Alt+S";
-const ARGUMENTS = new Set(["expectedSourcePath", "expectedSourceHash", "targetPath", "hwnd", "waitMs"]);
-// The bridge's own bound for a path it may enter: absolute, drive-rooted, without wildcards or controls.
-const ENTERABLE = /^[A-Za-z]:\\[^"*?<>|%\u0000-\u001f]{1,1020}$/u;
-const DIALOG_WAIT_MS = 5000;
-/** "<kind of case> speichern": the native dialog the product opens for Save As. */
-export const isSaveAsDialog = (window: QtProcessWindow) => window.class === "#32770" && /^.{1,54} speichern$/u.test(window.title);
+export { isSaveAsDialog, SAVE_AS_LABEL };
 
-const folder = (path: string) => {
-  try { return statSync(path).isDirectory(); }
-  catch { return false; }
-};
+const ARGUMENTS = new Set(["expectedSourcePath", "expectedSourceHash", "targetPath", "hwnd", "waitMs"]);
+const folder = isFolder;
 const missingTransfer = (file: CaseFileInfo) => ["", "-", "0"].includes(String(file.header.ElsterTransferTime ?? "\0").trim());
 
 // The worker's proof that the saved copy is the same case: the writer version may differ, the identity may not.
@@ -61,7 +54,8 @@ export async function tryQtNativeSaveAs(
   const started = performance.now();
   let read: PageRead | undefined, session: MenuSession | undefined;
   // What the program shows after each step; "cancelled" means its dialog was provably dismissed again.
-  let stage: "idle" | "triggered" | "dialog" | "saved" | "cancelled" = "idle";
+  type Stage = "idle" | "triggered" | "dialog" | "saved" | "cancelled";
+  let stage: Stage = "idle";
   let nativeDurationMs = 0;
   const total = () => nativeDurationMs + (read?.nativeDurationMs ?? 0);
   try {
@@ -104,34 +98,7 @@ export async function tryQtNativeSaveAs(
     const dirty = findContainerNode(splitWindowScope((await page.snapshot()).nodes).own, ".MainToolBar.tb_sichern", "Button")?.on;
     // Decline while nothing is open: menu, dialog, save and the read-back share one budget.
     if (typeof dirty !== "boolean" || page.budget() <= DIALOG_WAIT_MS + Number(waitMs) + 2500) return undefined;
-    const menu = menus[0]!;
-    const { after, entries } = await session.entries(menu, false);
-    session.cleanupRequired = true;
-    const matches = entries.filter(entry => entry.name === SAVE_AS_LABEL);
-    if (matches.length !== 1 || !matches[0]!.on || !matches[0]!.commandId) {
-      const closed = await session.close(menu, after);
-      session.cleanupRequired = closed.popupCount !== 0;
-      requireMenu(matches.length, "not-found", `Menueeintrag '${SAVE_AS_LABEL}' nicht gefunden.`);
-      requireMenu(matches.length === 1, "ambiguous", "Der Eintrag Speichern unter ist nicht eindeutig. Nichts ausgelöst.");
-      requireMenu(false, "precondition-failed", "Der Eintrag Speichern unter ist nicht eindeutig identifiziert und aktiv.");
-    }
-    stage = "triggered";
-    await session.trigger(menu, after, matches[0]!, dirty);
-    // The posted command runs the native dialog's own modal loop; only the window inventory can be read meanwhile.
-    const opened = performance.now() + DIALOG_WAIT_MS;
-    let dialog: QtProcessWindow | undefined, popupClosed = false;
-    for (;;) {
-      const windows = await inventory();
-      const listed = [...windows.windows, ...windows.untitledWindows];
-      popupClosed = listed.length === windows.visibleWindowCount && listed.every(entry => !/Popup|Shadow/iu.test(entry.class));
-      const dialogs = windows.windows.filter(isSaveAsDialog);
-      requireMenu(dialogs.length <= 1, "ambiguous", "Mehrere Speichern-unter-Dialoge gefunden; nichts bedient.");
-      if (popupClosed && dialogs[0]?.pid === binding.pid && !dialogs[0].minimized) { dialog = dialogs[0]; break; }
-      if (performance.now() >= opened) break;
-      await delay(Math.min(40, Math.max(1, opened - performance.now())), undefined, { signal });
-    }
-    session.cleanupRequired = !popupClosed;
-    if (!dialog) throw new QtNativeTransportError("Nach dem Menüweg wurde kein Speichern-unter-Dialog bestätigt.", "dialog-not-found", true);
+    const dialog = await openSaveAsDialog(session, menus[0]!, dirty, binding.pid, inventory, signal, () => { stage = "triggered"; });
     stage = "dialog";
     const address = { expectedTitle: dialog.title, expectedOwnerTitle: main.title, expectedOwnerHwnd: main.hwnd, saveAs: true };
     const reply = await client.requestAcknowledged("file_dialog_open", { ...address, path: targetPath }, page.budget(), signal);
@@ -198,11 +165,13 @@ export async function tryQtNativeSaveAs(
   } catch (error) {
     // The open popup is already a dispatched change; after the trigger only a proven state is known.
     const known = error instanceof QtNativeTransportError;
-    const attempted = stage !== "idle" || read?.actionStarted === true
+    // The opener sets "triggered" from its callback, which the compiler's flow analysis does not follow.
+    const reached = stage as Stage;
+    const attempted = reached !== "idle" || read?.actionStarted === true
       || (error instanceof QtNativeAcknowledgmentError && error.mutationResult.mutationAttempted === true);
-    const dialogOpen = stage === "dialog";
-    const unknown = stage === "triggered" || stage === "saved" || session?.cleanupRequired === true
-      || (stage !== "cancelled" && ((known && error.outcomeUnknown) || (!known && attempted)));
+    const dialogOpen = reached === "dialog";
+    const unknown = reached === "triggered" || reached === "saved" || session?.cleanupRequired === true
+      || (reached !== "cancelled" && ((known && error.outcomeUnknown) || (!known && attempted)));
     return { ok: false, backend: "qt", physicalInputUsed: false, nativeDurationMs: total(),
       kind: signal?.aborted ? "aborted" : known ? error.kind : "native-contract",
       error: known ? error.message : "Speichern unter konnte nativ nicht bestätigt werden.",

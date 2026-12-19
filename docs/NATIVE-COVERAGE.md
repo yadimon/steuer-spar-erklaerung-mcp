@@ -1,27 +1,27 @@
 # Native-Abdeckung je API-Operation
 
-Von den **103 API-Operationen** können **57** im normalen Betrieb mindestens
+Von den **103 API-Operationen** können **58** im normalen Betrieb mindestens
 eine Variante über die Qt-DLL ausführen. Neun weitere Qt-Pfade sind internen
 Belegtests vorbehalten. Für **10 weitere** Operationen gibt es einen externen
-Windows-Helfer. Das ergibt 76 verschiedene Operationen mit einem nativen Pfad,
-davon 67 im normalen Betrieb. Teilabdeckung zählt mit. Wie oft Aufrufe ohne
+Windows-Helfer. Das ergibt 77 verschiedene Operationen mit einem nativen Pfad,
+davon 68 im normalen Betrieb. Teilabdeckung zählt mit. Wie oft Aufrufe ohne
 Worker auskommen, lässt sich daraus nicht ableiten.
 
 | Kennzahl | Anzahl |
 | --- | ---: |
 | API-Operationen | 103 |
-| Mit optionalem Qt-DLL-Pfad, einschließlich 9 interner Testpfade | 66 |
+| Mit optionalem Qt-DLL-Pfad, einschließlich 9 interner Testpfade | 67 |
 | Davon im [Qt-Executor](../src/qt-native-executor.ts) registriert | 33 |
-| Davon weitere [profilierte Operationen und Kompositionen](../src/qt-native-routing.ts) | 33 |
-| Ohne Qt-DLL-Pfad | 37 |
+| Davon weitere [profilierte Operationen und Kompositionen](../src/qt-native-routing.ts) | 34 |
+| Ohne Qt-DLL-Pfad | 36 |
 | Davon mit eigenem Win32-Pfad, teilweise mit COM-UIA | 10 |
-| Davon ohne eigenen nativen Pfad | 27 |
+| Davon ohne eigenen nativen Pfad | 26 |
 | Funktional live belegt, unabhängig vom Backend | 97 |
 | Live nur auf dem Fehlerpfad belegt | 6 |
 | Live ungetestet | 0 |
 
 Jede Operation im [API-Katalog](../src/api-contract.ts) zählt einmal.
-Von den 33 Pfaden außerhalb des Qt-Executors sind vier UStVA-Kompositionen,
+Von den 34 Pfaden außerhalb des Qt-Executors sind vier UStVA-Kompositionen,
 eine Beleg-Komposition und vier profilierte Zeilenschreiboperationen. Die Backend-Auswahl trifft
 der [API-Executor](../src/api-executor.ts). `dialog_list` zählt bei Qt, obwohl
 für eine leere Dialogliste auch Win32 ausreicht. `health` und `window_restore`
@@ -82,7 +82,7 @@ und Transportquittungen sind gemeinsame Infrastruktur.
 | `archive_cases` | Dateien und API | Nicht umgestellt | funktional belegt |
 | `backup_cases` | Dateien und API | Nicht umgestellt | funktional belegt |
 | `capabilities` | Dateien und API | Nicht umgestellt | funktional belegt |
-| `case_create` | Programm und Fenster | Nicht umgestellt | funktional belegt |
+| `case_create` | Programm und Fenster | **Qt optional** (Assistentenschritte, Speicherdialog und neue Datei ohne Mausklick) | funktional belegt |
 | `case_hash` | Dateien und API | Nicht umgestellt | funktional belegt |
 | `center_cases` | Programm und Fenster | Nicht umgestellt | funktional belegt |
 | `center_refresh` | Programm und Fenster | Nicht umgestellt | funktional belegt |
@@ -93,7 +93,7 @@ und Transportquittungen sind gemeinsame Infrastruktur.
 | `checker_reset` | Prüfen und Steuerwissen | **Qt optional** (vollständige Liste, bis zu 40 offene Karten) | funktional belegt |
 | `checker_results` | Prüfen und Steuerwissen | **Qt optional** | funktional belegt |
 | `checker_run` | Prüfen und Steuerwissen | **Qt optional** (Teilabdeckung, nur `Gew` und `GewErfass`) | funktional belegt |
-| `click` | Felder und Bedienung | **Qt optional** (gebundene Navigationsschaltflächen, Links der Anleitung zwischen zwei Seiten) | funktional belegt |
+| `click` | Felder und Bedienung | **Qt optional** (gebundene Navigationsschaltflächen, Links der Anleitung zwischen zwei Seiten, Schaltflächen des Fallassistenten) | funktional belegt |
 | `click_point` | Felder und Bedienung | Nicht umgestellt | funktional belegt |
 | `close` | Programm und Fenster | **Win32/UIA optional** (sichtbare Instanz) | funktional belegt |
 | `collect` | Seite und Navigation | **Qt optional** (gebundene Segmente mit UIA-Kanarienabfrage) | funktional belegt |
@@ -106,7 +106,7 @@ und Transportquittungen sind gemeinsame Infrastruktur.
 | `dialog_list` | Felder und Bedienung | **Qt optional** (profilierte Warnung, CSV-Exportdialog mit Erfolgsmeldung) oder **Win32 optional** (dialogfrei) | funktional belegt |
 | `dismiss` | Felder und Bedienung | **Qt optional** (kein oder ein profiliertes Nebenfenster) | funktional belegt |
 | `export_csv` | Dateien und API | **Qt optional** (gebundener Menüeintrag, Dialog mit Worker-Fingerprint) | funktional belegt |
-| `file_dialog_select` | Felder und Bedienung | **Qt optional** (nur Ordnerdialog des CSV-Exports) | funktional belegt |
+| `file_dialog_select` | Felder und Bedienung | **Qt optional** (Ordnerdialog des CSV-Exports, Speicherdialog eines neuen Falls) | funktional belegt |
 | `fill_fields` | Felder und Bedienung | **Qt optional** (vollständig profilierter Plan auf einer Seite) | funktional belegt |
 | `find` | Seite und Navigation | **Qt optional** | funktional belegt |
 | `get_value` | Felder und Bedienung | **Qt optional** (außer explizitem UIA-Zugriff) | funktional belegt |

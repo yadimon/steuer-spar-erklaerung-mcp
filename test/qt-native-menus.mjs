@@ -9,6 +9,7 @@ import "./qt-native-csv-export-link.mjs";
 import "./qt-native-csv-export-list.mjs";
 import "./qt-native-export-folder.mjs";
 import "./qt-native-save-as.mjs";
+import "./qt-native-save-dialog.mjs";
 
 const profile = loadProductProfile("2025");
 const title = "SteuerSparErklärung 2025";

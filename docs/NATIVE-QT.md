@@ -1004,6 +1004,27 @@ unveränderten Zustand. Eine Rückfrage nach dem Speichern beantwortet sie
 nicht. Das Ergebnis nennt dann die offenen Dialoge und einen unbekannten
 Ausgang.
 
+`case_create` führt die Schritte des Fallassistenten ohne Mausklick aus,
+sobald die Startseite gelesen ist. Den Startlink löst die Anleitung selbst
+aus. Die Auswahl des Navigator-Modus und „Weiter“ sind Schaltflächendrücke
+auf der Seite „Beginn der Datenbearbeitung“. Die Auswahl bleibt auf ihrer
+Seite und hat keinen eigenen lesbaren Zustand. Erst „Weiter“ mit der
+erwarteten Zielseite belegt sie. Den Speicherdialog eines Falls ohne Datei
+öffnet der [Qt-Speicherdialog](../src/qt-native-save-dialog.ts) über
+denselben gebundenen Menüeintrag wie `save_as`. Vorher müssen die Seite der
+Stammdaten, das eine Fallfenster und das geschlossene Menü „Datei“ gelesen
+sein. `file_dialog_select` trägt danach den neuen Pfad ein und löst
+„Speichern“ aus. Dafür muss der Dialog dem gebundenen Hauptfenster gehören
+und einen Titel der Form „… speichern“ tragen. Das Ziel ist eine neue
+Falldatei des Profils in einem bestehenden Ordner, und daneben ist
+höchstens Steuer-Spar-Tipps offen. Wie beim Worker muss der Dialog
+innerhalb von `waitMs` verschwinden und die neue Datei sich zweimal gleich
+lesen. Bleibt ein weiterer Dialog offen, meldet das Ergebnis einen
+unbekannten Ausgang und bestätigt nichts. Zeigt die native Lesung den
+Startlink nicht, liest der Worker die Seite einmal. Die Prüfung auf
+Startdialoge vor dem ersten Fallfenster bleibt beim Worker, und der
+Assistent braucht weiterhin den sichtbaren Desktop.
+
 Die [Menübrücke](../native/qt/bridge-menu.h) prüft Qt-Menü, Popup-Fenster
 und gegebenenfalls Schatten zusammen. Sie sendet keine Tasten und holt SSE
 nicht in den Vordergrund. Auf dem interaktiven Desktop muss das Hauptfenster
