@@ -545,7 +545,7 @@ scheitert mit `native-incomplete`; `find` meldet wie bisher `incomplete` und
 gesperrt. Ist nach einem Seitenwechsel bereits die erwartete Überschrift,
 aber noch nicht der vollständige Inhalt sichtbar, liest `positions` dieselbe
 Übersicht in kurzen Abständen bis zu zwanzigmal innerhalb der ursprünglichen
-Frist, zusammen etwa eine halbe Sekunde. Der Inhalt der Übersicht erschien in
+Frist; die Pausen dazwischen ergeben zusammen etwa eine halbe Sekunde. Der Inhalt der Übersicht erschien in
 der Praxis später, als zwei kurze Pausen abdecken. Es führt dabei
 keine weitere Navigation aus. Für eine weitere Lesung muss ausreichend Zeit
 für die Brückenwarteschlange bleiben; ein Abbruch bleibt als solcher erkennbar.

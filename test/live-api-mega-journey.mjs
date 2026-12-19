@@ -643,13 +643,18 @@ try {
       assert.equal(result.instances[0].hwnd, currentHwnd);
     });
     await read("windows", {}, (result) => assert((result.windows ?? []).some((entry) => entry.hwnd === currentHwnd)));
+    // The tree must really move: down away from its first node and back to exactly that node.
+    const treeStart = await read("tree_top", { hwnd: currentHwnd }, (result) => {
+      assert.deepEqual([result.gerollt, result.physicalInputUsed, result.backend], ["oben", false, "qt"]);
+      assert(result.ersterKnoten, "Der Themenbaum nennt seinen ersten Knoten.");
+    }, "tree_top:start");
     await read("tree_scroll", { direction: "down", steps: 3, hwnd: currentHwnd }, (result) => {
-      assert.deepEqual([result.gerollt, result.physicalInputUsed, result.backend], ["down", false, "qt"]);
-      assert(result.sichtbareKnoten.length > 0, "Der Themenbaum zeigt Knoten.");
+      assert.deepEqual([result.gerollt, result.bewegt, result.physicalInputUsed], ["down", true, false]);
+      assert.notEqual(result.ersterKnoten, treeStart.ersterKnoten, "Nach dem Rollen steht ein anderer Knoten oben.");
     });
     await read("tree_top", { hwnd: currentHwnd }, (result) => {
-      assert.deepEqual([result.gerollt, result.physicalInputUsed, result.ersterKnoten], ["oben", false, result.sichtbareKnoten[0]]);
-    });
+      assert.deepEqual([result.gerollt, result.bewegt, result.ersterKnoten], ["oben", true, treeStart.ersterKnoten]);
+    }, "tree_top:back");
     // A generic sample start page cannot establish a complete position inventory;
     // the created case below reads the positions on their own overview.
     await read("subpages", { hwnd: currentHwnd }, (result) => assert(Array.isArray(result.seiten ?? result.subpages ?? [])));
