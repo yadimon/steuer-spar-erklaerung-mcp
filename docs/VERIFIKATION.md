@@ -837,6 +837,38 @@ dem Qt-Backend gibt: Sie liest Gliederung, Seiten, Prüfhinweise und
 Rückgängig-Liste aus dem Modell, öffnet eine Seite über ihren Pfad und
 hinterlässt dort eine Notiz. Die Notiz wird mit dem Fall gespeichert, nach dem
 Wiederöffnen aus dem Modell zurückgelesen und wieder entfernt.
+
+Die Reise ruft jede Operation der API auf, deren Voraussetzung sie selbst
+herstellen kann, und liest jede Änderung auf einem zweiten Weg zurück. Neben
+dem Musterfall gehören dazu:
+
+- der Steuerprüfer mit Start, einer aufgeklappten Meldung, Zurücksetzen und
+  Schließen sowie die Seitenprüfung `check`,
+- mehrere Tabellenzeilen in einem Aufruf, ein gespeichertes Szenario und das
+  Speichern des offenen Falls unter einem zweiten Namen,
+- ein neu angelegter Fall: ein Stammdatenfeld, eine Auswahlliste, ein
+  Kontrollkästchen, eine eigene Einnahmenposition und das Suchfeld,
+- derselbe Musterfall auf dem versteckten Desktop, gestartet, gelesen und
+  beendet,
+- das Archivieren der beiden Dateien, die der Lauf selbst erzeugt hat.
+
+Die Auswahl in der Liste liest die Reise aus dem Fallmodell zurück und nicht
+von der Seite. Der folgende Schritt verlässt die Seite; fehlt dem Fall der
+gewählte Wert, meldet das Programm dort eine Warnung, und der Lauf schlägt
+fehl. Ein abgebrochener Lauf beendet zuerst einen Fall, der noch auf dem
+versteckten Desktop läuft.
+
+Außerhalb der Reise bleiben nur Operationen, deren Voraussetzung sie nicht
+herstellen kann. Der Bericht nennt jede mit ihrem Grund:
+
+| Operationen | Grund |
+| --- | --- |
+| `center_cases`, `center_refresh`, `vast_*`, `tax_knowledge_search` | brauchen ein weiteres Programm, ein Konto, ein Zertifikat oder einen Dienst |
+| `click_point` | ein Klick auf freie Koordinaten ist echte Zeigereingabe; die Reise erreicht jedes Bedienelement über typisierte Operationen |
+| `window_restore` | setzt ein minimiertes Hauptfenster voraus, und keine Operation der API minimiert eines |
+
+`api-mega-contract.mjs` hält diese Liste fest: Eine weitere Operation ohne
+Aufruf in der Reise lässt den Vertrag fehlschlagen.
 Native Messungen ändern das Worker-Coverage-Ledger nicht.
 Ein früherer Lauf zählt als Vergleichskandidat, wenn er erfolgreich war und
 Commit, Laufzeitartefakte, Ausführungsmodus und gegebenenfalls der native

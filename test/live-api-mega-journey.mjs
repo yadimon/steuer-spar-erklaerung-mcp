@@ -650,8 +650,8 @@ try {
     await read("tree_top", { hwnd: currentHwnd }, (result) => {
       assert.deepEqual([result.gerollt, result.physicalInputUsed, result.ersterKnoten], ["oben", false, result.sichtbareKnoten[0]]);
     });
-    // The generated income-position journey owns the supported overview fixture.
-    // A generic sample start page cannot establish a complete position inventory.
+    // A generic sample start page cannot establish a complete position inventory;
+    // the created case below reads the positions on their own overview.
     await read("subpages", { hwnd: currentHwnd }, (result) => assert(Array.isArray(result.seiten ?? result.subpages ?? [])));
     await read("warning_popup_read", { hwnd: currentHwnd, ocr: false }, (result) => assert.equal(result.active, false));
     const snap = await read("snapshot", { hwnd: currentHwnd, namedOnly: true, maxNodes: 800 }, (result) => {
