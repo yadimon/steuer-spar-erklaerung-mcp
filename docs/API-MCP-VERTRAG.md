@@ -464,6 +464,14 @@ in der Reihenfolge des Navigationsbaums:
 | `person` | Bei personenbezogenen Seiten `A` oder `B`. |
 | `gesperrt` | `true` für Übermittlungsbereiche. Sie bleiben für `case_read` und die Navigation gesperrt. |
 
+`summary` nennt die Zähler, aus denen das Programm seine eigene
+Fortschrittsanzeige speist: `sections` und `visitedSections` (Abschnitte des
+Falls und davon besuchte), `errors`, `warnings` und `infos` (Hinweise des
+Prüfers nach Art, passend zu [`case_checker`](#prüfhinweise-und-rückgängig-liste-lesen)),
+`notes` (Notizen), `markedUnready` (als unfertig Markiertes) und
+`withOldData` (Stellen mit Altdaten), jeweils in der Zählweise des Programms.
+Die Zähler gelten für den ganzen Fall, unabhängig von den Filtern.
+
 `current` nennt den Pfad der offenen Seite, `total` die Zahl aller Seiten.
 `under` begrenzt die Antwort auf eine Seite und alles, was im Baum darunter
 hängt, `withData:

@@ -738,6 +738,11 @@ offen nennt und die Überschrift im Fenster der Überschrift der Seite im
 Modell entspricht: der eigenen Überschrift des Seiteninhalts, sonst dem Namen
 im Navigationsbaum.
 
+Die Zähler in `summary` liefert die Sitzung des Programms selbst; es ist
+derselbe Aufruf, aus dem die Oberfläche ihre Fortschrittsanzeige speist. Die
+Brücke fragt sie nur für `case_outline` ab, weil das Programm dabei seine
+Prüfhinweise neu zählt.
+
 Der Filter `text` von `case_outline` fragt die Suchfunktion des Modells
 Seite für Seite in der Reihenfolge der Gliederung. Der Suchtext wird vorher
 in den Zeichensatz des Programms übertragen; lässt sich ein Zeichen dort

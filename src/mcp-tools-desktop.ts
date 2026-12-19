@@ -119,6 +119,8 @@ export function registerDesktopTools(registry: McpRegistry): void {
       "Pfad (fuer sse_case_read und als casePath fuer sse_goto), Titel, navigationPath, Art (page, list, entry, summary), " +
       "Inhaltstyp und ob sie Daten enthaelt. " +
       "Es wird nichts angeklickt oder aufgeklappt; die sichtbare Seite bleibt stehen. current nennt die gerade offene Seite. " +
+      "summary nennt die Zaehler der Fortschrittsanzeige des Programms: Abschnitte und davon besuchte, Fehler, Warnungen und " +
+      "Hinweise des Pruefers, Notizen, als unfertig Markiertes und Stellen mit Altdaten. " +
       "Mit text sucht das Programm selbst im ganzen Fall und liefert nur die Seiten, auf denen der Text als Beschriftung oder " +
       "eingetragener Wert steht, etwa ein Name oder ein Betrag in der Schreibweise des Programms (1.234,56). " +
       "gesperrt=true kennzeichnet Uebermittlungsbereiche, die gesperrt bleiben. Erfordert das Qt-Backend.",

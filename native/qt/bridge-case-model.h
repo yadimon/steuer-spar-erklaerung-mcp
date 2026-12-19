@@ -4,11 +4,13 @@
 
 // The case as the vendor model describes it: the whole navigation outline and
 // the content of named pages, read without opening any of them, the pages
-// that contain a text according to the program's own search, the one
+// that contain a text according to the program's own search, the counters
+// behind the program's progress display, the one
 // page change the program's own interface performs, and what the session's
 // checker and undo stack currently hold. The loader pins Dm; every read is an
-// exported accessor that computes nothing. Never keep a node or expose a
-// pointer. A page that the program does not offer is not found.
+// exported accessor. Only the counters make the program compute: it counts
+// its checker messages again, as for its own display. Never keep a node or
+// expose a pointer. A page that the program does not offer is not found.
 namespace casemodel {
 using ByValue = void *(*)(const void *, void *);
 using Find = const void *(*)(const void *, const void *, const std::string *);
@@ -147,6 +149,36 @@ class CaseModel {
         return value;
     }
 
+    // A vendor object that describes itself as the vendor's variant type, written out as JSON.
+    Json variant(casemodel::ByValue describe, const void *object, const char *fault) const {
+        const auto written = method<casemodel::ByValueAs>("?asJson@DataType@@QEBA?AV?$basic_json@"
+            "Vmap@std@@Vvector@2@V?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@2@_N_J_KNVallocator@2@Uadl_serializer@json_abi_v3_11_2@nlohmann@@"
+            "V?$vector@EV?$allocator@E@std@@@2@X@json_abi_v3_11_2@nlohmann@@W4JsonFormat@1@@Z");
+        const auto release = method<casemodel::Release>("??1DataType@@QEAA@XZ");
+        casemodel::Target value;
+        if (!casemodel::guarded(describe, object, value.raw)) throw casemodel::Fault(fault);
+        value.release = release;
+        alignas(Json) unsigned char raw[sizeof(Json)] = {};
+        if (!casemodel::guarded(written, value.raw, raw, 0)) throw casemodel::Fault(fault);
+        return adopt(raw);
+    }
+
+    // The counters the program's own progress display reads: sections and
+    // visited sections, checker messages by kind, notes and marks. They are
+    // plain numbers in a small value without a destructor.
+    Json summary(const void *navigation) const {
+        const auto contextOf = method<Getter>("?getSchemaContext@DMNavigationModel@DMNavigation@@QEBAAEAVDMSchemaContext@@XZ");
+        const auto sessionOf = method<Getter>("?getSession@DMSchemaContext@@QEBAAEAVDMSession@@XZ");
+        const auto aggregate = method<casemodel::ByValue>("?getAggregatedSessionData@DMSession@@QEAA?AUAggregatedSessionData@1@XZ");
+        const auto described = method<casemodel::ByValue>("?asStruct@AggregatedSessionData@DMSession@@QEBA?AVDataType@@XZ");
+        const void *context = contextOf(navigation);
+        const void *session = context ? sessionOf(context) : nullptr;
+        if (!session) throw std::runtime_error("The session is missing");
+        alignas(16) unsigned char counters[64] = {};
+        if (!casemodel::guarded(aggregate, session, counters)) throw casemodel::Fault("The vendor model faulted while counting the case");
+        return variant(described, counters, "The vendor model faulted while describing the case counters");
+    }
+
     // The program's own text search, asked page by page in the order of the
     // outline: it looks at captions and at values, and changes nothing.
     Json matches(const void *navigation, const void *top, const Json &tree, const std::string &text) const {
@@ -202,21 +234,12 @@ public:
         if (request.at("changes").get<bool>()) {
             const auto stackOf = method<Getter>("?getUndoStack@DMSchemaContext@@QEAAAEAVDMUndoStack@@XZ");
             const auto described = method<casemodel::ByValue>("?asStruct@DMUndoStack@@QEBA?AVDataType@@XZ");
-            const auto written = method<casemodel::ByValueAs>("?asJson@DataType@@QEBA?AV?$basic_json@"
-                "Vmap@std@@Vvector@2@V?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@2@_N_J_KNVallocator@2@Uadl_serializer@json_abi_v3_11_2@nlohmann@@"
-                "V?$vector@EV?$allocator@E@std@@@2@X@json_abi_v3_11_2@nlohmann@@W4JsonFormat@1@@Z");
-            const auto release = method<casemodel::Release>("??1DataType@@QEAA@XZ");
             const auto canUndo = method<casemodel::Flag>("?canUndo@DMUndoStack@@QEBA_NXZ");
             const auto canRedo = method<casemodel::Flag>("?canRedo@DMUndoStack@@QEBA_NXZ");
             const void *stack = stackOf(context);
             if (!stack) throw std::runtime_error("The undo stack is missing");
-            casemodel::Target list;
-            if (!casemodel::guarded(described, stack, list.raw)) throw casemodel::Fault("The vendor model faulted while describing the undo stack");
-            list.release = release;
-            alignas(Json) unsigned char raw[sizeof(Json)] = {};
             bool undo = false, redo = false;
-            if (!casemodel::guarded(written, list.raw, raw, 0)) throw casemodel::Fault("The vendor model faulted while writing the undo stack");
-            out["changes"] = adopt(raw);
+            out["changes"] = variant(described, stack, "The vendor model faulted while describing the undo stack");
             if (!casemodel::guarded(canUndo, stack, &undo) || !casemodel::guarded(canRedo, stack, &redo))
                 throw casemodel::Fault("The vendor model faulted while reading the undo state");
             out["canUndo"] = undo;
@@ -232,6 +255,8 @@ public:
         if (!navigation) throw std::runtime_error("The navigation model is missing");
         Json out = {{"ok", true}, {"caseModelProtocol", 1}, {"pid", GetCurrentProcessId()}, {"hwnd", config.window}};
         if (request.at("outline").get<bool>()) out["outline"] = Json::parse(text(navigation));
+        // Counting makes the program look at its checker again, as its own display does; only on request.
+        if (request.value("summary", false)) out["summary"] = summary(navigation);
         const void *top = root(navigation);
         if (!top) throw std::runtime_error("The navigation model has no root");
         Json pages = Json::array();
@@ -300,6 +325,8 @@ static Json caseModel(QWidget *root, const Json &request, CaseModelRequest kind)
         if (!request.at("outline").is_boolean() || !paths.is_array() || paths.size() > 64) return refuse("bad-args", "Invalid case model request");
         for (const auto &path : paths)
             if (!path.is_string() || !casemodel::validPath(path.get<std::string>())) return refuse("bad-args", "Invalid page path");
+        if (const auto summary = request.find("summary"); summary != request.end() && !summary->is_boolean())
+            return refuse("bad-args", "Invalid case model request");
         if (const auto text = request.find("text"); text != request.end()) {
             std::string needle;
             if (!text->is_string() || text->get<std::string>().size() > 300 || !request.at("outline").get<bool>()

@@ -36,6 +36,24 @@ const SEARCHABLE = new Set(new TextDecoder("windows-1252").decode(Uint8Array.fro
 export const isCaseSearchText = (value: unknown): value is string => typeof value === "string" && value.length <= 100
   && /^[^\s\p{Cc}][^\p{Cc}]*[^\s\p{Cc}]$/u.test(value) && [...value].every(character => SEARCHABLE.has(character));
 
+/** The counters behind the program's own progress display. */
+export interface CaseSummary {
+  sections: number; visitedSections: number; errors: number; warnings: number; infos: number; notes: number; markedUnready: number;
+  withOldData: number;
+}
+const COUNTERS: Readonly<Record<keyof CaseSummary, string>> = {
+  sections: "NumberOfSections", visitedSections: "NumberOfVisitedSections", errors: "NumberOfErrors", warnings: "NumberOfWarnings",
+  infos: "NumberOfInfos", notes: "NumberOfNotes", markedUnready: "NumberOfMarkedAsUnready", withOldData: "NumberOfNodesWithOldData",
+};
+export function projectCaseSummary(value: unknown): CaseSummary {
+  expect(isNode(value), "Fallübersicht");
+  return Object.fromEntries(Object.entries(COUNTERS).map(([name, key]) => {
+    const count = value[key];
+    expect(typeof count === "number" && Number.isInteger(count) && count >= 0 && count <= 65535, key);
+    return [name, count];
+  })) as unknown as CaseSummary;
+}
+
 export interface CaseOutlinePage {
   path: string; caption: string; navigationPath: string[]; kind: string; content: string;
   dialog?: string; hasData?: boolean; person?: string;

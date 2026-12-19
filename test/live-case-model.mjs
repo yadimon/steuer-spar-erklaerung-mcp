@@ -87,6 +87,10 @@ try {
   for (const kind of ["page", "list", "entry", "summary"]) {
     assert(outline.pages.some(page => page.kind === kind), `Die Gliederung enthaelt die Art '${kind}'.`);
   }
+  // The counters of the program's own progress display come with the outline.
+  const { summary } = outline;
+  assert(summary.sections > 0, "Die Uebersicht zaehlt die Abschnitte des Falls.");
+  assert(summary.visitedSections <= summary.sections, "Besucht sind hoechstens alle Abschnitte.");
   const filled = await call("case_outline", { hwnd, withData: true });
   assert.equal(filled.total, outline.total);
   assert(filled.count > 0 && filled.count < outline.total);
@@ -108,6 +112,9 @@ try {
   assert(held.count > 0, "Der Musterfall traegt Pruefhinweise.");
   assert.equal(new Set(held.messages.map(message => message.id)).size, held.count, "Jeder Pruefhinweis hat eine eigene Kennung.");
   assert.deepEqual(held.messages.filter(message => !message.caption).map(message => message.id), [], "Jeder Pruefhinweis hat einen Titel.");
+  const ofType = type => held.messages.filter(message => message.type === type).length;
+  assert.deepEqual([summary.errors, summary.warnings, summary.infos], [ofType("error"), ofType("warning"), ofType("info")],
+    "Die Uebersicht zaehlt die Pruefhinweise wie das Pruefermodell.");
   const aims = held.messages.flatMap(message => message.targets).filter(target => target.path);
   assert(aims.length > 0, "Mindestens ein Pruefhinweis nennt eine Seite des Falls.");
   assert.deepEqual(aims.map(target => target.navigationPath),
@@ -228,7 +235,11 @@ try {
   }
   assert.deepEqual(visits, offered.map((page, index) => [page.path, true, shown.get(page.path),
     Number(page.path !== [away.path, ...offered.map(entry => entry.path)][index]), false]));
-  assert.equal((await call("case_outline", { hwnd, under: offered.at(-1).path })).current, offered.at(-1).path);
+  const toured = await call("case_outline", { hwnd, under: offered.at(-1).path });
+  assert.equal(toured.current, offered.at(-1).path);
+  // The progress display counts the visit of every page.
+  assert.deepEqual([toured.summary.sections, toured.summary.visitedSections >= summary.visitedSections,
+    toured.summary.visitedSections <= summary.sections], [summary.sections, true, true]);
   for (const kind of ["list", "entry", "summary"]) {
     assert(offered.some(page => page.kind === kind), `Auch eine Seite der Art '${kind}' wurde geoeffnet.`);
   }

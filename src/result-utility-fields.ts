@@ -233,6 +233,7 @@ export const UTILITY_OPERATION_RESULT_FIELDS = {
   case_outline: {
     modelVersion: OPTIONAL_STRING,
     current: OPTIONAL_STRING,
+    summary: OPTIONAL_OBJECT,
     total: OPTIONAL_NON_NEGATIVE_NUMBER,
     count: OPTIONAL_NON_NEGATIVE_NUMBER,
     pages: OPTIONAL_ARRAY,

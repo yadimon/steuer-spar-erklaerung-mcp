@@ -536,6 +536,8 @@ Gliederung des offiziellen Musterfalls, vergleicht Felder und Tabellenzeilen
 des Modells mit der geöffneten Seite und der sichtbaren Tabelle und liest
 dieselbe Tabelle danach von einer anderen Seite aus. Das Fenster bleibt dabei
 stehen. Eine neu angelegte, ungespeicherte Zeile steht sofort im Modell.
+Die Zähler der Gliederung stimmen nach Art mit den Prüfhinweisen überein, und
+die Zahl der besuchten Abschnitte fällt beim Besuch aller Seiten nicht.
 Die Textsuche findet einen Feldwert auf seiner Seite, den Text der neuen
 Zeile auf genau einer Seite und für eine Zeichenfolge ohne Vorkommen nichts.
 Die Rückgängig-Liste ist vorher leer und nennt danach Seite und Zelle dieser

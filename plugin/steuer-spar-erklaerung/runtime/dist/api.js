@@ -29527,7 +29527,8 @@ var init_qt_native_client = __esm({
         caseModel: false,
         caseGoto: false,
         caseInsight: false,
-        caseText: false
+        caseText: false,
+        caseSummary: false
       });
       get extensionsAvailable() {
         return this.extensions;
@@ -29618,7 +29619,8 @@ var init_qt_native_client = __esm({
             caseModel: offered?.caseModelProtocol === 1,
             caseGoto: offered?.caseModelProtocol === 1 && offered?.caseGotoProtocol === 1,
             caseInsight: offered?.caseModelProtocol === 1 && offered?.caseInsightProtocol === 1,
-            caseText: offered?.caseModelProtocol === 1 && offered?.caseTextProtocol === 1
+            caseText: offered?.caseModelProtocol === 1 && offered?.caseTextProtocol === 1,
+            caseSummary: offered?.caseModelProtocol === 1 && offered?.caseSummaryProtocol === 1
           });
           return this;
         } catch (error62) {
@@ -37822,6 +37824,14 @@ function children(node2, key = "children") {
   expect(Array.isArray(value) && value.every(isNode), key);
   return value;
 }
+function projectCaseSummary(value) {
+  expect(isNode(value), "Fallübersicht");
+  return Object.fromEntries(Object.entries(COUNTERS).map(([name2, key]) => {
+    const count = value[key];
+    expect(typeof count === "number" && Number.isInteger(count) && count >= 0 && count <= 65535, key);
+    return [name2, count];
+  }));
+}
 function projectCaseOutline(outline) {
   expect(isNode(outline) && outline.node_type === "ROOT" && outline.path === "/", "Wurzel");
   const pages = [];
@@ -37963,7 +37973,7 @@ function projectCasePage(content) {
   visit2(content, "", 0);
   return { content: "dialog", caption: text5(content, "caption").trim(), dialog: text5(content, "name"), fields: fields2, tables, links: links2, warnings };
 }
-var CaseModelShapeError, PATH, KINDS, CONTENTS, INPUTS, isNode, text5, isCasePagePath, SEARCHABLE, isCaseSearchText, writable;
+var CaseModelShapeError, PATH, KINDS, CONTENTS, INPUTS, isNode, text5, isCasePagePath, SEARCHABLE, isCaseSearchText, COUNTERS, writable;
 var init_case_model_projection = __esm({
   "src/case-model-projection.ts"() {
     "use strict";
@@ -37991,6 +38001,16 @@ var init_case_model_projection = __esm({
     isCasePagePath = (value) => typeof value === "string" && PATH.test(value);
     SEARCHABLE = new Set(new TextDecoder("windows-1252").decode(Uint8Array.from({ length: 256 }, (_, byte) => byte)));
     isCaseSearchText = (value) => typeof value === "string" && value.length <= 100 && /^[^\s\p{Cc}][^\p{Cc}]*[^\s\p{Cc}]$/u.test(value) && [...value].every((character) => SEARCHABLE.has(character));
+    COUNTERS = {
+      sections: "NumberOfSections",
+      visitedSections: "NumberOfVisitedSections",
+      errors: "NumberOfErrors",
+      warnings: "NumberOfWarnings",
+      infos: "NumberOfInfos",
+      notes: "NumberOfNotes",
+      markedUnready: "NumberOfMarkedAsUnready",
+      withOldData: "NumberOfNodesWithOldData"
+    };
     writable = (node2) => node2.is_writable === true && node2.is_readonly !== true && node2.is_disabled !== true;
   }
 });
@@ -37999,16 +38019,25 @@ var init_case_model_projection = __esm({
 function check3(valid2) {
   if (!valid2) throw new QtNativeTransportError("Die Antwort des Fallmodells ist unvollständig.", "native-contract");
 }
-async function readCaseModel(read, args, paths, text7) {
+async function readCaseModel(read, args, paths, { text: text7, summary: summary2 = false } = {}) {
   const { client, signal } = read;
-  if (!client.extensionsAvailable.caseModel || text7 !== void 0 && !client.extensionsAvailable.caseText) {
+  const offered = client.extensionsAvailable;
+  if (!offered.caseModel || text7 !== void 0 && !offered.caseText || summary2 && !offered.caseSummary) {
     throw new QtNativeTransportError("Die geladene Qt-Brücke liest das Fallmodell nicht.", "native-unsupported");
   }
   const context = await verifyQtCaseBinding(client, args, read.budget(), signal, read.profile);
   const { pid: pid7, hwnd: hwnd4 } = client.binding;
   const { result, durationMs } = await client.request(
     "case_model",
-    { expectedRootHwnd: hwnd4, expectedPid: pid7, title: context.title, outline: true, paths, ...text7 !== void 0 && { text: text7 } },
+    {
+      expectedRootHwnd: hwnd4,
+      expectedPid: pid7,
+      title: context.title,
+      outline: true,
+      paths,
+      ...text7 !== void 0 && { text: text7 },
+      ...summary2 && { summary: summary2 }
+    },
     read.budget(),
     signal
   );
@@ -38024,7 +38053,13 @@ async function readCaseModel(read, args, paths, text7) {
     const outline = projectCaseOutline(result.outline);
     const matches = text7 === void 0 ? void 0 : result.matches;
     check3(text7 === void 0 || Array.isArray(matches) && new Set(matches).size === matches.length && matches.every((path3) => outline.pages.some((page2) => page2.path === path3)));
-    return { outline, pages: result.pages, title: context.title, matches };
+    return {
+      outline,
+      pages: result.pages,
+      title: context.title,
+      matches,
+      summary: summary2 ? projectCaseSummary(result.summary) : void 0
+    };
   } catch (error62) {
     if (error62 instanceof CaseModelShapeError) throw new QtNativeTransportError(error62.message, "native-contract");
     throw error62;
@@ -38047,7 +38082,7 @@ var init_qt_native_case_model = __esm({
       if (under !== void 0 && !isCasePagePath(under) || withData !== void 0 && typeof withData !== "boolean" || text7 !== void 0 && !isCaseSearchText(text7)) {
         throw new QtNativeTransportError("case_outline erwartet einen Seitenpfad des Fallmodells, einen Wahrheitswert und als Suchtext eine Zeile von 2 bis 100 Zeichen aus dem Zeichensatz des Programms (Windows-1252).", "bad-args");
       }
-      const { outline, matches } = await readCaseModel(read, args, [], text7);
+      const { outline, matches, summary: summary2 } = await readCaseModel(read, args, [], { text: text7, summary: true });
       if (under !== void 0 && !outline.pages.some((page2) => page2.path === under)) {
         throw new QtNativeTransportError("Der Teilbaum '" + under + "' ist im geöffneten Fall nicht verfügbar.", "not-found");
       }
@@ -38055,7 +38090,15 @@ var init_qt_native_case_model = __esm({
       const depth = under === void 0 ? 0 : outline.pages[first].navigationPath.length;
       const after = outline.pages.findIndex((page2, index) => index > first && page2.navigationPath.length <= depth);
       const pages = outline.pages.slice(first, under === void 0 || after < 0 ? void 0 : after).filter((page2) => withData !== true || page2.hasData === true).map((page2) => ({ ...page2, gesperrt: locked(page2.navigationPath) })).filter((page2) => matches === void 0 || matches.includes(page2.path) && !page2.gesperrt);
-      return { ok: true, modelVersion: outline.modelVersion, current: outline.current, total: outline.pages.length, count: pages.length, pages };
+      return {
+        ok: true,
+        modelVersion: outline.modelVersion,
+        current: outline.current,
+        summary: summary2,
+        total: outline.pages.length,
+        count: pages.length,
+        pages
+      };
     });
     executeQtNativeCaseRead = pageReader(async (read, args) => {
       const paths = args.paths;
@@ -41876,6 +41919,7 @@ var init_result_utility_fields = __esm({
       case_outline: {
         modelVersion: OPTIONAL_STRING,
         current: OPTIONAL_STRING,
+        summary: OPTIONAL_OBJECT,
         total: OPTIONAL_NON_NEGATIVE_NUMBER,
         count: OPTIONAL_NON_NEGATIVE_NUMBER,
         pages: OPTIONAL_ARRAY
