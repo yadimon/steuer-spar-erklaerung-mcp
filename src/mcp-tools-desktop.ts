@@ -131,6 +131,24 @@ export function registerDesktopTools(registry: McpRegistry): void {
       "casePath oeffnen und die Schreibwerkzeuge verwenden. Erfordert das Qt-Backend.",
   });
 
+  registerApiTool("sse_case_checker", {
+    title: "Pruefhinweise des Falls lesen",
+    description: "Liest die Hinweise, die der Steuerpruefer des Programms fuer den geoeffneten Fall bereithaelt, direkt aus dem " +
+      "Datenmodell: Warnungen und Tipps mit vollem Text, Art (warning, info), ob sie als gelesen gelten, und ihren Zielen. " +
+      "Ein Ziel nennt eine Seite (path als casePath fuer sse_goto oder fuer sse_case_read, mit navigationPath), ein Feld oder " +
+      "eine Programmfunktion (command). Das Prueferfenster wird nicht geoeffnet und keine Pruefung gestartet; die sichtbare " +
+      "Seite und der Fall bleiben unveraendert. gesperrt=true kennzeichnet Ziele in Uebermittlungsbereichen. " +
+      "Erfordert das Qt-Backend.",
+  });
+
+  registerApiTool("sse_case_changes", {
+    title: "Rueckgaengig-Liste des Falls lesen",
+    description: "Liest die Schritte, die das Programm in dieser Sitzung rueckgaengig machen kann, neueste zuerst: Beschreibung " +
+      "(zum Beispiel die Eingabe), Seite (path, navigationPath) und Feld. redo nennt die wiederherstellbaren Schritte. " +
+      "Damit laesst sich pruefen, was seit dem Oeffnen geaendert wurde, bevor gespeichert wird. Es wird nichts rueckgaengig " +
+      "gemacht und nichts angeklickt. Die Beschreibungen koennen eingegebene Werte enthalten. Erfordert das Qt-Backend.",
+  });
+
   registerApiTool("sse_position_create", {
     title: "Einnahmenposition anlegen",
     description: "Legt auf 'Erlöse Lieferungen/Leistungen' genau eine leere Einnahmenposition mit 19 % an. " +

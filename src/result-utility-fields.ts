@@ -242,6 +242,21 @@ export const UTILITY_OPERATION_RESULT_FIELDS = {
     count: OPTIONAL_NON_NEGATIVE_NUMBER,
     pages: OPTIONAL_ARRAY,
   },
+  case_checker: {
+    modelVersion: OPTIONAL_STRING,
+    state: OPTIONAL_STRING,
+    stateMessage: OPTIONAL_STRING,
+    count: OPTIONAL_NON_NEGATIVE_NUMBER,
+    messages: OPTIONAL_ARRAY,
+  },
+  case_changes: {
+    canUndo: OPTIONAL_BOOLEAN,
+    canRedo: OPTIONAL_BOOLEAN,
+    count: OPTIONAL_NON_NEGATIVE_NUMBER,
+    changes: OPTIONAL_ARRAY,
+    redoCount: OPTIONAL_NON_NEGATIVE_NUMBER,
+    redo: OPTIONAL_ARRAY,
+  },
   positions: {
     positionen: OPTIONAL_ARRAY,
     anzahl: OPTIONAL_NON_NEGATIVE_NUMBER,

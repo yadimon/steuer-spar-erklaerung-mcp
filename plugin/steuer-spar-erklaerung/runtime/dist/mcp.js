@@ -73,6 +73,8 @@ var init_api_contract = __esm({
       "archive_cases",
       "backup_cases",
       "case_create",
+      "case_changes",
+      "case_checker",
       "case_hash",
       "case_outline",
       "case_read",
@@ -21011,6 +21013,8 @@ var init_mcp_schemas_desktop = __esm({
         paths: external_exports.array(CASE_PAGE_PATH).min(1).max(20).describe("1 bis 20 verschiedene Seitenpfade aus sse_case_outline"),
         hwnd: WINDOW_HANDLE.optional()
       }).strict(),
+      "sse_case_checker": external_exports.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
+      "sse_case_changes": external_exports.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
       "sse_positions": external_exports.object({
         aktion: external_exports.literal("list").optional().describe("Vorgabe und einzig zugelassene Aktion: 'list'"),
         hwnd: WINDOW_HANDLE.optional()
@@ -22390,6 +22394,8 @@ var init_operation_catalog = __esm({
       "sse_case_create": "case_create",
       "sse_case_outline": "case_outline",
       "sse_case_read": "case_read",
+      "sse_case_checker": "case_checker",
+      "sse_case_changes": "case_changes",
       "sse_save": "save",
       "sse_file_dialog_select": "file_dialog_select",
       "sse_fill_fields": "fill_fields",
@@ -23577,6 +23583,21 @@ var init_result_utility_fields = __esm({
         current: OPTIONAL_STRING,
         count: OPTIONAL_NON_NEGATIVE_NUMBER,
         pages: OPTIONAL_ARRAY
+      },
+      case_checker: {
+        modelVersion: OPTIONAL_STRING,
+        state: OPTIONAL_STRING,
+        stateMessage: OPTIONAL_STRING,
+        count: OPTIONAL_NON_NEGATIVE_NUMBER,
+        messages: OPTIONAL_ARRAY
+      },
+      case_changes: {
+        canUndo: OPTIONAL_BOOLEAN,
+        canRedo: OPTIONAL_BOOLEAN,
+        count: OPTIONAL_NON_NEGATIVE_NUMBER,
+        changes: OPTIONAL_ARRAY,
+        redoCount: OPTIONAL_NON_NEGATIVE_NUMBER,
+        redo: OPTIONAL_ARRAY
       },
       positions: {
         positionen: OPTIONAL_ARRAY,
@@ -43426,6 +43447,8 @@ var init_operation_traits = __esm({
     SSE_READ_ONLY_OPERATIONS = [
       "accessibility_probe",
       "capabilities",
+      "case_changes",
+      "case_checker",
       "case_hash",
       "case_outline",
       "case_read",
@@ -44164,6 +44187,14 @@ function registerDesktopTools(registry2) {
   registerApiTool("sse_case_read", {
     title: "Seiten des Falls ohne Navigation lesen",
     description: "Liest 1 bis 20 Seiten des geoeffneten Falls direkt aus dem Datenmodell des Programms, ohne sie zu oeffnen: Eingabefelder mit Beschriftung, Wert, Auswahlliste und Schreibbarkeit, Tabellen mit allen Zeilen, Verweise auf Unterseiten und Warnungen der Seite. Die Pfade stammen aus sse_case_outline. Die sichtbare Seite und der Fall bleiben unveraendert. Nicht verfuegbare Seiten liefern not-found, Uebermittlungsbereiche blocked. Zum Aendern die Seite mit sse_goto und casePath oeffnen und die Schreibwerkzeuge verwenden. Erfordert das Qt-Backend."
+  });
+  registerApiTool("sse_case_checker", {
+    title: "Pruefhinweise des Falls lesen",
+    description: "Liest die Hinweise, die der Steuerpruefer des Programms fuer den geoeffneten Fall bereithaelt, direkt aus dem Datenmodell: Warnungen und Tipps mit vollem Text, Art (warning, info), ob sie als gelesen gelten, und ihren Zielen. Ein Ziel nennt eine Seite (path als casePath fuer sse_goto oder fuer sse_case_read, mit navigationPath), ein Feld oder eine Programmfunktion (command). Das Prueferfenster wird nicht geoeffnet und keine Pruefung gestartet; die sichtbare Seite und der Fall bleiben unveraendert. gesperrt=true kennzeichnet Ziele in Uebermittlungsbereichen. Erfordert das Qt-Backend."
+  });
+  registerApiTool("sse_case_changes", {
+    title: "Rueckgaengig-Liste des Falls lesen",
+    description: "Liest die Schritte, die das Programm in dieser Sitzung rueckgaengig machen kann, neueste zuerst: Beschreibung (zum Beispiel die Eingabe), Seite (path, navigationPath) und Feld. redo nennt die wiederherstellbaren Schritte. Damit laesst sich pruefen, was seit dem Oeffnen geaendert wurde, bevor gespeichert wird. Es wird nichts rueckgaengig gemacht und nichts angeklickt. Die Beschreibungen koennen eingegebene Werte enthalten. Erfordert das Qt-Backend."
   });
   registerApiTool("sse_position_create", {
     title: "Einnahmenposition anlegen",

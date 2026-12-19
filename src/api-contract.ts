@@ -33,6 +33,8 @@ export const SSE_API_OPERATIONS = [
   "archive_cases",
   "backup_cases",
   "case_create",
+  "case_changes",
+  "case_checker",
   "case_hash",
   "case_outline",
   "case_read",

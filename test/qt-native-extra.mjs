@@ -18,6 +18,7 @@ import "./qt-native-guide-link.mjs";
 import "./qt-native-position-create.mjs";
 import "./qt-native-case-model.mjs";
 import "./qt-native-case-goto.mjs";
+import "./qt-native-case-insight.mjs";
 import { createHash } from "node:crypto";
 import { loadProductProfile } from "../dist/product-profiles.js";
 import { executeQtNativeUiState } from "../dist/qt-native-ui-state.js";

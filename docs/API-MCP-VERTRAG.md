@@ -215,6 +215,7 @@ Direktzugriff auf Steuerdaten.
 | Einzelwert oder Element untersuchen | `get_value`, `find` und `snapshot` liefern den gebundenen Zustand; der Selektornamensraum bestimmt den Lesepfad. |
 | Eine Seite oder Tabelle lesen | Seitenleser und `table_read` liefern strukturierte Daten mit dem jeweiligen Vollständigkeitsvertrag. |
 | Den ganzen Fall überblicken oder Seiten lesen, die nicht offen sind | `case_outline` und `case_read` lesen Gliederung und Seiteninhalt aus dem Datenmodell des Programms, ohne zu blättern. Nur mit Qt-Backend. |
+| Prüfhinweise des Falls lesen oder nachsehen, was in dieser Sitzung geändert wurde | `case_checker` und `case_changes` lesen die Hinweise des Steuerprüfers und die Rückgängig-Liste aus dem Datenmodell, ohne ein Fenster zu öffnen. Nur mit Qt-Backend. |
 | Ein Feld kontrolliert ändern | `tracked_set_value`, über MCP `sse_change_field` oder kataloggebunden `sse_change_known_field`: Ziel und Seite binden, Vorwert lesen und prüfen, schreiben, Commit ausführen und zurücklesen. Je nach Auftrag kommen Summen- oder Ergebnisprüfungen hinzu. |
 | Mehrere Felder derselben Seite ändern | `fill_fields` führt eine begrenzte Folge katalogisierter Änderungen gemeinsam in einer gebundenen Qt-Sitzung oder einem Worker aus. |
 | Tabellenzeilen ändern | `table_add`, `table_update` und `table_delete` verwenden ihre eigenen Ziel-, Vorbedingungs- und Readback-Verträge. |
@@ -520,6 +521,55 @@ Das Programm wechselt die Seite genauso wie nach einem Klick in den
 Navigationsbaum. Der Seitenverlauf für „Zurück“ wird fortgeschrieben. Manche
 Seiten kennzeichnen den Fall schon beim Öffnen als geändert; das ist
 Programmverhalten und kein Schreibvorgang der API.
+
+### Prüfhinweise und Rückgängig-Liste lesen
+
+`case_checker` und `case_changes` (MCP: `sse_case_checker`,
+`sse_case_changes`) lesen zwei weitere Bestände desselben Datenmodells. Beide
+nehmen nur `hwnd`, ändern nichts, blättern nicht und gibt es nur mit
+Qt-Backend. Für Eingaben des Menschen sind beide `free`.
+
+`case_checker` liefert die Hinweise, die der Steuerprüfer des Programms für
+den geöffneten Fall bereithält. Das Prüferfenster wird dafür nicht geöffnet
+und keine Prüfung gestartet: Gelesen wird der Stand, den das Programm gerade
+führt. Das funktioniert auf jeder Seite und in jeder Fallart.
+
+| Feld | Bedeutung |
+| --- | --- |
+| `modelVersion` | Version des Prüfermodells, wie das Programm sie nennt. |
+| `state`, `stateMessage` | Gesamtzustand des Prüfers in der Schreibweise des Programms und, falls vorhanden, dessen Meldung dazu. |
+| `count`, `messages` | Anzahl und Liste der Hinweise in der Reihenfolge des Programms. |
+| `messages[].id` | Kennung des Hinweises innerhalb des Falls. |
+| `messages[].type` | `warning` (Frage oder Warnung) oder `info` (Tipp oder Zusatzinformation). |
+| `messages[].caption`, `message` | Titel wie im Prüferfenster und der vollständige Text als Klartext. |
+| `messages[].noticed` | Ob das Programm den Hinweis als gelesen führt. |
+| `messages[].elster`, `source` | Ob der Hinweis aus einer ELSTER-Prüfung stammt, und seine Quelle in der Schreibweise des Programms. |
+| `messages[].targets` | Wohin der Hinweis führt; die Liste kann leer sein. |
+
+Ein Ziel trägt immer `caption`, die Beschriftung seiner Schaltfläche. Führt es
+zu einer Seite des Falls, nennt es deren `path` und `navigationPath`; der
+Pfad lässt sich an `case_read` oder als `casePath` an `goto` übergeben. `field`
+nennt, falls vorhanden, das Feld auf dieser Seite. Bietet der Fall die Seite
+gerade nicht an, fehlt `path`, und `navigationPath` nennt nur die Namen.
+`command` steht für eine Programmfunktion statt einer Seite; die API führt
+sie nicht aus. `gesperrt: true` kennzeichnet Ziele in Übermittlungsbereichen.
+
+`case_changes` liefert die Schritte, die das Programm in dieser Sitzung
+rückgängig machen kann, den neuesten zuerst:
+
+| Feld | Bedeutung |
+| --- | --- |
+| `canUndo`, `canRedo` | Ob das Programm einen Schritt zurücknehmen oder wiederherstellen kann. |
+| `count`, `changes` | Die rücknehmbaren Schritte mit `description` in den Worten des Programms. |
+| `changes[].path`, `navigationPath`, `field` | Seite und Feld des Schritts, wenn der Fall die Seite anbietet. |
+| `redoCount`, `redo` | Die wiederherstellbaren Schritte in derselben Form. |
+
+Nach dem Öffnen eines Falls ist die Liste leer. Sie eignet sich, um vor dem
+Speichern nachzusehen, was seit dem Öffnen geändert wurde. Sie ist kein
+vollständiges Protokoll: Das Programm kann einen Fall als geändert führen,
+ohne dass ein Schritt in der Liste steht, etwa nach dem bloßen Öffnen
+mancher Seiten. Die Beschreibungen können eingegebene Werte enthalten. Keine
+der beiden Operationen nimmt etwas zurück.
 
 ## Tabellen ohne Fokuswechsel lesen
 
@@ -1232,9 +1282,9 @@ mehrdeutige Wahl gesperrt. API-stdio bleibt vollständig vom MCP-stdout getrennt
 - API-Fehlerfelder werden nicht durch eine Fehler-Allowlist abgeschnitten;
   MCP markiert sie mit `isError=true`.
 - Erfolgreiche Antworten bleiben als JSON-Text verfügbar. Einige Werkzeuge
-  erzeugen darin aus Kompatibilitätsgründen eine kompakte Projektion. Alle 107
+  erzeugen darin aus Kompatibilitätsgründen eine kompakte Projektion. Alle 109
   MCP-Werkzeuge veröffentlichen parallel ein vollständiges, redigiertes
-  `structuredContent` mit einem deklarierten `outputSchema`. Bei den 105
+  `structuredContent` mit einem deklarierten `outputSchema`. Bei den 107
   direkten Werkzeugen ist es das API-Ergebnis; `sse_preflight` besitzt einen
   eigenen PC-blinden Kompositionsvertrag. `sse_api_control` ergänzt den
   getrennten API-Lebenszyklusvertrag.
@@ -1251,7 +1301,7 @@ mehrdeutige Wahl gesperrt. API-stdio bleibt vollständig vom MCP-stdout getrennt
   `structuredContent`; die bereits als Bildinhalt übertragenen Base64-Bytes
   (`imageBase64`/`bildBase64`) werden dort nicht dupliziert.
 
-Alle 105 Operationen besitzen ein eigenes `Result_<operation>`-Schema der
+Alle 107 Operationen besitzen ein eigenes `Result_<operation>`-Schema der
 Ergebnisvertragsversion 1. Diese Schemata typisieren die stabile
 Transportfläche und ausgewählte fachliche Kernfelder, bleiben aber mit
 Zusatzfeldern vorwärtskompatibel. Sie sind deshalb ein versionierter

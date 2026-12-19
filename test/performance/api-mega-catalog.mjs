@@ -43,8 +43,8 @@ const groups = [
   {
     classification: "safely-skipped-read-only",
     subclassification: "qt-only-case-model",
-    reason: "Reads the program's own case model and exists only with the Qt backend, while this journey must pass on either backend; its own live journey proves the outline, reads without navigation and an unsaved table row.",
-    operations: ["case_outline", "case_read"],
+    reason: "Reads the program's own case model and exists only with the Qt backend, while this journey must pass on either backend; its own live journey proves the outline, reads without navigation, an unsaved table row, the checker messages and the undo list.",
+    operations: ["case_outline", "case_read", "case_checker", "case_changes"],
   },
   {
     classification: "requires-external-state",

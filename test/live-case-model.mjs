@@ -1,9 +1,10 @@
 /**
- * Fallmodell am echten Programm: Gliederung, Lesen ohne Hinspringen und eine
- * ungespeicherte Tabellenzeile.
+ * Fallmodell am echten Programm: Gliederung, Lesen ohne Hinspringen, eine
+ * ungespeicherte Tabellenzeile, die Rueckgaengig-Liste und die Pruefhinweise.
  *
  * Die Reise haelt jede Aussage des Modells gegen einen unabhaengigen Leseweg:
- * die offene Seite, die sichtbare Tabelle und die Ueberschrift des Fensters.
+ * die offene Seite, die sichtbare Tabelle, die Ueberschrift des Fensters und
+ * das Prueferfenster des Programms.
  * Gelesen wird von einer anderen Seite aus; das Fenster muss dabei stehen
  * bleiben. Die Wegwerfkopie wird nie gespeichert und bleibt byteidentisch.
  *
@@ -97,6 +98,22 @@ try {
   assert(below.length > 0, "Die Liste hat Unterseiten.");
   assert.deepEqual(branch.pages.map(page => page.path), [list.path, ...below.map(page => page.path)]);
 
+  // What the session holds besides the pages: nothing to undo yet, and the checker's messages with their targets.
+  const untouched = await call("case_changes", { hwnd });
+  assert.deepEqual([untouched.backend, untouched.canUndo, untouched.canRedo, untouched.count, untouched.redoCount, untouched.changes],
+    ["qt", false, false, 0, 0, []]);
+  const held = await call("case_checker", { hwnd });
+  assert.deepEqual([held.backend, held.messages.length], ["qt", held.count]);
+  assert(held.count > 0, "Der Musterfall traegt Pruefhinweise.");
+  assert.equal(new Set(held.messages.map(message => message.id)).size, held.count, "Jeder Pruefhinweis hat eine eigene Kennung.");
+  assert.deepEqual(held.messages.filter(message => !message.caption).map(message => message.id), [], "Jeder Pruefhinweis hat einen Titel.");
+  const aims = held.messages.flatMap(message => message.targets).filter(target => target.path);
+  assert(aims.length > 0, "Mindestens ein Pruefhinweis nennt eine Seite des Falls.");
+  assert.deepEqual(aims.map(target => target.navigationPath),
+    aims.map(target => outline.pages.find(page => page.path === target.path).navigationPath), "Jedes Seitenziel steht in der Gliederung.");
+  assert.deepEqual(aims.map(target => target.gesperrt === true),
+    aims.map(target => outline.pages.find(page => page.path === target.path).gesperrt), "Ein Seitenziel ist gesperrt wie seine Seite.");
+
   // A second page to stand on: a top-level form whose heading is its tree name.
   const topLevel = outline.pages.filter(page => page.navigationPath.length === 1 && page.kind === "page" && page.content === "dialog"
     && !page.gesperrt && page.path !== outline.current).slice(0, 20);
@@ -164,6 +181,16 @@ try {
   assert.equal(grown.rows.at(-1).values[grown.columns.findIndex(column => column.caption === amountColumn)], ADDED_AMOUNT);
   const afterWrite = await call("ui_state", { hwnd });
   assert.deepEqual([afterWrite.heading, afterWrite.ungespeichert], [away.caption, true]);
+  // The program's undo list names the new row: its page and the cell that was written.
+  const logged = await call("case_changes", { hwnd });
+  assert.deepEqual([logged.canUndo, logged.canRedo, logged.redoCount, logged.changes.length], [true, false, 0, logged.count]);
+  assert(logged.count > 0, "Die neue Zeile steht in der Rueckgaengig-Liste.");
+  assert.deepEqual(logged.changes.map(change => [change.path, change.navigationPath]),
+    logged.changes.map(() => [tablePath, tableEntry.navigationPath]), "Jeder Schritt gehoert zur Tabellenseite.");
+  assert.deepEqual(logged.changes.map(change => change.field.startsWith(grown.rows.at(-1).path + ".")), logged.changes.map(() => true),
+    "Jeder Schritt nennt eine Zelle der neuen Zeile.");
+  assert(logged.changes.some(change => change.description.includes(ADDED_AMOUNT)), "Ein Schritt nennt den eingegebenen Betrag.");
+  assert.equal((await call("ui_state", { hwnd })).heading, away.caption, "Die Liste wird gelesen, ohne zu blaettern.");
 
   // Every page the case offers opens by its own path: lists, entries and summaries included.
   const offered = (await call("case_outline", { hwnd })).pages.filter(page => !page.gesperrt && page.content !== "none");
@@ -203,6 +230,19 @@ try {
   await refused("case_read", { hwnd, paths: [tablePath, "/.tdlNoSuchPageInAnyCase"] }, "not-found");
   await refused("case_outline", { hwnd, under: "/.tdlNoSuchPageInAnyCase" }, "not-found");
 
+  // The program's own checker window lists the messages the model holds.
+  const before = await call("case_checker", { hwnd });
+  const run = await call("checker_run", { hwnd }, 120_000);
+  const listed = await call("checker_results", { hwnd });
+  const titles = (...types) => before.messages.filter(message => types.includes(message.type)).map(message => message.caption).sort();
+  const windowTitles = entries => entries.map(entry => entry.text).sort();
+  assert.deepEqual([run.gesamt, listed.gesamt], [before.count, before.count]);
+  assert.deepEqual([windowTitles(listed.fragenWarnungen), windowTitles(listed.tippsZusatzinfos), listed.sonstige],
+    [titles("warning"), titles("info"), []]);
+  assert.deepEqual((await call("case_checker", { hwnd })).messages.map(message => message.id), before.messages.map(message => message.id),
+    "Der Prueflauf im Fenster aendert die Hinweise des Modells nicht.");
+  await call("checker_close", { hwnd });
+
   await call("close", { ...instance, discardChanges: true });
   cleanup = async () => {};
   assert.equal((await call("instances")).count, 0);
@@ -217,5 +257,5 @@ try {
 }
 assert.deepEqual([primaryFailure, ...finalFailures].filter(Boolean).map(error => error.message), [],
   "Die Reise durch das Fallmodell ist gescheitert.");
-process.stdout.write("Fallmodell: Gliederung, Lesen ohne Hinspringen, ungespeicherte Zeile und jede freie Seite ueber ihren Pfad " +
-  `bestanden (${calls} API-Aufrufe).\n`);
+process.stdout.write("Fallmodell: Gliederung, Lesen ohne Hinspringen, ungespeicherte Zeile, Rueckgaengig-Liste, Pruefhinweise und " +
+  `jede freie Seite ueber ihren Pfad bestanden (${calls} API-Aufrufe).\n`);

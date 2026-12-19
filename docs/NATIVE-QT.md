@@ -738,13 +738,30 @@ offen nennt und die Überschrift im Fenster der Überschrift der Seite im
 Modell entspricht: der eigenen Überschrift des Seiteninhalts, sonst dem Namen
 im Navigationsbaum.
 
+`case_checker` und `case_changes` lesen über dasselbe Modellelement zwei
+Objekte der Sitzung: das Prüfermodell und den Rückgängig-Stapel. Die Brücke
+erreicht beide über exportierte Zugriffsfunktionen und lässt sich ihren
+Inhalt als JSON-Wert geben, das Prüfermodell über dessen eigene exportierte
+Funktion, den Stapel über seine Beschreibung als Datenwert. Die exportierte
+Funktion des Prüfermodells wird direkt aufgerufen; deshalb prüft die Brücke
+vorher, dass das Objekt genau diese Klasse hat. Eine neue Prüfung wird nicht
+angestoßen: Auch das Prüferfenster des Programms liest das Modell, wie es
+steht. Es gelten dieselben Bindungen und dieselbe Fehlerbehandlung wie beim
+Lesen der Seiten. Der [Executor](../src/qt-native-case-insight.ts) liest
+zuerst die Gliederung und bindet jedes Ziel an eine Seite, die der Fall
+anbietet; die [Projektion](../src/case-insight-projection.ts) übernimmt nur
+benannte Felder und wandelt Absatzmarken in Klartext um.
+
 Die synthetischen Tests prüfen [Projektion, Filter, Sperren und
-Ablehnungen](../test/qt-native-case-model.mjs) sowie den
+Ablehnungen](../test/qt-native-case-model.mjs), den
 [Seitenwechsel](../test/qt-native-case-goto.mjs) über Schema, Routing und
-Executor. Die Live-Reise
+Executor sowie [Prüfhinweise und Rückgängig-Liste](../test/qt-native-case-insight.mjs).
+Die Live-Reise
 `npm run test:live-case-model` vergleicht das Modell am offiziellen Musterfall
 mit der geöffneten Seite und der sichtbaren Tabelle und öffnet jede freie
-Seite des Falls einmal über ihren Pfad.
+Seite des Falls einmal über ihren Pfad. Sie hält außerdem die Hinweise des
+Modells gegen das Prüferfenster des Programms und die Rückgängig-Liste gegen
+eine neu angelegte Tabellenzeile.
 
 ## Interne Belegtransaktionen
 

@@ -39,6 +39,8 @@ export const SSE_MCP_DESKTOP_SCHEMAS = {
     paths: z.array(CASE_PAGE_PATH).min(1).max(20).describe("1 bis 20 verschiedene Seitenpfade aus sse_case_outline"),
     hwnd: WINDOW_HANDLE.optional(),
   }).strict(),
+  "sse_case_checker": z.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
+  "sse_case_changes": z.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
   "sse_positions": z.object({
     aktion: z.literal("list").optional().describe("Vorgabe und einzig zugelassene Aktion: 'list'"),
     hwnd: WINDOW_HANDLE.optional(),

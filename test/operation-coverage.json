@@ -41,6 +41,18 @@
       ],
       "live": "functional"
     },
+    "case_changes": {
+      "offline": "untested",
+      "offlineLabels": [],
+      "live": "functional",
+      "liveEvidence": "qt-nativ"
+    },
+    "case_checker": {
+      "offline": "untested",
+      "offlineLabels": [],
+      "live": "functional",
+      "liveEvidence": "qt-nativ"
+    },
     "case_hash": {
       "offline": "functional",
       "offlineLabels": [

@@ -8,7 +8,7 @@ Nachweis. Vorhandene Mechanismen werden erweitert; ihre Bindungs- und
 
 ## Aktueller Umsetzungsstand
 
-Die [Native-Matrix](../NATIVE-COVERAGE.md) führt jede der 105 Operationen.
+Die [Native-Matrix](../NATIVE-COVERAGE.md) führt jede der 107 Operationen.
 Die dort als **Qt optional** markierten Operationen haben einen direkten
 Qt-Pfad für die jeweils aufgeführten Varianten. Die folgende Bilanz ergänzt die Aufgaben. Vorhandene
 Teilmechanismen erfüllen nicht automatisch deren gesamten Abnahmevertrag.

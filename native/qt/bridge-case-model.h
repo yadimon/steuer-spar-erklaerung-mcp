@@ -3,13 +3,16 @@
 #include <new>
 
 // The case as the vendor model describes it: the whole navigation outline and
-// the content of named pages, read without opening any of them, and the one
-// page change the program's own interface performs. The loader pins Dm; every
-// read is an exported const accessor. Never keep a node or expose a pointer.
-// A page that the program does not offer is not found.
+// the content of named pages, read without opening any of them, the one
+// page change the program's own interface performs, and what the session's
+// checker and undo stack currently hold. The loader pins Dm; every read is an
+// exported accessor that computes nothing. Never keep a node or expose a
+// pointer. A page that the program does not offer is not found.
 namespace casemodel {
 using ByValue = void *(*)(const void *, void *);
 using Find = const void *(*)(const void *, const void *, const std::string *);
+using ByValueAs = void *(*)(const void *, void *, int);
+using Flag = bool (*)(const void *);
 using Trigger = bool (*)(void *, const void *, bool);
 using Release = void (*)(void *);
 static bool faulted = false;
@@ -27,6 +30,19 @@ static bool guarded(Find call, const void *model, const void *root, const std::s
     __try { *node = call(model, root, path); return true; }
     __except (faultOnly(GetExceptionCode())) { return false; }
 }
+static bool guarded(ByValueAs call, const void *self, void *storage, int format) {
+    __try { return call(self, storage, format) == storage; }
+    __except (faultOnly(GetExceptionCode())) { return false; }
+}
+static bool guarded(Flag call, const void *self, bool *value) {
+    __try { *value = call(self); return true; }
+    __except (faultOnly(GetExceptionCode())) { return false; }
+}
+// The first word of a vendor object names its class.
+static bool classOf(const void *object, const void **table) {
+    __try { std::memcpy(table, object, sizeof *table); return true; }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
 // Model paths are schema identifiers and record numbers, never free text.
 // A page that belongs to one of two persons carries the prefix @(0) or @(1).
 static bool validPath(const std::string &path) {
@@ -36,8 +52,9 @@ static bool validPath(const std::string &path) {
     return true;
 }
 struct Fault : std::runtime_error { using std::runtime_error::runtime_error; };
-// The vendor's goto path, returned by value and released by its own destructor.
-// The program keeps it in a far smaller stack slot than this storage.
+// A vendor value returned into caller storage and released by its own destructor:
+// the goto path, which the program keeps in a far smaller stack slot than this
+// storage, and the nine-byte variant the undo stack describes itself with.
 struct Target {
     alignas(16) unsigned char raw[512] = {};
     Release release = nullptr;
@@ -102,7 +119,68 @@ class CaseModel {
         return value.is_object() ? value : Json(nullptr);
     }
 
+    static Json adopt(unsigned char *raw) {
+        auto *made = std::launder(reinterpret_cast<Json *>(raw));
+        Json value = std::move(*made);
+        made->~basic_json();
+        return value;
+    }
+
 public:
+    // The messages the program's checker holds for this case and the steps its
+    // undo stack lists. The checker is read the way the program's own window
+    // reads it: as it stands, without asking it to check again.
+    Json insight(const QModelIndex &first, const Json &request) const {
+        const auto contextOf = method<Getter>("?getSchemaContext@DMNavigationModel@DMNavigation@@QEBAAEAVDMSchemaContext@@XZ");
+        const void *navigation = model(element(first));
+        const void *context = navigation ? contextOf(navigation) : nullptr;
+        if (!context) throw std::runtime_error("The schema context is missing");
+        Json out = {{"ok", true}, {"caseInsightProtocol", 1}, {"pid", GetCurrentProcessId()}, {"hwnd", config.window}};
+        if (request.at("checker").get<bool>()) {
+            const auto sessionOf = method<Getter>("?getSession@DMSchemaContext@@QEBAAEAVDMSession@@XZ");
+            const auto checkerOf = method<Getter>("?getTaxChecker@DMSession@@QEBAPEBVTaxCheckerModelInterface@TaxChecker@@XZ");
+            const auto messages = method<casemodel::ByValue>("?asJson@TaxCheckerModel@TaxChecker@@UEBA?AV?$basic_json@"
+                "Vmap@std@@Vvector@2@V?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@2@_N_J_KNVallocator@2@Uadl_serializer@json_abi_v3_11_2@nlohmann@@"
+                "V?$vector@EV?$allocator@E@std@@@2@X@json_abi_v3_11_2@nlohmann@@XZ");
+            const void *session = sessionOf(context);
+            const void *checker = session ? checkerOf(session) : nullptr;
+            const void *table = nullptr;
+            // The exported implementation is called directly, so the object must be exactly that class.
+            if (!checker || !casemodel::classOf(checker, &table)
+                || table != static_cast<const void *>(GetProcAddress(dm, "??_7TaxCheckerModel@TaxChecker@@6B@")))
+                throw std::runtime_error("The checker model is unavailable");
+            alignas(Json) unsigned char raw[sizeof(Json)] = {};
+            if (!casemodel::guarded(messages, checker, raw)) throw casemodel::Fault("The vendor model faulted while writing the checker messages");
+            out["checker"] = adopt(raw);
+        }
+        if (request.at("changes").get<bool>()) {
+            const auto stackOf = method<Getter>("?getUndoStack@DMSchemaContext@@QEAAAEAVDMUndoStack@@XZ");
+            const auto described = method<casemodel::ByValue>("?asStruct@DMUndoStack@@QEBA?AVDataType@@XZ");
+            const auto written = method<casemodel::ByValueAs>("?asJson@DataType@@QEBA?AV?$basic_json@"
+                "Vmap@std@@Vvector@2@V?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@2@_N_J_KNVallocator@2@Uadl_serializer@json_abi_v3_11_2@nlohmann@@"
+                "V?$vector@EV?$allocator@E@std@@@2@X@json_abi_v3_11_2@nlohmann@@W4JsonFormat@1@@Z");
+            const auto release = method<casemodel::Release>("??1DataType@@QEAA@XZ");
+            const auto canUndo = method<casemodel::Flag>("?canUndo@DMUndoStack@@QEBA_NXZ");
+            const auto canRedo = method<casemodel::Flag>("?canRedo@DMUndoStack@@QEBA_NXZ");
+            const void *stack = stackOf(context);
+            if (!stack) throw std::runtime_error("The undo stack is missing");
+            casemodel::Target list;
+            if (!casemodel::guarded(described, stack, list.raw)) throw casemodel::Fault("The vendor model faulted while describing the undo stack");
+            list.release = release;
+            alignas(Json) unsigned char raw[sizeof(Json)] = {};
+            bool undo = false, redo = false;
+            if (!casemodel::guarded(written, list.raw, raw, 0)) throw casemodel::Fault("The vendor model faulted while writing the undo stack");
+            out["changes"] = adopt(raw);
+            if (!casemodel::guarded(canUndo, stack, &undo) || !casemodel::guarded(canRedo, stack, &redo))
+                throw casemodel::Fault("The vendor model faulted while reading the undo state");
+            out["canUndo"] = undo;
+            out["canRedo"] = redo;
+        }
+        // A strict dump proves UTF-8 before the reply is framed and bounds its size.
+        if (out.dump().size() > 8u * 1024 * 1024) throw std::runtime_error("The case insight exceeds the response bound");
+        return out;
+    }
+
     Json read(const QModelIndex &first, const Json &request) const {
         const void *navigation = model(element(first));
         if (!navigation) throw std::runtime_error("The navigation model is missing");
@@ -154,7 +232,10 @@ public:
     }
 };
 
-static Json caseModel(QWidget *root, const Json &request, bool open) {
+enum class CaseModelRequest { Read, Open, Insight };
+
+static Json caseModel(QWidget *root, const Json &request, CaseModelRequest kind) {
+    const bool open = kind == CaseModelRequest::Open;
     using casemodel::faulted;
     const auto refuse = [](const char *code, const char *why) { return noMutationError(code, why); };
     if (faulted) return refuse("case-model-fault", "The vendor model faulted earlier in this session; restart the program before using it again");
@@ -165,6 +246,8 @@ static Json caseModel(QWidget *root, const Json &request, bool open) {
             || !(current == "" || casemodel::validPath(current.get<std::string>()))) return refuse("bad-args", "Invalid page path");
         if (!root->isEnabled() || QApplication::activeModalWidget() || QApplication::activePopupWidget())
             return refuse("window-obstructed", "The bound window is disabled or blocked");
+    } else if (kind == CaseModelRequest::Insight) {
+        if (!request.at("checker").is_boolean() || !request.at("changes").is_boolean()) return refuse("bad-args", "Invalid case insight request");
     } else {
         const auto &paths = request.at("paths");
         if (!request.at("outline").is_boolean() || !paths.is_array() || paths.size() > 64) return refuse("bad-args", "Invalid case model request");
@@ -187,7 +270,9 @@ static Json caseModel(QWidget *root, const Json &request, bool open) {
     };
     const auto began = Clock::now();
     try {
-        auto result = open ? CaseModel().open(model->index(0, 0), request) : CaseModel().read(model->index(0, 0), request);
+        const auto first = model->index(0, 0);
+        auto result = open ? CaseModel().open(first, request)
+            : kind == CaseModelRequest::Insight ? CaseModel().insight(first, request) : CaseModel().read(first, request);
         result["modelMs"] = elapsed(began);
         return result;
     } catch (const casemodel::Fault &fault) {
