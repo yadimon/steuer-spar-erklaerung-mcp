@@ -39,11 +39,12 @@ function route(args: Args, profile: ProductProfile) {
   return undefined;
 }
 
-function requireProof(condition: unknown, kind: string, message: string): asserts condition {
+export function requireProof(condition: unknown, kind: string, message: string): asserts condition {
   if (!condition) throw new QtNativeTransportError(message, kind);
 }
 
-async function observe(read: PageRead, title: string) {
+/** Heading, save state and peer windows of the bound case window, read together. */
+export async function observe(read: PageRead, title: string) {
   const { main, inventory } = await read.windows();
   requireProof(main.title === title && !main.hung, "interference", "Das Fallfenster hat sich geändert.");
   const snapshot = await read.snapshot();

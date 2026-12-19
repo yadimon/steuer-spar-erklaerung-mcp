@@ -31,8 +31,9 @@ interface PendingRequest {
  * Callers must establish the binding with the verified native loader first.
  */
 export class QtNativeClient {
-  private extensions = Object.freeze({ checkerCard: false, menuTrigger: false, csvExport: false, exportFolder: false, saveAs: false } as
-    { checkerCard: boolean; menuTrigger: boolean; csvExport: boolean; exportFolder: boolean; saveAs: boolean });
+  private extensions = Object.freeze({ checkerCard: false, menuTrigger: false, csvExport: false, exportFolder: false, saveAs: false,
+    webLink: false } as { checkerCard: boolean; menuTrigger: boolean; csvExport: boolean; exportFolder: boolean; saveAs: boolean;
+    webLink: boolean });
   get extensionsAvailable() { return this.extensions; }
 
   private nextId = 0;
@@ -112,7 +113,7 @@ export class QtNativeClient {
       this.extensions = Object.freeze({ checkerCard: offered?.checkerCardProtocol === 1, menuTrigger: offered?.menuTriggerProtocol === 1,
         csvExport: offered?.menuTriggerProtocol === 1 && offered?.csvExportTriggerProtocol === 1,
         exportFolder: offered?.exportFolderProtocol === 1,
-        saveAs: offered?.menuTriggerProtocol === 1 && offered?.saveAsProtocol === 1 });
+        saveAs: offered?.menuTriggerProtocol === 1 && offered?.saveAsProtocol === 1, webLink: offered?.webLinkProtocol === 1 });
       return this;
     } catch (error) {
       this.close();

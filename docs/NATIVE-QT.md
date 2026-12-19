@@ -858,6 +858,21 @@ zeigen, sonst entscheidet der Worker vor jeder Aktion. „Zurück“ folgt dem
 Seitenverlauf der Sitzung. Andere Aufrufe wie Radioauswahl, Baumerweiterung
 oder die freie Textsuche bleiben beim Worker.
 
+Links der Anleitung neben einer Seite folgt `click` über den
+[Anleitungslink](../src/qt-native-guide-link.ts) ebenfalls ohne Mausklick,
+auch auf dem isolierten Desktop. Die Anleitung ist Webinhalt, dessen Links
+keine Accessibility-Aktion anbieten. Die [Brücke](../native/qt/bridge-web-link.h)
+lässt deshalb die Seite selbst den einen Link mit genau diesem Text anklicken
+und meldet deren Antwort über ein Ticket. Voraussetzungen sind `name` ohne
+AutomationId und beide verschiedenen Seitenüberschriften. Der
+Accessibility-Baum muss genau einen aktiven, sichtbaren Link dieses Namens in
+der Anleitung zeigen und kein gleichnamiges Bedienelement außerhalb. Sonst
+entscheidet der Worker vor jeder Aktion, ebenso bei einer Brücke ohne
+`webLinkProtocol`. Findet die Seite den Link nicht genau einmal sichtbar,
+klickt sie nichts, und der Zustand gilt als unverändert. Nach dem Klick
+belegt nur die erwartete Zielseite den Erfolg. Bleibt sie aus, ist der
+Ausgang unbekannt, und die API wiederholt den Klick nicht.
+
 ## Menüs und Nebenfenster
 
 `menu` liest ohne `name` und ohne `alle: true` die Menüleiste. Mit dem

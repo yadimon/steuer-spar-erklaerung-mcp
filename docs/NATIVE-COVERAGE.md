@@ -93,7 +93,7 @@ und Transportquittungen sind gemeinsame Infrastruktur.
 | `checker_reset` | Prüfen und Steuerwissen | **Qt optional** (vollständige Liste, bis zu 40 offene Karten) | funktional belegt |
 | `checker_results` | Prüfen und Steuerwissen | **Qt optional** | funktional belegt |
 | `checker_run` | Prüfen und Steuerwissen | **Qt optional** (Teilabdeckung, nur `Gew` und `GewErfass`) | funktional belegt |
-| `click` | Felder und Bedienung | **Qt optional** (gebundene Navigationsschaltflächen) | funktional belegt |
+| `click` | Felder und Bedienung | **Qt optional** (gebundene Navigationsschaltflächen, Links der Anleitung zwischen zwei Seiten) | funktional belegt |
 | `click_point` | Felder und Bedienung | Nicht umgestellt | funktional belegt |
 | `close` | Programm und Fenster | **Win32/UIA optional** (sichtbare Instanz) | funktional belegt |
 | `collect` | Seite und Navigation | **Qt optional** (gebundene Segmente mit UIA-Kanarienabfrage) | funktional belegt |

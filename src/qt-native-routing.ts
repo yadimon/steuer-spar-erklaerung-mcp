@@ -19,6 +19,7 @@ import { tryQtNativeMenu } from "./qt-native-menus.js";
 import { tryQtNativeCsvExport } from "./qt-native-csv-export.js";
 import { tryQtNativeExportFolder } from "./qt-native-export-folder.js";
 import { tryQtNativeSaveAs } from "./qt-native-save-as.js";
+import { tryQtNativeGuideLink } from "./qt-native-guide-link.js";
 import { tryQtNativePageButton } from "./qt-native-navigation-buttons.js";
 import { tryQtNativeAuxiliary } from "./qt-native-auxiliary.js";
 import { tryQtNativeField, tryQtNativeFillFields } from "./qt-native-public-fields.js";
@@ -141,7 +142,8 @@ export function createQtNativeRouting(
           case "screenshot": return tryQtNativeScreenshot(args, dependencies, budget, signal);
           case "collect": return tryQtNativeCollect(args, dependencies, budget, signal, profile);
           case "checker_reset": return tryQtNativeCheckerReset(args, dependencies, budget, signal, profile);
-          case "click": return tryQtNativePageButton(args, dependencies, budget, signal, profile);
+          case "click": return tryQtNativePageButton(args, dependencies, budget, signal, profile)
+            .then(result => result ?? tryQtNativeGuideLink(args, dependencies, remaining(), signal, profile));
           case "dialog_answer": return tryQtNativeDialogAnswer(args, dependencies, budget, signal, profile);
           case "warning_popup_read": return tryQtNativeWarning(args, dependencies, budget, signal, profile);
           case "menu":
