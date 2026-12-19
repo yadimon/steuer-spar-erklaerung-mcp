@@ -44,7 +44,7 @@ export class PageRead {
   }
 
   async change(operation: "accessibility_action" | "page_scroll" | "tree_scroll" | "navigation_reveal" | "combo_select" | "auxiliary_close"
-    | "checker_expand" | "checker_collapse" | "web_link_activate", target: Record<string, unknown>) {
+    | "checker_expand" | "checker_collapse" | "web_link_activate" | "case_goto", target: Record<string, unknown>) {
     const reply = await this.client.requestAcknowledged(operation, target, this.budget(), this.signal);
     this.nativeDurationMs += reply.durationMs;
     const { result } = reply;

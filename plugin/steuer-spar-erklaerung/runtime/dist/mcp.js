@@ -20800,7 +20800,7 @@ var init_api_transport_failure = __esm({
 });
 
 // src/operation-schema-primitives.ts
-var SSE_START_MODES, SSE_CLICK_PATTERNS, SSE_API_CLICK_PATTERNS, SSE_DIALOG_BUTTONS, SSE_START_MODE, WINDOWS_DEVICE_SEGMENT, RESOURCE_PATH, PRODUCT_LETTER_NAME, PRODUCT_LETTER_FILENAME, PRODUCT_LETTER_REF, RESOURCE_REF, CASE_REF, CASE_COPY_TARGET_REF, RESULT_REF, WORKSPACE_REF, TEXT_WRITE_REF, BACKUP_REF, BARE_RESOURCE_REF, VERIFY_SOURCE_REF, SHA256, SSE_OPERATION_LIMITS, WINDOW_HANDLE, PROCESS_ID, UI_WAIT_MS, UI_OCCURRENCE, UI_COORDINATE, GOTO_MAX_STEPS, TABLE_MAX_ROWS, SNAPSHOT_MAX_NODES, USTVA_PERIOD_KEY;
+var SSE_START_MODES, SSE_CLICK_PATTERNS, SSE_API_CLICK_PATTERNS, SSE_DIALOG_BUTTONS, SSE_START_MODE, WINDOWS_DEVICE_SEGMENT, RESOURCE_PATH, PRODUCT_LETTER_NAME, PRODUCT_LETTER_FILENAME, PRODUCT_LETTER_REF, RESOURCE_REF, CASE_REF, CASE_COPY_TARGET_REF, RESULT_REF, WORKSPACE_REF, TEXT_WRITE_REF, BACKUP_REF, BARE_RESOURCE_REF, VERIFY_SOURCE_REF, SHA256, SSE_OPERATION_LIMITS, WINDOW_HANDLE, PROCESS_ID, UI_WAIT_MS, UI_OCCURRENCE, UI_COORDINATE, CASE_PAGE_PATH, GOTO_MAX_STEPS, TABLE_MAX_ROWS, SNAPSHOT_MAX_NODES, USTVA_PERIOD_KEY;
 var init_operation_schema_primitives = __esm({
   "src/operation-schema-primitives.ts"() {
     "use strict";
@@ -20901,6 +20901,7 @@ var init_operation_schema_primitives = __esm({
     UI_WAIT_MS = external_exports.number().int("Wartezeit muss eine ganze Zahl sein.").min(SSE_OPERATION_LIMITS.uiWaitMs.min).max(SSE_OPERATION_LIMITS.uiWaitMs.max).describe("Wartezeit nach der UI-Aktion in Millisekunden");
     UI_OCCURRENCE = external_exports.number().int("Vorkommen muss eine ganze Zahl sein.").min(1).max(SSE_OPERATION_LIMITS.occurrence).describe("1-basierte Position bei mehreren gleich benannten Treffern");
     UI_COORDINATE = external_exports.number().int("Koordinate muss eine ganze Zahl sein.").min(-SSE_OPERATION_LIMITS.coordinateAbsolute).max(SSE_OPERATION_LIMITS.coordinateAbsolute).describe("Absolute virtuelle Windows-Bildschirmkoordinate");
+    CASE_PAGE_PATH = external_exports.string().max(512).regex(/^(?:@\([01]\))?\/\.[\x21-\x7e]{1,506}$/u, "Seitenpfad des Fallmodells erwartet");
     GOTO_MAX_STEPS = external_exports.number().int("maxSteps muss eine ganze Zahl sein.").min(1).max(SSE_OPERATION_LIMITS.gotoSteps).describe("Harte Obergrenze der Navigationsschritte");
     TABLE_MAX_ROWS = external_exports.number().int("maxRows muss eine ganze Zahl sein.").min(1).max(SSE_OPERATION_LIMITS.tableRows).describe("Harte Obergrenze der zu lesenden Tabellenzeilen");
     SNAPSHOT_MAX_NODES = external_exports.number().int("maxNodes muss eine ganze Zahl sein.").min(1).max(SSE_OPERATION_LIMITS.snapshotNodes).describe("Harte Obergrenze der UIA-Knoten im Snapshot");
@@ -20979,13 +20980,12 @@ var init_mcp_schemas_analysis = __esm({
 });
 
 // src/mcp-schemas-desktop.ts
-var CASE_PAGE_PATH, SSE_MCP_DESKTOP_SCHEMAS;
+var SSE_MCP_DESKTOP_SCHEMAS;
 var init_mcp_schemas_desktop = __esm({
   "src/mcp-schemas-desktop.ts"() {
     "use strict";
     init_zod();
     init_operation_schema_primitives();
-    CASE_PAGE_PATH = external_exports.string().max(512).regex(/^(?:@\([01]\))?\/\.[\x21-\x7e]{1,506}$/u, "Seitenpfad des Fallmodells erwartet");
     SSE_MCP_DESKTOP_SCHEMAS = {
       "sse_desktop_start": external_exports.object({
         caseRef: CASE_REF().optional().describe("Falldatei innerhalb des lokal konfigurierten Fallbereichs"),
@@ -21198,12 +21198,15 @@ var init_mcp_schemas_diagnostics = __esm({
 });
 
 // src/operation-schema-goto.ts
-var NAVIGATION_PATH, SSE_API_GOTO_SCHEMA;
+var GOTO_CASE_PATH, NAVIGATION_PATH, SSE_API_GOTO_SCHEMA;
 var init_operation_schema_goto = __esm({
   "src/operation-schema-goto.ts"() {
     "use strict";
     init_zod();
     init_operation_schema_primitives();
+    GOTO_CASE_PATH = CASE_PAGE_PATH.describe(
+      "Seitenpfad aus sse_case_outline. Nur mit Qt: öffnet genau diese Seite, auch Listen, Einträge und Zusammenfassungen."
+    );
     NAVIGATION_PATH = external_exports.array(external_exports.string().min(1).max(1024)).min(1).max(24).describe(
       "Exakte Folge der Knotennamen aus sse_find mit scope=navigation. Nur mit Qt, ohne Such- oder Blätterweg."
     );
@@ -21214,6 +21217,7 @@ var init_operation_schema_goto = __esm({
         "Stabile Page-Object-ID; bindet dynamische Ueberschriften und Pflichtfelder semantisch"
       ),
       navigationPath: NAVIGATION_PATH.optional(),
+      casePath: GOTO_CASE_PATH.optional(),
       maxSteps: GOTO_MAX_STEPS.optional(),
       direction: external_exports.enum(["Weiter", "Zurück"]).optional().describe(
         "Feste Richtung: 'Weiter' folgt dem Blaetterpfad, 'Zurück' dem Seitenverlauf"
@@ -21226,8 +21230,14 @@ var init_operation_schema_goto = __esm({
         context.addIssue({ code: external_exports.ZodIssueCode.custom, message: "navigationPath ist nicht mit Blätteroptionen kombinierbar." });
       }
       const hasHeading = value.name !== void 0 || value.ziel !== void 0;
+      if (value.casePath !== void 0) {
+        if (hasHeading || Object.entries(value).some(([key, given]) => given !== void 0 && key !== "casePath" && key !== "hwnd")) {
+          context.addIssue({ code: external_exports.ZodIssueCode.custom, message: "casePath ist nur mit hwnd kombinierbar." });
+        }
+        return;
+      }
       if (hasHeading === (value.pageId !== void 0)) {
-        context.addIssue({ code: external_exports.ZodIssueCode.custom, message: "Genau pageId oder name/ziel ist erforderlich." });
+        context.addIssue({ code: external_exports.ZodIssueCode.custom, message: "Genau pageId, name/ziel oder casePath ist erforderlich." });
       }
       if (value.name !== void 0 && value.ziel !== void 0 && value.name !== value.ziel) {
         context.addIssue({ code: external_exports.ZodIssueCode.custom, message: "'name' und 'ziel' widersprechen sich." });
@@ -21840,6 +21850,7 @@ var init_mcp_schemas_ui = __esm({
       }).strict(),
       "sse_goto": external_exports.object({
         navigationPath: NAVIGATION_PATH.optional(),
+        casePath: GOTO_CASE_PATH.optional(),
         name: external_exports.string().optional().describe("Ueberschrift der Zielseite, z. B. 'Einnahmen: Freiberufler'"),
         pageId: external_exports.string().min(1).max(200).optional().describe(
           "Bevorzugte stabile pageId aus sse_page_objects; erkennt auch dynamische nummerierte Ueberschriften"
@@ -44148,11 +44159,11 @@ function registerDesktopTools(registry2) {
   );
   registerApiTool("sse_case_outline", {
     title: "Gliederung des Falls lesen",
-    description: "Liest die vollstaendige Gliederung des geoeffneten Falls aus dem Datenmodell des Programms: jede verfuegbare Seite mit Pfad, Titel, navigationPath (Knotenfolge fuer sse_goto), Art (page, list, entry, summary), Inhaltstyp und ob sie Daten enthaelt. Es wird nichts angeklickt oder aufgeklappt; die sichtbare Seite bleibt stehen. current nennt die gerade offene Seite. gesperrt=true kennzeichnet Uebermittlungsbereiche, die gesperrt bleiben. Die Pfade gelten fuer sse_case_read. Erfordert das Qt-Backend."
+    description: "Liest die vollstaendige Gliederung des geoeffneten Falls aus dem Datenmodell des Programms: jede verfuegbare Seite mit Pfad (fuer sse_case_read und als casePath fuer sse_goto), Titel, navigationPath, Art (page, list, entry, summary), Inhaltstyp und ob sie Daten enthaelt. Es wird nichts angeklickt oder aufgeklappt; die sichtbare Seite bleibt stehen. current nennt die gerade offene Seite. gesperrt=true kennzeichnet Uebermittlungsbereiche, die gesperrt bleiben. Erfordert das Qt-Backend."
   });
   registerApiTool("sse_case_read", {
     title: "Seiten des Falls ohne Navigation lesen",
-    description: "Liest 1 bis 20 Seiten des geoeffneten Falls direkt aus dem Datenmodell des Programms, ohne sie zu oeffnen: Eingabefelder mit Beschriftung, Wert, Auswahlliste und Schreibbarkeit, Tabellen mit allen Zeilen, Verweise auf Unterseiten und Warnungen der Seite. Die Pfade stammen aus sse_case_outline. Die sichtbare Seite und der Fall bleiben unveraendert. Nicht verfuegbare Seiten liefern not-found, Uebermittlungsbereiche blocked. Zum Aendern die Seite mit sse_goto oeffnen und die Schreibwerkzeuge verwenden. Erfordert das Qt-Backend."
+    description: "Liest 1 bis 20 Seiten des geoeffneten Falls direkt aus dem Datenmodell des Programms, ohne sie zu oeffnen: Eingabefelder mit Beschriftung, Wert, Auswahlliste und Schreibbarkeit, Tabellen mit allen Zeilen, Verweise auf Unterseiten und Warnungen der Seite. Die Pfade stammen aus sse_case_outline. Die sichtbare Seite und der Fall bleiben unveraendert. Nicht verfuegbare Seiten liefern not-found, Uebermittlungsbereiche blocked. Zum Aendern die Seite mit sse_goto und casePath oeffnen und die Schreibwerkzeuge verwenden. Erfordert das Qt-Backend."
   });
   registerApiTool("sse_position_create", {
     title: "Einnahmenposition anlegen",
@@ -45443,7 +45454,7 @@ function registerUiTools(registry2) {
     "sse_goto",
     {
       title: "Seite ansteuern",
-      description: "Navigiert über pageId oder Überschrift und unterscheidet mit Qt gleichnamige Ziele über navigationPath. Mit navigationPath aus sse_find(scope=navigation) gilt nur der vollständige Pfad, auch bei eingeklappten Zweigen. Fehlende, gesperrte und mehrdeutige Pfade stoppen den Lauf. Die pageId erkennt auch nummerierte Seiten. Ohne Pfad kann bei fehlendem Baumeintrag die globale Suche und danach das Blättern folgen. useSearch=false wählt nur den Blätterweg. Weiter folgt dem Formular, Zurück dem geprüften Verlauf. Bei Abweichungen, Prüfhinweisen oder Schleifen stoppt die Navigation. Die Antwort enthält Weg und aktuelle Seite. Unbestätigte Qt-Aktionen werden nicht wiederholt. Der Baumklick des Workers braucht den sichtbaren Desktop.",
+      description: "Navigiert über pageId oder Überschrift und unterscheidet mit Qt gleichnamige Ziele über navigationPath. Mit casePath aus sse_case_outline öffnet Qt genau diese Seite in einem Schritt, auch Listen, Einträge und Zusammenfassungen; casePath steht allein. Mit navigationPath aus sse_find(scope=navigation) gilt nur der vollständige Pfad, auch bei eingeklappten Zweigen. Fehlende, gesperrte und mehrdeutige Pfade stoppen den Lauf. Die pageId erkennt auch nummerierte Seiten. Ohne Pfad kann bei fehlendem Baumeintrag die globale Suche und danach das Blättern folgen. useSearch=false wählt nur den Blätterweg. Weiter folgt dem Formular, Zurück dem geprüften Verlauf. Bei Abweichungen, Prüfhinweisen oder Schleifen stoppt die Navigation. Die Antwort enthält Weg und aktuelle Seite. Unbestätigte Qt-Aktionen werden nicht wiederholt. Der Baumklick des Workers braucht den sichtbaren Desktop.",
       inputSchema: SSE_MCP_TOOL_SCHEMAS.sse_goto.shape,
       outputSchema: apiResultOutputSchema("goto")
     },

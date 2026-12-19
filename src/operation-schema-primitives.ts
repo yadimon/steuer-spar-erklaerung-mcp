@@ -97,6 +97,8 @@ export const UI_OCCURRENCE = z.number().int("Vorkommen muss eine ganze Zahl sein
 export const UI_COORDINATE = z.number().int("Koordinate muss eine ganze Zahl sein.")
   .min(-SSE_OPERATION_LIMITS.coordinateAbsolute).max(SSE_OPERATION_LIMITS.coordinateAbsolute)
   .describe("Absolute virtuelle Windows-Bildschirmkoordinate");
+/** One page of the open case as the program's own data model names it. */
+export const CASE_PAGE_PATH = z.string().max(512).regex(/^(?:@\([01]\))?\/\.[\x21-\x7e]{1,506}$/u, "Seitenpfad des Fallmodells erwartet");
 export const GOTO_MAX_STEPS = z.number().int("maxSteps muss eine ganze Zahl sein.").min(1)
   .max(SSE_OPERATION_LIMITS.gotoSteps).describe("Harte Obergrenze der Navigationsschritte");
 export const TABLE_MAX_ROWS = z.number().int("maxRows muss eine ganze Zahl sein.").min(1)

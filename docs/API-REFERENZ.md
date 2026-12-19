@@ -210,7 +210,7 @@ Operation: `case_hash` (lesend).
 
 **Gliederung des Falls lesen**
 
-Liest die vollstaendige Gliederung des geoeffneten Falls aus dem Datenmodell des Programms: jede verfuegbare Seite mit Pfad, Titel, navigationPath (Knotenfolge fuer sse_goto), Art (page, list, entry, summary), Inhaltstyp und ob sie Daten enthaelt.
+Liest die vollstaendige Gliederung des geoeffneten Falls aus dem Datenmodell des Programms: jede verfuegbare Seite mit Pfad (fuer sse_case_read und als casePath fuer sse_goto), Titel, navigationPath, Art (page, list, entry, summary), Inhaltstyp und ob sie Daten enthaelt.
 
 Operation: `case_outline` (lesend).
 

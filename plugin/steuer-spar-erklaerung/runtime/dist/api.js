@@ -21343,7 +21343,7 @@ var init_execution_telemetry = __esm({
 });
 
 // src/operation-schema-primitives.ts
-var SSE_START_MODES, SSE_CLICK_PATTERNS, SSE_API_CLICK_PATTERNS, SSE_DIALOG_BUTTONS, SSE_START_MODE, WINDOWS_DEVICE_SEGMENT, RESOURCE_PATH, PRODUCT_LETTER_NAME, PRODUCT_LETTER_FILENAME, PRODUCT_LETTER_REF, RESOURCE_REF, CASE_REF, CASE_COPY_TARGET_REF, RESULT_REF, WORKSPACE_REF, TEXT_WRITE_REF, BACKUP_REF, BARE_RESOURCE_REF, VERIFY_SOURCE_REF, SHA256, SSE_OPERATION_LIMITS, WINDOW_HANDLE, PROCESS_ID, UI_WAIT_MS, UI_OCCURRENCE, UI_COORDINATE, GOTO_MAX_STEPS, TABLE_MAX_ROWS, SNAPSHOT_MAX_NODES, USTVA_PERIOD_KEY;
+var SSE_START_MODES, SSE_CLICK_PATTERNS, SSE_API_CLICK_PATTERNS, SSE_DIALOG_BUTTONS, SSE_START_MODE, WINDOWS_DEVICE_SEGMENT, RESOURCE_PATH, PRODUCT_LETTER_NAME, PRODUCT_LETTER_FILENAME, PRODUCT_LETTER_REF, RESOURCE_REF, CASE_REF, CASE_COPY_TARGET_REF, RESULT_REF, WORKSPACE_REF, TEXT_WRITE_REF, BACKUP_REF, BARE_RESOURCE_REF, VERIFY_SOURCE_REF, SHA256, SSE_OPERATION_LIMITS, WINDOW_HANDLE, PROCESS_ID, UI_WAIT_MS, UI_OCCURRENCE, UI_COORDINATE, CASE_PAGE_PATH, GOTO_MAX_STEPS, TABLE_MAX_ROWS, SNAPSHOT_MAX_NODES, USTVA_PERIOD_KEY;
 var init_operation_schema_primitives = __esm({
   "src/operation-schema-primitives.ts"() {
     "use strict";
@@ -21444,6 +21444,7 @@ var init_operation_schema_primitives = __esm({
     UI_WAIT_MS = external_exports.number().int("Wartezeit muss eine ganze Zahl sein.").min(SSE_OPERATION_LIMITS.uiWaitMs.min).max(SSE_OPERATION_LIMITS.uiWaitMs.max).describe("Wartezeit nach der UI-Aktion in Millisekunden");
     UI_OCCURRENCE = external_exports.number().int("Vorkommen muss eine ganze Zahl sein.").min(1).max(SSE_OPERATION_LIMITS.occurrence).describe("1-basierte Position bei mehreren gleich benannten Treffern");
     UI_COORDINATE = external_exports.number().int("Koordinate muss eine ganze Zahl sein.").min(-SSE_OPERATION_LIMITS.coordinateAbsolute).max(SSE_OPERATION_LIMITS.coordinateAbsolute).describe("Absolute virtuelle Windows-Bildschirmkoordinate");
+    CASE_PAGE_PATH = external_exports.string().max(512).regex(/^(?:@\([01]\))?\/\.[\x21-\x7e]{1,506}$/u, "Seitenpfad des Fallmodells erwartet");
     GOTO_MAX_STEPS = external_exports.number().int("maxSteps muss eine ganze Zahl sein.").min(1).max(SSE_OPERATION_LIMITS.gotoSteps).describe("Harte Obergrenze der Navigationsschritte");
     TABLE_MAX_ROWS = external_exports.number().int("maxRows muss eine ganze Zahl sein.").min(1).max(SSE_OPERATION_LIMITS.tableRows).describe("Harte Obergrenze der zu lesenden Tabellenzeilen");
     SNAPSHOT_MAX_NODES = external_exports.number().int("maxNodes muss eine ganze Zahl sein.").min(1).max(SSE_OPERATION_LIMITS.snapshotNodes).describe("Harte Obergrenze der UIA-Knoten im Snapshot");
@@ -21522,13 +21523,12 @@ var init_mcp_schemas_analysis = __esm({
 });
 
 // src/mcp-schemas-desktop.ts
-var CASE_PAGE_PATH, SSE_MCP_DESKTOP_SCHEMAS;
+var SSE_MCP_DESKTOP_SCHEMAS;
 var init_mcp_schemas_desktop = __esm({
   "src/mcp-schemas-desktop.ts"() {
     "use strict";
     init_zod();
     init_operation_schema_primitives();
-    CASE_PAGE_PATH = external_exports.string().max(512).regex(/^(?:@\([01]\))?\/\.[\x21-\x7e]{1,506}$/u, "Seitenpfad des Fallmodells erwartet");
     SSE_MCP_DESKTOP_SCHEMAS = {
       "sse_desktop_start": external_exports.object({
         caseRef: CASE_REF().optional().describe("Falldatei innerhalb des lokal konfigurierten Fallbereichs"),
@@ -21741,12 +21741,15 @@ var init_mcp_schemas_diagnostics = __esm({
 });
 
 // src/operation-schema-goto.ts
-var NAVIGATION_PATH, SSE_API_GOTO_SCHEMA;
+var GOTO_CASE_PATH, NAVIGATION_PATH, SSE_API_GOTO_SCHEMA;
 var init_operation_schema_goto = __esm({
   "src/operation-schema-goto.ts"() {
     "use strict";
     init_zod();
     init_operation_schema_primitives();
+    GOTO_CASE_PATH = CASE_PAGE_PATH.describe(
+      "Seitenpfad aus sse_case_outline. Nur mit Qt: öffnet genau diese Seite, auch Listen, Einträge und Zusammenfassungen."
+    );
     NAVIGATION_PATH = external_exports.array(external_exports.string().min(1).max(1024)).min(1).max(24).describe(
       "Exakte Folge der Knotennamen aus sse_find mit scope=navigation. Nur mit Qt, ohne Such- oder Blätterweg."
     );
@@ -21757,6 +21760,7 @@ var init_operation_schema_goto = __esm({
         "Stabile Page-Object-ID; bindet dynamische Ueberschriften und Pflichtfelder semantisch"
       ),
       navigationPath: NAVIGATION_PATH.optional(),
+      casePath: GOTO_CASE_PATH.optional(),
       maxSteps: GOTO_MAX_STEPS.optional(),
       direction: external_exports.enum(["Weiter", "Zurück"]).optional().describe(
         "Feste Richtung: 'Weiter' folgt dem Blaetterpfad, 'Zurück' dem Seitenverlauf"
@@ -21769,8 +21773,14 @@ var init_operation_schema_goto = __esm({
         context.addIssue({ code: external_exports.ZodIssueCode.custom, message: "navigationPath ist nicht mit Blätteroptionen kombinierbar." });
       }
       const hasHeading = value.name !== void 0 || value.ziel !== void 0;
+      if (value.casePath !== void 0) {
+        if (hasHeading || Object.entries(value).some(([key, given]) => given !== void 0 && key !== "casePath" && key !== "hwnd")) {
+          context.addIssue({ code: external_exports.ZodIssueCode.custom, message: "casePath ist nur mit hwnd kombinierbar." });
+        }
+        return;
+      }
       if (hasHeading === (value.pageId !== void 0)) {
-        context.addIssue({ code: external_exports.ZodIssueCode.custom, message: "Genau pageId oder name/ziel ist erforderlich." });
+        context.addIssue({ code: external_exports.ZodIssueCode.custom, message: "Genau pageId, name/ziel oder casePath ist erforderlich." });
       }
       if (value.name !== void 0 && value.ziel !== void 0 && value.name !== value.ziel) {
         context.addIssue({ code: external_exports.ZodIssueCode.custom, message: "'name' und 'ziel' widersprechen sich." });
@@ -22383,6 +22393,7 @@ var init_mcp_schemas_ui = __esm({
       }).strict(),
       "sse_goto": external_exports.object({
         navigationPath: NAVIGATION_PATH.optional(),
+        casePath: GOTO_CASE_PATH.optional(),
         name: external_exports.string().optional().describe("Ueberschrift der Zielseite, z. B. 'Einnahmen: Freiberufler'"),
         pageId: external_exports.string().min(1).max(200).optional().describe(
           "Bevorzugte stabile pageId aus sse_page_objects; erkennt auch dynamische nummerierte Ueberschriften"
@@ -23511,7 +23522,7 @@ var init_capabilities = __esm({
       {
         intent: "Ganzen Fall ueberblicken oder Seiten lesen, ohne sie zu oeffnen",
         operations: ["case_outline", "case_read"],
-        rule: "Gliederung und Seiteninhalt kommen aus dem Datenmodell des Programms; nichts wird angeklickt. Zum Aendern die Seite regulaer oeffnen."
+        rule: "Gliederung und Seiteninhalt kommen aus dem Datenmodell des Programms; nichts wird angeklickt. Zum Aendern die Seite mit goto und casePath oeffnen."
       },
       {
         intent: "Unbekannte Controls entdecken",
@@ -29500,7 +29511,8 @@ var init_qt_native_client = __esm({
         saveAs: false,
         webLink: false,
         exportLink: false,
-        caseModel: false
+        caseModel: false,
+        caseGoto: false
       });
       get extensionsAvailable() {
         return this.extensions;
@@ -29588,7 +29600,8 @@ var init_qt_native_client = __esm({
             saveAs: offered?.menuTriggerProtocol === 1 && offered?.saveAsProtocol === 1,
             webLink: offered?.webLinkProtocol === 1,
             exportLink: offered?.webLinkProtocol === 1 && offered?.exportLinkProtocol === 1,
-            caseModel: offered?.caseModelProtocol === 1
+            caseModel: offered?.caseModelProtocol === 1,
+            caseGoto: offered?.caseModelProtocol === 1 && offered?.caseGotoProtocol === 1
           });
           return this;
         } catch (error62) {
@@ -31170,13 +31183,13 @@ async function receiptWindowSet(client, timeoutMs, signal) {
   return { windows, fingerprint: receiptFingerprint(windows), durationMs: measured.durationMs };
 }
 function receiptState(nodes, hwnd4, policy3) {
-  const visible2 = nodes.filter((node2) => node2.w > 0 && node2.h > 0);
+  const visible3 = nodes.filter((node2) => node2.w > 0 && node2.h > 0);
   const requirements = Object.entries(policy3.states).map(([name2, state2]) => ({
     name: name2,
     required: state2.requiredAutomationIdSuffixes
   }));
   const matched = requirements.filter((state2) => state2.required.every((suffix) => {
-    const matches = visible2.filter((node2) => node2.aid.endsWith(suffix));
+    const matches = visible3.filter((node2) => node2.aid.endsWith(suffix));
     return matches.length === 1 && matches[0].on;
   }));
   if (matched.length !== 1) return { error: fail5("state-unknown", `BelegManager state is not unique (${matched.length} matches).`) };
@@ -31184,7 +31197,7 @@ function receiptState(nodes, hwnd4, policy3) {
     ...requirements.flatMap((state2) => state2.required),
     ...Object.values(policy3.actions).flatMap((action) => action.automationIdSuffix ? [action.automationIdSuffix] : [])
   ]);
-  const stableNodes = visible2.filter((node2) => [...suffixes].some((suffix) => node2.aid.endsWith(suffix))).sort((left, right) => left.aid.localeCompare(right.aid)).map((node2) => ({
+  const stableNodes = visible3.filter((node2) => [...suffixes].some((suffix) => node2.aid.endsWith(suffix))).sort((left, right) => left.aid.localeCompare(right.aid)).map((node2) => ({
     aid: node2.aid,
     name: node2.name,
     type: node2.type,
@@ -31207,8 +31220,8 @@ function toggleState(node2) {
 }
 function receiptList(nodes, policy3, proof2) {
   const tableSuffix = policy3.list.tableAutomationIdSuffix;
-  const visible2 = nodes.filter((node2) => node2.w > 0 && node2.h > 0);
-  const tables = visible2.filter((node2) => node2.type === "Table" && node2.aid.endsWith(tableSuffix) && node2.on);
+  const visible3 = nodes.filter((node2) => node2.w > 0 && node2.h > 0);
+  const tables = visible3.filter((node2) => node2.type === "Table" && node2.aid.endsWith(tableSuffix) && node2.on);
   if (tables.length !== 1) return { error: fail5("profile-contract", `${tables.length} visible receipt tables found.`) };
   const table3 = tables[0];
   if (!proof2 || proof2.tableAid !== table3.aid || proof2.tableRid !== table3.rid)
@@ -31218,7 +31231,7 @@ function receiptList(nodes, policy3, proof2) {
     return { error: fail5("profile-contract", "The complete receipt model lacks a profiled identity column.") };
   const countLabels = [];
   for (const [index, suffix] of policy3.list.countLabelAutomationIdSuffixes.entries()) {
-    const matches = visible2.filter((node2) => node2.aid.endsWith(suffix));
+    const matches = visible3.filter((node2) => node2.aid.endsWith(suffix));
     if (matches.length > 1 || index === 0 && matches.length !== 1) {
       return { error: fail5("profile-contract", `${matches.length} receipt count labels '${suffix}' found.`) };
     }
@@ -31228,7 +31241,7 @@ function receiptList(nodes, policy3, proof2) {
   const countMatch = /MEINE BELEGE\s*\((?:\d+\s+von\s+)?(?<total>\d+)\)/u.exec(countText);
   if (!countMatch?.groups?.total) return { error: fail5("profile-contract", `Unknown receipt count format: '${countText}'.`) };
   const count = Number.parseInt(countMatch.groups.total, 10);
-  const headers2 = visible2.filter((node2) => ["Header", "HeaderItem"].includes(node2.type) && node2.aid === table3.aid).sort((left, right) => left.x - right.x).map((node2) => node2.name);
+  const headers2 = visible3.filter((node2) => ["Header", "HeaderItem"].includes(node2.type) && node2.aid === table3.aid).sort((left, right) => left.x - right.x).map((node2) => node2.name);
   const modelCells = new Map(proof2.rows.flatMap((row) => row.rids.map((rid5, column) => [rid5, row.names[column]])));
   const visibleCells = nodes.filter((node2) => node2.type === "DataItem" && node2.aid === table3.aid);
   if (proof2.complete && (new Set(visibleCells.map((node2) => node2.rid)).size !== visibleCells.length || visibleCells.some((node2) => modelCells.get(node2.rid) !== node2.name)))
@@ -36765,7 +36778,7 @@ function modelRows(snapshot2) {
   for (const row of proof2.rows) {
     row.rids.forEach((rid5, column) => positions.set(rid5, { row: row.row, column }));
   }
-  const visible2 = /* @__PURE__ */ new Map();
+  const visible3 = /* @__PURE__ */ new Map();
   const cells = containerDescendants(snapshot2.nodes, TABLE, "DataItem", "Table");
   for (const cell of cells) {
     if (cell.w <= 0 || cell.h <= 0) continue;
@@ -36773,13 +36786,13 @@ function modelRows(snapshot2) {
     if (!pos || proof2.hiddenColumns.includes(pos.column) || proof2.rows[pos.row].names[pos.column] !== cell.name) {
       throw new QtNativeTransportError("Eine sichtbare Zelle widerspricht dem Werte-Info-Modell.", "native-incomplete");
     }
-    const columns = visible2.get(pos.row) ?? [];
+    const columns = visible3.get(pos.row) ?? [];
     columns.push(pos.column);
-    visible2.set(pos.row, columns);
+    visible3.set(pos.row, columns);
   }
-  const order = [...visible2.values()].find((columns) => columns.length === 4);
+  const order = [...visible3.values()].find((columns) => columns.length === 4);
   if (!order) return void 0;
-  for (const columns of visible2.values()) {
+  for (const columns of visible3.values()) {
     if (columns.some((column, i) => i > 0 && order.indexOf(column) <= order.indexOf(columns[i - 1]))) {
       throw new QtNativeTransportError("Die Spaltenfolge der Werte-Info ist nicht eindeutig.", "native-incomplete");
     }
@@ -37865,11 +37878,15 @@ function warning(node2) {
 function projectCasePage(content) {
   expect(isNode(content), "Seiteninhalt");
   const schema = text5(content, "$schema");
-  if (schema === "./guide.schema.json") return { content: "guide", topic: text5(content, "topic_name") };
+  if (schema === "./guide.schema.json") {
+    const first = Array.isArray(content.parameters) ? content.parameters[0] : void 0;
+    const caption = isNode(first) ? text5(first, "CaptionText").trim() : "";
+    return { content: "guide", topic: text5(content, "topic_name"), ...caption && { caption } };
+  }
   if (schema === "./filter_items.schema.json") {
     return {
       content: "filter",
-      caption: text5(content, "caption"),
+      caption: text5(content, "caption").trim(),
       description: text5(content, "description"),
       items: children(content, "filter_items").map((item3) => {
         expect(isCasePagePath(item3.path), "Themenpfad");
@@ -37927,7 +37944,7 @@ function projectCasePage(content) {
     for (const child of nested) visit2(child, scope, depth + 1);
   };
   visit2(content, "", 0);
-  return { content: "dialog", caption: text5(content, "caption"), dialog: text5(content, "name"), fields: fields2, tables, links: links2, warnings };
+  return { content: "dialog", caption: text5(content, "caption").trim(), dialog: text5(content, "name"), fields: fields2, tables, links: links2, warnings };
 }
 var CaseModelShapeError, PATH, KINDS, CONTENTS, INPUTS, isNode, text5, isCasePagePath, writable;
 var init_case_model_projection = __esm({
@@ -37963,7 +37980,7 @@ var init_case_model_projection = __esm({
 function check3(valid2) {
   if (!valid2) throw new QtNativeTransportError("Die Antwort des Fallmodells ist unvollständig.", "native-contract");
 }
-async function readModel(read, args, paths) {
+async function readCaseModel(read, args, paths) {
   const { client, signal } = read;
   if (!client.extensionsAvailable.caseModel) {
     throw new QtNativeTransportError("Die geladene Qt-Brücke liest das Fallmodell nicht.", "native-unsupported");
@@ -37985,13 +38002,13 @@ async function readModel(read, args, paths) {
   }
   check3(result.controllerBound === true && result.mutationAttempted === false && result.caseModelProtocol === 1 && result.pid === pid7 && result.hwnd === hwnd4 && Array.isArray(result.pages) && result.pages.length === paths.length);
   try {
-    return { outline: projectCaseOutline(result.outline), pages: result.pages };
+    return { outline: projectCaseOutline(result.outline), pages: result.pages, title: context.title };
   } catch (error62) {
     if (error62 instanceof CaseModelShapeError) throw new QtNativeTransportError(error62.message, "native-contract");
     throw error62;
   }
 }
-var MAX_PAGES_BYTES, locked, executeQtNativeCaseOutline, executeQtNativeCaseRead;
+var MAX_PAGES_BYTES, caseBranchLocked, locked, executeQtNativeCaseOutline, executeQtNativeCaseRead;
 var init_qt_native_case_model = __esm({
   "src/qt-native-case-model.ts"() {
     "use strict";
@@ -38001,13 +38018,14 @@ var init_qt_native_case_model = __esm({
     init_qt_native_projections();
     init_qt_native_ustva_case();
     MAX_PAGES_BYTES = 512 * 1024;
-    locked = (navigationPath) => navigationPath.some(transmissionName);
+    caseBranchLocked = (navigationPath) => navigationPath.some(transmissionName);
+    locked = caseBranchLocked;
     executeQtNativeCaseOutline = pageReader(async (read, args) => {
       const { under, withData } = args;
       if (under !== void 0 && !isCasePagePath(under) || withData !== void 0 && typeof withData !== "boolean") {
         throw new QtNativeTransportError("case_outline erwartet einen Seitenpfad des Fallmodells und einen Wahrheitswert.", "bad-args");
       }
-      const { outline } = await readModel(read, args, []);
+      const { outline } = await readCaseModel(read, args, []);
       if (under !== void 0 && !outline.pages.some((page2) => page2.path === under)) {
         throw new QtNativeTransportError("Der Teilbaum '" + under + "' ist im geöffneten Fall nicht verfügbar.", "not-found");
       }
@@ -38022,7 +38040,7 @@ var init_qt_native_case_model = __esm({
       if (!Array.isArray(paths) || paths.length < 1 || paths.length > 20 || !paths.every(isCasePagePath) || new Set(paths).size !== paths.length) {
         throw new QtNativeTransportError("case_read erwartet 1 bis 20 verschiedene Seitenpfade des Fallmodells.", "bad-args");
       }
-      const model = await readModel(read, args, paths);
+      const model = await readCaseModel(read, args, paths);
       const pages = paths.map((path3, index) => {
         const known = model.outline.pages.find((page2) => page2.path === path3);
         const raw = model.pages[index];
@@ -40095,6 +40113,108 @@ var init_qt_native_checker = __esm({
   }
 });
 
+// src/qt-native-case-goto.ts
+import { setTimeout as delay26 } from "node:timers/promises";
+async function validationWarnings(read) {
+  const inventory2 = await readProcessWindowInventory(read.client, read.budget(), read.signal);
+  read.nativeDurationMs += inventory2.durationMs;
+  return inventory2.windows.filter((window) => window.pid === read.client.binding.pid && window.title.startsWith("Die Prüfung hat ergeben")).map(({ hwnd: hwnd4, pid: pid7, title }) => ({ hwnd: hwnd4, pid: pid7, title }));
+}
+var SETTLE_MS2, visible, executeQtNativeCaseGoto;
+var init_qt_native_case_goto = __esm({
+  "src/qt-native-case-goto.ts"() {
+    "use strict";
+    init_case_model_projection();
+    init_qt_native_client();
+    init_qt_native_case_model();
+    init_qt_native_extra_common();
+    init_qt_native_pages();
+    init_qt_native_projections();
+    SETTLE_MS2 = 4e3;
+    visible = (text6) => text6.replace(/\s+/gu, " ").trim();
+    executeQtNativeCaseGoto = pageReader(async (read, args) => {
+      const { casePath, hwnd: hwnd4, ...other } = args;
+      if (!isCasePagePath(casePath) || Object.values(other).some((value) => value !== void 0)) {
+        throw new QtNativeTransportError("goto mit casePath erwartet genau einen Seitenpfad des Fallmodells.", "bad-args");
+      }
+      if (!read.client.extensionsAvailable.caseGoto) {
+        throw new QtNativeTransportError("Die geladene Qt-Brücke öffnet keine Seiten über das Fallmodell.", "native-unsupported");
+      }
+      const before = await readCaseModel(read, { hwnd: hwnd4 }, []);
+      const page2 = before.outline.pages.find((entry2) => entry2.path === casePath);
+      if (!page2) throw new QtNativeTransportError("Die Seite '" + casePath + "' ist im geöffneten Fall nicht verfügbar.", "not-found");
+      if (caseBranchLocked(page2.navigationPath)) {
+        throw new QtNativeTransportError("Die Seite '" + casePath + "' gehört zu einem Übermittlungsbereich und bleibt gesperrt.", "blocked");
+      }
+      if (page2.content === "none") throw new QtNativeTransportError("Der Knoten '" + casePath + "' hat keine eigene Seite.", "bad-args");
+      const route3 = "Fallmodell " + page2.navigationPath.join(" / ");
+      const shown = async () => {
+        const model = await readCaseModel(read, { hwnd: hwnd4 }, [casePath]);
+        const raw = model.pages[0];
+        const snapshot2 = await read.snapshot();
+        const heading2 = heading(snapshot2.nodes, read.profile);
+        if (model.outline.current !== casePath || raw?.found !== true || heading2 === null) return { heading: heading2, reached: false };
+        const content = projectCasePage(raw.content);
+        const caption = content.caption ?? "";
+        return { heading: heading2, reached: visible(heading2) === visible(caption || page2.caption) };
+      };
+      const done = (heading2, steps) => ({
+        ok: true,
+        erreicht: true,
+        pageId: null,
+        ueberschrift: heading2,
+        schritte: steps,
+        weg: steps ? [route3] : ["schon dort"],
+        fokusfrei: true,
+        physicalInputUsed: false
+      });
+      try {
+        if (before.outline.current === casePath) {
+          const state = await shown();
+          if (state.reached) return done(state.heading, 0);
+          throw new QtNativeTransportError("Das Modell nennt die Seite als offen, das Fenster zeigt sie nicht.", "precondition-failed");
+        }
+        await read.snapshot();
+        const { pid: pid7, hwnd: window } = read.client.binding;
+        const receipt5 = await read.change(
+          "case_goto",
+          { expectedRootHwnd: window, expectedPid: pid7, title: before.title, path: casePath, expectedCurrent: before.outline.current }
+        );
+        if (receipt5.dispatch !== "case-model-goto" || receipt5.physicalInputUsed !== false) {
+          throw new QtNativeTransportError("Der Seitenwechsel wurde nicht eindeutig bestätigt.", "native-contract", true);
+        }
+        const deadline = performance.now() + Math.max(0, Math.min(SETTLE_MS2, read.budget() - 500));
+        let last = null;
+        for (; ; ) {
+          const state = await shown();
+          if (state.reached) return done(state.heading, 1);
+          last = state.heading;
+          if (performance.now() >= deadline) break;
+          await delay26(25, void 0, { signal: read.signal });
+        }
+        throw new QtNativeTransportError(receipt5.accepted === true ? "Die Seite wurde nicht bestätigt; zuletzt sichtbar: '" + (last ?? "") + "'. Kein zweiter Versuch." : "Das Programm hat den Seitenwechsel abgelehnt. Kein zweiter Versuch.", "navigation-blocked", true);
+      } catch (error62) {
+        if (error62 instanceof CaseModelShapeError) throw new QtNativeTransportError(error62.message, "native-contract", read.actionStarted);
+        if (!(error62 instanceof QtNativeTransportError) || error62.kind !== "dialog-open") throw error62;
+        const warnings = await validationWarnings(read);
+        if (!warnings.length) throw error62;
+        return {
+          ok: false,
+          kind: "warning-dialog",
+          error: "Ein Prüfhinweis blockiert den Seitenwechsel; erst seinen Inhalt lesen.",
+          warnfenster: warnings,
+          naechsterSchritt: "sse_warning_popup_read mit dem gemeldeten Dialog-HWND",
+          outcomeUnknown: read.actionStarted,
+          mutationAttempted: read.actionStarted,
+          pageId: null,
+          weg: [route3],
+          physicalInputUsed: false
+        };
+      }
+    });
+  }
+});
+
 // src/qt-native-goto-projection.ts
 function pagingOrder(year) {
   return [
@@ -40285,8 +40405,9 @@ var init_qt_native_goto_projection = __esm({
 });
 
 // src/qt-native-goto.ts
-import { setTimeout as delay26 } from "node:timers/promises";
+import { setTimeout as delay27 } from "node:timers/promises";
 async function executeQtNativeGoto(client, input2, timeoutMs, signal, profile) {
+  if (input2.casePath !== void 0) return executeQtNativeCaseGoto(client, input2, timeoutMs, signal, profile);
   const parsed = SSE_API_GOTO_SCHEMA.safeParse(input2);
   if (!parsed.success || !profile) return { ok: false, backend: "qt", kind: "bad-args", error: parsed.success ? "goto requires a product profile." : parsed.error.message };
   const args = parsed.data;
@@ -40302,7 +40423,7 @@ async function executeQtNativeGoto(client, input2, timeoutMs, signal, profile) {
   const activeProfile = profile, started = performance.now(), path3 = [], visited = [];
   let mutationStarted = false, nativeDurationMs = 0, steps = 0, lastHeading = null, phase = "precondition";
   let warnings = [];
-  const validationWarnings = async () => {
+  const validationWarnings2 = async () => {
     const inventory2 = await readProcessWindowInventory(client, budget(), signal);
     nativeDurationMs += inventory2.durationMs;
     warnings = inventory2.windows.filter((w) => w.pid === client.binding.pid && w.title.startsWith("Die Prüfung hat ergeben")).map(({ hwnd: hwnd4, pid: pid7, title }) => ({ hwnd: hwnd4, pid: pid7, title }));
@@ -40314,7 +40435,7 @@ async function executeQtNativeGoto(client, input2, timeoutMs, signal, profile) {
     return remaining;
   };
   const wait = async (deadline) => {
-    await delay26(Math.max(1, Math.min(25, deadline - performance.now(), budget())), void 0, { signal });
+    await delay27(Math.max(1, Math.min(25, deadline - performance.now(), budget())), void 0, { signal });
   };
   const read = async () => {
     const snapshot2 = await readQtNativeSnapshot(client, { hwnd: args.hwnd, maxNodes: 5e3 }, budget(), signal);
@@ -40322,7 +40443,7 @@ async function executeQtNativeGoto(client, input2, timeoutMs, signal, profile) {
     if (snapshot2.stats.truncated || snapshot2.stats.depthLimited || snapshot2.stats.err || snapshot2.stats.cyc || snapshot2.stats.valErr)
       throw new GotoError("The navigation tree is incomplete or contains read errors.", "native-incomplete");
     if (!snapshot2.windowEnabled || snapshot2.modalBlocked) {
-      await validationWarnings();
+      await validationWarnings2();
       throw new GotoError("The exact navigation window is disabled or obstructed.", "window-obstructed");
     }
     const targetState = gotoTargetState(snapshot2, activeProfile, target2, page2);
@@ -40584,7 +40705,7 @@ async function executeQtNativeGoto(client, input2, timeoutMs, signal, profile) {
         throw new GotoError("The target heading changed before its exact fields, tables or sums were ready; no further navigation dispatched.");
       }
       if (lastHeading === previous) {
-        await validationWarnings();
+        await validationWarnings2();
         if (++stagnant >= 5) throw new GotoError("Five bounded paging attempts produced no page change.", "no-progress");
       } else {
         const transition = `${entryContext}${previous ?? ""}${lastHeading ?? ""}`;
@@ -40625,6 +40746,7 @@ var GotoError;
 var init_qt_native_goto = __esm({
   "src/qt-native-goto.ts"() {
     "use strict";
+    init_qt_native_case_goto();
     init_qt_native_navigation();
     init_operation_schema_goto();
     init_product_profiles();
@@ -40818,7 +40940,7 @@ var init_qt_native_classification_projection = __esm({
 });
 
 // src/qt-native-classification-session.ts
-import { setTimeout as delay27 } from "node:timers/promises";
+import { setTimeout as delay28 } from "node:timers/promises";
 var ReceiptClassificationSession;
 var init_qt_native_classification_session = __esm({
   "src/qt-native-classification-session.ts"() {
@@ -40974,7 +41096,7 @@ var init_qt_native_classification_session = __esm({
           do {
             detail2 = await this.detailRead();
             if (this.boundDetail(detail2)) break;
-            await delay27(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal: this.signal });
+            await delay28(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal: this.signal });
           } while (performance.now() < deadline);
         }
         const selected = receiptList(detail2.nodes, this.policy, detail2.tableProof);
@@ -40995,7 +41117,7 @@ var init_qt_native_classification_session = __esm({
             return window;
           }
           if (!wanted && !window && !inventory2.windows.some((window2) => window2.hwnd === hwnd4)) return null;
-          await delay27(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal: this.signal });
+          await delay28(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal: this.signal });
         } while (performance.now() < deadline);
         this.error("The classification window did not reach its required presence state.", "postcondition-failed", this.modal?.closeStarted === true);
       }
@@ -41106,7 +41228,7 @@ var init_qt_native_classification_session = __esm({
             break;
           }
           if (!save || performance.now() >= deadline) this.error("The exact dialog completion button did not become enabled.", "button-not-ready");
-          await delay27(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal: this.signal });
+          await delay28(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal: this.signal });
         }
         modal.closeStarted = true;
         await this.action(snapshot2.hwnd, policy3.title, button, "press");
@@ -41122,7 +41244,7 @@ var init_qt_native_classification_session = __esm({
         do {
           detail2 = await this.detailRead();
           if (exactDetailClose(detail2.nodes, this.policy).length === 0) break;
-          await delay27(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal: this.signal });
+          await delay28(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal: this.signal });
         } while (performance.now() < deadline);
         const list = receiptList(detail2.nodes, this.policy, detail2.tableProof);
         const windows = await receiptWindowSet(this.client, this.budget(), this.signal);
@@ -41995,7 +42117,7 @@ var init_qt_native_extra_scroll = __esm({
 });
 
 // src/qt-native-extra.ts
-import { setTimeout as delay28 } from "node:timers/promises";
+import { setTimeout as delay29 } from "node:timers/promises";
 async function checkerBar(read) {
   const { own: own2 } = splitWindowScope((await read.snapshot()).nodes);
   const trees = own2.filter((node2) => node2.type === "Tree" && node2.aid.endsWith(CHECKER_TREE_SUFFIX));
@@ -42081,7 +42203,7 @@ var init_qt_native_extra = __esm({
       const deadline = performance.now() + (wait || 900);
       let after;
       do {
-        await delay28(Math.min(wait || 50, read.budget()), void 0, { signal: read.signal });
+        await delay29(Math.min(wait || 50, read.budget()), void 0, { signal: read.signal });
         after = await checkerBar(read);
       } while (!wait && (after.tree || after.title) && after.heading === headingBefore && after.dirty === dirtyBefore && performance.now() < deadline);
       const { heading: headingAfter, dirty: dirtyAfter } = after;
@@ -42175,7 +42297,7 @@ function target(read, combo) {
     expectedCurrent: combo.val
   };
 }
-async function readModel2(read, combo) {
+async function readModel(read, combo) {
   const { result, durationMs } = await read.client.request("combo_options", target(read, combo), read.budget(), read.signal);
   read.nativeDurationMs += durationMs;
   if (!result.ok) throw new QtNativeTransportError(
@@ -42233,7 +42355,7 @@ var init_qt_native_fields = __esm({
     });
     executeQtNativeComboOptions = pageReader(async (read, args) => {
       const combo = resolveCombo(await read.snapshot(), args);
-      const { current: current2, options, collapsedAfterRead } = await readModel2(read, combo);
+      const { current: current2, options, collapsedAfterRead } = await readModel(read, combo);
       return { ok: true, current: current2, options, combo: { rid: combo.rid, aid: combo.aid }, collapsedAfterRead };
     });
     executeQtNativeComboSelect = pageReader(async (read, args) => {
@@ -42249,7 +42371,7 @@ var init_qt_native_fields = __esm({
         reject("blocked", "Transmission controls cannot be changed through dropdown selection.");
       if (!combo.on || combo.w <= 0 || combo.h <= 0 || combo.val !== expectedCurrent)
         reject("precondition-failed", "The dropdown or its expected current value changed.");
-      const model = await readModel2(read, combo);
+      const model = await readModel(read, combo);
       if ((model.currentIndex === -1 ? "" : model.options[model.currentIndex].name) !== expectedCurrent)
         reject("precondition-failed", "The displayed text does not represent the current dropdown option.");
       const matches = model.options.filter((option3) => option3.name === value);
@@ -42278,7 +42400,7 @@ var init_qt_native_fields = __esm({
       const selected = resolveCombo(after, { aid: combo.aid, rid: combo.rid });
       if (!selected.on || selected.aid !== combo.aid || heading(after.nodes, read.profile, true) !== expectedPage)
         reject("interference", "The page or exact dropdown changed during selection.");
-      const current2 = await readModel2(read, selected);
+      const current2 = await readModel(read, selected);
       const guards = fieldGuards(context, await fieldContext2(read, args));
       if (current2.current !== expectedAfter || current2.currentIndex !== option2.index || current2.options[option2.index]?.name !== value || current2.modelFingerprint !== model.modelFingerprint)
         reject("postcondition-failed", "The selected model option or its displayed value could not be verified.");
@@ -42449,7 +42571,7 @@ var init_qt_native_executor = __esm({
 });
 
 // src/qt-native-save.ts
-import { setTimeout as delay29 } from "node:timers/promises";
+import { setTimeout as delay30 } from "node:timers/promises";
 function ensure2(condition, message, kind = "precondition-failed") {
   if (!condition) throw new QtNativeTransportError(message, kind);
 }
@@ -42568,7 +42690,7 @@ async function tryQtNativeSave(args, dependencies, timeoutMs, signal, profile) {
       if (observed.button.on) disabledAt = void 0;
       else if (disabledAt === void 0) disabledAt = now;
       else if (now - disabledAt >= 150) break;
-      await delay29(Math.min(disabledAt === void 0 ? 50 : 150, deadline - now, budget()), void 0, { signal });
+      await delay30(Math.min(disabledAt === void 0 ? 50 : 150, deadline - now, budget()), void 0, { signal });
     }
     const after = await disk();
     ensure2(
@@ -42624,8 +42746,8 @@ var init_qt_native_save = __esm({
 });
 
 // src/qt-native-receipt-run.ts
-import { setTimeout as delay30 } from "node:timers/promises";
-var SHA2563, TRANSITIONAL, BUSY, visible, single, ReceiptRun;
+import { setTimeout as delay31 } from "node:timers/promises";
+var SHA2563, TRANSITIONAL, BUSY, visible2, single, ReceiptRun;
 var init_qt_native_receipt_run = __esm({
   "src/qt-native-receipt-run.ts"() {
     "use strict";
@@ -42635,9 +42757,9 @@ var init_qt_native_receipt_run = __esm({
     SHA2563 = /^[A-F0-9]{64}$/u;
     TRANSITIONAL = /* @__PURE__ */ new Set(["state-unknown", "profile-contract", "native-incomplete", "window-obstructed", "precondition-failed"]);
     BUSY = /* @__PURE__ */ new Set(["GUI_QUEUE_TIMEOUT", "GUI_PREPARATION_CANCELLED"]);
-    visible = (node2) => node2.w > 0 && node2.h > 0;
+    visible2 = (node2) => node2.w > 0 && node2.h > 0;
     single = (nodes, suffix) => {
-      const matches = nodes.filter((node2) => visible(node2) && node2.aid.endsWith(suffix));
+      const matches = nodes.filter((node2) => visible2(node2) && node2.aid.endsWith(suffix));
       return matches.length === 1 ? matches[0] : void 0;
     };
     ReceiptRun = class {
@@ -42740,7 +42862,7 @@ var init_qt_native_receipt_run = __esm({
             this.transitionalError = error62.message;
           }
           if (value !== void 0 || performance.now() >= deadline) return value;
-          await delay30(Math.min(100, Math.max(1, deadline - performance.now())), void 0, { signal: this.signal });
+          await delay31(Math.min(100, Math.max(1, deadline - performance.now())), void 0, { signal: this.signal });
         }
       }
     };
@@ -42762,7 +42884,7 @@ function pdfHeader(path3) {
 }
 function previewProjection(nodes, policy3) {
   const preview = policy3.controls.assetPreview;
-  const area = nodes.filter((node2) => visible(node2) && node2.aid.includes(preview.automationIdSuffix)).map((node2) => ({ aid: node2.aid.slice(node2.aid.lastIndexOf(preview.automationIdSuffix)), type: node2.type, name: node2.name, on: node2.on })).sort((left, right) => left.aid.localeCompare(right.aid));
+  const area = nodes.filter((node2) => visible2(node2) && node2.aid.includes(preview.automationIdSuffix)).map((node2) => ({ aid: node2.aid.slice(node2.aid.lastIndexOf(preview.automationIdSuffix)), type: node2.type, name: node2.name, on: node2.on })).sort((left, right) => left.aid.localeCompare(right.aid));
   const selecting = !!single(nodes, preview.selectPageAutomationIdSuffix);
   const image2 = single(nodes, preview.previewImageAutomationIdSuffix);
   return {
@@ -43033,7 +43155,7 @@ async function deleteButton(run3) {
     aidSuffixes: [control2.automationIdSuffix]
   }, run3.budget(), run3.signal);
   run3.nativeDurationMs += snapshot2.nativeDurationMs;
-  const matches = snapshot2.nodes.filter((node2) => node2.aid.endsWith(control2.automationIdSuffix) && node2.type === "Button" && visible(node2));
+  const matches = snapshot2.nodes.filter((node2) => node2.aid.endsWith(control2.automationIdSuffix) && node2.type === "Button" && visible2(node2));
   return matches.length === 1 && matches[0].name === control2.expectedName && matches[0].on ? matches[0] : void 0;
 }
 async function confirmation(run3) {
@@ -43048,8 +43170,8 @@ async function confirmation(run3) {
     run3.signal
   );
   run3.nativeDurationMs += snapshot2.nativeDurationMs;
-  const texts = snapshot2.nodes.filter((node2) => node2.type === "Text" && visible(node2));
-  const buttons = snapshot2.nodes.filter((node2) => node2.type === "Button" && visible(node2));
+  const texts = snapshot2.nodes.filter((node2) => node2.type === "Text" && visible2(node2));
+  const buttons = snapshot2.nodes.filter((node2) => node2.type === "Button" && visible2(node2));
   const button = (name2) => buttons.filter((node2) => node2.name === name2 && node2.on);
   const exact = texts.length === 1 && texts[0].name === expected.text && buttons.length === 2 && button(expected.confirmButton).length === 1 && button(expected.cancelButton).length === 1;
   return { hwnd: matches[0].hwnd, exact, confirm: button(expected.confirmButton)[0], cancel: button(expected.cancelButton)[0] };
@@ -43271,7 +43393,7 @@ var init_qt_native_receipt_delete = __esm({
 });
 
 // src/qt-native-ustva-direct.ts
-import { setTimeout as delay31 } from "node:timers/promises";
+import { setTimeout as delay32 } from "node:timers/promises";
 function requireProof3(value, message, kind = "precondition-failed") {
   if (!value) throw new QtNativeTransportError(message, kind);
 }
@@ -43424,7 +43546,7 @@ async function executeQtNativeUstvaStep(step, args, dependencies, timeoutMs, sig
     const deadline = performance.now() + Math.min(navigation2 ? 3e3 : 500, read.budget());
     let after = await observe7(read, identity5.title);
     while (change && after.fingerprint === before.fingerprint && after.heading === request.page && (navigation2 || !after.dirty) && performance.now() < deadline && read.budget() > 50) {
-      await delay31(20, void 0, { signal });
+      await delay32(20, void 0, { signal });
       after = await observe7(read, identity5.title);
     }
     const current2 = await verifyQtCaseBinding(client, args, read.budget(), signal, profile);
@@ -43765,7 +43887,7 @@ var init_table_write_budget = __esm({
 });
 
 // src/table-profiled-row.ts
-import { setTimeout as delay32 } from "node:timers/promises";
+import { setTimeout as delay33 } from "node:timers/promises";
 function singleEdit(values3) {
   if (!Array.isArray(values3) || values3.length > headers.length || values3.filter((value) => value !== null).length !== 1) return;
   const description = values3[2], amount2 = values3[3];
@@ -43890,7 +44012,7 @@ async function tryProfiledRowMutation(operation, args, catalog, dependencies, re
       for (const wait of [15, 30, 55, 90, 150, 250, 400, 600, 800]) {
         if (after.rows !== before.rows || after.cursorFocusBinding?.modelFingerprint !== binding.modelFingerprint || after.cursorFocusBinding?.modelId !== binding.modelId || after.summary !== before.summary) break;
         if (remaining() <= wait) break;
-        await delay32(wait, void 0, { signal });
+        await delay33(wait, void 0, { signal });
         after = await readQtNativeCompleteTable(client, nativeArgs, remaining(), signal);
       }
     }
@@ -44504,6 +44626,8 @@ function createQtNativeRouting(config2, profile, dependencies, finish) {
   async function direct(operation, args, timeoutMs, signal, internalUstvaPage, execute) {
     if ((operation === "goto" || operation === "scroll") && args.navigationPath && !enabled2)
       return operationError("navigationPath erfordert ein konfiguriertes Qt-Backend.", "bad-args");
+    if (operation === "goto" && args.casePath !== void 0 && !enabled2)
+      return operationError("casePath erfordert ein konfiguriertes Qt-Backend.", "bad-args");
     if (!enabled2 && (operation === "read_page" && args.form === true || operation === "check" && args.validation === true))
       return operationError("Diese Formularabfrage erfordert ein konfiguriertes Qt-Backend.", "bad-args");
     if (operation === "find" && args.includeStatus !== void 0 && args.scope !== "navigation" && args.scope !== "current")
@@ -45390,17 +45514,17 @@ function bindRequestedNativeEditRoles(model, row, columns, args, tableAid, catal
   const values3 = args.werte;
   if (!Array.isArray(values3) || values3.length > columns.length) return rejectProof("mutation-requested-values-shape");
   const expected = /* @__PURE__ */ new Map();
-  for (let visible2 = 0; visible2 < columns.length; visible2++) {
-    const wanted = values3[visible2];
+  for (let visible3 = 0; visible3 < columns.length; visible3++) {
+    const wanted = values3[visible3];
     if (wanted === null || wanted === void 0) continue;
     if (typeof wanted !== "string") return rejectProof("mutation-requested-value-type");
-    const column = columns[visible2], header = String(model.headers[column] ?? ""), prior = model.values[row][column];
+    const column = columns[visible3], header = String(model.headers[column] ?? ""), prior = model.values[row][column];
     if ((prior.flags & 16) !== 0 || prior.checkState !== null) {
       if (!["true", "false"].includes(wanted)) rejectProof("mutation-requested-checkbox-value");
       expected.set(column, { wanted, edit: typeof prior.edit === "boolean" ? wanted === "true" : prior.edit, mode: "checkbox" });
       continue;
     }
-    const profiled = Object.values(catalog?.pages ?? {}).flatMap((page2) => Object.values(page2.tables ?? {})).filter((table3) => table3.automationIdSection && table3.sumLabel === args.sumLabel && table3.sumOccurrence === (args.sumOccurrence ?? 1) && tableAid.split(/[./]/u).includes(table3.automationIdSection)).flatMap((table3) => table3.columns).filter((profile) => profile.index === visible2 && profile.header === header && profile.controlType === "ComboBox" && profile.valueKind === "enum" && profile.writePolicy === "typed-selection-required");
+    const profiled = Object.values(catalog?.pages ?? {}).flatMap((page2) => Object.values(page2.tables ?? {})).filter((table3) => table3.automationIdSection && table3.sumLabel === args.sumLabel && table3.sumOccurrence === (args.sumOccurrence ?? 1) && tableAid.split(/[./]/u).includes(table3.automationIdSection)).flatMap((table3) => table3.columns).filter((profile) => profile.index === visible3 && profile.header === header && profile.controlType === "ComboBox" && profile.valueKind === "enum" && profile.writePolicy === "typed-selection-required");
     if (profiled.length > 1) rejectProof("mutation-requested-enum-profile-ambiguous");
     if (profiled.length === 1) {
       expected.set(column, { wanted, edit: knownEditRole(model, row, column, wanted), mode: "exact" });
@@ -45430,22 +45554,22 @@ var init_table_cursor_edit_roles = __esm({
 
 // src/table-uia-delete-result.ts
 function normalizeUiaTableDeleteResult(args, result) {
-  const visible2 = publicCursorResult(result);
+  const visible3 = publicCursorResult(result);
   if (!result.ok && result.mutationStarted === false && result.outcomeUnknown === false && result.resultingState === "unchanged" && result.rolledBack !== true && result.rollbackAttempted !== true && result.geloescht !== true && result.mutationPostProof === void 0) {
-    return { ...visible2, verified: false, retryable: false };
+    return { ...visible3, verified: false, retryable: false };
   }
   const parsed = proofSchema.safeParse(result.mutationPostProof);
   if (parsed.success) {
     const proof2 = parsed.data;
     const common2 = proof2.removedRow < proof2.rowsBefore && result.mutationStarted === true && result.outcomeUnknown === false && result.reconciliationRequired !== true && result.cleanupRequired !== true && typeof result.before === "string" && typeof result.after === "string" && amountEqual(result.before, args.expectedBefore);
     if (common2 && proof2.outcome === "deleted-exact" && result.ok && result.verified === true && result.geloescht === true && result.nochVorhanden === false && result.rolledBack !== true && result.rollbackAttempted !== true && proof2.rowsAfter === proof2.rowsBefore - 1 && proof2.beforeFingerprint !== proof2.afterFingerprint && proof2.dirtyAfterDelete === proof2.dirtyAfter && amountEqual(result.after, args.expectedAfter) && (!Object.hasOwn(result, "ungespeichertVorher") || result.ungespeichertVorher === proof2.dirtyBefore) && (!Object.hasOwn(result, "ungespeichertNachher") || result.ungespeichertNachher === proof2.dirtyAfter) && (!Object.hasOwn(result, "dirtyStateUnchanged") || result.dirtyStateUnchanged === (proof2.dirtyBefore === proof2.dirtyAfter))) {
-      return { ...visible2, retryable: false };
+      return { ...visible3, retryable: false };
     }
     const restored = proof2.outcome === "restored" && result.rolledBack === true && result.rollbackAttempted === true && result.resultingState === "restored" && typeof result.rollbackValue === "string" && amountEqual(result.rollbackValue, args.expectedBefore) && amountEqual(result.after, result.after) && !amountEqual(result.after, args.expectedAfter);
-    if (common2 && !result.ok && result.verified === false && result.geloescht === false && result.nochVorhanden === true && proof2.rowsAfter === proof2.rowsBefore && proof2.beforeFingerprint === proof2.afterFingerprint && result.ungespeichertVorher === proof2.dirtyBefore && result.ungespeichertNachher === proof2.dirtyAfter && result.dirtyStateUnchanged === (proof2.dirtyBefore === proof2.dirtyAfter) && (proof2.dirtyBefore === proof2.dirtyAfter || !proof2.dirtyBefore && proof2.dirtyAfterDelete && proof2.dirtyAfter) && restored) return { ...visible2, retryable: false };
+    if (common2 && !result.ok && result.verified === false && result.geloescht === false && result.nochVorhanden === true && proof2.rowsAfter === proof2.rowsBefore && proof2.beforeFingerprint === proof2.afterFingerprint && result.ungespeichertVorher === proof2.dirtyBefore && result.ungespeichertNachher === proof2.dirtyAfter && result.dirtyStateUnchanged === (proof2.dirtyBefore === proof2.dirtyAfter) && (proof2.dirtyBefore === proof2.dirtyAfter || !proof2.dirtyBefore && proof2.dirtyAfterDelete && proof2.dirtyAfter) && restored) return { ...visible3, retryable: false };
   }
   return {
-    ...visible2,
+    ...visible3,
     ok: false,
     verified: false,
     kind: typeof result.kind === "string" ? result.kind : "cursor-proof-failed",
@@ -45711,8 +45835,8 @@ async function executeTableCursorMutation(operation, requestArgs, worker, depend
     const actual = operation === "table_update" ? after.values.filter((_, row) => row !== matched.row) : after.values;
     if (after.rows !== before.rows - (operation === "table_delete" ? 1 : 0) || JSON.stringify(untouched) !== JSON.stringify(actual) || JSON.stringify(after.hiddenRows) !== JSON.stringify(before.hiddenRows.filter((row) => row !== matched.row).map((row) => operation === "table_delete" && row > matched.row ? row - 1 : row))) rejectProof("mutation-native-untouched-rows");
     if (operation === "table_update") {
-      for (let visible2 = 0; visible2 < columns.length; visible2++) {
-        const column = columns[visible2], prior = before.values[matched.row][column], current2 = after.values[matched.row][column];
+      for (let visible3 = 0; visible3 < columns.length; visible3++) {
+        const column = columns[visible3], prior = before.values[matched.row][column], current2 = after.values[matched.row][column];
         const requested = requestedRoles.get(column);
         if (prior.flags !== current2.flags) rejectProof("mutation-native-target-flags");
         if (requested) {

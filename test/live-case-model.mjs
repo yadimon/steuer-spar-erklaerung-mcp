@@ -147,7 +147,10 @@ try {
   assert.equal((await call("ui_state", { hwnd })).heading, away.caption, "Das Fenster bleibt auf der zweiten Seite stehen.");
 
   // An unsaved row is in the model at once, still without visiting the page.
-  assert.equal((await call("goto", { hwnd, name: tableHeading, useSearch: true, maxSteps: 200 })).erreicht, true);
+  // The page is opened by its model path this time and takes the write like any other.
+  const byPath = await call("goto", { hwnd, casePath: tablePath });
+  assert.deepEqual([byPath.erreicht, byPath.ueberschrift, byPath.schritte, byPath.physicalInputUsed], [true, tableHeading, 1, false]);
+  assert.equal((await call("case_outline", { hwnd, under: tablePath })).current, tablePath);
   const added = await call("table_add", {
     expectedPage: tableHeading, werte: grid.kopf.map(column => ({ [amountColumn]: ADDED_AMOUNT })[column] ?? ""),
     sumLabel, sumOccurrence, expectedBefore: grid.summe,
@@ -162,8 +165,40 @@ try {
   const afterWrite = await call("ui_state", { hwnd });
   assert.deepEqual([afterWrite.heading, afterWrite.ungespeichert], [away.caption, true]);
 
+  // Every page the case offers opens by its own path: lists, entries and summaries included.
+  const offered = (await call("case_outline", { hwnd })).pages.filter(page => !page.gesperrt && page.content !== "none");
+  assert(offered.length > 50, "Der Musterfall bietet viele freie Seiten.");
+  const shown = new Map();
+  for (let index = 0; index < offered.length; index += 20) {
+    const batch = await call("case_read", { hwnd, paths: offered.slice(index, index + 20).map(page => page.path) });
+    // The heading the program shows: the page's own caption, else its name in the tree.
+    batch.pages.forEach(page => shown.set(page.path, page.caption || page.navigationPath.at(-1)));
+  }
+  const visits = [];
+  for (const page of offered) {
+    const moved = await call("goto", { hwnd, casePath: page.path });
+    visits.push([page.path, moved.erreicht, moved.ueberschrift, moved.schritte, moved.physicalInputUsed]);
+  }
+  assert.deepEqual(visits, offered.map((page, index) => [page.path, true, shown.get(page.path),
+    Number(page.path !== [away.path, ...offered.map(entry => entry.path)][index]), false]));
+  assert.equal((await call("case_outline", { hwnd, under: offered.at(-1).path })).current, offered.at(-1).path);
+  for (const kind of ["list", "entry", "summary"]) {
+    assert(offered.some(page => page.kind === kind), `Auch eine Seite der Art '${kind}' wurde geoeffnet.`);
+  }
+  // A path jump is an ordinary page change for the program: its history leads back.
+  await call("goto", { hwnd, casePath: away.path });
+  await call("goto", { hwnd, casePath: tablePath });
+  const back = await call("goto", { hwnd, name: away.caption, direction: "Zurück", useSearch: false, maxSteps: 2 });
+  assert.deepEqual([back.erreicht, back.ueberschrift], [true, away.caption]);
+  assert.equal((await call("case_outline", { hwnd, under: away.path })).current, away.path);
+  const again = await call("goto", { hwnd, casePath: away.path });
+  assert.deepEqual([again.erreicht, again.schritte, again.weg], [true, 0, ["schon dort"]]);
+
   // What stays closed: transmission areas, and pages the case does not offer.
   const locked = outline.pages.find(page => page.gesperrt);
+  await refused("goto", { hwnd, casePath: locked.path }, "blocked");
+  await refused("goto", { hwnd, casePath: "/.tdlNoSuchPageInAnyCase" }, "not-found");
+  assert.equal((await call("ui_state", { hwnd })).heading, away.caption, "Eine Ablehnung blaettert nicht.");
   await refused("case_read", { hwnd, paths: [locked.path] }, "blocked");
   await refused("case_read", { hwnd, paths: [tablePath, "/.tdlNoSuchPageInAnyCase"] }, "not-found");
   await refused("case_outline", { hwnd, under: "/.tdlNoSuchPageInAnyCase" }, "not-found");
@@ -182,4 +217,5 @@ try {
 }
 assert.deepEqual([primaryFailure, ...finalFailures].filter(Boolean).map(error => error.message), [],
   "Die Reise durch das Fallmodell ist gescheitert.");
-process.stdout.write(`Fallmodell: Gliederung, Lesen ohne Hinspringen und ungespeicherte Zeile bestanden (${calls} API-Aufrufe).\n`);
+process.stdout.write("Fallmodell: Gliederung, Lesen ohne Hinspringen, ungespeicherte Zeile und jede freie Seite ueber ihren Pfad " +
+  `bestanden (${calls} API-Aufrufe).\n`);

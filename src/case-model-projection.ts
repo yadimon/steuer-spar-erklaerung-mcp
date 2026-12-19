@@ -73,7 +73,7 @@ export interface CasePageWarning { type: string; caption: string; message: strin
 export type CasePageContent =
   | { content: "dialog"; caption: string; dialog: string; fields: CasePageField[]; tables: CasePageTable[];
     links: { caption: string; target: string }[]; warnings: CasePageWarning[] }
-  | { content: "guide"; topic: string }
+  | { content: "guide"; topic: string; caption?: string }
   | { content: "filter"; caption: string; description: string;
     items: { path: string; caption: string; active: boolean; assigned: boolean; deactivatable: boolean }[] };
 
@@ -117,10 +117,15 @@ function warning(node: Node): CasePageWarning {
 export function projectCasePage(content: unknown): CasePageContent {
   expect(isNode(content), "Seiteninhalt");
   const schema = text(content, "$schema");
-  if (schema === "./guide.schema.json") return { content: "guide", topic: text(content, "topic_name") };
+  if (schema === "./guide.schema.json") {
+    // A list page carries the heading the program shows for it; other overview pages have none of their own.
+    const first = Array.isArray(content.parameters) ? content.parameters[0] : undefined;
+    const caption = isNode(first) ? text(first, "CaptionText").trim() : "";
+    return { content: "guide", topic: text(content, "topic_name"), ...(caption && { caption }) };
+  }
   if (schema === "./filter_items.schema.json") {
     return {
-      content: "filter", caption: text(content, "caption"), description: text(content, "description"),
+      content: "filter", caption: text(content, "caption").trim(), description: text(content, "description"),
       items: children(content, "filter_items").map(item => {
         expect(isCasePagePath(item.path), "Themenpfad");
         return {
@@ -170,5 +175,5 @@ export function projectCasePage(content: unknown): CasePageContent {
     for (const child of nested) visit(child, scope, depth + 1);
   };
   visit(content, "", 0);
-  return { content: "dialog", caption: text(content, "caption"), dialog: text(content, "name"), fields, tables, links, warnings };
+  return { content: "dialog", caption: text(content, "caption").trim(), dialog: text(content, "name"), fields, tables, links, warnings };
 }

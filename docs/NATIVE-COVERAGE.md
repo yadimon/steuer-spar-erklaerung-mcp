@@ -193,6 +193,8 @@ und Transportquittungen sind gemeinsame Infrastruktur.
 - `tree_top` und `tree_scroll` bewegen die vertikale Bildlaufleiste des
   Navigationsbaums ohne physische Eingabe. Auswahl, Modell und Endposition
   werden geprüft. `goto` kann eingeklappte Ziele über eindeutige Modellpfade öffnen.
+  Mit `casePath` aus `case_outline` öffnet es jede freie Seite direkt über das
+  Datenmodell des Programms, auch Listen, Einträge und Zusammenfassungen.
 - `find` mit `scope: "navigation"` liest auch eingeklappte Zweige. Bei gleichen
   Namen bindet `navigationPath` den exakten Pfad für `goto` oder zeigt ihn mit
   `scroll` direkt im Baum an, ohne die Seite zu wechseln. `scope: "current"`

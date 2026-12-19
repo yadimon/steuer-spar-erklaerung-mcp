@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   SSE_START_MODE,
+  CASE_PAGE_PATH,
   CASE_REF,
   BACKUP_REF,
   RESULT_REF,
@@ -11,8 +12,6 @@ import {
   UI_OCCURRENCE,
 } from "./operation-schema-primitives.js";
 
-/** Pfad einer Seite im Datenmodell des Programms; bei zwei Personen mit Vorsatz @(0) oder @(1). */
-const CASE_PAGE_PATH = z.string().max(512).regex(/^(?:@\([01]\))?\/\.[\x21-\x7e]{1,506}$/u, "Seitenpfad des Fallmodells erwartet");
 
 export const SSE_MCP_DESKTOP_SCHEMAS = {
   "sse_desktop_start": z.object({

@@ -42,6 +42,8 @@ export function registerUiTools(registry: McpRegistry): void {
       title: "Seite ansteuern",
       description:
         "Navigiert über pageId oder Überschrift und unterscheidet mit Qt gleichnamige Ziele über navigationPath. " +
+        "Mit casePath aus sse_case_outline öffnet Qt genau diese Seite in einem Schritt, auch Listen, Einträge und " +
+        "Zusammenfassungen; casePath steht allein. " +
         "Mit navigationPath aus sse_find(scope=navigation) gilt nur der vollständige Pfad, auch bei eingeklappten Zweigen. " +
         "Fehlende, gesperrte und mehrdeutige Pfade stoppen den Lauf. Die pageId erkennt auch nummerierte Seiten. " +
         "Ohne Pfad kann bei fehlendem Baumeintrag die globale Suche und danach das Blättern folgen. " +

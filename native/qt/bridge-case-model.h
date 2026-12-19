@@ -3,12 +3,16 @@
 #include <new>
 
 // The case as the vendor model describes it: the whole navigation outline and
-// the content of named pages, read without opening any of them. The loader
-// pins Dm; every call is an exported const accessor. Never keep a node or
-// expose a pointer. A page that the program does not offer is not found.
+// the content of named pages, read without opening any of them, and the one
+// page change the program's own interface performs. The loader pins Dm; every
+// read is an exported const accessor. Never keep a node or expose a pointer.
+// A page that the program does not offer is not found.
 namespace casemodel {
 using ByValue = void *(*)(const void *, void *);
 using Find = const void *(*)(const void *, const void *, const std::string *);
+using Trigger = bool (*)(void *, const void *, bool);
+using Release = void (*)(void *);
+static bool faulted = false;
 
 // Vendor C++ exceptions keep their normal path. A hardware fault inside the
 // vendor code is turned into a refusal instead of ending the tax program.
@@ -32,6 +36,13 @@ static bool validPath(const std::string &path) {
     return true;
 }
 struct Fault : std::runtime_error { using std::runtime_error::runtime_error; };
+// The vendor's goto path, returned by value and released by its own destructor.
+// The program keeps it in a far smaller stack slot than this storage.
+struct Target {
+    alignas(16) unsigned char raw[512] = {};
+    Release release = nullptr;
+    ~Target() { if (release) release(raw); }
+};
 }  // namespace casemodel
 
 class CaseModel {
@@ -115,16 +126,51 @@ public:
         out["pages"] = std::move(pages);
         return out;
     }
+
+    // Every page change of the program's own interface is this call: the
+    // node's own goto path, handed to the model with the flag cleared.
+    Json open(const QModelIndex &first, const Json &request) const {
+        // Resolved here, so that reading the model never depends on them.
+        const auto gotoPath = method<casemodel::ByValue>("?getGotoPath@DMNavigationModelElement@DMNavigation@@QEBA?AVGotoPath@2@XZ");
+        const auto trigger = method<casemodel::Trigger>("?triggerGoto@DMNavigationModel@DMNavigation@@QEAA_NAEBVGotoPath@2@_N@Z");
+        const auto release = method<casemodel::Release>("??1GotoPath@DMNavigation@@QEAA@XZ");
+        const void *navigation = model(element(first));
+        const void *top = navigation ? root(navigation) : nullptr;
+        if (!top) throw std::runtime_error("The navigation model is missing");
+        const auto current = Json::parse(text(navigation)).at("selected").get<std::string>();
+        if (current != request.at("expectedCurrent").get<std::string>())
+            return noMutationError("case-model-stale", "Another page is open than the caller observed");
+        const auto path = request.at("path").get<std::string>();
+        const void *node = nullptr;
+        if (!casemodel::guarded(find, navigation, top, &path, &node)) throw casemodel::Fault("The vendor model faulted while resolving a path");
+        if (!node) return noMutationError("case-model-not-found", "The program does not offer this page");
+        if (path == current) return noMutationError("case-model-current", "The page is already open");
+        casemodel::Target target;
+        if (!casemodel::guarded(gotoPath, node, target.raw)) throw casemodel::Fault("The vendor model faulted while naming the page");
+        target.release = release;
+        if (auto refusal = requireEditMutationPermit(); !refusal.is_null()) return refusal;
+        const bool accepted = trigger(const_cast<void *>(navigation), target.raw, false);
+        return {{"ok", true}, {"dispatch", "case-model-goto"}, {"accepted", accepted}, {"physicalInputUsed", false}};
+    }
 };
 
-static Json caseModel(QWidget *root, const Json &request) {
-    static bool faulted = false;
+static Json caseModel(QWidget *root, const Json &request, bool open) {
+    using casemodel::faulted;
     const auto refuse = [](const char *code, const char *why) { return noMutationError(code, why); };
-    if (faulted) return refuse("case-model-fault", "The vendor model faulted earlier in this session; restart the program before reading it again");
-    const auto &paths = request.at("paths");
-    if (!request.at("outline").is_boolean() || !paths.is_array() || paths.size() > 64) return refuse("bad-args", "Invalid case model request");
-    for (const auto &path : paths)
-        if (!path.is_string() || !casemodel::validPath(path.get<std::string>())) return refuse("bad-args", "Invalid page path");
+    if (faulted) return refuse("case-model-fault", "The vendor model faulted earlier in this session; restart the program before using it again");
+    if (open) {
+        const auto &path = request.at("path"), &current = request.at("expectedCurrent");
+        // The caller names the page it saw as open; the model may also have none.
+        if (!path.is_string() || !casemodel::validPath(path.get<std::string>()) || !current.is_string()
+            || !(current == "" || casemodel::validPath(current.get<std::string>()))) return refuse("bad-args", "Invalid page path");
+        if (!root->isEnabled() || QApplication::activeModalWidget() || QApplication::activePopupWidget())
+            return refuse("window-obstructed", "The bound window is disabled or blocked");
+    } else {
+        const auto &paths = request.at("paths");
+        if (!request.at("outline").is_boolean() || !paths.is_array() || paths.size() > 64) return refuse("bad-args", "Invalid case model request");
+        for (const auto &path : paths)
+            if (!path.is_string() || !casemodel::validPath(path.get<std::string>())) return refuse("bad-args", "Invalid page path");
+    }
     const auto views = root->findChildren<QTreeView *>(QStringLiteral("NavWidgetSSE"));
     auto *model = views.size() == 1 ? views.front()->model() : nullptr;
     auto *window = QAccessible::queryAccessibleInterface(root);
@@ -133,18 +179,24 @@ static Json caseModel(QWidget *root, const Json &request) {
         || model->rowCount() < 1 || !window || !window->isValid()
         || accessibleText(window->text(QAccessible::Name)) != request.at("title"))
         return refuse("case-model-stale", "The case window or its navigation model changed");
+    // Once the page change was dispatched, an error no longer says where the program stands.
+    const auto failed = [&](const char *code, const char *why) {
+        auto failure = refuse(code, why);
+        failure["outcomeUnknown"] = mutationStarted;
+        return failure;
+    };
     const auto began = Clock::now();
     try {
-        auto result = CaseModel().read(model->index(0, 0), request);
+        auto result = open ? CaseModel().open(model->index(0, 0), request) : CaseModel().read(model->index(0, 0), request);
         result["modelMs"] = elapsed(began);
         return result;
     } catch (const casemodel::Fault &fault) {
         faulted = true;
         return refuse("case-model-fault", fault.what());
     } catch (const std::exception &failure) {
-        return refuse("case-model-unavailable", failure.what());
+        return failed("case-model-unavailable", failure.what());
     } catch (...) {
         // Vendor code may throw its own types; none of them is a result.
-        return refuse("case-model-unavailable", "The vendor model raised an error");
+        return failed("case-model-unavailable", "The vendor model raised an error");
     }
 }

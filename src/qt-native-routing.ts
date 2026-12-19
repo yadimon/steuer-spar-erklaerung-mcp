@@ -71,6 +71,8 @@ export function createQtNativeRouting(
     signal: AbortSignal | undefined, internalUstvaPage: boolean, execute: NestedApiExecutor) {
     if ((operation === "goto" || operation === "scroll") && args.navigationPath && !enabled)
       return operationError("navigationPath erfordert ein konfiguriertes Qt-Backend.", "bad-args");
+    if (operation === "goto" && args.casePath !== undefined && !enabled)
+      return operationError("casePath erfordert ein konfiguriertes Qt-Backend.", "bad-args");
     if (!enabled && ((operation === "read_page" && args.form === true) || (operation === "check" && args.validation === true)))
       return operationError("Diese Formularabfrage erfordert ein konfiguriertes Qt-Backend.", "bad-args");
     if (operation === "find" && args.includeStatus !== undefined && args.scope !== "navigation" && args.scope !== "current")

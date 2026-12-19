@@ -722,10 +722,27 @@ ausgegeben. Übermittlungsbereiche folgen derselben Namensregel wie der
 Navigationskatalog. Weichen Gliederung und Seiteninhalt in der Inhaltsart
 voneinander ab, endet der Aufruf mit `native-contract`.
 
-Der [synthetische Test](../test/qt-native-case-model.mjs) prüft Projektion,
-Filter, Sperren und Ablehnungen. Die Live-Reise
+`goto` mit `casePath` öffnet eine Seite über denselben Weg, den die
+Oberfläche des Programms bei jedem Seitenwechsel nimmt: Die Brücke lässt
+sich vom Modellknoten dessen eigenen Sprungpfad geben und reicht ihn an die
+Navigationsfunktion des Modells weiter. Ein Sprungpfad wird nie aus Text
+zusammengesetzt. Vorher gelten dieselben Bindungen wie beim Lesen;
+zusätzlich muss die Seite offen sein, die der Aufrufer zuletzt gelesen hat,
+das Fenster frei von Dialogen und Menüs sein und der Knoten existieren. Der
+Aufruf ist eine eingezäunte Änderung mit Quittung. Fehler nach der Auslösung
+gelten als unbekannter Ausgang. Der [Executor](../src/qt-native-case-goto.ts)
+löst genau einmal aus und wartet begrenzt, bis das Modell die Seite als
+offen nennt und die Überschrift im Fenster der Überschrift der Seite im
+Modell entspricht: der eigenen Überschrift des Seiteninhalts, sonst dem Namen
+im Navigationsbaum.
+
+Die synthetischen Tests prüfen [Projektion, Filter, Sperren und
+Ablehnungen](../test/qt-native-case-model.mjs) sowie den
+[Seitenwechsel](../test/qt-native-case-goto.mjs) über Schema, Routing und
+Executor. Die Live-Reise
 `npm run test:live-case-model` vergleicht das Modell am offiziellen Musterfall
-mit der geöffneten Seite und der sichtbaren Tabelle.
+mit der geöffneten Seite und der sichtbaren Tabelle und öffnet jede freie
+Seite des Falls einmal über ihren Pfad.
 
 ## Interne Belegtransaktionen
 

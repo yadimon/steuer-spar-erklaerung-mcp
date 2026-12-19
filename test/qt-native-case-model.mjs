@@ -69,7 +69,9 @@ const dialog = {
         target: { navigation_path: "", content_path: "" } }),
   ],
 };
-const guide = { $schema: "./guide.schema.json", topic_name: "Overview", parameters: {} };
+const guide = { $schema: "./guide.schema.json", topic_name: "Overview", parameters: null };
+// A list page names the heading the program shows for it.
+const listGuide = { $schema: "./guide.schema.json", topic_name: "Multi", parameters: [{ CaptionText: "Vehicles ", ButtonTextNeu: "Add vehicle" }] };
 const filter = { $schema: "./filter_items.schema.json", version: "1.1", caption: "Topics", description: "Choose what applies.",
   filter_items: [{ caption: "Vehicles", path: "/.tdlCars", is_active: true, is_assigned: false, is_deactivatable: true }] };
 const contents = { "/.tdlFirm": dialog, "/.tdlCars": guide, "/.tdlTopics": filter, "/.tdlSend.tdlBase": dialog, "/.tdlSend": dialog };
@@ -136,6 +138,10 @@ assert.deepEqual(page.links, [{ caption: "Edit", target: "/.tdlCars" }]);
 assert.deepEqual(page.warnings, [{ type: "WARNING", caption: "Incomplete", message: "Row is incomplete.", path: "/.Dlg.Tab.(1).val1",
   target: "/.Dlg.Tab.(1).Text" }]);
 assert.deepEqual(projectCasePage(guide), { content: "guide", topic: "Overview" });
+assert.deepEqual(projectCasePage(listGuide), { content: "guide", topic: "Multi", caption: "Vehicles" });
+assert.deepEqual(projectCasePage({ ...listGuide, parameters: [{ ButtonTextNeu: "Add vehicle" }] }), { content: "guide", topic: "Multi" });
+// The caption is the heading as shown: without the padding the model file carries.
+assert.equal(projectCasePage({ ...dialog, caption: "Company details " }).caption, "Company details");
 assert.deepEqual(projectCasePage(filter), { content: "filter", caption: "Topics", description: "Choose what applies.",
   items: [{ path: "/.tdlCars", caption: "Vehicles", active: true, assigned: false, deactivatable: true }] });
 const twoChecked = structuredClone(dialog);

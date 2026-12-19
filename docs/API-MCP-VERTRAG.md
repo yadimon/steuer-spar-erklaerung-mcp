@@ -485,10 +485,10 @@ enthält:
 - `links`: Schaltflächen, die zu einer anderen Seite führen, mit deren Pfad.
 - `warnings`: Hinweise, die das Programm an dieser Seite führt.
 
-Übersichtsseiten liefern nur `topic`, Themenauswahlen ihre `items`, Knoten
-ohne eigene Seite nur ihren Platz im Fall. Verdeckte Eingaben liefern auch
-keine Zahl. Ein
-unbekannter oder gerade nicht angebotener Pfad beendet den ganzen Aufruf mit
+Übersichtsseiten liefern `topic` und, wenn das Programm eine eigene
+Überschrift für sie führt, `caption`. Themenauswahlen liefern ihre `items`,
+Knoten ohne eigene Seite nur ihren Platz im Fall. Verdeckte Eingaben liefern
+auch keine Zahl. Ein unbekannter oder gerade nicht angebotener Pfad beendet den ganzen Aufruf mit
 `not-found`, ein Übermittlungsbereich mit `blocked`. Eine zu große Antwort
 endet mit `too-large`; dann weniger Seiten je Aufruf anfordern.
 
@@ -497,6 +497,29 @@ Die Werte sind der Stand des Programms einschließlich ungespeicherter
 Zum Ändern die Seite öffnen und den [geprüften Änderungsweg](#gezielt-lesen-und-geprüft-ändern)
 verwenden. Die Pfade gelten für den geöffneten Fall. Nach dem Anlegen oder
 Löschen von Einträgen die Gliederung neu lesen.
+
+### Seite über ihren Pfad öffnen
+
+`goto` nimmt den `path` einer Seite als `casePath` entgegen und öffnet genau
+diese Seite in einem Schritt. Das gilt auch für Listen, Einträge und
+Zusammenfassungen, die über Überschrift oder `navigationPath` nicht
+eindeutig erreichbar sind, und für gleichnamige Einträge. `casePath` steht
+allein: Außer `hwnd` ist kein weiteres Argument zulässig. Ohne Qt-Backend
+endet der Aufruf mit `bad-args`.
+
+Die Seite gilt erst als erreicht, wenn das Datenmodell sie als offen nennt
+und das Fenster ihre Überschrift zeigt. Die Antwort hat die Form jeder
+`goto`-Antwort; `weg` nennt die Knotenfolge, `schritte` ist `1` oder bei
+bereits offener Seite `0`. Ein unbekannter Pfad liefert `not-found`, ein
+Übermittlungsbereich `blocked`, ein Knoten ohne eigene Seite `bad-args`.
+Ausgelöst wird höchstens einmal. Bleibt die Bestätigung aus, meldet die
+Antwort `outcomeUnknown: true`; dann zuerst den Zustand lesen. Antwortet das
+Programm mit einem Prüfhinweis, nennt `warnfenster` dessen Fenster.
+
+Das Programm wechselt die Seite genauso wie nach einem Klick in den
+Navigationsbaum. Der Seitenverlauf für „Zurück“ wird fortgeschrieben. Manche
+Seiten kennzeichnen den Fall schon beim Öffnen als geändert; das ist
+Programmverhalten und kein Schreibvorgang der API.
 
 ## Tabellen ohne Fokuswechsel lesen
 

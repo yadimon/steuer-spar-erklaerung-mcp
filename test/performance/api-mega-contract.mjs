@@ -109,6 +109,7 @@ for (const operation of ["case_outline", "case_read"]) {
 const caseModelSource = readFileSync("test/live-case-model.mjs", "utf8");
 assert.match(caseModelSource, /call\("case_outline"/u);
 assert.match(caseModelSource, /call\("case_read"/u);
+assert.match(caseModelSource, /call\("goto", \{ hwnd, casePath: page\.path \}\)/u, "The journey must open every offered page by its model path.");
 assert.match(caseModelSource, /SSE_TEST_NATIVE_PACKAGE/u, "The case-model journey must demand the native runtime it proves.");
 const liveSuiteSource = readFileSync("test/run-live-suite.mjs", "utf8");
 assert.match(liveSuiteSource, /runIsolated2025Fixture\([^\n]+, "test\/live-income-positions\.mjs"\);/u,

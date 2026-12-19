@@ -106,7 +106,7 @@ static bool alwaysFenced(const std::string &op) {
     return op == "profiled_row_mutation" || op == "menu_trigger" || op == "warning_dismiss"
         || op == "page_scroll" || op == "tree_scroll" || op == "combo_select" || op == "navigation_go" || op == "navigation_reveal"
         || op == "menu_open" || op == "menu_close" || op == "auxiliary_close" || op == "file_dialog_open"
-        || op == "checker_expand" || op == "checker_collapse" || op == "web_link_activate";
+        || op == "checker_expand" || op == "checker_collapse" || op == "web_link_activate" || op == "case_goto";
 }
 static bool isMutation(const std::string &op) {
     return alwaysFenced(op) || op == "table_set_cell" || op == "field_set_value" || op == "select_navigation" || op == "save_disposable"
@@ -318,7 +318,7 @@ static Json execute(const Json &request) {
             {"qtVersion", qVersion()}, {"guiThread", true}, {"rootClass", root->metaObject()->className()},
             {"bridgeProtocol", 1}, {"creationTime", std::to_string(config.creationTime)}, {"exitWaitAbort", exitWaitArmed.load()},
             {"capabilities", {{"checkerCardProtocol", 1}, {"menuTriggerProtocol", 1}, {"csvExportTriggerProtocol", 1}, {"exportFolderProtocol", 1},
-                {"saveAsProtocol", 1}, {"webLinkProtocol", 1}, {"exportLinkProtocol", 1}, {"caseModelProtocol", 1},
+                {"saveAsProtocol", 1}, {"webLinkProtocol", 1}, {"exportLinkProtocol", 1}, {"caseModelProtocol", 1}, {"caseGotoProtocol", 1},
                 {"tableFocusOnlyProtocol", 1}, {"tablePositionNumberProtocol", 1},
                 {"profiledRowMutationProtocol", 1}, {"profiledRowAddProtocol", 1}, {"tableTargetIdentityProtocol", 1}}},
             {"sessionGeneration", generation.load()}, {"ownerPid", config.ownerProcessId},
@@ -363,8 +363,8 @@ static Json execute(const Json &request) {
         result = qtCommandCatalog(root, request);
     } else if (op == "navigation_catalog" || op == "navigation_lookup" || op == "navigation_go" || op == "navigation_reveal") {
         result = navigationModel(root, request, op == "navigation_go" || op == "navigation_reveal");
-    } else if (op == "case_model") {
-        result = caseModel(root, request);
+    } else if (op == "case_model" || op == "case_goto") {
+        result = caseModel(root, request, op == "case_goto");
     } else if (op == "page_scroll" || op == "page_scroll_state") {
         result = pageScroll(root, request, op == "page_scroll");
     } else if (op == "tree_scroll" || op == "tree_scroll_state") {
