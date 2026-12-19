@@ -25,6 +25,28 @@ function route(args: Args, profile: ProductProfile) {
 }
 
 /**
+ * Lets the guide click the single link with this exact text and returns the
+ * page's own answer. `clicked: false` proves that nothing was activated.
+ */
+export async function activateGuideLink(page: PageRead, text: string, title: string, inputTick: number) {
+  const { binding } = page.client;
+  const receipt = await page.change("web_link_activate", { text, expectedRootHwnd: binding.hwnd, expectedPid: binding.pid,
+    expectedWindowTitle: title, expectedInputTick: binding.desktop ? null : inputTick });
+  requireProof(receipt.webLinkProtocol === 1 && receipt.text === text && Number.isSafeInteger(receipt.ticket), "native-contract",
+    "Quittung gehört nicht zum gebundenen Link.");
+  // The page answers after the script ran; until then nothing is known about the click.
+  const answerBy = performance.now() + RESULT_WAIT_MS;
+  for (;;) {
+    const reply = await page.client.request("web_link_result", { ticket: receipt.ticket }, page.budget(), page.signal);
+    page.nativeDurationMs += reply.durationMs;
+    requireProof(reply.result.ok === true && typeof reply.result.done === "boolean", "native-contract", "Linkergebnis ist unlesbar.");
+    if (reply.result.done) return reply.result.outcome as { clicked?: unknown; matches?: unknown };
+    requireProof(performance.now() < answerBy, "postcondition-failed", "Die Seite hat den Linkklick nicht bestätigt.");
+    await delay(10, undefined, { signal: page.signal });
+  }
+}
+
+/**
  * Follows one link of the guide beside a page without a mouse click. The guide
  * is web content whose links have no accessible press action, so the bridge
  * lets the page click the single link with the exact text. As for the page
@@ -53,21 +75,7 @@ export async function tryQtNativeGuideLink(
     if (links.length !== 1 || named.some(node => !node.aid.includes(GUIDE))) return undefined;
     const waitMs = Number(args.waitMs ?? 1200);
     requireProof(page.budget() >= RESULT_WAIT_MS + waitMs + 300, "timeout", "Zeitbudget für Link und Rücklesung fehlt.");
-    const receipt = await page.change("web_link_activate", { text: link.name, expectedRootHwnd: client.binding.hwnd,
-      expectedPid: client.binding.pid, expectedWindowTitle: title, expectedInputTick: client.binding.desktop ? null : identity.inputTick });
-    requireProof(receipt.webLinkProtocol === 1 && receipt.text === link.name && Number.isSafeInteger(receipt.ticket), "native-contract",
-      "Quittung gehört nicht zum gebundenen Link.");
-    // The page answers after the script ran; until then nothing is known about the click.
-    const answerBy = performance.now() + RESULT_WAIT_MS;
-    let outcome: Record<string, unknown> | undefined;
-    while (!outcome) {
-      const reply = await client.request("web_link_result", { ticket: receipt.ticket }, page.budget(), signal);
-      page.nativeDurationMs += reply.durationMs;
-      requireProof(reply.result.ok === true && typeof reply.result.done === "boolean", "native-contract", "Linkergebnis ist unlesbar.");
-      outcome = reply.result.done ? reply.result.outcome as Record<string, unknown> : undefined;
-      requireProof(outcome || performance.now() < answerBy, "postcondition-failed", "Die Seite hat den Linkklick nicht bestätigt.");
-      if (!outcome) await delay(10, undefined, { signal });
-    }
+    const outcome = await activateGuideLink(page, link.name, title, identity.inputTick);
     // The page proved that it clicked nothing: the state is unchanged.
     refused = outcome.clicked !== true;
     requireProof(!refused, outcome.matches === 0 ? "not-found" : "precondition-failed",

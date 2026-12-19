@@ -1,27 +1,27 @@
 # Native-Abdeckung je API-Operation
 
-Von den **103 API-Operationen** können **56** im normalen Betrieb mindestens
+Von den **103 API-Operationen** können **57** im normalen Betrieb mindestens
 eine Variante über die Qt-DLL ausführen. Neun weitere Qt-Pfade sind internen
 Belegtests vorbehalten. Für **10 weitere** Operationen gibt es einen externen
-Windows-Helfer. Das ergibt 75 verschiedene Operationen mit einem nativen Pfad,
-davon 66 im normalen Betrieb. Teilabdeckung zählt mit. Wie oft Aufrufe ohne
+Windows-Helfer. Das ergibt 76 verschiedene Operationen mit einem nativen Pfad,
+davon 67 im normalen Betrieb. Teilabdeckung zählt mit. Wie oft Aufrufe ohne
 Worker auskommen, lässt sich daraus nicht ableiten.
 
 | Kennzahl | Anzahl |
 | --- | ---: |
 | API-Operationen | 103 |
-| Mit optionalem Qt-DLL-Pfad, einschließlich 9 interner Testpfade | 65 |
+| Mit optionalem Qt-DLL-Pfad, einschließlich 9 interner Testpfade | 66 |
 | Davon im [Qt-Executor](../src/qt-native-executor.ts) registriert | 33 |
-| Davon weitere [profilierte Operationen und Kompositionen](../src/qt-native-routing.ts) | 32 |
-| Ohne Qt-DLL-Pfad | 38 |
+| Davon weitere [profilierte Operationen und Kompositionen](../src/qt-native-routing.ts) | 33 |
+| Ohne Qt-DLL-Pfad | 37 |
 | Davon mit eigenem Win32-Pfad, teilweise mit COM-UIA | 10 |
-| Davon ohne eigenen nativen Pfad | 28 |
+| Davon ohne eigenen nativen Pfad | 27 |
 | Funktional live belegt, unabhängig vom Backend | 97 |
 | Live nur auf dem Fehlerpfad belegt | 6 |
 | Live ungetestet | 0 |
 
 Jede Operation im [API-Katalog](../src/api-contract.ts) zählt einmal.
-Von den 32 Pfaden außerhalb des Qt-Executors sind vier UStVA-Kompositionen,
+Von den 33 Pfaden außerhalb des Qt-Executors sind vier UStVA-Kompositionen,
 eine Beleg-Komposition und vier profilierte Zeilenschreiboperationen. Die Backend-Auswahl trifft
 der [API-Executor](../src/api-executor.ts). `dialog_list` zählt bei Qt, obwohl
 für eine leere Dialogliste auch Win32 ausreicht. `health` und `window_restore`
@@ -123,7 +123,7 @@ und Transportquittungen sind gemeinsame Infrastruktur.
 | `menu_close` | Felder und Bedienung | **Qt optional** (gebundenes Menü oder bestätigte Abwesenheit) | funktional belegt |
 | `page` | Seite und Navigation | **Qt optional** | funktional belegt |
 | `page_objects` | Dateien und API | Nicht umgestellt | funktional belegt |
-| `position_create` | Felder und Bedienung | Nicht umgestellt | funktional belegt |
+| `position_create` | Felder und Bedienung | **Qt optional** (leere Einnahmenposition über Links der Anleitung und gebundenes Namensfeld) | funktional belegt |
 | `positions` | Seite und Navigation | **Qt optional** | funktional belegt |
 | `product_info` | Programm und Fenster | **Win32 optional** (Produkt- und Prozessprüfung) | funktional belegt |
 | `read_full` | Seite und Navigation | **Qt optional** (Teilabdeckung bei Einführung) | funktional belegt |

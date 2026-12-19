@@ -18,6 +18,7 @@ import { tryQtNativeWarning } from "./qt-native-warning.js";
 import { tryQtNativeMenu } from "./qt-native-menus.js";
 import { tryQtNativeCsvExport } from "./qt-native-csv-export.js";
 import { tryQtNativeExportFolder } from "./qt-native-export-folder.js";
+import { tryQtNativePositionCreate } from "./qt-native-position-create.js";
 import { tryQtNativeSaveAs } from "./qt-native-save-as.js";
 import { tryQtNativeGuideLink } from "./qt-native-guide-link.js";
 import { tryQtNativePageButton } from "./qt-native-navigation-buttons.js";
@@ -48,6 +49,7 @@ type ExportRoute = typeof tryQtNativeCsvExport;
 /** Worker operations whose configured arguments a Qt route may take first. */
 const EXPORT_ROUTES: Partial<Record<SseApiOperation, ExportRoute>> = {
   export_csv: tryQtNativeCsvExport, file_dialog_select: tryQtNativeExportFolder, save_as: tryQtNativeSaveAs,
+  position_create: tryQtNativePositionCreate,
 };
 
 /** Only validated public arguments reach these routes. A result, including a refusal, is always terminal. */

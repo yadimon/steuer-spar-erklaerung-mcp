@@ -871,7 +871,27 @@ entscheidet der Worker vor jeder Aktion, ebenso bei einer Brücke ohne
 `webLinkProtocol`. Findet die Seite den Link nicht genau einmal sichtbar,
 klickt sie nichts, und der Zustand gilt als unverändert. Nach dem Klick
 belegt nur die erwartete Zielseite den Erfolg. Bleibt sie aus, ist der
-Ausgang unbekannt, und die API wiederholt den Klick nicht.
+Ausgang unbekannt, und die API wiederholt den Klick nicht. Ein Link, der nur
+ein Symbol zeigt, heißt wie sein Accessibility-Knoten nach seinem Titel. Öffnet
+oder schließt das Programm beim Seitenwechsel sein eigenes Fenster
+Steuer-Spar-Tipps, gilt das nicht als Störung.
+
+`position_create` legt eine leere Einnahmenposition über die
+[Positionsanlage](../src/qt-native-position-create.ts) ohne Mausklick an. Die
+Abfolge entspricht der des Workers. Der Erfassungslink der Anleitung öffnet
+die neue Position, die Bezeichnung wird in das eine beschreibbare Namensfeld
+geschrieben, „Zurück“ führt zur Übersicht, und der Link „»Name« bearbeiten“
+öffnet die neue Zeile als Beleg noch einmal. Vor dem ersten Link gelten die
+Bedingungen des Workers: Fall und Hash stimmen, die getrennte Sicherung ist
+bytegleich, die Übersicht „Erlöse Lieferungen/Leistungen“ ist vollständig
+gelesen, und ihr Inventar entspricht `expectedPositions`. Was davon
+abweicht, entscheidet und meldet der Worker, ebenso ohne `webLinkProtocol`.
+Jeder Schritt wartet begrenzt auf seine vollständig geladene Seite. Die neue
+Position muss leer sein, 19 Prozent zeigen und darf keinen vergebenen Namen
+tragen. Nach dem ersten Link endet jeder Zweifel mit
+`position-create-incomplete` und `cleanupRequired: true`. Die API wiederholt
+nichts und löscht nichts. Hat die Seite den Erfassungslink nachweislich
+nicht angeklickt, bleibt der Zustand unverändert.
 
 ## Menüs und Nebenfenster
 

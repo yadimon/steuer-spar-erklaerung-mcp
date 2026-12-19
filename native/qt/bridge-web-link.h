@@ -10,12 +10,14 @@ static std::map<std::uint64_t, WebLinkOutcome> webLinkOutcomes;
 static std::uint64_t webLinkTicket = 0;
 
 // The script runs in Qt's application world: page scripts can neither see nor replace it.
+// A link is named like its accessible node: by its text, an icon-only link by its title.
 static QString webLinkScript(const std::string &text) {
     const auto wanted = Json(text).dump();
     return QStringLiteral("(() => {"
         "const norm = s => (s || '').replace(/\\s+/g, ' ').trim();"
         "if (document.readyState !== 'complete') return JSON.stringify({clicked: false, ready: false});"
-        "const links = [...document.querySelectorAll('a[href]')].filter(e => norm(e.innerText) === norm(%1));"
+        "const label = e => norm(e.innerText) || norm(e.getAttribute('title'));"
+        "const links = [...document.querySelectorAll('a[href]')].filter(e => label(e) === norm(%1));"
         "if (links.length !== 1) return JSON.stringify({clicked: false, ready: true, matches: links.length});"
         "const e = links[0], r = e.getBoundingClientRect(), s = getComputedStyle(e);"
         "if (!(r.width > 0 && r.height > 0) || s.visibility !== 'visible' || s.display === 'none' || s.pointerEvents === 'none')"

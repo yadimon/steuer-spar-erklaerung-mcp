@@ -6,7 +6,7 @@ import { QtNativeAcknowledgmentError, QtNativeTransportError } from "./qt-native
 import type { QtNativeExecutorDependencies } from "./qt-native-executor.js";
 import { PageRead } from "./qt-native-extra-common.js";
 import { qtNativeHeading, qtNativeKnownHeading } from "./qt-native-pages.js";
-import { dirtyState, isSystemOverlay, transmissionName } from "./qt-native-projections.js";
+import { dirtyState, isSystemOverlay, TIPS_TITLE, transmissionName } from "./qt-native-projections.js";
 import { verifyQtCaseBinding } from "./qt-native-ustva-case.js";
 import { classifyUstvaPageHeading, USTVA_SECTIONS } from "./ustva.js";
 
@@ -52,9 +52,19 @@ export async function observe(read: PageRead, title: string) {
   const dirty = dirtyState(snapshot.nodes);
   requireProof(heading && typeof dirty === "boolean" && snapshot.nodes.filter(n => n.aid.endsWith(".MainToolBar.tb_sichern")).length === 1,
     "native-incomplete", "Seite und Speicherzustand müssen eindeutig lesbar sein.");
-  const peers = JSON.stringify(inventory.windows.filter(w => !isSystemOverlay(w)).map(
+  return { heading, dirty, peers: peerWindows(inventory.windows, read.client.binding.pid), nodes: snapshot.nodes, stats: snapshot.stats };
+}
+
+type Peer = { hwnd: number; pid: number; title: string; class: string; x: number; y: number; w: number; h: number; minimized: boolean };
+
+/**
+ * The other top-level windows as one comparable value. The product opens and
+ * closes its own small tips window when a page changes; that is no interference.
+ */
+export function peerWindows(windows: readonly Peer[], pid: number) {
+  const tips = (w: Peer) => w.pid === pid && w.title === TIPS_TITLE && /^Qt\d+QWindow(Icon)?$/u.test(w.class) && w.w <= 850 && w.h <= 650;
+  return JSON.stringify(windows.filter(w => !isSystemOverlay(w) && !tips(w)).map(
     w => [w.hwnd, w.pid, w.title, w.class, w.x, w.y, w.w, w.h, w.minimized]));
-  return { heading, dirty, peers, nodes: snapshot.nodes };
 }
 
 export async function tryQtNativePageButton(

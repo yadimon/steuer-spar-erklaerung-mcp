@@ -18,8 +18,8 @@
     },
     {
       "path": "dist/api.js",
-      "sha256": "a9cf2def9f82140976554a667d50ab69a92b79dc24681098aa46bf05d9dad92a",
-      "size": 2307669
+      "sha256": "36700be0c16684597681d39c072986d73f86c09348e94d10ab0e161e57c337ae",
+      "size": 2317462
     },
     {
       "path": "dist/mcp.js",
