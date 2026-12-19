@@ -33545,6 +33545,7 @@ async function tryQtNativeCsvExportAnswer(args, dependencies, budget, signal, pr
         );
       } catch (error62) {
         if (error62 instanceof QtNativeTransportError && !error62.outcomeUnknown && !page2.actionStarted) return void 0;
+        dispatched = page2.actionStarted;
         throw error62;
       } finally {
         nativeDurationMs += page2.nativeDurationMs;
@@ -35638,7 +35639,7 @@ function emptyPosition(state, taken, named) {
 async function tryQtNativePositionCreate(args, dependencies, budget, signal, profile) {
   const { name: name2, expectedCasePath: casePath, expectedCaseHash: caseHash, backupPath } = args;
   const expected = expectedRows(args.expectedPositions ?? []);
-  if (profile.id !== "2025" || Object.keys(args).some((key) => !ARGUMENTS3.has(key)) || !Number.isSafeInteger(args.hwnd) || typeof name2 !== "string" || !name2 || name2.length > 80 || name2 !== name2.trim() || /[\r\n\t\u00bb\u00ab<>]/u.test(name2) || typeof casePath !== "string" || typeof backupPath !== "string" || typeof caseHash !== "string" || !/^[a-f0-9]{64}$/iu.test(caseHash) || !expected || expected.some((row) => row.name === name2) || win325.resolve(backupPath).toLowerCase() === win325.resolve(casePath).toLowerCase()) return void 0;
+  if (profile.id !== "2025" || Object.keys(args).some((key) => !ARGUMENTS3.has(key)) || !Number.isSafeInteger(args.hwnd) || typeof name2 !== "string" || !name2 || name2.length > 80 || name2 !== name2.trim() || /[\r\n\t\u00bb\u00ab<>]/u.test(name2) || typeof casePath !== "string" || typeof backupPath !== "string" || typeof caseHash !== "string" || !/^[a-f0-9]{64}$/iu.test(caseHash) || /\s{2,}|[^\S ]/u.test(name2) || !expected || expected.some((row) => row.name === name2) || win325.resolve(backupPath).toLowerCase() === win325.resolve(casePath).toLowerCase()) return void 0;
   const started = performance.now();
   let page2, begun = false, untouched = false, beforePositions = [], afterPositions = [];
   try {
@@ -35735,15 +35736,17 @@ async function tryQtNativePositionCreate(args, dependencies, budget, signal, pro
       nativeDurationMs: read.nativeDurationMs
     };
   } catch (error62) {
-    if (!begun && !signal?.aborted) return void 0;
+    const known = error62 instanceof QtNativeTransportError;
+    const dispatched = begun && !untouched && (page2?.actionStarted === true || !known || error62.outcomeUnknown || error62 instanceof QtNativeAcknowledgmentError && error62.mutationResult.mutationAttempted === true);
+    if (!dispatched && !untouched && !signal?.aborted) return void 0;
     return {
       ok: false,
       backend: "qt",
       kind: signal?.aborted ? "aborted" : "position-create-incomplete",
-      error: error62 instanceof QtNativeTransportError ? error62.message : "Die Positionsanlage konnte nativ nicht bestätigt werden.",
+      error: known ? error62.message : "Die Positionsanlage konnte nativ nicht bestätigt werden.",
       verified: false,
-      mutationStarted: !untouched,
-      cleanupRequired: !untouched,
+      mutationStarted: dispatched,
+      cleanupRequired: dispatched,
       name: name2,
       beforePositions,
       afterPositions,

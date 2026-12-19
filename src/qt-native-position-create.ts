@@ -4,7 +4,7 @@ import type { WorkerResult } from "./api-contract.js";
 import { readCaseFileSha256 } from "./case-file.js";
 import { readPositionInventory } from "./position-inventory.js";
 import type { ProductProfile } from "./product-profiles.js";
-import { QtNativeTransportError } from "./qt-native-client.js";
+import { QtNativeAcknowledgmentError, QtNativeTransportError } from "./qt-native-client.js";
 import type { QtNativeExecutorDependencies } from "./qt-native-executor.js";
 import { PageRead } from "./qt-native-extra-common.js";
 import { activateGuideLink } from "./qt-native-guide-link.js";
@@ -57,11 +57,12 @@ export async function tryQtNativePositionCreate(
   signal: AbortSignal | undefined, profile: ProductProfile,
 ): Promise<WorkerResult | undefined> {
   const { name, expectedCasePath: casePath, expectedCaseHash: caseHash, backupPath } = args;
+  // The page compares link texts with whitespace collapsed; a name that such a comparison could confuse is the worker's.
   const expected = expectedRows(args.expectedPositions ?? []);
   if (profile.id !== "2025" || Object.keys(args).some(key => !ARGUMENTS.has(key)) || !Number.isSafeInteger(args.hwnd)
     || typeof name !== "string" || !name || name.length > 80 || name !== name.trim() || /[\r\n\t\u00bb\u00ab<>]/u.test(name)
     || typeof casePath !== "string" || typeof backupPath !== "string" || typeof caseHash !== "string" || !/^[a-f0-9]{64}$/iu.test(caseHash)
-    || !expected || expected.some(row => row.name === name)
+    || /\s{2,}|[^\S ]/u.test(name) || !expected || expected.some(row => row.name === name)
     || win32.resolve(backupPath).toLowerCase() === win32.resolve(casePath).toLowerCase()) return undefined;
   const started = performance.now();
   let page: PageRead | undefined, begun = false, untouched = false, beforePositions: Row[] = [], afterPositions: Row[] = [];
@@ -138,11 +139,15 @@ export async function tryQtNativePositionCreate(
     return { ok: true, backend: "qt", verified: true, mutationStarted: true, cleanupRequired: false, name, page: verified.state.heading,
       beforePositions, afterPositions, physicalInputUsed: false, nativeDurationMs: read.nativeDurationMs };
   } catch (error) {
-    // Before the first link nothing was dispatched: the worker may still decide and report.
-    if (!begun && !signal?.aborted) return undefined;
+    const known = error instanceof QtNativeTransportError;
+    // Only a link handed to the page, or a failure that cannot rule that out, may have started a position.
+    const dispatched = begun && !untouched && (page?.actionStarted === true || !known || error.outcomeUnknown
+      || (error instanceof QtNativeAcknowledgmentError && error.mutationResult.mutationAttempted === true));
+    // Nothing was dispatched: the worker may still decide and report.
+    if (!dispatched && !untouched && !signal?.aborted) return undefined;
     return { ok: false, backend: "qt", kind: signal?.aborted ? "aborted" : "position-create-incomplete",
-      error: error instanceof QtNativeTransportError ? error.message : "Die Positionsanlage konnte nativ nicht bestätigt werden.",
-      verified: false, mutationStarted: !untouched, cleanupRequired: !untouched, name, beforePositions, afterPositions, rollback: ROLLBACK,
+      error: known ? error.message : "Die Positionsanlage konnte nativ nicht bestätigt werden.",
+      verified: false, mutationStarted: dispatched, cleanupRequired: dispatched, name, beforePositions, afterPositions, rollback: ROLLBACK,
       physicalInputUsed: false, nativeDurationMs: page?.nativeDurationMs ?? 0 };
   }
 }

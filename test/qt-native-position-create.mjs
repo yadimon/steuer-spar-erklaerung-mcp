@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApiExecutor } from "../dist/api-executor.js";
 import { loadProductProfile } from "../dist/product-profiles.js";
+import { tryQtNativePositionCreate } from "../dist/qt-native-position-create.js";
 import { parseApiOperationResult } from "../dist/result-contract.js";
 
 // The public operation, its resource bindings, the real case parser and the position inventory run here.
@@ -86,7 +87,7 @@ const editLink = `»${NAME}« bearbeiten`;
 
 // Each read consumes its own observation, each link ticket its own answer from the page.
 async function run(input, observations, { answers = [clicked, clicked], extensions = { webLink: true }, windows = () => [main],
-  timeoutMs = 16000 } = {}) {
+  timeoutMs = 16000, link = { ok: true, mutationAttempted: true } } = {}) {
   const calls = [], writes = [], workers = [];
   const responses = {
     window_context: () => ({ ok: true, unique: true, boundMain: true, title, inputTick: 5, windows: [binding],
@@ -99,7 +100,7 @@ async function run(input, observations, { answers = [clicked, clicked], extensio
     web_link_result: () => ({ ok: true, webLinkProtocol: 1, ...answers.shift() }),
   };
   const receipts = {
-    web_link_activate: args => ({ webLinkProtocol: 1, ticket: 7, text: args.text }),
+    web_link_activate: args => ({ webLinkProtocol: 1, ticket: 7, text: args.text, ...link }),
     accessibility_action: args => ({ rid: args.rid, aid: args.aid, action: args.action, value: args.value }),
   };
   const client = {
@@ -111,7 +112,7 @@ async function run(input, observations, { answers = [clicked, clicked], extensio
     async requestAcknowledged(op, args) {
       writes.push({ op, text: args.text, action: args.action, value: args.value, aid: args.aid, page: args.expectedPage });
       return { receiptAcknowledged: true, durationMs: 2,
-        result: { ok: true, mutationAttempted: true, controllerBound: true, ...receipts[op](args) } };
+        result: { ok: true, mutationAttempted: true, controllerBound: true, outcomeUnknown: false, ...receipts[op](args) } };
     },
   };
   const execute = createApiExecutor(config, async op => {
@@ -155,6 +156,8 @@ for (const [input, observations, options] of [
   [{ ...request, expectedPositions: [{ name: "Einnahmen", net: "0,00" }] }, [before, before], {}],
   [{ ...request, expectedPositions: [] }, [before, before], {}],
   [{ ...request, name: "Einnahmen" }, [before, before], {}],
+  [{ ...request, name: "Synthetic  income" }, [before, before], {}],
+  [{ ...request, name: "Synthetic\u00a0income" }, [before, before], {}],
   [{ ...request, backupRef: "backups:older.Gew2025" }, [before, before], {}],
   [{ ...request, backupRef: "backups:synthetic.Gew2025" }, [before, before], {}],
   [{ ...request, expectedCaseHash: "0".repeat(64) }, [before, before], {}],
@@ -165,6 +168,28 @@ for (const [input, observations, options] of [
 ]) {
   const { result, writes, workers } = await run(input, observations, options);
   assert.deepEqual([writes, workers, result.kind], [[], ["position_create"], "synthetic-worker"]);
+}
+
+// The bridge refused the create link before handing it to the page: nothing was started, the worker decides.
+{
+  const { writes, workers, result } = await run(request, [before, before],
+    { link: { ok: false, code: "interference", mutationAttempted: false } });
+  assert.deepEqual([writes.length, workers, result.kind], [1, ["position_create"], "synthetic-worker"]);
+}
+
+// A refusal that cannot rule out the click is final and names the possible partial state.
+{
+  const { workers, result } = await run(request, [before, before],
+    { link: { ok: false, code: "RECOVERY_REQUIRED", mutationAttempted: false, outcomeUnknown: true } });
+  assert.deepEqual([workers, result.kind, result.mutationStarted, result.cleanupRequired], [[], "position-create-incomplete", true, true]);
+}
+
+// A caller that gave up before anything was dispatched gets a final answer without a started mutation.
+{
+  const result = await tryQtNativePositionCreate({ hwnd: 42, expectedCasePath: join(root, "synthetic.Gew2025"), expectedCaseHash: caseHash,
+    backupPath: join(root, "backup.Gew2025"), name: NAME, expectedPositions: existing }, {}, 16000, AbortSignal.abort(),
+  loadProductProfile("2025"));
+  assert.deepEqual([result.ok, result.kind, result.mutationStarted, result.cleanupRequired], [false, "aborted", false, false]);
 }
 
 // The page clicked no create link: nothing was started, and the worker is not asked again.

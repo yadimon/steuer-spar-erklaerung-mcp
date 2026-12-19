@@ -106,8 +106,10 @@ export async function tryQtNativeCsvExportAnswer(
         outcome = await activateGuideLink(page, button, context.title, context.inputTick,
           { dialogTitle: dialog.title, expectedDialogHwnd: dialog.hwnd });
       } catch (error) {
-        // A refusal before the script ran changed nothing; the worker may still answer.
+        // A refusal before the script was handed over changed nothing; the worker may still answer.
         if (error instanceof QtNativeTransportError && !error.outcomeUnknown && !page.actionStarted) return undefined;
+        // Once the page has the script, a missing or unreadable answer leaves the click unknown.
+        dispatched = page.actionStarted;
         throw error;
       } finally { nativeDurationMs += page.nativeDurationMs; }
       const link = { answered: button, requestedAnswer: button, method: "qt-web-link-click", hwnd: dialog.hwnd, backend: "qt",

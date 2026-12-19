@@ -121,6 +121,17 @@ for (const after of [
     [false, "postcondition-failed", true, true, "unknown", false]);
 }
 
+// Once the page has the script, a receipt for another link or an answer that never comes leaves the click unknown.
+for (const options of [
+  { receipt: { ok: true, mutationAttempted: true, webLinkProtocol: 1, ticket: 3, text: "Another link" } },
+  { answers: Array(400).fill({ done: false }) },
+]) {
+  const { writes, result } = await trial(options);
+  assert.equal(writes.length, 1);
+  assert.deepEqual([result.ok, result.outcomeUnknown, result.resultingState, result.mutationAttempted, result.retryable],
+    [false, true, "unknown", true, false]);
+}
+
 // A lost acknowledgement of the script leaves the outcome unknown.
 {
   const { result } = await trial({ receipt: { ok: false, code: "native-timeout", mutationAttempted: true, outcomeUnknown: true } });

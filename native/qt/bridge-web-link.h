@@ -29,7 +29,8 @@ static QString webLinkScript(const std::string &text) {
 
 static Json webLinkResult(const Json &request) {
     const auto found = webLinkOutcomes.find(request.at("ticket").get<std::uint64_t>());
-    if (found == webLinkOutcomes.end()) return noMutationError("not-found", "Unknown web link ticket");
+    // A ticket that is gone says nothing about its click.
+    if (found == webLinkOutcomes.end()) return error("not-found", "Unknown web link ticket");
     Json result = {{"ok", true}, {"webLinkProtocol", 1}, {"done", found->second.done}};
     if (!found->second.done) return result;
     const auto outcome = Json::parse(found->second.value, nullptr, false);
@@ -72,6 +73,8 @@ static Json webLinkActivate(QWidget *root, const Json &request) {
         "?runJavaScript@QWebEnginePage@@QEAAXAEBVQString@@IAEBV?$function@$$A6AXAEBVQVariant@@@Z@std@@@Z")) : nullptr;
     if (!run) return noMutationError("UNSUPPORTED_OPERATION", "The web engine does not export its script entry");
     if (const auto denial = requireEditMutationPermit(); !denial.is_null()) return denial;
+    // The bindings above hold when the script is queued; the page runs it afterwards, and the
+    // caller proves the effect by reading the state back.
     // Abandoned tickets must not accumulate; the newest eight are enough for one caller.
     while (webLinkOutcomes.size() >= 8) webLinkOutcomes.erase(webLinkOutcomes.begin());
     const auto ticket = ++webLinkTicket;
