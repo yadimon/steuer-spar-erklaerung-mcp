@@ -74,6 +74,8 @@ var init_api_contract = __esm({
       "backup_cases",
       "case_create",
       "case_hash",
+      "case_outline",
+      "case_read",
       "center_cases",
       "center_refresh",
       "check",
@@ -20977,12 +20979,13 @@ var init_mcp_schemas_analysis = __esm({
 });
 
 // src/mcp-schemas-desktop.ts
-var SSE_MCP_DESKTOP_SCHEMAS;
+var CASE_PAGE_PATH, SSE_MCP_DESKTOP_SCHEMAS;
 var init_mcp_schemas_desktop = __esm({
   "src/mcp-schemas-desktop.ts"() {
     "use strict";
     init_zod();
     init_operation_schema_primitives();
+    CASE_PAGE_PATH = external_exports.string().max(512).regex(/^(?:@\([01]\))?\/\.[\x21-\x7e]{1,506}$/u, "Seitenpfad des Fallmodells erwartet");
     SSE_MCP_DESKTOP_SCHEMAS = {
       "sse_desktop_start": external_exports.object({
         caseRef: CASE_REF().optional().describe("Falldatei innerhalb des lokal konfigurierten Fallbereichs"),
@@ -20999,6 +21002,15 @@ var init_mcp_schemas_desktop = __esm({
       }).strict(),
       "sse_desktop_status": external_exports.object({}).strict(),
       "sse_page": external_exports.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
+      "sse_case_outline": external_exports.object({
+        under: CASE_PAGE_PATH.optional().describe("Nur diese Seite und ihre Unterseiten, als Pfad aus einer frueheren Gliederung"),
+        withData: external_exports.boolean().optional().describe("true: nur Seiten, die laut Programm Daten enthalten"),
+        hwnd: WINDOW_HANDLE.optional()
+      }).strict(),
+      "sse_case_read": external_exports.object({
+        paths: external_exports.array(CASE_PAGE_PATH).min(1).max(20).describe("1 bis 20 verschiedene Seitenpfade aus sse_case_outline"),
+        hwnd: WINDOW_HANDLE.optional()
+      }).strict(),
       "sse_positions": external_exports.object({
         aktion: external_exports.literal("list").optional().describe("Vorgabe und einzig zugelassene Aktion: 'list'"),
         hwnd: WINDOW_HANDLE.optional()
@@ -22365,6 +22377,8 @@ var init_operation_catalog = __esm({
       "sse_scroll": "scroll",
       "sse_launch": "launch",
       "sse_case_create": "case_create",
+      "sse_case_outline": "case_outline",
+      "sse_case_read": "case_read",
       "sse_save": "save",
       "sse_file_dialog_select": "file_dialog_select",
       "sse_fill_fields": "fill_fields",
@@ -23540,6 +23554,18 @@ var init_result_utility_fields = __esm({
         catalog: OPTIONAL_OBJECT,
         pageId: OPTIONAL_STRING,
         page: OPTIONAL_OBJECT
+      },
+      case_outline: {
+        modelVersion: OPTIONAL_STRING,
+        current: OPTIONAL_STRING,
+        total: OPTIONAL_NON_NEGATIVE_NUMBER,
+        count: OPTIONAL_NON_NEGATIVE_NUMBER,
+        pages: OPTIONAL_ARRAY
+      },
+      case_read: {
+        current: OPTIONAL_STRING,
+        count: OPTIONAL_NON_NEGATIVE_NUMBER,
+        pages: OPTIONAL_ARRAY
       },
       positions: {
         positionen: OPTIONAL_ARRAY,
@@ -43390,6 +43416,8 @@ var init_operation_traits = __esm({
       "accessibility_probe",
       "capabilities",
       "case_hash",
+      "case_outline",
+      "case_read",
       "center_cases",
       "checker_results",
       "dialog_list",
@@ -44118,6 +44146,14 @@ function registerDesktopTools(registry2) {
       description: "Listet Positionen auf der vollstaendig gelesenen Uebersicht 'Erloese Lieferungen/Leistungen' oder 'Betriebsausgaben: Eigene Positionen'. Unvollstaendige, unbenannte oder mehrdeutige Zeilen sowie ein noch fehlender Seiteninhalt liefern position-inventory-incomplete statt eines scheinbar leeren Bestands. Dann den Zustand frisch lesen und die betroffene Position gezielt in SSE pruefen. Eine neue Einnahmenposition mit 19 % wird separat ueber sse_position_create angelegt. Das Loeschen ganzer Positionen bleibt gesperrt."
     }
   );
+  registerApiTool("sse_case_outline", {
+    title: "Gliederung des Falls lesen",
+    description: "Liest die vollstaendige Gliederung des geoeffneten Falls aus dem Datenmodell des Programms: jede verfuegbare Seite mit Pfad, Titel, navigationPath (Knotenfolge fuer sse_goto), Art (page, list, entry, summary), Inhaltstyp und ob sie Daten enthaelt. Es wird nichts angeklickt oder aufgeklappt; die sichtbare Seite bleibt stehen. current nennt die gerade offene Seite. gesperrt=true kennzeichnet Uebermittlungsbereiche, die gesperrt bleiben. Die Pfade gelten fuer sse_case_read. Erfordert das Qt-Backend."
+  });
+  registerApiTool("sse_case_read", {
+    title: "Seiten des Falls ohne Navigation lesen",
+    description: "Liest 1 bis 20 Seiten des geoeffneten Falls direkt aus dem Datenmodell des Programms, ohne sie zu oeffnen: Eingabefelder mit Beschriftung, Wert, Auswahlliste und Schreibbarkeit, Tabellen mit allen Zeilen, Verweise auf Unterseiten und Warnungen der Seite. Die Pfade stammen aus sse_case_outline. Die sichtbare Seite und der Fall bleiben unveraendert. Nicht verfuegbare Seiten liefern not-found, Uebermittlungsbereiche blocked. Zum Aendern die Seite mit sse_goto oeffnen und die Schreibwerkzeuge verwenden. Erfordert das Qt-Backend."
+  });
   registerApiTool("sse_position_create", {
     title: "Einnahmenposition anlegen",
     description: "Legt auf 'Erlöse Lieferungen/Leistungen' genau eine leere Einnahmenposition mit 19 % an. Bindet Fenster, Falldatei, Hash, bytegleiche Sicherung sowie alle vorhandenen Namen und Nettosummen. Ein vorhandener unvollstaendiger Teilbestand sperrt die Anlage vor dem ersten Klick. Prueft danach Name, leere Tabelle und unveraenderte Altpositionen. Speichert nicht. Bei einem Fehler nach Beginn bleiben Teilstand und cleanupRequired sichtbar; keine blinde Wiederholung und kein automatisches Loeschen einer moeglicherweise bearbeiteten Position."

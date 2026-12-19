@@ -29,6 +29,14 @@ assert.deepEqual(isoliert, [
   "vast_row_set_expanded",
 ], "Der externe Live-Nachweis muss auf BelegManager, instances und VaSt begrenzt bleiben.");
 
+const qtNativ = operations.filter(([, value]) => value.liveEvidence === "qt-nativ").map(([name]) => name).sort();
+assert.deepEqual(qtNativ, ["case_outline", "case_read"],
+  "Der Qt-Nachweis muss auf die Operationen ohne Worker-Weg begrenzt bleiben.");
+for (const name of qtNativ) {
+  assert(verification.includes(`\`${name}\``), `VERIFIKATION.md nennt die Qt-only-Operation '${name}' nicht.`);
+}
+assert(verification.includes("npm run test:live-case-model"), "VERIFIKATION.md nennt die Qt-Reise des Fallmodells nicht.");
+
 const liveClaim = verification.match(
   /Dort stehen (\d+) der (\d+)\s+Operationen/u,
 );
@@ -61,6 +69,7 @@ assert.deepEqual(documentedMissing, missing,
   "Dokumentierte Namen der Live-Restluecke widersprechen operation-coverage.json");
 
 process.stdout.write(
-  `Verifikationsdoku: ${live.length}/${operations.length} live, davon ${isoliert.length} aus abgeschotteten Laeufen, ` +
+  `Verifikationsdoku: ${live.length}/${operations.length} live, davon ${isoliert.length} aus abgeschotteten Laeufen ` +
+  `und ${qtNativ.length} aus der Qt-Reise, ` +
   `${missing.length} Restoperationen ledgergebunden.\n`,
 );

@@ -693,6 +693,40 @@ machen den abgebrochenen Auftrag nicht erfolgreich. Der vollständige normale
 Such-/Tabellen-/Belegablauf benötigt einen eigenen Live-Nachweis; ein bestandener
 Timeout-/Bereinigungsvertrag ersetzt ihn nicht.
 
+### Fallmodell des Programms lesen
+
+`case_outline` und `case_read` verwenden das Datenmodell hinter dem
+Navigationsbaum. Die [Brücke](../native/qt/bridge-case-model.h) nimmt das
+Modellelement der ersten Baumzeile und ruft darauf ausschließlich lesende,
+exportierte Funktionen der Programmbibliothek `Dm.dll` auf: die Gliederung
+als JSON-Text, die Suche eines Knotens über seinen Pfad und den Inhalt eines
+Knotens als JSON. Dieselben Funktionen nutzt das Programm für seine eigene
+Darstellung. Es wird keine Seite geöffnet und keine Auswahl geändert.
+
+Vor jedem Aufruf prüft die Brücke Fenster, Prozess und Fenstertitel, genau
+einen Navigationsbaum, dessen Modellklasse, den GUI-Thread und den Typ des
+Modellelements. Seitenpfade bestehen aus druckbaren ASCII-Zeichen und sind
+in Länge und Anzahl begrenzt. Die JSON-Werte des Herstellers kommen als Wert
+zurück und werden in der Brücke freigegeben; das setzt dieselbe Laufzeit- und
+JSON-Bibliothek voraus. Die [Kompatibilitätsliste](../native/qt/compatibility.json)
+bindet deshalb den genauen Stand von `Dm.dll`. Ein Zugriffsfehler in der
+Herstellerbibliothek wird abgefangen, als `case-model-fault` gemeldet und
+sperrt weitere Modellabfragen dieser Sitzung. Der Dateiname der Modelldatei
+des Herstellers verlässt den Prozess nicht in einem Ergebnis: Die
+[Projektion](../src/case-model-projection.ts) übernimmt nur benannte Felder.
+
+Der [Executor](../src/qt-native-case-model.ts) bindet zuerst den Fall wie alle
+Leseoperationen und liest dann Gliederung und angeforderte Seiten in einer
+einzigen Anfrage. Eine Seite, die in der Gliederung fehlt, wird nicht
+ausgegeben. Übermittlungsbereiche folgen derselben Namensregel wie der
+Navigationskatalog. Weichen Gliederung und Seiteninhalt in der Inhaltsart
+voneinander ab, endet der Aufruf mit `native-contract`.
+
+Der [synthetische Test](../test/qt-native-case-model.mjs) prüft Projektion,
+Filter, Sperren und Ablehnungen. Die Live-Reise
+`npm run test:live-case-model` vergleicht das Modell am offiziellen Musterfall
+mit der geöffneten Seite und der sichtbaren Tabelle.
+
 ## Interne Belegtransaktionen
 
 Die folgenden nativen Belegwege bleiben im normalen API-/MCP-Betrieb gesperrt.

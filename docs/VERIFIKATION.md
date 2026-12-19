@@ -518,7 +518,7 @@ produktfreie Testgrenzen; diese Regressionen ersetzen keine reale Abnahme.
 ## Live-Abdeckung
 
 Der maßgebliche Stand steht maschinenlesbar in `test/operation-coverage.json`;
-ein Vertragstest hält dieses Dokument dagegen. Dort stehen 97 der 103
+ein Vertragstest hält dieses Dokument dagegen. Dort stehen 99 der 105
 Operationen als live-funktional.
 
 Sechzehn Ledger-Einträge verwenden einen übernommenen separaten Nachweis statt
@@ -528,6 +528,21 @@ auf dem Fehlerpfad belegt. `receipt_manager_update` gehört dagegen zum regulär
 Live-Nachweis. Ein übernommener Eintrag beweist keinen erneuten Lauf auf dem
 aktuellen Quellstand.
 
+Zwei weitere Einträge tragen den Nachweis `qt-nativ`: `case_outline` und
+`case_read` gibt es nur mit dem Qt-Backend. Die Live-Trace-Prüfung zählt Läufe
+mit dem Worker und kann sie deshalb nicht führen. Ihr Nachweis ist die eigene
+Reise `npm run test:live-case-model` gegen die Qt-Brücke. Sie liest die
+Gliederung des offiziellen Musterfalls, vergleicht Felder und Tabellenzeilen
+des Modells mit der geöffneten Seite und der sichtbaren Tabelle und liest
+dieselbe Tabelle danach von einer anderen Seite aus. Das Fenster bleibt dabei
+stehen. Eine neu angelegte, ungespeicherte Zeile steht sofort im Modell.
+Übermittlungsbereiche und unbekannte Seiten werden abgelehnt. Die Kopie wird
+nie gespeichert und bleibt byteidentisch. Der Ledger-Vertrag lässt diesen
+Nachweis nur für Operationen ohne Worker-Weg und nur als bestandene Reise zu.
+Das Live-Gate führt diese Reise nicht selbst aus. Wie bei `isoliert` ist der
+Eintrag deshalb übernommen und belegt keinen erneuten Lauf auf dem aktuellen
+Quellstand; nach Änderungen am Fallmodell gehört die Reise zur Prüfung.
+
 „Funktional“ bewertet den registrierten Operationsvertrag: Das kann ein
 erfolgreicher Ablauf oder ein vollständig geprüfter, beabsichtigter globaler
 Policy-Block sein. Insbesondere bedeutet BelegManager-Abdeckung keine
@@ -536,7 +551,7 @@ weiterhin nur als Fehlerpfad. Die Einteilung stammt aus
 `test/operation-coverage-contract.mjs` und darf nicht als Erfolg jeder Mutation
 gelesen werden.
 
-Noch 6 der 103 Operationen sind nicht live-funktional belegt.
+Noch 6 der 105 Operationen sind nicht live-funktional belegt.
 Diese Bilanz bezieht sich auf den aggregierten Release-Snapshot und ersetzt
 keinen erneuten Nachweis pro Paketversion, Backend und API-/MCP-Zugang.
 
@@ -607,10 +622,10 @@ Mutationen. Ein fehlgeschlagener Lauf bleibt ein fehlgeschlagener Live-Nachweis.
 
 ## Native-Integration getrennt zählen
 
-Die [Native-Matrix](NATIVE-COVERAGE.md) führt die 103 Operationen getrennt
-vom historischen Live-Stand. 61 haben einen Qt-Pfad, davon 55 im normalen
-Betrieb und sechs ausschließlich mit interner Testfreigabe. 33 sind im
-Qt-Executor registriert, 28 weitere nutzen Qt für bestimmte Profile oder
+Die [Native-Matrix](NATIVE-COVERAGE.md) führt die 105 Operationen getrennt
+vom historischen Live-Stand. 69 haben einen Qt-Pfad, davon 60 im normalen
+Betrieb und neun ausschließlich mit interner Testfreigabe. 35 sind im
+Qt-Executor registriert, 34 weitere nutzen Qt für bestimmte Profile oder
 Abläufe. Zehn zusätzliche Operationen unterstützen den Windows-Helfer.
 `dialog_list` zählt trotz zweier nativer Varianten nur bei Qt.
 

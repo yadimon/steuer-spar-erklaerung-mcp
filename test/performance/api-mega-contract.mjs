@@ -92,7 +92,7 @@ for (const entry of MEGA_OPERATION_CATALOG) {
   assert(!byOperation.has(entry.operation), `${entry.operation}: doppelte Katalogzeile.`);
   byOperation.set(entry.operation, entry);
 }
-assert.equal(MEGA_OPERATION_CATALOG.length, 103, "Der aktuelle API-Katalog umfasst 103 Operationen.");
+assert.equal(MEGA_OPERATION_CATALOG.length, 105, "Der aktuelle API-Katalog umfasst 105 Operationen.");
 assert.deepEqual([...byOperation.keys()].sort(), [...SSE_API_OPERATIONS].sort(),
   "Jede aktuelle API-Operation braucht genau eine Mega-Klassifikation.");
 assert(MEGA_OPERATION_CATALOG.some((entry) => entry.classification !== "covered"),
@@ -102,11 +102,21 @@ assert.equal(byOperation.get("positions").subclassification, "dedicated-position
 const incomePositionSource = readFileSync("test/live-income-positions.mjs", "utf8");
 assert.match(incomePositionSource, /call\("positions"/u);
 assert.match(incomePositionSource, /call\("position_create"/u);
+for (const operation of ["case_outline", "case_read"]) {
+  assert.equal(byOperation.get(operation).classification, "safely-skipped-read-only");
+  assert.equal(byOperation.get(operation).subclassification, "qt-only-case-model");
+}
+const caseModelSource = readFileSync("test/live-case-model.mjs", "utf8");
+assert.match(caseModelSource, /call\("case_outline"/u);
+assert.match(caseModelSource, /call\("case_read"/u);
+assert.match(caseModelSource, /SSE_TEST_NATIVE_PACKAGE/u, "The case-model journey must demand the native runtime it proves.");
 const liveSuiteSource = readFileSync("test/run-live-suite.mjs", "utf8");
 assert.match(liveSuiteSource, /runIsolated2025Fixture\([^\n]+, "test\/live-income-positions\.mjs"\);/u,
   "Die getrennte positive Positionsreise muss im vollstaendigen Live-Gate registriert bleiben.");
 assert.match(liveSuiteSource, /runIsolated2025Fixture\([^\n]+, "test\/live-tax-knowledge\.mjs",/u,
   "Die positive Steuerwissen-Reise muss im vollstaendigen Live-Gate registriert bleiben.");
+assert.equal(JSON.parse(readFileSync("package.json", "utf8")).scripts["test:live-case-model"],
+  "npm run build && node test/with-api.mjs node test/live-case-model.mjs");
 assert.equal(JSON.parse(readFileSync("package.json", "utf8")).scripts["test:live-income-positions"],
   "npm run build && node test/with-api.mjs node test/live-income-positions.mjs");
 

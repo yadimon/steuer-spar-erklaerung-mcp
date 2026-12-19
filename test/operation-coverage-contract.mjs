@@ -20,6 +20,7 @@ import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { SSE_API_OPERATIONS } from "../dist/api-contract.js";
+import { SSE_QT_ONLY_OPERATIONS } from "../dist/operation-traits.js";
 import { OPERATION_TRACE_LABELS, operationTraceDirectory } from "./operation-trace.mjs";
 import { COVERAGE_RANK, mergeCoverageLabels, retainHighestCoverageStatus } from "./operation-coverage-lib.mjs";
 
@@ -28,6 +29,10 @@ const ledgerPath = join(here, "operation-coverage.json");
 const scope = process.env.SSE_TEST_COVERAGE_SCOPE ?? "";
 const CURRENT_GATE_EVIDENCE = "current-gate";
 const SNAPSHOT_VM_EVIDENCE = "isoliert";
+// Operationen, die es nur mit Qt gibt, kann kein Worker-Trace belegen. Ihr
+// Nachweis ist eine eigene Live-Reise gegen die Qt-Bruecke.
+const QT_NATIVE_EVIDENCE = "qt-nativ";
+const CARRIED_EVIDENCE = [SNAPSHOT_VM_EVIDENCE, QT_NATIVE_EVIDENCE];
 assert(
   scope === "offline" || scope === "live",
   "SSE_TEST_COVERAGE_SCOPE muss 'offline' oder 'live' sein; der Vertrag laeuft nur aus einem Suiterunner.",
@@ -90,7 +95,7 @@ if (process.env.SSE_WRITE_OPERATION_COVERAGE === "1") {
       : {
         offline: carried.offline ?? "untested",
         offlineLabels: carried.offlineLabels ?? [],
-        live: liveEvidence === SNAPSHOT_VM_EVIDENCE
+        live: CARRIED_EVIDENCE.includes(liveEvidence)
           ? carried.live ?? "untested"
           : retainHighestCoverageStatus(carried.live, observedStatus(operation)),
         ...(carried.liveEvidence ? { liveEvidence: carried.liveEvidence } : {}),
@@ -125,13 +130,17 @@ for (const operation of SSE_API_OPERATIONS) {
   );
   const liveEvidence = entry.liveEvidence ?? CURRENT_GATE_EVIDENCE;
   assert(
-    [CURRENT_GATE_EVIDENCE, SNAPSHOT_VM_EVIDENCE].includes(liveEvidence),
+    [CURRENT_GATE_EVIDENCE, ...CARRIED_EVIDENCE].includes(liveEvidence),
     `${operation}: unbekannte Live-Evidenzquelle '${liveEvidence}'.`,
   );
   if (liveEvidence === SNAPSHOT_VM_EVIDENCE) {
     assert.notEqual(entry.live, "untested",
       `${operation}: ein externer Snapshot-Nachweis muss mindestens einen echten Live-Fehlerpfad belegen.`);
   }
+  assert(liveEvidence !== QT_NATIVE_EVIDENCE || entry.live === "functional",
+    `Der Qt-Nachweis fuer '${operation}' braucht eine bestandene Live-Reise.`);
+  assert.equal(liveEvidence === QT_NATIVE_EVIDENCE, SSE_QT_ONLY_OPERATIONS.includes(operation),
+    `${operation}: der Qt-Nachweis gilt genau fuer die Operationen ohne Worker-Weg.`);
 }
 
 const regressions = [];
@@ -148,7 +157,7 @@ for (const operation of SSE_API_OPERATIONS) {
   // dem Host nicht deterministisch pruefen, ohne fremde Daten anzufassen.
   // Diese eng begrenzten Operationen werden in einer abgeschotteten Pruefumgebung
   // ausgefuehrt und gehoeren deshalb nicht zur Host-Trace-Ratsche.
-  if (scope === "live" && entry.liveEvidence === SNAPSHOT_VM_EVIDENCE) continue;
+  if (scope === "live" && CARRIED_EVIDENCE.includes(entry.liveEvidence)) continue;
   if (actual === claimed) continue;
   if (COVERAGE_RANK[actual] < COVERAGE_RANK[claimed]) regressions.push(`${operation}: erwartet ${claimed}, beobachtet ${actual}`);
   else upgrades.push(`${operation}: beobachtet ${actual}, Bilanz sagt ${claimed}`);

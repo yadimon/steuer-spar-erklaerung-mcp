@@ -32,8 +32,8 @@ interface PendingRequest {
  */
 export class QtNativeClient {
   private extensions = Object.freeze({ checkerCard: false, menuTrigger: false, csvExport: false, exportFolder: false, saveAs: false,
-    webLink: false, exportLink: false } as { checkerCard: boolean; menuTrigger: boolean; csvExport: boolean; exportFolder: boolean;
-    saveAs: boolean; webLink: boolean; exportLink: boolean });
+    webLink: false, exportLink: false, caseModel: false } as { checkerCard: boolean; menuTrigger: boolean; csvExport: boolean;
+    exportFolder: boolean; saveAs: boolean; webLink: boolean; exportLink: boolean; caseModel: boolean });
   get extensionsAvailable() { return this.extensions; }
 
   private nextId = 0;
@@ -114,7 +114,8 @@ export class QtNativeClient {
         csvExport: offered?.menuTriggerProtocol === 1 && offered?.csvExportTriggerProtocol === 1,
         exportFolder: offered?.exportFolderProtocol === 1,
         saveAs: offered?.menuTriggerProtocol === 1 && offered?.saveAsProtocol === 1, webLink: offered?.webLinkProtocol === 1,
-        exportLink: offered?.webLinkProtocol === 1 && offered?.exportLinkProtocol === 1 });
+        exportLink: offered?.webLinkProtocol === 1 && offered?.exportLinkProtocol === 1,
+        caseModel: offered?.caseModelProtocol === 1 });
       return this;
     } catch (error) {
       this.close();

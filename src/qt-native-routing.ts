@@ -4,6 +4,7 @@ import { configuredArgs, type ConfiguredArguments } from "./configured-args.js";
 import type { ExecutionTelemetry } from "./execution-telemetry.js";
 import { operationError } from "./executor-errors.js";
 import { parseApiOperationArgs } from "./operation-catalog.js";
+import { SSE_QT_ONLY_OPERATIONS } from "./operation-traits.js";
 import type { ProductProfile } from "./product-profiles.js";
 import { tryQtNativeDialogAnswer, tryQtNativeDialogList } from "./qt-native-dialog-answer.js";
 import { tryQtNativeCheckerCard } from "./qt-native-checker-card.js";
@@ -76,6 +77,8 @@ export function createQtNativeRouting(
       return operationError("includeStatus erfordert scope=navigation oder current.", "bad-args");
     if (operation === "find" && args.offset !== undefined && !args.scope)
       return operationError("offset erfordert einen Qt-Katalog.", "bad-args");
+    if (!enabled && (SSE_QT_ONLY_OPERATIONS as readonly string[]).includes(operation))
+      return operationError("Diese Operation erfordert ein konfiguriertes Qt-Backend.", "bad-args");
     if (operation === "find" && args.scope && !enabled)
       return operationError("Diese Suche erfordert ein konfiguriertes Qt-Backend.", "bad-args");
     if (operation === "get_value" && args.selectorNamespace === "qt-object" && !enabled)

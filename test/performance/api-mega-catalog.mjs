@@ -41,6 +41,12 @@ const groups = [
     operations: ["positions"],
   },
   {
+    classification: "safely-skipped-read-only",
+    subclassification: "qt-only-case-model",
+    reason: "Reads the program's own case model and exists only with the Qt backend, while this journey must pass on either backend; its own live journey proves the outline, reads without navigation and an unsaved table row.",
+    operations: ["case_outline", "case_read"],
+  },
+  {
     classification: "requires-external-state",
     subclassification: "account-certificate-or-service",
     reason: "Needs a separate application, account, certificate, or service state that the disposable offline journey must not assume.",

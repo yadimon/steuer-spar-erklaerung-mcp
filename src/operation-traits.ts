@@ -4,6 +4,8 @@ export const SSE_READ_ONLY_OPERATIONS = [
   "accessibility_probe",
   "capabilities",
   "case_hash",
+  "case_outline",
+  "case_read",
   "center_cases",
   "checker_results",
   "dialog_list",
@@ -96,6 +98,9 @@ export const SSE_CLEANUP_OPERATIONS = [
   "menu_close",
   "window_close",
 ] as const satisfies readonly SseApiOperation[];
+
+/** Operationen, die es nur mit dem Qt-Backend gibt; der Worker hat fuer sie keinen Weg. */
+export const SSE_QT_ONLY_OPERATIONS = ["case_outline", "case_read"] as const satisfies readonly SseApiOperation[];
 
 /** UI-/Steuerfallmutationen, die bei einem nicht erneut verifizierten SSE-Build fail-closed stoppen. */
 export const SSE_BUILD_DRIFT_BLOCKED_OPERATIONS = [

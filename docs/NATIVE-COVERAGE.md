@@ -1,22 +1,23 @@
 # Native-Abdeckung je API-Operation
 
-Von den **103 API-Operationen** können **58** im normalen Betrieb mindestens
-eine Variante über die Qt-DLL ausführen. Neun weitere Qt-Pfade sind internen
+Von den **105 API-Operationen** können **60** im normalen Betrieb mindestens
+eine Variante über die Qt-DLL ausführen. Zwei davon, `case_outline` und
+`case_read`, gibt es nur mit Qt. Neun weitere Qt-Pfade sind internen
 Belegtests vorbehalten. Für **10 weitere** Operationen gibt es einen externen
-Windows-Helfer. Das ergibt 77 verschiedene Operationen mit einem nativen Pfad,
-davon 68 im normalen Betrieb. Teilabdeckung zählt mit. Wie oft Aufrufe ohne
+Windows-Helfer. Das ergibt 79 verschiedene Operationen mit einem nativen Pfad,
+davon 70 im normalen Betrieb. Teilabdeckung zählt mit. Wie oft Aufrufe ohne
 Worker auskommen, lässt sich daraus nicht ableiten.
 
 | Kennzahl | Anzahl |
 | --- | ---: |
-| API-Operationen | 103 |
-| Mit optionalem Qt-DLL-Pfad, einschließlich 9 interner Testpfade | 67 |
-| Davon im [Qt-Executor](../src/qt-native-executor.ts) registriert | 33 |
+| API-Operationen | 105 |
+| Mit Qt-DLL-Pfad, einschließlich 9 interner Testpfade und 2 Operationen nur mit Qt | 69 |
+| Davon im [Qt-Executor](../src/qt-native-executor.ts) registriert | 35 |
 | Davon weitere [profilierte Operationen und Kompositionen](../src/qt-native-routing.ts) | 34 |
 | Ohne Qt-DLL-Pfad | 36 |
 | Davon mit eigenem Win32-Pfad, teilweise mit COM-UIA | 10 |
 | Davon ohne eigenen nativen Pfad | 26 |
-| Funktional live belegt, unabhängig vom Backend | 97 |
+| Funktional live belegt, unabhängig vom Backend | 99 |
 | Live nur auf dem Fehlerpfad belegt | 6 |
 | Live ungetestet | 0 |
 
@@ -41,7 +42,8 @@ Qt-Ablauf voraus. Einzelne native Teilschritte eines Worker-Plans zählen nicht
 zusätzlich. Profilgrenzen, Aufrufvarianten und die Freigabe für interaktive
 Belegaktionen gelten weiter. **Nicht umgestellt** kennzeichnet Operationen
 ohne eigenen nativen Pfad. Dazu gehören auch lokale Node-Dateioperationen,
-die keine DLL in SSE benötigen.
+die keine DLL in SSE benötigen. **Nur Qt** kennzeichnet Operationen ohne
+Worker-Weg: Ohne `qtNativeRuntime` lehnt die API sie mit `bad-args` ab.
 
 Für die profilierten Qt-Pfade gilt die Übergabe an den Worker nur bei
 ausdrücklich nicht unterstützten Varianten vor der ersten Aktion. Eine
@@ -84,6 +86,8 @@ und Transportquittungen sind gemeinsame Infrastruktur.
 | `capabilities` | Dateien und API | Nicht umgestellt | funktional belegt |
 | `case_create` | Programm und Fenster | **Qt optional** (Assistentenschritte, Speicherdialog und neue Datei ohne Mausklick) | funktional belegt |
 | `case_hash` | Dateien und API | Nicht umgestellt | funktional belegt |
+| `case_outline` | Seite und Navigation | **Nur Qt** (Gliederung des Falls aus dem Datenmodell des Programms) | funktional belegt (eigene Qt-Reise) |
+| `case_read` | Seite und Navigation | **Nur Qt** (Felder, Tabellen, Verweise und Warnungen benannter Seiten ohne Navigation) | funktional belegt (eigene Qt-Reise) |
 | `center_cases` | Programm und Fenster | Nicht umgestellt | funktional belegt |
 | `center_refresh` | Programm und Fenster | Nicht umgestellt | funktional belegt |
 | `check` | Prüfen und Steuerwissen | **Qt optional** (aktuelle Seite) | funktional belegt |

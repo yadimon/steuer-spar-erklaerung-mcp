@@ -143,6 +143,8 @@ export const SSE_MCP_TOOL_OPERATIONS = {
   "sse_scroll": "scroll",
   "sse_launch": "launch",
   "sse_case_create": "case_create",
+  "sse_case_outline": "case_outline",
+  "sse_case_read": "case_read",
   "sse_save": "save",
   "sse_file_dialog_select": "file_dialog_select",
   "sse_fill_fields": "fill_fields",

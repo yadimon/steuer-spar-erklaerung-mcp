@@ -57,6 +57,11 @@ const fallbackStages = [
       "keinen vollen Cursorlauf zur Schreibvorbereitung anfordern. Interne gebundene Positionierung bleibt Teil der Transaktion.",
   },
   {
+    intent: "Ganzen Fall ueberblicken oder Seiten lesen, ohne sie zu oeffnen",
+    operations: ["case_outline", "case_read"],
+    rule: "Gliederung und Seiteninhalt kommen aus dem Datenmodell des Programms; nichts wird angeklickt. Zum Aendern die Seite regulaer oeffnen.",
+  },
+  {
     intent: "Unbekannte Controls entdecken",
     operations: ["snapshot", "find", "positions"],
     rule: "Erst lesen; AutomationId oder RuntimeId aus demselben frischen Zustand uebernehmen.",

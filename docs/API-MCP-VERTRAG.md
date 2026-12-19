@@ -6,6 +6,7 @@
 - [Werkzeugwahl: Hauptweg, Fallback und Diagnose](#werkzeugwahl-hauptweg-fallback-und-diagnose)
 - [Gezielt lesen und geprüft ändern](#gezielt-lesen-und-geprüft-ändern)
 - [Feldwerte mit explizitem Namensraum lesen](#feldwerte-mit-explizitem-namensraum-lesen)
+- [Ganzen Fall lesen, ohne zu blättern](#ganzen-fall-lesen-ohne-zu-blättern)
 - [Tabellen ohne Fokuswechsel lesen](#tabellen-ohne-fokuswechsel-lesen)
 - [Bekanntes Hilfsfenster vor Tabellenbindung schließen](#bekanntes-hilfsfenster-vor-tabellenbindung-schließen)
 - [Erreichbarkeit und Browser-Schutz](#erreichbarkeit-und-browser-schutz)
@@ -213,6 +214,7 @@ Direktzugriff auf Steuerdaten.
 | --- | --- |
 | Einzelwert oder Element untersuchen | `get_value`, `find` und `snapshot` liefern den gebundenen Zustand; der Selektornamensraum bestimmt den Lesepfad. |
 | Eine Seite oder Tabelle lesen | Seitenleser und `table_read` liefern strukturierte Daten mit dem jeweiligen Vollständigkeitsvertrag. |
+| Den ganzen Fall überblicken oder Seiten lesen, die nicht offen sind | `case_outline` und `case_read` lesen Gliederung und Seiteninhalt aus dem Datenmodell des Programms, ohne zu blättern. Nur mit Qt-Backend. |
 | Ein Feld kontrolliert ändern | `tracked_set_value`, über MCP `sse_change_field` oder kataloggebunden `sse_change_known_field`: Ziel und Seite binden, Vorwert lesen und prüfen, schreiben, Commit ausführen und zurücklesen. Je nach Auftrag kommen Summen- oder Ergebnisprüfungen hinzu. |
 | Mehrere Felder derselben Seite ändern | `fill_fields` führt eine begrenzte Folge katalogisierter Änderungen gemeinsam in einer gebundenen Qt-Sitzung oder einem Worker aus. |
 | Tabellenzeilen ändern | `table_add`, `table_update` und `table_delete` verwenden ihre eigenen Ziel-, Vorbedingungs- und Readback-Verträge. |
@@ -437,6 +439,64 @@ UIA-Labelzuordnung oder des Schreibziels ist nicht zugesagt.
 Der Getter liefert Textwerte. Checkboxzustände kommen typisiert aus dem
 Snapshot und werden mit `toggle` geändert; Combos verwenden `combo_select`.
 Die genaue native Identitätsgrenze steht in [NATIVE-QT.md](NATIVE-QT.md).
+
+## Ganzen Fall lesen, ohne zu blättern
+
+`case_outline` und `case_read` (MCP: `sse_case_outline`, `sse_case_read`)
+lesen das Datenmodell, aus dem das Programm seine Seiten selbst aufbaut. Es
+wird nichts angeklickt, aufgeklappt oder gescrollt. Die offene Seite bleibt
+stehen, und der Fall gilt danach nicht als geändert. Beide Operationen gibt
+es nur mit konfiguriertem Qt-Backend; ohne `qtNativeRuntime` enden sie mit
+`bad-args`. Für [Eingaben des Menschen](#eingaben-des-menschen-während-eines-auftrags)
+sind beide `free`: Er kann währenddessen weiterarbeiten.
+
+`case_outline` liefert jede Seite, die das Programm für diesen Fall anbietet,
+in der Reihenfolge des Navigationsbaums:
+
+| Feld | Bedeutung |
+| --- | --- |
+| `path` | Stabiler Seitenpfad des Modells, etwa `/.tdlFirma`. Bei zwei Personen trägt er den Vorsatz `@(0)` oder `@(1)`. |
+| `caption`, `navigationPath` | Name im Navigationsbaum und die vollständige Knotenfolge dorthin. |
+| `kind` | `page` (Seite), `list` (Liste mehrerer Einträge), `entry` (ein Eintrag) oder `summary` (Zusammenfassung einer Liste). |
+| `content` | `dialog` (Eingabeseite), `guide` (Übersichts- oder Listenseite), `filter` (Themenauswahl) oder `none` (Knoten ohne eigene Seite). |
+| `hasData` | Bei Eingabeseiten: ob das Programm dort Daten führt. |
+| `person` | Bei personenbezogenen Seiten `A` oder `B`. |
+| `gesperrt` | `true` für Übermittlungsbereiche. Sie bleiben für `case_read` und die Navigation gesperrt. |
+
+`current` nennt den Pfad der offenen Seite, `total` die Zahl aller Seiten.
+`under` begrenzt die Antwort auf eine Seite und alles, was im Baum darunter
+hängt, `withData:
+true` auf Seiten mit Daten. `count` zählt die gelieferten Seiten. Seiten, die
+das Programm wegen anderer Angaben gerade nicht anbietet, fehlen.
+
+`case_read` liest eine bis zwanzig Seiten über ihre Pfade. Jede Eingabeseite
+enthält:
+
+- `caption`: die Seitenüberschrift des Modells. Sie kann leer sein oder vom
+  Namen im Navigationsbaum abweichen.
+- `fields`: Eingaben mit `path`, `type`, `label`, `value` und `writable`.
+  `label` stammt aus der Beschriftungszeile der Gruppe und, falls vorhanden,
+  der eigenen Beschriftung der Eingabe. Auswahlfelder nennen ihre `options`,
+  Beträge und Zahlen zusätzlich `number` und `unit`. Kontrollkästchen liefern
+  einen Wahrheitswert, Auswahlgruppen die gewählte Option oder `null`.
+  Verdeckte Eingaben liefern keinen Wert.
+- `tables`: Tabellen mit `columns` und allen Datenzeilen, auch außerhalb des
+  sichtbaren Ausschnitts. Die leere Zeile für die nächste Eingabe zählt nicht.
+- `links`: Schaltflächen, die zu einer anderen Seite führen, mit deren Pfad.
+- `warnings`: Hinweise, die das Programm an dieser Seite führt.
+
+Übersichtsseiten liefern nur `topic`, Themenauswahlen ihre `items`, Knoten
+ohne eigene Seite nur ihren Platz im Fall. Verdeckte Eingaben liefern auch
+keine Zahl. Ein
+unbekannter oder gerade nicht angebotener Pfad beendet den ganzen Aufruf mit
+`not-found`, ein Übermittlungsbereich mit `blocked`. Eine zu große Antwort
+endet mit `too-large`; dann weniger Seiten je Aufruf anfordern.
+
+Die Werte sind der Stand des Programms einschließlich ungespeicherter
+Änderungen. Sie können Falldaten enthalten. Beide Operationen ändern nichts:
+Zum Ändern die Seite öffnen und den [geprüften Änderungsweg](#gezielt-lesen-und-geprüft-ändern)
+verwenden. Die Pfade gelten für den geöffneten Fall. Nach dem Anlegen oder
+Löschen von Einträgen die Gliederung neu lesen.
 
 ## Tabellen ohne Fokuswechsel lesen
 
@@ -1149,9 +1209,9 @@ mehrdeutige Wahl gesperrt. API-stdio bleibt vollständig vom MCP-stdout getrennt
 - API-Fehlerfelder werden nicht durch eine Fehler-Allowlist abgeschnitten;
   MCP markiert sie mit `isError=true`.
 - Erfolgreiche Antworten bleiben als JSON-Text verfügbar. Einige Werkzeuge
-  erzeugen darin aus Kompatibilitätsgründen eine kompakte Projektion. Alle 104
+  erzeugen darin aus Kompatibilitätsgründen eine kompakte Projektion. Alle 107
   MCP-Werkzeuge veröffentlichen parallel ein vollständiges, redigiertes
-  `structuredContent` mit einem deklarierten `outputSchema`. Bei den 103
+  `structuredContent` mit einem deklarierten `outputSchema`. Bei den 105
   direkten Werkzeugen ist es das API-Ergebnis; `sse_preflight` besitzt einen
   eigenen PC-blinden Kompositionsvertrag. `sse_api_control` ergänzt den
   getrennten API-Lebenszyklusvertrag.
@@ -1168,7 +1228,7 @@ mehrdeutige Wahl gesperrt. API-stdio bleibt vollständig vom MCP-stdout getrennt
   `structuredContent`; die bereits als Bildinhalt übertragenen Base64-Bytes
   (`imageBase64`/`bildBase64`) werden dort nicht dupliziert.
 
-Alle 103 Operationen besitzen ein eigenes `Result_<operation>`-Schema der
+Alle 105 Operationen besitzen ein eigenes `Result_<operation>`-Schema der
 Ergebnisvertragsversion 1. Diese Schemata typisieren die stabile
 Transportfläche und ausgewählte fachliche Kernfelder, bleiben aber mit
 Zusatzfeldern vorwärtskompatibel. Sie sind deshalb ein versionierter

@@ -10,14 +10,14 @@ Operationsmerkmale in `src/operation-traits.ts`, das Abdeckungsledger
 
 ## Zahlen
 
-- Operationen insgesamt: **103**
-- davon live belegt: **97**
+- Operationen insgesamt: **105**
+- davon live belegt: **99**
 - davon nur auf dem Fehlerpfad belegt: **6**
 - davon live ungetestet: **0**
-- als MCP-Werkzeug veroeffentlicht: **103**
+- als MCP-Werkzeug veroeffentlicht: **105**
 - zusammengesetzte MCP-Werkzeuge: **1**
 - API-Lebenszykluswerkzeuge: **1**
-- nur lesend: **36**, destruktiv: **32**, Aufraeumen: **7**
+- nur lesend: **38**, destruktiv: **32**, Aufraeumen: **7**
 - nach einem Produktupdate gesperrt, bis der Build neu verifiziert ist: **36**
 
 ## HTTP-Oberflaeche
@@ -30,7 +30,7 @@ OpenAPI 3.1.0, Titel „Unoffizielle lokale SteuerSparErklaerung API“.
 | `/healthz` | GET | Lokale API-Erreichbarkeit und Version |
 | `/v1/operations` | GET | Vollstaendiger API-Katalog mit Schemas und Sicherheitsmerkmalen |
 | `/v1/openapi.json` | GET | Diese generierte OpenAPI-3.1-Beschreibung |
-| `/v1/operations/{operation}` | GET, POST | Schema und Sicherheitsmerkmale lesen beziehungsweise die Operation ausfuehren (206 Pfadeintraege fuer 103 Operationen) |
+| `/v1/operations/{operation}` | GET, POST | Schema und Sicherheitsmerkmale lesen beziehungsweise die Operation ausfuehren (210 Pfadeintraege fuer 105 Operationen) |
 
 ## Operationen
 
@@ -46,6 +46,8 @@ gesperrt sind, bis der neue Build live nachverifiziert wurde.
 | `capabilities` | `sse_capabilities` | lesend | – | live belegt |
 | `case_create` | `sse_case_create` | destruktiv | ja | live belegt |
 | `case_hash` | `sse_case_hash` | lesend | – | live belegt |
+| `case_outline` | `sse_case_outline` | lesend | – | live belegt |
+| `case_read` | `sse_case_read` | lesend | – | live belegt |
 | `center_cases` | `sse_center_cases` | lesend | – | live belegt |
 | `center_refresh` | `sse_center_refresh` | zustandsaendernd | – | live belegt |
 | `check` | `sse_check_page` | zustandsaendernd | – | live belegt |
@@ -146,7 +148,7 @@ gesperrt sind, bis der neue Build live nachverifiziert wurde.
 
 ## MCP-Werkzeuge
 
-Der Server meldet 105 Werkzeuge.
+Der Server meldet 107 Werkzeuge.
 
 ### `sse_accessibility_probe`
 
@@ -203,6 +205,22 @@ Operation: `case_create` (destruktiv, drift-gesperrt).
 Liest eine Falldatei ohne die SteuerSparErklaerung zu oeffnen.
 
 Operation: `case_hash` (lesend).
+
+### `sse_case_outline`
+
+**Gliederung des Falls lesen**
+
+Liest die vollstaendige Gliederung des geoeffneten Falls aus dem Datenmodell des Programms: jede verfuegbare Seite mit Pfad, Titel, navigationPath (Knotenfolge fuer sse_goto), Art (page, list, entry, summary), Inhaltstyp und ob sie Daten enthaelt.
+
+Operation: `case_outline` (lesend).
+
+### `sse_case_read`
+
+**Seiten des Falls ohne Navigation lesen**
+
+Liest 1 bis 20 Seiten des geoeffneten Falls direkt aus dem Datenmodell des Programms, ohne sie zu oeffnen: Eingabefelder mit Beschriftung, Wert, Auswahlliste und Schreibbarkeit, Tabellen mit allen Zeilen, Verweise auf Unterseiten und Warnungen der Seite.
+
+Operation: `case_read` (lesend).
 
 ### `sse_center_cases`
 

@@ -8,6 +8,7 @@ function stringSample(schema, property) {
   if (/^\^workspace:/.test(schema.pattern ?? "")) return "workspace:fixture.json";
   if (/^\^backups:/.test(schema.pattern ?? "")) return "backups:fixture";
   if (/^\^cases:/.test(schema.pattern ?? "")) return "cases:fixture.Gew2025";
+  if ((schema.pattern ?? "").startsWith("^(?:@\\([01]\\))?")) return "/.synthetischeSeite";
   if (/scenarioRef/i.test(property)) return "workspace:scenarios/fixture.json";
   if (/resultRef/i.test(property)) return "results:fixture.json";
   if (/destinationRef/i.test(property)) return "backups:fixture";

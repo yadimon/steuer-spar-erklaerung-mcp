@@ -113,6 +113,24 @@ export function registerDesktopTools(registry: McpRegistry): void {
     },
   );
 
+  registerApiTool("sse_case_outline", {
+    title: "Gliederung des Falls lesen",
+    description: "Liest die vollstaendige Gliederung des geoeffneten Falls aus dem Datenmodell des Programms: jede verfuegbare Seite mit " +
+      "Pfad, Titel, navigationPath (Knotenfolge fuer sse_goto), Art (page, list, entry, summary), Inhaltstyp und ob sie Daten enthaelt. " +
+      "Es wird nichts angeklickt oder aufgeklappt; die sichtbare Seite bleibt stehen. current nennt die gerade offene Seite. " +
+      "gesperrt=true kennzeichnet Uebermittlungsbereiche, die gesperrt bleiben. Die Pfade gelten fuer sse_case_read. " +
+      "Erfordert das Qt-Backend.",
+  });
+
+  registerApiTool("sse_case_read", {
+    title: "Seiten des Falls ohne Navigation lesen",
+    description: "Liest 1 bis 20 Seiten des geoeffneten Falls direkt aus dem Datenmodell des Programms, ohne sie zu oeffnen: " +
+      "Eingabefelder mit Beschriftung, Wert, Auswahlliste und Schreibbarkeit, Tabellen mit allen Zeilen, Verweise auf Unterseiten " +
+      "und Warnungen der Seite. Die Pfade stammen aus sse_case_outline. Die sichtbare Seite und der Fall bleiben unveraendert. " +
+      "Nicht verfuegbare Seiten liefern not-found, Uebermittlungsbereiche blocked. Zum Aendern die Seite mit sse_goto oeffnen " +
+      "und die Schreibwerkzeuge verwenden. Erfordert das Qt-Backend.",
+  });
+
   registerApiTool("sse_position_create", {
     title: "Einnahmenposition anlegen",
     description: "Legt auf 'Erlöse Lieferungen/Leistungen' genau eine leere Einnahmenposition mit 19 % an. " +

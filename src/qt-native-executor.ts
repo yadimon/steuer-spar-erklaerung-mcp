@@ -7,6 +7,7 @@ import { executeQtNativeSnapshot, executeQtSnapshotGetValue, qtSnapshotArguments
 import type { ProductProfile } from "./product-profiles.js";
 import { executeQtNativeKnownPageState, executeQtNativePositions, executeQtNativeReadPage, executeQtNativeSubpages } from "./qt-native-pages.js";
 import { executeQtNativeFormState } from "./qt-native-form-state.js";
+import { executeQtNativeCaseOutline, executeQtNativeCaseRead } from "./qt-native-case-model.js";
 import { executeQtNativeCatalog } from "./qt-native-catalog.js";
 import { executeQtNativeFind } from "./qt-native-find.js";
 import { executeQtNativeUstvaPage, executeQtNativeUstvaRead } from "./qt-native-ustva.js";
@@ -36,6 +37,7 @@ export const QT_NATIVE_OPERATIONS = [
   "get_value", "table_read", "snapshot", "find", "read_page", "subpages", "known_page_state", "positions", "ustva_read",
   "receipt_manager_list", "receipt_manager_read", "receipt_manager_action", "receipt_manager_update", "receipt_manager_link",
   "page", "ui_state", "help", "read_table", "checker_results", "goto", "receipt_manager_classification_options", "receipt_manager_classify",
+  "case_outline", "case_read",
 ] as const;
 type QtNativeOperation = typeof QT_NATIVE_OPERATIONS[number];
 export function isQtNativeOperation(operation: string): operation is QtNativeOperation {
@@ -70,6 +72,8 @@ export async function executeQtNativeOperation(
       : operation === "page" ? (internalUstvaPage ? executeQtNativeUstvaPage : executeQtNativePage)
       : operation === "ui_state" ? executeQtNativeUiState
       : operation === "help" ? executeQtNativeHelp
+      : operation === "case_outline" ? executeQtNativeCaseOutline
+      : operation === "case_read" ? executeQtNativeCaseRead
       : operation === "read_table" ? executeQtNativeReadTable
       : operation === "checker_results" ? executeQtNativeCheckerResults
       : operation === "check" ? executeQtNativeCheck

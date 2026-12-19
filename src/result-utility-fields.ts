@@ -230,6 +230,18 @@ export const UTILITY_OPERATION_RESULT_FIELDS = {
     pageId: OPTIONAL_STRING,
     page: OPTIONAL_OBJECT,
   },
+  case_outline: {
+    modelVersion: OPTIONAL_STRING,
+    current: OPTIONAL_STRING,
+    total: OPTIONAL_NON_NEGATIVE_NUMBER,
+    count: OPTIONAL_NON_NEGATIVE_NUMBER,
+    pages: OPTIONAL_ARRAY,
+  },
+  case_read: {
+    current: OPTIONAL_STRING,
+    count: OPTIONAL_NON_NEGATIVE_NUMBER,
+    pages: OPTIONAL_ARRAY,
+  },
   positions: {
     positionen: OPTIONAL_ARRAY,
     anzahl: OPTIONAL_NON_NEGATIVE_NUMBER,

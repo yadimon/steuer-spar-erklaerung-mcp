@@ -1,0 +1,185 @@
+/**
+ * Fallmodell am echten Programm: Gliederung, Lesen ohne Hinspringen und eine
+ * ungespeicherte Tabellenzeile.
+ *
+ * Die Reise haelt jede Aussage des Modells gegen einen unabhaengigen Leseweg:
+ * die offene Seite, die sichtbare Tabelle und die Ueberschrift des Fensters.
+ * Gelesen wird von einer anderen Seite aus; das Fenster muss dabei stehen
+ * bleiben. Die Wegwerfkopie wird nie gespeichert und bleibt byteidentisch.
+ *
+ * Aufruf unter test/with-api.mjs mit der nativen Testlaufzeit:
+ *   npm run test:live-case-model
+ */
+import assert from "node:assert/strict";
+import { createHash, randomUUID } from "node:crypto";
+import { copyFileSync, existsSync, readFileSync } from "node:fs";
+import { extname, join } from "node:path";
+import { callApiOperationEnvelope, readApiHealthz } from "../dist/api-client.js";
+import { loadProductProfile } from "../dist/product-profiles.js";
+import { formatCents, parseCents } from "./currency-cents.mjs";
+import { profiledTablePage } from "./profiled-table-page.mjs";
+
+assert(process.env.SSE_API_URL && process.env.SSE_TEST_CASE_DIR && process.env.SSE_TEST_NATIVE_PACKAGE,
+  "Das Fallmodell braucht die isolierte Test-API und die native Testlaufzeit (SSE_TEST_NATIVE_PACKAGE).");
+const profile = loadProductProfile(process.env.SSE_PROFILE_ID ?? "2025");
+assert.equal(profile.status, "supported");
+assert.equal(profile.operationAccess, "full");
+const { heading: tableHeading, amountColumn, sumLabel, sumOccurrence } = profiledTablePage(profile.id);
+const expectations = JSON.parse(readFileSync(join(profile.profileDir, "tests", "expectations.json"), "utf8"));
+const definition = expectations.cases.find(entry => entry.mode === "einur");
+assert(definition, "Das Profil nennt keinen Gewinnermittlungs-Musterfall.");
+const sampleDirectory = process.env.SSE_MUSTER_DIR ?? join("C:\\Program Files\\Steuertipps\\SteuerSparErklaerung",
+  profile.executable.installationFolderName, expectations.musterDirRelative);
+const original = join(sampleDirectory, definition.file);
+assert(existsSync(original), "Der offizielle Musterfall fehlt.");
+const hash = path => createHash("sha256").update(readFileSync(path)).digest("hex");
+const originalHash = hash(original), suffix = extname(original), token = randomUUID();
+const sourceName = `case-model-source-${token}${suffix}`, caseName = `case-model-${token}${suffix}`;
+const caseRef = `cases:${caseName}`, casePath = join(process.env.SSE_TEST_CASE_DIR, caseName);
+copyFileSync(original, join(process.env.SSE_TEST_CASE_DIR, sourceName));
+
+const client = { baseUrl: process.env.SSE_API_URL };
+client.expectedInstanceId = (await readApiHealthz(client)).instanceId;
+let calls = 0;
+async function invoke(operation, args, timeoutMs) {
+  const result = (await callApiOperationEnvelope(operation, args, timeoutMs, client)).result;
+  process.stdout.write(`${++calls}: ${operation}: ${result.ok ? "ok" : result.kind}\n`);
+  return result;
+}
+async function call(operation, args = {}, timeoutMs = 120_000) {
+  const result = await invoke(operation, args, timeoutMs);
+  assert.equal(result.ok, true, `${operation}: ${JSON.stringify(result)}`);
+  return result;
+}
+async function refused(operation, args, kind) {
+  const result = await invoke(operation, args, 120_000);
+  assert.deepEqual([result.ok, result.kind, result.outcomeUnknown], [false, kind, false], `${operation}: ${JSON.stringify(result)}`);
+  return result;
+}
+const ADDED_AMOUNT = "0,17";
+const textCells = row => row.filter(cell => typeof cell === "string");
+
+let cleanup = async () => {};
+let primaryFailure;
+const finalFailures = [];
+try {
+  assert.equal((await call("instances")).count, 0, "Die Reise startet nur ohne laufendes Programm.");
+  const copied = await call("make_working_copy", { sourceRef: `cases:${sourceName}`, targetRef: caseRef, expectedSourceHash: originalHash });
+  assert.equal(copied.verified, true);
+  const launched = await call("launch", { caseRef, mode: definition.mode }, 300_000);
+  assert.deepEqual([launched.ready, launched.blockedByDialog], [true, false]);
+  const instance = { pid: launched.pid, hwnd: launched.instance.hwnd };
+  cleanup = async () => assert.equal((await invoke("close", { ...instance, discardChanges: true, force: true }, 120_000)).ok, true);
+  const hwnd = instance.hwnd;
+  const startHeading = (await call("ui_state", { hwnd })).heading;
+
+  // The whole case at once: every page the program offers, in its own order.
+  const outline = await call("case_outline", { hwnd });
+  assert.equal(outline.backend, "qt");
+  assert.deepEqual([outline.count, outline.pages.length], [outline.total, outline.total]);
+  assert(outline.total > 50, "Der Musterfall muss eine ganze Gliederung liefern.");
+  assert.equal(new Set(outline.pages.map(page => page.path)).size, outline.total, "Jeder Seitenpfad ist eindeutig.");
+  assert.deepEqual(outline.pages.map(page => page.navigationPath.at(-1)), outline.pages.map(page => page.caption));
+  assert.equal(outline.pages.filter(page => page.path === outline.current).length, 1, "Die offene Seite steht in der Gliederung.");
+  assert(outline.pages.some(page => page.gesperrt), "Uebermittlungsbereiche sind gekennzeichnet.");
+  for (const kind of ["page", "list", "entry", "summary"]) {
+    assert(outline.pages.some(page => page.kind === kind), `Die Gliederung enthaelt die Art '${kind}'.`);
+  }
+  const filled = await call("case_outline", { hwnd, withData: true });
+  assert.equal(filled.total, outline.total);
+  assert(filled.count > 0 && filled.count < outline.total);
+  assert.deepEqual(filled.pages.map(page => page.hasData), filled.pages.map(() => true));
+  const list = outline.pages.find(page => page.kind === "list" && !page.gesperrt);
+  const branch = await call("case_outline", { hwnd, under: list.path });
+  // The tree itself says what belongs to the list: every caption chain that continues the list's own.
+  const below = outline.pages.filter(page => page.navigationPath.length > list.navigationPath.length
+    && list.navigationPath.every((caption, index) => page.navigationPath[index] === caption));
+  assert(below.length > 0, "Die Liste hat Unterseiten.");
+  assert.deepEqual(branch.pages.map(page => page.path), [list.path, ...below.map(page => page.path)]);
+
+  // A second page to stand on: a top-level form whose heading is its tree name.
+  const topLevel = outline.pages.filter(page => page.navigationPath.length === 1 && page.kind === "page" && page.content === "dialog"
+    && !page.gesperrt && page.path !== outline.current).slice(0, 20);
+  const candidates = await call("case_read", { hwnd, paths: topLevel.map(page => page.path) });
+  assert.equal(candidates.backend, "qt");
+  assert.deepEqual(candidates.pages.map(page => page.path), topLevel.map(page => page.path));
+  const away = candidates.pages.find(page => page.caption === page.navigationPath[0] && page.fields.some(field => field.value));
+  assert(away, "Der Musterfall braucht eine ausgefuellte Formularseite auf oberster Ebene.");
+  const afterReads = await call("ui_state", { hwnd });
+  assert.deepEqual([afterReads.heading, afterReads.ungespeichert], [startHeading, false],
+    "Lesen aus dem Modell blaettert nicht und veraendert den Fall nicht.");
+
+  // The open table page: the model and the visible grid show the same rows.
+  assert.equal((await call("goto", { hwnd, name: tableHeading, useSearch: true, maxSteps: 200 })).erreicht, true);
+  const tablePath = (await call("case_outline", { hwnd })).current;
+  const tableEntry = outline.pages.find(page => page.path === tablePath);
+  assert.equal(tableEntry.caption, tableHeading);
+  const grid = await call("table_read", { hwnd, sumLabel, sumOccurrence, noKeys: true });
+  assert(grid.anzahl > 0, "Die profilierte Tabelle des Musterfalls enthaelt Zeilen.");
+  const modelTable = async () => {
+    const read = await call("case_read", { hwnd, paths: [tablePath] });
+    assert.deepEqual([read.count, read.pages[0].path, read.pages[0].content], [1, tablePath, "dialog"]);
+    const tables = read.pages[0].tables.filter(table => table.columns.some(column => column.caption === amountColumn));
+    assert.equal(tables.length, 1, "Die Seite hat genau eine Tabelle mit der Betragsspalte.");
+    return tables[0];
+  };
+  const openTable = await modelTable();
+  assert.deepEqual(openTable.columns.map(column => column.caption), grid.kopf);
+  const gridText = grid.zeilen.map(row => row.map(String));
+  const shownAsText = openTable.columns.map((_, index) => typeof openTable.rows[0].values[index] === "string");
+  assert.deepEqual(openTable.rows.map(row => textCells(row.values)), gridText.map(row => row.filter((_, index) => shownAsText[index])));
+
+  // From another page: the same rows without going there, and that page's own fields.
+  const leave = async () => {
+    const moved = await call("goto", { hwnd, name: away.caption, navigationPath: away.navigationPath });
+    assert.deepEqual([moved.erreicht, moved.ueberschrift], [true, away.caption]);
+  };
+  await leave();
+  const screen = JSON.stringify(await call("read_page", { hwnd }));
+  const typed = away.fields.filter(field => typeof field.value === "string" && field.value && !field.value.includes("\n"));
+  assert(typed.length >= 3, "Die zweite Seite traegt mehrere ausgefuellte Felder.");
+  assert.deepEqual(typed.filter(field => !screen.includes(JSON.stringify(field.value).slice(1, -1))).map(field => field.label), [],
+    "Jeder Feldwert des Modells steht auch auf der geoeffneten Seite.");
+  const awayAgain = await call("case_read", { hwnd, paths: [away.path] });
+  assert.deepEqual(awayAgain.pages[0].fields, away.fields, "Vor und nach dem Hinspringen liefert das Modell dieselben Felder.");
+  assert.equal(awayAgain.current, away.path);
+  assert.deepEqual(await modelTable(), openTable, "Die Tabelle wird gelesen, ohne dass ihre Seite offen ist.");
+  assert.equal((await call("ui_state", { hwnd })).heading, away.caption, "Das Fenster bleibt auf der zweiten Seite stehen.");
+
+  // An unsaved row is in the model at once, still without visiting the page.
+  assert.equal((await call("goto", { hwnd, name: tableHeading, useSearch: true, maxSteps: 200 })).erreicht, true);
+  const added = await call("table_add", {
+    expectedPage: tableHeading, werte: grid.kopf.map(column => ({ [amountColumn]: ADDED_AMOUNT })[column] ?? ""),
+    sumLabel, sumOccurrence, expectedBefore: grid.summe,
+    expectedAfter: formatCents(parseCents(grid.summe) + parseCents(ADDED_AMOUNT)), hwnd,
+  });
+  assert.equal(added.verified, true);
+  await leave();
+  const grown = await modelTable();
+  assert.equal(grown.rows.length, openTable.rows.length + 1);
+  assert.deepEqual(grown.rows.slice(0, -1), openTable.rows, "Die bestehenden Zeilen bleiben unveraendert.");
+  assert.equal(grown.rows.at(-1).values[grown.columns.findIndex(column => column.caption === amountColumn)], ADDED_AMOUNT);
+  const afterWrite = await call("ui_state", { hwnd });
+  assert.deepEqual([afterWrite.heading, afterWrite.ungespeichert], [away.caption, true]);
+
+  // What stays closed: transmission areas, and pages the case does not offer.
+  const locked = outline.pages.find(page => page.gesperrt);
+  await refused("case_read", { hwnd, paths: [locked.path] }, "blocked");
+  await refused("case_read", { hwnd, paths: [tablePath, "/.tdlNoSuchPageInAnyCase"] }, "not-found");
+  await refused("case_outline", { hwnd, under: "/.tdlNoSuchPageInAnyCase" }, "not-found");
+
+  await call("close", { ...instance, discardChanges: true });
+  cleanup = async () => {};
+  assert.equal((await call("instances")).count, 0);
+} catch (error) {
+  primaryFailure = error;
+} finally {
+  try { await cleanup(); } catch (error) { finalFailures.push(error); }
+  for (const path of [original, casePath]) {
+    try { assert.equal(hash(path), originalHash, "Musterfall und Wegwerfkopie bleiben byteidentisch."); }
+    catch (error) { finalFailures.push(error); }
+  }
+}
+assert.deepEqual([primaryFailure, ...finalFailures].filter(Boolean).map(error => error.message), [],
+  "Die Reise durch das Fallmodell ist gescheitert.");
+process.stdout.write(`Fallmodell: Gliederung, Lesen ohne Hinspringen und ungespeicherte Zeile bestanden (${calls} API-Aufrufe).\n`);

@@ -16,6 +16,7 @@ import "./qt-native-public-fields.mjs";
 import "./qt-native-navigation-buttons.mjs";
 import "./qt-native-guide-link.mjs";
 import "./qt-native-position-create.mjs";
+import "./qt-native-case-model.mjs";
 import { createHash } from "node:crypto";
 import { loadProductProfile } from "../dist/product-profiles.js";
 import { executeQtNativeUiState } from "../dist/qt-native-ui-state.js";

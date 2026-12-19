@@ -115,6 +115,7 @@
     "test:live-goto-search": "npm run build && node test/with-api.mjs node test/live-goto-search.mjs",
     "test:live-state": "npm run build && node test/run-live-state-journey.mjs",
     "test:live-native-add-update": "npm run build && node test/with-api.mjs node test/live-native-add-update-cycle.mjs",
+    "test:live-case-model": "npm run build && node test/with-api.mjs node test/live-case-model.mjs",
     "test:live-center": "npm run build && node test/run-live-center.mjs",
     "test:live-muster": "node test/with-api.mjs node test/live-muster-cases.mjs",
     "test:live-ustva-next-year": "npm run build && node test/with-api.mjs node test/live-ustva-next-year.mjs",

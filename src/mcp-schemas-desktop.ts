@@ -11,6 +11,9 @@ import {
   UI_OCCURRENCE,
 } from "./operation-schema-primitives.js";
 
+/** Pfad einer Seite im Datenmodell des Programms; bei zwei Personen mit Vorsatz @(0) oder @(1). */
+const CASE_PAGE_PATH = z.string().max(512).regex(/^(?:@\([01]\))?\/\.[\x21-\x7e]{1,506}$/u, "Seitenpfad des Fallmodells erwartet");
+
 export const SSE_MCP_DESKTOP_SCHEMAS = {
   "sse_desktop_start": z.object({
     caseRef: CASE_REF().optional().describe("Falldatei innerhalb des lokal konfigurierten Fallbereichs"),
@@ -28,6 +31,15 @@ export const SSE_MCP_DESKTOP_SCHEMAS = {
   }).strict(),
   "sse_desktop_status": z.object({}).strict(),
   "sse_page": z.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
+  "sse_case_outline": z.object({
+    under: CASE_PAGE_PATH.optional().describe("Nur diese Seite und ihre Unterseiten, als Pfad aus einer frueheren Gliederung"),
+    withData: z.boolean().optional().describe("true: nur Seiten, die laut Programm Daten enthalten"),
+    hwnd: WINDOW_HANDLE.optional(),
+  }).strict(),
+  "sse_case_read": z.object({
+    paths: z.array(CASE_PAGE_PATH).min(1).max(20).describe("1 bis 20 verschiedene Seitenpfade aus sse_case_outline"),
+    hwnd: WINDOW_HANDLE.optional(),
+  }).strict(),
   "sse_positions": z.object({
     aktion: z.literal("list").optional().describe("Vorgabe und einzig zugelassene Aktion: 'list'"),
     hwnd: WINDOW_HANDLE.optional(),
