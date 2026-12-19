@@ -167,7 +167,7 @@ export const MEGA_MUTATION_READBACKS = Object.freeze([
   mutation("close-created", "created-case", "close", "health", "owned process of the created case is no longer running"),
   mutation("desktop-start", "hidden-desktop", "desktop_start", "desktop_status", "the hidden desktop is active with the started process"),
   mutation("desktop-stop", "hidden-desktop", "desktop_stop", "desktop_status", "no hidden desktop and no process remain"),
-  mutation("archive-cases", "archive", "archive_cases", "list_cases", "only the named remaining cases are left in the case folder"),
+  mutation("archive-cases", "archive", "archive_cases", "workspace_file_list", "only the named remaining files are left in the case folder"),
   mutation("launch-est", "est-and-collect", "launch", "dialog_list", "launched ESt PID is ready with a bound main HWND and has no unknown startup dialog"),
   mutation("launch-est-recovery-discard", "est-and-collect", "dialog_answer", "instances", "the exact recovery prompt is discarded only for the hash-bound regular ESt case"),
   mutation("launch-est-startup-dialog", "est-and-collect", "dialog_answer", "dialog_list", "the exact passive ESt startup dialog is gone"),

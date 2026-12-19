@@ -1502,16 +1502,16 @@ try {
     await read("health", {}, (result) => assert.equal(result.running, false), "health:after-hidden-desktop");
   });
 
-  // Both files of this run leave the case folder; every other file is named with its hash and stays.
+  // Both files of this run leave the case folder. The archive wants the whole folder named, including the
+  // backup the program wrote beside the saved sample copy; every file that stays is named with its hash.
   await phase("archive", async () => {
     const archived = [createdName, savedAsName];
-    const listed = await read("list_cases", {}, (result) => {
-      assert(archived.every((name) => result.cases.some((entry) => entry.name === name)));
-    }, "list_cases:before-archive");
-    const remaining = [];
-    for (const entry of listed.cases.filter((item) => !archived.includes(item.name))) {
-      remaining.push({ name: entry.name, expectedSha256: (await read("case_hash", { ref: entry.path }, null, "case_hash:archive-remaining")).sha256 });
-    }
+    const caseFiles = (listing) => listing.files.map((entry) => ({ name: entry.ref.slice("cases:".length), sha256: entry.sha256 }))
+      .filter((entry) => !entry.name.includes("/"));
+    const before = caseFiles(await read("workspace_file_list", { ref: "cases:.", includeHashes: true }, null, "workspace_file_list:before-archive"));
+    assert.deepEqual(archived.map((name) => before.filter((entry) => entry.name === name).length), [1, 1]);
+    const remaining = before.filter((entry) => !archived.includes(entry.name))
+      .map((entry) => ({ name: entry.name, expectedSha256: entry.sha256 }));
     await mutateAndRead(
       "archive-cases",
       {
@@ -1521,10 +1521,13 @@ try {
       },
       (result) => assert.deepEqual([result.archived, result.verified, result.recoverable, result.remaining.length],
         [archived.length, true, true, remaining.length]),
-      {},
-      (result) => assert.deepEqual(result.cases.map((entry) => entry.name).sort(), remaining.map((entry) => entry.name).sort()),
+      { ref: "cases:.", includeHashes: true },
+      (result) => assert.deepEqual(caseFiles(result).map((entry) => entry.name).sort(), remaining.map((entry) => entry.name).sort()),
       { mutationTimeoutMs: 180_000 },
     );
+    await read("list_cases", {}, (result) => {
+      assert.deepEqual(archived.map((name) => result.cases.filter((entry) => entry.name === name).length), [0, 0]);
+    }, "list_cases:after-archive");
   });
 
   await phase("est-and-collect", async () => {
