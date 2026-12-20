@@ -32,8 +32,10 @@ $probe=@($ast.FindAll({param($node) $node -is [Management.Automation.Language.Sw
 if($probe.Count -ne 1){throw 'Productive launch probe is absent.'}
 $body=[scriptblock]::Create($probe[0].Item2.Extent.Text.Trim().TrimStart('{').TrimEnd('}'))
 $product='SteuerSparErkl'+[char]0x00E4+'rung'
+# The real process-liveness check needs a live owner for the synthetic frames.
+$probeOwner=$PID
 function Window([long]$Handle,[int]$Width=1100,[string]$Title=$product){
-  [pscustomobject]@{pid=7;hwnd=$Handle;title=$Title;cls='QtWindow';x=0;y=0;w=$Width;h=800;minimiert=$false;hung=$false}
+  [pscustomobject]@{pid=$probeOwner;hwnd=$Handle;title=$Title;cls='QtWindow';x=0;y=0;w=$Width;h=800;minimiert=$false;hung=$false}
 }
 function Fail($Message,$Kind){throw "$Kind`: $Message"}
 function Emit($Result){$script:result=$Result;throw 'captured-result'}
@@ -48,14 +50,14 @@ function Get-Windows {
 }
 function Get-DialogInventory {
   param($Target)
-  if($Target -ne 7){throw 'Dialog inventory escaped its owned PID.'}
+  if($Target -ne $probeOwner){throw 'Dialog inventory escaped its owned PID.'}
   @($script:dialogs)
 }
 function Start-Sleep {param($Milliseconds) if($Milliseconds -lt 1 -or $Milliseconds -gt 250){throw 'Unexpected polling delay.'}}
 function Run-Probe($Frames,$Dialogs=@(),[bool]$HasCase=$true,[int]$Budget=5000,[scriptblock]$WindowSource=$null){
   $script:frames=$Frames;$script:dialogs=$Dialogs;$script:reads=0;$script:result=$null
   $script:windowSource=$WindowSource
-  $a=[pscustomobject]@{schemaVersion=1;planKind='launch-readiness';pid=7;hasCase=$HasCase;budgetMs=$Budget}
+  $a=[pscustomobject]@{schemaVersion=1;planKind='launch-readiness';pid=$probeOwner;hasCase=$HasCase;budgetMs=$Budget}
   try{& $body;throw 'Probe returned without a result.'}
   catch{if($_.Exception.Message -cne 'captured-result'){throw}}
   $script:result
@@ -151,7 +153,7 @@ $result=Run-Probe @(@((Window 10)),@((Window 10 1100 ($product+' case'))),@((Win
 Assert ($script:reads -eq 5) 'Changed case title did not reset readiness.'
 $result=Run-Probe (, @((Window 10),(Window 20)))
 Assert ($script:reads -eq 1 -and $result.windows.Count -eq 2) 'Ambiguous main windows were silently rebound or retried.'
-$dialog=[pscustomobject]@{pid=7;hwnd=30;kind='qt-dialog';recoveryPrompt=$true}
+$dialog=[pscustomobject]@{pid=$probeOwner;hwnd=30;kind='qt-dialog';recoveryPrompt=$true}
 $result=Run-Probe @(@((Window 10))) @($dialog)
 Assert ($script:reads -eq 1 -and $result.dialogs.Count -eq 1 -and $result.dialogs[0].recoveryPrompt) 'Recovery question was hidden behind readiness retries.'
 $hung=Window 10;$hung.hung=$true
@@ -160,9 +162,9 @@ Assert ($script:reads -eq 5) 'Unresponsive window counted as a ready frame.'
 $unknown=Window 10;$unknown.hung=$null
 $result=Run-Probe @(@($unknown),@((Window 10)),@((Window 10)),@((Window 10)))
 Assert ($script:reads -eq 5) 'Unknown responsiveness counted as a ready frame.'
-$foreign=Window 99;$foreign.pid=99
+$foreign=Window 99;$foreign.pid=$probeOwner+1
 $result=Run-Probe @(@($foreign,(Window 10)),@($foreign,(Window 10)),@($foreign,(Window 10)))
-Assert ($script:reads -eq 4 -and $result.windows.Count -eq 1 -and $result.windows[0].pid -eq 7) 'Foreign process entered the readiness binding.'
+Assert ($script:reads -eq 4 -and $result.windows.Count -eq 1 -and $result.windows[0].pid -eq $probeOwner) 'Foreign process entered the readiness binding.'
 $result=Run-Probe @(@((Window 10)),@((Window 10)),@((Window 10)),@((Window 20)),@((Window 20)),@((Window 20)),@((Window 20)))
 Assert ($script:reads -eq 8 -and $result.windows[0].hwnd -eq 20) 'Changed window snapshot escaped the final checkpoint.'
 $result=Run-Probe -Frames @() -WindowSource {
