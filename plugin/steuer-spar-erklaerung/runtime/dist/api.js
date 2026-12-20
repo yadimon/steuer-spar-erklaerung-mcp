@@ -25600,6 +25600,16 @@ async function executeLaunchOperation(args, timeoutMs, signal, worker, nativePro
         }
       }
       observed = probe2 ?? await worker("launch_probe", launchProbePlan, remainingMs, signal);
+      if (observed.ok === false && observed.kind === "startup-exited") {
+        return {
+          ok: false,
+          kind: "startup-exited",
+          ...preservedLaunchState(pid7, false),
+          error: "SSE wurde vor der Fensterbereitschaft beendet. Vor einem erneuten Start den Fall und die Wiederherstellung prüfen.",
+          effectiveTimeoutMs: launchBudgetMs,
+          probeFailures
+        };
+      }
       mainWindowSeenUnstable ||= observed.mainWindowUnstable === true;
       if (observed.ok === false) {
         lastProbeError = `launch_probe: ${String(observed.error ?? observed.kind ?? "Startinventur fehlgeschlagen.")}`;

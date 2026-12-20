@@ -18,8 +18,8 @@
     },
     {
       "path": "dist/api.js",
-      "sha256": "3495554548edcc4ac79069f73be82869cbce71a196e9d0d64a6fd15c1648b0b4",
-      "size": 2377383
+      "sha256": "ee846921c838ed3602524dcbadf8e1c895e8ddfa0081c83a76c6d94129e1ad30",
+      "size": 2377801
     },
     {
       "path": "dist/mcp.js",
@@ -103,8 +103,8 @@
     },
     {
       "path": "powershell/sse-worker.ps1",
-      "sha256": "7f5ab7e32d61ca5edd65a3fa51e9b2be03d59a5bf14ef61db10d567d8ef4ba6d",
-      "size": 1723259
+      "sha256": "d51acd61975d20b5f2d01f7aaa9fd6d746aab14ddeb3fc2417930fd67cbc3d6a",
+      "size": 1723922
     },
     {
       "path": "powershell/structure-binding.ps1",
