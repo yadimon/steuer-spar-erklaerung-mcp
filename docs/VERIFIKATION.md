@@ -852,6 +852,12 @@ dem Musterfall gehören dazu:
   beendet,
 - das Archivieren der beiden Dateien, die der Lauf selbst erzeugt hat.
 
+Die Ausführungsspuren der Reise prüfen auch den Weg zum Ziel. Ein erfolgreicher
+Aufruf von `click`, `set_value`, `dismiss` oder `window_close` muss bei den hier
+verwendeten Zielen Qt erreichen. Für `windows`, `close` und `archive_cases` muss
+die Spur Win32 enthalten. Ein zusätzlicher Worker-Aufruf in diesen Schritten
+lässt die Prüfung scheitern, auch wenn der gelesene Wert stimmt.
+
 Die Auswahl in der Liste liest die Reise aus dem Fallmodell zurück und nicht
 von der Seite. Der folgende Schritt verlässt die Seite; fehlt dem Fall der
 gewählte Wert, meldet das Programm dort eine Warnung, und der Lauf schlägt

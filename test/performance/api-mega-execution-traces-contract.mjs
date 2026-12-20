@@ -5,7 +5,20 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createExecutionTelemetry } from "../../dist/execution-telemetry.js";
 import { createExecutionTraceLog } from "../execution-trace-log.mjs";
-import { attachMegaExecutionTraces } from "./api-mega-execution-traces.mjs";
+import { attachMegaExecutionTraces, megaRouteFailures } from "./api-mega-execution-traces.mjs";
+
+const route = (operation, ...phases) => ({ operation, ok: true, label: "step",
+  executionTrace: { spans: phases.map(phase => ({ phase })) } });
+assert.deepEqual(megaRouteFailures([
+  route("dismiss", "qt-native"), route("archive_cases", "node-local", "win32"),
+  route("snapshot_compare", "worker"), route("dialog_list", "win32", "worker"),
+]), []);
+assert.deepEqual(megaRouteFailures([
+  route("window_close", "qt-native", "worker"), route("windows", "api"),
+]), [
+  "step (window_close): expected qt-native without worker, observed qt-native, worker",
+  "step (windows): expected win32 without worker, observed api",
+]);
 
 const temporary = mkdtempSync(join(tmpdir(), "sse-mega-trace-join-"));
 const repositoryRoot = join(temporary, "repo"), outputPath = join(temporary, "trace.jsonl");

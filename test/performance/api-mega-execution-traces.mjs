@@ -6,6 +6,24 @@ import { basename } from "node:path";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
 
+// Scope these requirements to the workload's known targets, not arbitrary API requests.
+const requiredPhase = new Map([
+  ...["dismiss", "window_close", "click", "set_value"].map(operation => [operation, "qt-native"]),
+  ...["archive_cases", "windows", "close"].map(operation => [operation, "win32"]),
+]);
+
+export function megaRouteFailures(calls) {
+  const failures = [];
+  for (const { operation, label, executionTrace, ok } of calls) {
+    const required = requiredPhase.get(operation);
+    if (!ok || !required) continue;
+    const phases = new Set(executionTrace.spans.map(span => span.phase));
+    if (!phases.has(required) || phases.has("worker"))
+      failures.push(`${label} (${operation}): expected ${required} without worker, observed ${[...phases].join(", ")}`);
+  }
+  return failures;
+}
+
 /** Join by the actual HTTP request identity, never by operation order or name. */
 export async function attachMegaExecutionTraces(calls, sidecarPath) {
   assert(Array.isArray(calls), "Mega calls must be an array");
