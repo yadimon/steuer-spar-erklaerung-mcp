@@ -28970,6 +28970,15 @@ var init_archive_file_copy = __esm({
 import { execFile as execFile2 } from "node:child_process";
 import { join as join10 } from "node:path";
 import { promisify } from "node:util";
+function archiveProcessGuard(probe2, checkStopped, remainingMs) {
+  return async () => {
+    checkStopped();
+    const remaining = remainingMs();
+    const running = probe2.nativeProductInfo ? nativeSseProcessPresent(await probe2.nativeProductInfo(Math.min(TASKLIST_TIMEOUT_MS, remaining), probe2.signal)) : await (probe2.hasRunningSseProcess ?? hasRunningSseProcess)(remaining);
+    checkStopped();
+    return running;
+  };
+}
 function nativeSseProcessPresent(result) {
   if (result?.ok !== true || result.backend !== "win32" || !Array.isArray(result.supportedRunning) || !Array.isArray(result.ignoredRunning)) {
     throw new LocalFileError("Native SSE-Prozessliste ist unvollständig.", "precondition-failed");
@@ -29213,13 +29222,7 @@ async function executeLocalArchive(options) {
       }
       seen.add(key);
     }
-    checkStopped();
-    const processIsRunning = async () => {
-      checkStopped();
-      const running = await (options.hasRunningSseProcess ?? hasRunningSseProcess)(remainingMs());
-      checkStopped();
-      return running;
-    };
+    const processIsRunning = archiveProcessGuard(options, checkStopped, remainingMs);
     if (await processIsRunning()) {
       return localResult(operationError(
         "SteuerSparErklaerung laeuft. Vor der Fallarchivierung alle SSE-Fenster kontrolliert schliessen.",
@@ -46883,6 +46886,10 @@ function createApiExecutor(config2, rawWorker, dependencies = {}) {
   }) : rawWorker;
   const local = async (operation, task) => telemetry?.enabled ? await telemetry.runNodeLocal(operation, task) : await task();
   const win3215 = (task) => telemetry?.enabled ? telemetry.runWin32(task) : task();
+  const { nativeProduct } = dependencies;
+  const productProbe = nativeProduct ? {
+    nativeProductInfo: (ms, signal) => win3215(() => nativeProduct("product_info", {}, ms, signal))
+  } : {};
   const roots = resourceRoots(config2);
   const profilesRoot = dependencies.profilesRoot ?? defaultProfilesRoot;
   const profile = loadProductProfile(config2.profileId, profilesRoot);
@@ -47026,29 +47033,21 @@ function createApiExecutor(config2, rawWorker, dependencies = {}) {
           redactPaths
         }));
       }
-      if (operation === "backup_cases") {
+      if (operation === "backup_cases" || operation === "archive_cases") {
         const configured2 = configuredArgs(operation, args, config2);
-        return await local(operation, () => executeLocalBackup({
+        const options = {
           args: configured2.args,
           resourceRefs: configured2.resourceRefs,
           profile,
           timeoutMs,
           ...signal ? { signal } : {},
           redactPaths
-        }));
-      }
-      if (operation === "archive_cases") {
-        const configured2 = configuredArgs(operation, args, config2);
-        const { nativeProduct } = dependencies;
-        const guard = dependencies.archiveHasRunningSseProcess ?? (nativeProduct ? async (remaining) => nativeSseProcessPresent(await win3215(() => nativeProduct("product_info", {}, Math.min(5e3, remaining), signal))) : void 0);
+        };
+        if (operation === "backup_cases") return await local(operation, () => executeLocalBackup(options));
+        const guard = dependencies.archiveHasRunningSseProcess;
         return await local(operation, () => executeLocalArchive({
-          args: configured2.args,
-          resourceRefs: configured2.resourceRefs,
-          profile,
-          timeoutMs,
-          ...signal ? { signal } : {},
-          redactPaths,
-          ...guard ? { hasRunningSseProcess: guard } : {}
+          ...options,
+          ...guard ? { hasRunningSseProcess: guard } : productProbe
         }));
       }
       if (isWorkspaceExecutorOperation(operation)) {
@@ -47056,7 +47055,7 @@ function createApiExecutor(config2, rawWorker, dependencies = {}) {
           roots,
           profile,
           worker,
-          ...dependencies.nativeProduct ? { nativeProductInfo: (ms, abort) => win3215(() => dependencies.nativeProduct("product_info", {}, ms, abort)) } : {},
+          ...productProbe,
           workspaceDir: config2.workspaceDir,
           resultDir: config2.resultDir,
           timeoutMs,
@@ -47282,7 +47281,6 @@ var init_api_executor = __esm({
     init_working_copy_executor();
     init_backup_executor();
     init_archive_executor();
-    init_sse_process_guard();
     init_qt_native_routing();
     init_native_desktop_status();
     init_table_cursor_executor();
