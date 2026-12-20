@@ -30361,7 +30361,7 @@ function projectSimpleDialogList(inventory2, metadata) {
   let mains = 0;
   for (const { hwnd: hwnd4, pid: pid7, cls, title, x, y, w, h, minimiert, hung } of inventory2) {
     let kind;
-    if ((w >= 900 || minimiert) && /SteuerSparErklärung/iu.test(title) && /^Qt\d+QWindowIcon$/u.test(cls)) {
+    if ((w >= 900 || minimiert) && (/SteuerSparErklärung/iu.test(title) || title === "Steuerprogramm" && !hung) && /^Qt\d+QWindowIcon$/u.test(cls)) {
       kind = "main";
       mains++;
     } else if (isSystemOverlay({ class: cls, w, h }) && !title) kind = "shadow";

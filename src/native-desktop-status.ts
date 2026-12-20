@@ -89,7 +89,10 @@ export function projectSimpleDialogList(inventory: readonly z.infer<typeof windo
   let mains = 0;
   for (const { hwnd, pid, cls, title, x, y, w, h, minimiert, hung } of inventory) {
     let kind: "main" | "shadow" | "tips";
-    if ((w >= 900 || minimiert) && /SteuerSparErklärung/iu.test(title) && /^Qt\d+QWindowIcon$/u.test(cls)) {
+    // Like Get-SSEMainWindowCandidates, accept the wizard's generic frame only
+    // as the sole main candidate. The narrow recovery question needs a descriptor.
+    if ((w >= 900 || minimiert) && (/SteuerSparErklärung/iu.test(title) || (title === "Steuerprogramm" && !hung))
+      && /^Qt\d+QWindowIcon$/u.test(cls)) {
       kind = "main";
       mains++;
     } else if (isSystemOverlay({ class: cls, w, h }) && !title) kind = "shadow";

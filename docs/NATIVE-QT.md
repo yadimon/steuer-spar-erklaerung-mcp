@@ -1159,6 +1159,18 @@ unveränderten Zustand. Eine Rückfrage nach dem Speichern beantwortet sie
 nicht. Das Ergebnis nennt dann die offenen Dialoge und einen unbekannten
 Ausgang.
 
+Beim Start erkennt die native Dialogliste auch das breite Qt-Hauptfenster
+„Steuerprogramm“, sofern es der einzige Hauptfensterkandidat ist. Eine
+schmale Rückfrage zur Wiederherstellung bleibt in der Dialogprüfung.
+
+Die Schaltfläche für „Erlöse Lieferungen/Leistungen“ in „Übersicht
+Betriebseinnahmen“ ist für `click` über Qt freigegeben, wenn beide
+Überschriften und die AutomationId `.BE.Einnahmen.Button` gebunden sind.
+
+`archive_cases` verwendet mit nativer Laufzeit vor dem Archivieren und vor
+jedem Entfernen einer Quelldatei die frische Win32-Prozessliste. Auch
+laufende SSE-Versionen anderer Profile sperren die Archivierung.
+
 `case_create` führt die Schritte des Fallassistenten ohne Mausklick aus,
 sobald die Startseite gelesen ist. Den Startlink löst die Anleitung selbst
 aus. Die Auswahl des Navigator-Modus und „Weiter“ sind Schaltflächendrücke
