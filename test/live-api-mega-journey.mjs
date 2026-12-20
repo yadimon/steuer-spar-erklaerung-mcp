@@ -1455,8 +1455,7 @@ try {
       { hwnd: currentHwnd },
       (result) => assert.deepEqual(result.positionen, [positionName]),
     );
-    // The program's search box is the one field the plain setter may write. Its result list stays open,
-    // so this is the last step before the case is closed without saving.
+    // A second edit must work even when the first query produced completion suggestions.
     const searchFields = (await read("find", { type: "Edit", hwnd: currentHwnd }, null, "find:search-box")).hits
       .filter((hit) => hit.aid.endsWith(".SearchSSE.QLineEdit"));
     assert.equal(searchFields.length, 1, "Das Programm zeigt genau ein Suchfeld.");
@@ -1466,6 +1465,13 @@ try {
       (result) => assert.deepEqual([result.verified, result.after, result.physicalInputUsed], [true, "Umsatz", false]),
       { rid: searchFields[0].rid, hwnd: currentHwnd },
       (result) => assert.equal(result.value, "Umsatz"),
+    );
+    await mutateAndRead(
+      "search-box-clear",
+      { rid: searchFields[0].rid, expectedBefore: "Umsatz", value: "", expectedAfter: "", hwnd: currentHwnd },
+      (result) => assert.deepEqual([result.backend, result.verified, result.after, result.physicalInputUsed], ["qt", true, "", false]),
+      { rid: searchFields[0].rid, hwnd: currentHwnd },
+      (result) => assert.equal(result.value, ""),
     );
     await mutateAndRead(
       "close-created",

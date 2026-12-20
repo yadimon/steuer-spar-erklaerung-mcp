@@ -46,7 +46,9 @@ static Json nativeLaunchProbe(const Json &request) {
     const auto process = scope.processes.at(pid)->value;
     const auto ensureLive = [&]() {
         if (WaitForSingleObject(owner.value, 0) != WAIT_TIMEOUT) throw DiscoveryError("aborted", "Launch probe owner exited");
-        if (WaitForSingleObject(process, 0) != WAIT_TIMEOUT) throw DiscoveryError("native-binding", "Launched process no longer alive");
+        const auto status = WaitForSingleObject(process, 0);
+        if (status == WAIT_OBJECT_0) throw DiscoveryError("startup-exited", "Launched process exited before readiness");
+        if (status != WAIT_TIMEOUT) throw DiscoveryError("native-binding", "Cannot confirm launch process state");
     };
     ensureLive();
     wchar_t image[32768]{}; DWORD size = 32768;

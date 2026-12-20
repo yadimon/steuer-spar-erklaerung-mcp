@@ -223,6 +223,7 @@ const start = { ok: true, launched: true, pid, product };
 }
 for (const [probe, kind] of [
   [{ ok: false, kind: "native-binding" }, "startup-probe"],
+  [{ ok: false, kind: "startup-exited" }, "startup-exited"],
   [{ ok: false, kind: "native-binding", outcome: "inspect" }, "startup-probe"],
   [{ ok: false, kind: "aborted" }, "aborted"],
   [project({ outcome: "deadline", consecutive: 0, windows: [] }), "startup-timeout"],

@@ -128,4 +128,5 @@ assert.equal(edited.result.after, searchArgs.value);
 assert.equal(edited.changes.length, 1);
 assert.equal(edited.changes[0].input.action, "replace-edit-text");
 assert.equal(edited.changes[0].input.aid, search.aid);
+assert.equal(edited.changes[0].input.requireSearchEdit, true);
 console.log("Direct Qt dropdown model, exact activation and global search field contracts passed.");

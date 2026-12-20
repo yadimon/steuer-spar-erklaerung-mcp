@@ -42864,7 +42864,8 @@ var init_qt_native_fields = __esm({
           expectedName: field3.name,
           action: "replace-edit-text",
           expectedValue: expectedBefore,
-          value
+          value,
+          requireSearchEdit: true
         });
         if (result.rid !== rid5 || result.aid !== field3.aid || result.action !== "replace-edit-text" || result.value !== value)
           reject("native-contract", "The search edit did not return the exact acknowledged target and value.");
@@ -51327,6 +51328,7 @@ function runLoader(options, input2, timeout) {
             "desktop-marker-invalid",
             "ownership",
             "aborted",
+            "startup-exited",
             "unsupported-product-state"
           ].includes(diagnostic.kind)) return reject2(failure6(diagnostic.kind));
         } catch {

@@ -124,9 +124,19 @@ static Json replaceAccessibleEdit(QWidget *root, QAccessibleInterface *target, c
     if (!liveRoot || !widget || !belongsTo(widget, liveRoot) || widget->thread() != QThread::currentThread()
         || state.readOnly || state.passwordEdit)
         return noMutationError("ACTION_UNSUPPORTED", "The exact target is not a writable owned Qt edit");
-    const bool plain = request.value("requirePlainLineEdit", false);
-    if (plain && (!request.contains("expectedWindowTitle") || !request.contains("expectedCasePath")
-        || !qobject_cast<QLineEdit *>(widget.data())))
+    const bool field = request.value("requirePlainLineEdit", false);
+    const bool search = request.value("requireSearchEdit", false);
+    const bool plain = field || search;
+    // The global search belongs to the toolbar, not to the case model. Keep
+    // the path guard for case fields and the same popup checks for both.
+    const auto searchBound = [&]() {
+        auto *container = widget ? widget->parentWidget() : nullptr;
+        return container && container->objectName() == QStringLiteral("SearchSSE")
+            && container->inherits("SearchEditSSE") && container->window() == liveRoot.data()
+            && liveRoot && liveRoot == boundRoot && !request.contains("toolTitle");
+    };
+    if (plain && (!request.contains("expectedWindowTitle") || (field && !request.contains("expectedCasePath"))
+        || (search && !searchBound()) || !qobject_cast<QLineEdit *>(widget.data())))
         return noMutationError("ACTION_UNSUPPORTED", "A bound plain Qt line edit is required");
     const auto observedName = accessibleText(target->text(QAccessible::Name), true);
     if (!liveRoot || !widget) return noMutationError("stale", "The exact Qt edit disappeared before preparation");
@@ -187,7 +197,7 @@ static Json replaceAccessibleEdit(QWidget *root, QAccessibleInterface *target, c
         if (request.contains("expectedWindowTitle") && !qtFieldContextMatches(liveRoot, request))
             return noMutationError("interference", "The exact field context changed during edit preparation");
         const auto plainEditLive = [&]() {
-            return preparedEditContextLive(binding) && live && !live->signalsBlocked()
+            return preparedEditContextLive(binding) && live && !live->signalsBlocked() && (!search || searchBound())
                 && live->isEnabled() && live->isVisible() && !live->isReadOnly() && live->echoMode() == QLineEdit::Normal
                 && live->inputMask().isEmpty() && !qobject_cast<QAbstractSpinBox *>(live->parentWidget())
                 && !qobject_cast<QComboBox *>(live->parentWidget());

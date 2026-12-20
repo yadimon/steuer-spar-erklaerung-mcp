@@ -1303,7 +1303,10 @@ beide Signale der Liste, zuerst die Zeile und dann ihren Text. Die Formulare
 des Programms übernehmen die Auswahl aus dem Textsignal in den Steuerfall;
 ohne es zeigt die Liste den neuen Wert, der Steuerfall behält den alten.
 Ob der Steuerfall die Auswahl trägt, zeigt `case_read`. `set_value` bleibt auf das globale Suchfeld
-mit frischer Runtime-ID beschränkt. `check` liest die Hinweise der Seite.
+mit frischer Runtime-ID beschränkt. Öffnet die Eingabe synchron eine
+Vorschlagsliste, blendet die Brücke ausschließlich die nachweislich zu
+diesem Suchfeld gehörende Liste aus. Sie übernimmt keinen Vorschlag.
+Bereits offene oder fremde Pop-ups bleiben geschützt. `check` liest die Hinweise der Seite.
 `checker_run` startet den globalen Prüfer über den ausgeschalteten,
 profilierten Schalter. Bei aktiver Leiste liest die API nur das Ergebnis.
 `checker_open` benötigt die exakte, eindeutige Meldung und eine vollständige

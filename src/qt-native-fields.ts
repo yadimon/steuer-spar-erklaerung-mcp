@@ -157,6 +157,7 @@ export const executeQtNativeSetValue = pageReader(async (read, args) => {
       expectedRootHwnd: read.client.binding.hwnd, expectedPid: read.client.binding.pid,
       expectedWindowTitle: context.title, expectedPage: page, expectedInputTick: context.inputTick,
       rid, aid: field.aid, expectedName: field.name, action: "replace-edit-text", expectedValue: expectedBefore, value,
+      requireSearchEdit: true,
     });
     if (result.rid !== rid || result.aid !== field.aid || result.action !== "replace-edit-text" || result.value !== value)
       reject("native-contract", "The search edit did not return the exact acknowledged target and value.");
