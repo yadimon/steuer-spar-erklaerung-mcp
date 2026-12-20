@@ -580,6 +580,19 @@ try {
   }
 
   {
+    const calls = [];
+    const pid = 4119;
+    const responses = [{ ok: true, launched: true, pid }, { ok: false, kind: "startup-exited" }];
+    const result = await executeLaunchOperation({}, 30_000, undefined, async operation => {
+      calls.push(operation);
+      return responses.shift();
+    });
+    assert.equal(result.kind, "startup-exited");
+    assertPreserved(result, pid, false);
+    assert.deepEqual(calls, ["launch", "launch_probe"]);
+  }
+
+  {
     for (const args of [{ mode: "normal" }, { mode: "normal", file: "synthetic.case" }]) {
       const calls = [];
       const pid = 4120;
