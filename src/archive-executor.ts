@@ -69,7 +69,7 @@ export interface LocalArchiveOptions {
   signal?: AbortSignal;
   redactPaths: <T>(value: T) => T;
   /** Interne Testnaht; Produktion prueft tasklist.exe fail-closed. */
-  hasRunningSseProcess?: () => Promise<boolean>;
+  hasRunningSseProcess?: (remainingMs: number) => Promise<boolean>;
   /** Interne Testnaht nach einer vollstaendig verifizierten Bewegung. */
   afterFileMoved?: (file: { source: string; target: string; sha256: string }) => void | Promise<void>;
   /** Interne Testnaht fuer einen partiellen Manifest-Schreibfehler. */
@@ -298,7 +298,12 @@ export async function executeLocalArchive(options: LocalArchiveOptions): Promise
       seen.add(key);
     }
     checkStopped();
-    const processIsRunning = options.hasRunningSseProcess ?? hasRunningSseProcess;
+    const processIsRunning = async () => {
+      checkStopped();
+      const running = await (options.hasRunningSseProcess ?? hasRunningSseProcess)(remainingMs());
+      checkStopped();
+      return running;
+    };
     if (await processIsRunning()) {
       return localResult(operationError(
         "SteuerSparErklaerung laeuft. Vor der Fallarchivierung alle SSE-Fenster kontrolliert schliessen.",
@@ -379,13 +384,17 @@ export async function executeLocalArchive(options: LocalArchiveOptions): Promise
         await removeOwnedFile(target, copied.identity, file.bytes, file.expectedSha256);
         throw new LocalFileError(`Fall '${file.actualName}' wurde vor dem Entfernen veraendert.`, "postcondition-failed");
       }
-      if (await processIsRunning()) {
+      try {
+        if (await processIsRunning()) {
+          throw new LocalFileError(
+            "SteuerSparErklaerung wurde waehrend der Archivvorbereitung gestartet; NICHTS weiter verschoben.",
+            "precondition-failed",
+          );
+        }
+      } catch (error) {
         await copied.handle.close();
         await removeOwnedFile(target, copied.identity, file.bytes, file.expectedSha256);
-        throw new LocalFileError(
-          "SteuerSparErklaerung wurde waehrend der Archivvorbereitung gestartet; NICHTS weiter verschoben.",
-          "precondition-failed",
-        );
+        throw error;
       }
       try {
         await (options.removeSource ?? unlink)(file.source);

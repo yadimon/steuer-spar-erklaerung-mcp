@@ -28970,6 +28970,12 @@ var init_archive_file_copy = __esm({
 import { execFile as execFile2 } from "node:child_process";
 import { join as join10 } from "node:path";
 import { promisify } from "node:util";
+function nativeSseProcessPresent(result) {
+  if (result?.ok !== true || result.backend !== "win32" || !Array.isArray(result.supportedRunning) || !Array.isArray(result.ignoredRunning)) {
+    throw new LocalFileError("Native SSE-Prozessliste ist unvollständig.", "precondition-failed");
+  }
+  return result.supportedRunning.length > 0 || result.ignoredRunning.length > 0;
+}
 function parseTasklistSseOutput(stdout) {
   const lines = stdout.split(/\r?\n/u).map((line) => line.trim()).filter(Boolean);
   const csvLines = lines.filter((line) => line.startsWith('"'));
@@ -29208,7 +29214,12 @@ async function executeLocalArchive(options) {
       seen.add(key);
     }
     checkStopped();
-    const processIsRunning = options.hasRunningSseProcess ?? hasRunningSseProcess;
+    const processIsRunning = async () => {
+      checkStopped();
+      const running = await (options.hasRunningSseProcess ?? hasRunningSseProcess)(remainingMs());
+      checkStopped();
+      return running;
+    };
     if (await processIsRunning()) {
       return localResult(operationError(
         "SteuerSparErklaerung laeuft. Vor der Fallarchivierung alle SSE-Fenster kontrolliert schliessen.",
@@ -29298,13 +29309,17 @@ async function executeLocalArchive(options) {
         await removeOwnedFile(target3, copied.identity, file2.bytes, file2.expectedSha256);
         throw new LocalFileError(`Fall '${file2.actualName}' wurde vor dem Entfernen veraendert.`, "postcondition-failed");
       }
-      if (await processIsRunning()) {
+      try {
+        if (await processIsRunning()) {
+          throw new LocalFileError(
+            "SteuerSparErklaerung wurde waehrend der Archivvorbereitung gestartet; NICHTS weiter verschoben.",
+            "precondition-failed"
+          );
+        }
+      } catch (error62) {
         await copied.handle.close();
         await removeOwnedFile(target3, copied.identity, file2.bytes, file2.expectedSha256);
-        throw new LocalFileError(
-          "SteuerSparErklaerung wurde waehrend der Archivvorbereitung gestartet; NICHTS weiter verschoben.",
-          "precondition-failed"
-        );
+        throw error62;
       }
       try {
         await (options.removeSource ?? unlink3)(file2.source);
@@ -33278,6 +33293,8 @@ function route(args, profile) {
     return { aid: null, name: wizard.nextButton, from, to, destination: null, wizard: true };
   if (typeof args.aid !== "string" || args.name) return;
   const aid = args.aid.startsWith(".") ? args.aid : "." + args.aid;
+  if (aid === ".BE.Einnahmen.Button" && from === "Übersicht Betriebseinnahmen" && to === "Erlöse Lieferungen/Leistungen")
+    return { aid, name: null, from, to, destination: null, wizard: false };
   const pages = profile.pageObjectsCatalog.pages;
   const link2 = links.find((item3) => item3.aid === aid);
   if (link2 && pages[company]?.heading === from && pages[link2.page]?.heading === to)
@@ -36347,11 +36364,12 @@ function dismissed(geschlossen, systemOverlaysIgnoriert, verbleibend) {
 function passiveTips(window, profile) {
   return policy(window, profile)?.windowId === "taxTips";
 }
-async function run2(read, exact, args) {
-  const before = await inventory(read);
+async function run2(read, exact, args, previous) {
+  const before = previous ?? await inventory(read);
   const scope = inspect(before, read.client);
   if (!scope || !exact && args.hwnd === void 0 && before.productWindowCount !== before.visibleWindowCount) return;
-  const addressed = exact ? scope.others.filter((w) => w.hwnd === args.hwnd) : scope.others;
+  const pair2 = !exact && scope.others.length === 2 && scope.others.some((w) => passiveTips(w, read.profile)) && scope.others.some((w) => policy(w, read.profile)?.windowId === "resultComparison");
+  const addressed = exact ? scope.others.filter((w) => w.hwnd === args.hwnd) : pair2 ? scope.others.filter((w) => !passiveTips(w, read.profile)) : scope.others;
   const passive = scope.others.filter((w) => !addressed.includes(w));
   if (addressed.length > 1 || passive.length > 1 || passive.some((w) => !passiveTips(w, read.profile)) || passive.length && (!addressed.length || passiveTips(addressed[0], read.profile))) return;
   const target3 = addressed[0];
@@ -36366,13 +36384,12 @@ async function run2(read, exact, args) {
   const state = await probe(read, hwnd4, binding);
   if (!state.exists) throw new QtNativeTransportError("Das Nebenfenster wurde bereits geschlossen.", "stale");
   if (!state.eligible) throw new QtNativeTransportError("Besitz, Modalität oder Fensterbestand ist nicht mehr bestätigt.", "precondition-failed");
-  const minimum = exact ? 300 : 750;
-  if (read.budget() <= minimum + 100) throw new QtNativeTransportError("Zu wenig Zeit für die Schließprüfung.", "timeout");
+  const waitMs = exact ? Number(args.waitMs ?? 800) : 750;
+  if (read.budget() <= (pair2 ? 1700 : 400)) throw new QtNativeTransportError("Zu wenig Zeit für die Schließprüfung.", "timeout");
   const receipt5 = await read.change("auxiliary_close", { ...binding, targetHwnd: hwnd4 });
   if (receipt5.targetHwnd !== hwnd4 || receipt5.accepted !== true || receipt5.auxiliaryProtocol !== 1 || receipt5.eligible !== true)
     throw new QtNativeTransportError("Das Schließen wurde nicht eindeutig quittiert.", "native-contract", true);
-  const deadline = performance.now() + (exact ? Number(args.waitMs ?? 800) : minimum);
-  await delay18(minimum, void 0, { signal: read.signal });
+  const deadline = performance.now() + waitMs;
   while ((await probe(read, hwnd4, { probeOnly: true })).exists) {
     if (performance.now() >= deadline) throw new QtNativeTransportError("Das Nebenfenster besteht noch.", "postcondition-failed", true);
     await delay18(Math.min(25, read.budget()), void 0, { signal: read.signal });
@@ -36385,6 +36402,12 @@ async function run2(read, exact, args) {
   ].filter(([id3]) => id3 !== hwnd4);
   if (!end2 || end2.others.length !== passive.length || after.visibleWindowCount !== before.visibleWindowCount - 1 || JSON.stringify(peers2(before)) !== JSON.stringify(peers2(after)))
     throw new QtNativeTransportError("Weitere Fenster haben sich beim Schließen geändert.", "postcondition-failed", true);
+  if (pair2) {
+    const second = await run2(read, false, args, after);
+    if (second?.geschlossen !== 1)
+      throw new QtNativeTransportError("Zweites Nebenfenster nicht bestätigt.", "postcondition-failed", true);
+    return { ...second, geschlossen: 2 };
+  }
   return exact ? { ok: true, pid: pid7, hwnd: hwnd4, titleFingerprint, ...rule, closed: true, onlyTargetRemoved: true, verified: true } : dismissed(1, scope.overlays, after.visibleWindowCount);
 }
 async function tryQtNativeAuxiliary(operation, args, dependencies, timeoutMs, signal, profile) {
@@ -47015,6 +47038,8 @@ function createApiExecutor(config2, rawWorker, dependencies = {}) {
       }
       if (operation === "archive_cases") {
         const configured2 = configuredArgs(operation, args, config2);
+        const { nativeProduct } = dependencies;
+        const guard = dependencies.archiveHasRunningSseProcess ?? (nativeProduct ? async (remaining) => nativeSseProcessPresent(await win3215(() => nativeProduct("product_info", {}, Math.min(5e3, remaining), signal))) : void 0);
         return await local(operation, () => executeLocalArchive({
           args: configured2.args,
           resourceRefs: configured2.resourceRefs,
@@ -47022,7 +47047,7 @@ function createApiExecutor(config2, rawWorker, dependencies = {}) {
           timeoutMs,
           ...signal ? { signal } : {},
           redactPaths,
-          ...dependencies.archiveHasRunningSseProcess ? { hasRunningSseProcess: dependencies.archiveHasRunningSseProcess } : {}
+          ...guard ? { hasRunningSseProcess: guard } : {}
         }));
       }
       if (isWorkspaceExecutorOperation(operation)) {
@@ -47256,6 +47281,7 @@ var init_api_executor = __esm({
     init_working_copy_executor();
     init_backup_executor();
     init_archive_executor();
+    init_sse_process_guard();
     init_qt_native_routing();
     init_native_desktop_status();
     init_table_cursor_executor();

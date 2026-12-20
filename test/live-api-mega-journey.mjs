@@ -1434,7 +1434,8 @@ try {
     await mutateAndRead(
       "created-open-positions",
       { aid: ".BE.Einnahmen.Button", hwnd: currentHwnd, expectedPageBefore: incomeHeading, expectedPageAfter: overviewHeading, waitMs: 9_000 },
-      (result) => assert.deepEqual([result.verified, result.ueberschriftNachher], [true, overviewHeading]),
+      (result) => assert.deepEqual([result.verified, result.ueberschriftNachher, result.backend, result.physicalInputUsed],
+        [true, overviewHeading, "qt", false]),
       { hwnd: currentHwnd },
       (result) => assert.deepEqual(result.positionen, []),
     );

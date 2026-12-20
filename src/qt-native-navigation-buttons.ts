@@ -39,6 +39,8 @@ function route(args: Args, profile: ProductProfile) {
     return { aid: null, name: wizard.nextButton, from, to, destination: null, wizard: true };
   if (typeof args.aid !== "string" || args.name) return;
   const aid = args.aid.startsWith(".") ? args.aid : "." + args.aid;
+  if (aid === ".BE.Einnahmen.Button" && from === "Übersicht Betriebseinnahmen" && to === "Erlöse Lieferungen/Leistungen")
+    return { aid, name: null, from, to, destination: null, wizard: false };
   const pages = profile.pageObjectsCatalog.pages;
   const link = links.find(item => item.aid === aid);
   if (link && pages[company]?.heading === from && pages[link.page]?.heading === to)

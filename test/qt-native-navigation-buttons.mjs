@@ -79,6 +79,19 @@ async function run(input, observations, { action = ack, windowTitle = title, des
   return { result, calls, writes, workers };
 }
 
+const income = { hwnd: 42, aid: ".BE.Einnahmen.Button", expectedPageBefore: "Übersicht Betriebseinnahmen",
+  expectedPageAfter: "Erlöse Lieferungen/Leistungen" };
+const incomeButton = { aid: "main" + income.aid, name: "Erfassen" };
+const incomePage = snapshot(income.expectedPageBefore, [incomeButton]);
+const positions = await run(income, [incomePage, snapshot(income.expectedPageAfter, [])]);
+assert.equal(positions.result.verified, true);
+assert.deepEqual(positions.workers, []);
+assert.equal(positions.writes[0].aid, incomeButton.aid);
+assert.deepEqual((await run({ ...income, expectedPageAfter: "Andere Seite" }, [])).writes, []);
+const unexpected = await run(income, [incomePage, snapshot("Andere Seite", [])]);
+assert.equal(unexpected.result.outcomeUnknown, true);
+assert.deepEqual(unexpected.workers, []);
+
 const company = await run(request, [before, after]);
 assert.equal(company.result.ok, true, JSON.stringify(company.result));
 assert.equal(company.result.backend, "qt");

@@ -1187,8 +1187,10 @@ für die Menüaktion bereits im Vordergrund sein. Andernfalls übernimmt der
 Worker vor der Aktion. Dasselbe gilt, wenn die erste Zustandsabfrage das
 Menüprotokoll ausdrücklich als nicht unterstützt meldet.
 
-`window_close` und `dismiss` dürfen über Qt genau ein nichtmodales Fenster
+`window_close` und `dismiss` dürfen über Qt ein nichtmodales Fenster
 „Steuer-Spar-Tipps“ oder das Vergleichsfenster der Werte-Info schließen.
+Sind beide offen, schließt `dismiss` zuerst die Werte-Info. Die Tipps werden
+erst nach erneuter Prüfung der unveränderten übrigen Fenster geschlossen.
 `window_close` schließt außerdem den exakt adressierten BelegManager. Er ist
 das einzige modale Fenster, das die Brücke schließt, und nur, wenn er selbst
 das aktive modale Fenster ist. `dismiss` lässt den BelegManager stehen.

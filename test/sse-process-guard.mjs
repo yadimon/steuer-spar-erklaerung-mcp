@@ -1,5 +1,13 @@
 import assert from "node:assert/strict";
-import { hasRunningSseProcess, parseTasklistSseOutput } from "../dist/sse-process-guard.js";
+import { hasRunningSseProcess, nativeSseProcessPresent, parseTasklistSseOutput } from "../dist/sse-process-guard.js";
+
+const empty = { ok: true, backend: "win32", supportedRunning: [], ignoredRunning: [] };
+assert.equal(nativeSseProcessPresent(empty), false);
+assert.equal(nativeSseProcessPresent({ ...empty, supportedRunning: [{ pid: 1 }] }), true);
+assert.equal(nativeSseProcessPresent({ ...empty, ignoredRunning: [{ pid: 2 }] }), true);
+for (const invalid of [undefined, { ...empty, ok: false }, { ...empty, ignoredRunning: null }, { ...empty, backend: "other" }]) {
+  assert.throws(() => nativeSseProcessPresent(invalid), /unvollständig/u);
+}
 
 assert.equal(
   parseTasklistSseOutput('"SSE.exe","1234","Console","1","42.000 K"\r\n'),

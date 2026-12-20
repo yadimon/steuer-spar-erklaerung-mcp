@@ -67,11 +67,15 @@ function passiveTips(window: QtProcessWindow, profile: ProductProfile) {
   return policy(window, profile)?.windowId === "taxTips";
 }
 
-async function run(read: PageRead, exact: boolean, args: Readonly<Record<string, unknown>>) {
-  const before = await inventory(read);
+async function run(read: PageRead, exact: boolean, args: Readonly<Record<string, unknown>>,
+  previous?: Inventory): Promise<WorkerResult | undefined> {
+  const before = previous ?? await inventory(read);
   const scope = inspect(before, read.client);
   if (!scope || (!exact && args.hwnd === undefined && before.productWindowCount !== before.visibleWindowCount)) return;
-  const addressed = exact ? scope.others.filter(w => w.hwnd === args.hwnd) : scope.others;
+  const pair = !exact && scope.others.length === 2 && scope.others.some(w => passiveTips(w, read.profile))
+    && scope.others.some(w => policy(w, read.profile)?.windowId === "resultComparison");
+  const addressed = exact ? scope.others.filter(w => w.hwnd === args.hwnd)
+    : pair ? scope.others.filter(w => !passiveTips(w, read.profile)) : scope.others;
   const passive = scope.others.filter(w => !addressed.includes(w));
   if (addressed.length > 1 || passive.length > 1 || passive.some(w => !passiveTips(w, read.profile))
     || (passive.length && (!addressed.length || passiveTips(addressed[0]!, read.profile)))) return;
@@ -88,15 +92,14 @@ async function run(read: PageRead, exact: boolean, args: Readonly<Record<string,
   const state = await probe(read, hwnd, binding);
   if (!state.exists) throw new QtNativeTransportError("Das Nebenfenster wurde bereits geschlossen.", "stale");
   if (!state.eligible) throw new QtNativeTransportError("Besitz, Modalität oder Fensterbestand ist nicht mehr bestätigt.", "precondition-failed");
-  const minimum = exact ? 300 : 750;
-  if (read.budget() <= minimum + 100) throw new QtNativeTransportError("Zu wenig Zeit für die Schließprüfung.", "timeout");
+  const waitMs = exact ? Number(args.waitMs ?? 800) : 750;
+  if (read.budget() <= (pair ? 1700 : 400)) throw new QtNativeTransportError("Zu wenig Zeit für die Schließprüfung.", "timeout");
   const receipt = await read.change("auxiliary_close", { ...binding, targetHwnd: hwnd });
   if (receipt.targetHwnd !== hwnd || receipt.accepted !== true || receipt.auxiliaryProtocol !== 1 || receipt.eligible !== true)
     throw new QtNativeTransportError("Das Schließen wurde nicht eindeutig quittiert.", "native-contract", true);
   // QWidget::close may merely hide a window. Only destruction of the original
   // handle and a complete, unchanged peer inventory satisfy window_close.
-  const deadline = performance.now() + (exact ? Number(args.waitMs ?? 800) : minimum);
-  await delay(minimum, undefined, { signal: read.signal });
+  const deadline = performance.now() + waitMs;
   while ((await probe(read, hwnd, { probeOnly: true })).exists) {
     if (performance.now() >= deadline) throw new QtNativeTransportError("Das Nebenfenster besteht noch.", "postcondition-failed", true);
     await delay(Math.min(25, read.budget()), undefined, { signal: read.signal });
@@ -108,11 +111,18 @@ async function run(read: PageRead, exact: boolean, args: Readonly<Record<string,
   if (!end || end.others.length !== passive.length || after.visibleWindowCount !== before.visibleWindowCount - 1
     || JSON.stringify(peers(before)) !== JSON.stringify(peers(after)))
     throw new QtNativeTransportError("Weitere Fenster haben sich beim Schließen geändert.", "postcondition-failed", true);
+  if (pair) {
+    // Rebind the remaining tips against the verified peer set. Never hand a partially executed dismiss to the worker.
+    const second = await run(read, false, args, after);
+    if (second?.geschlossen !== 1)
+      throw new QtNativeTransportError("Zweites Nebenfenster nicht bestätigt.", "postcondition-failed", true);
+    return { ...second, geschlossen: 2 };
+  }
   return exact ? { ok: true, pid, hwnd, titleFingerprint, ...rule, closed: true, onlyTargetRemoved: true, verified: true }
     : dismissed(1, scope.overlays, after.visibleWindowCount);
 }
 
-/** Multiple tools or non-Qt dialogs stay with the full worker inventory before dispatch. */
+/** Only the comparison and tips can be dismissed together. */
 export async function tryQtNativeAuxiliary(
   operation: "window_close" | "dismiss", args: Readonly<Record<string, unknown>>, dependencies: QtNativeExecutorDependencies,
   timeoutMs: number, signal: AbortSignal | undefined, profile: ProductProfile,

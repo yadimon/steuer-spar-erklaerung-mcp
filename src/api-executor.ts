@@ -34,6 +34,7 @@ import { executeLocalVerify } from "./verify-executor.js";
 import { executeLocalWorkingCopy } from "./working-copy-executor.js";
 import { executeLocalBackup } from "./backup-executor.js";
 import { executeLocalArchive } from "./archive-executor.js";
+import { nativeSseProcessPresent } from "./sse-process-guard.js";
 import { createQtNativeRouting } from "./qt-native-routing.js";
 import { tryNativeDesktopInventory } from "./native-desktop-status.js";
 import type { QtNativeRuntime } from "./qt-native-runtime.js";
@@ -293,6 +294,11 @@ export function createApiExecutor(
       }
       if (operation === "archive_cases") {
         const configured = configuredArgs(operation, args, config);
+        const { nativeProduct } = dependencies;
+        const guard = dependencies.archiveHasRunningSseProcess ?? (nativeProduct
+          ? async (remaining: number) => nativeSseProcessPresent(await win32(() =>
+            nativeProduct("product_info", {}, Math.min(5_000, remaining), signal)))
+          : undefined);
         return await local(operation, () => executeLocalArchive({
           args: configured.args,
           resourceRefs: configured.resourceRefs,
@@ -300,9 +306,7 @@ export function createApiExecutor(
           timeoutMs,
           ...(signal ? { signal } : {}),
           redactPaths,
-          ...(dependencies.archiveHasRunningSseProcess
-            ? { hasRunningSseProcess: dependencies.archiveHasRunningSseProcess }
-            : {}),
+          ...(guard ? { hasRunningSseProcess: guard } : {}),
         }));
       }
       if (isWorkspaceExecutorOperation(operation)) {
