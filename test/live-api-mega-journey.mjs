@@ -14,7 +14,7 @@ import {
   exportDialogEvidence,
 } from "./export-dialog-policy.mjs";
 import { profiledTablePage } from "./profiled-table-page.mjs";
-import { classifyPassiveStartupDialog } from "./startup-dialog-policy.mjs";
+import { megaStartupButton } from "./startup-dialog-policy.mjs";
 import {
   MEGA_EXCLUDED_DOMAINS,
   MEGA_MUTATION_READBACKS,
@@ -343,7 +343,7 @@ function assertKnownLaunchDialogs(listed) {
     dialog.kind === "native-dialog" || dialog.kind === "qt-dialog");
   assert(dialogs.length <= 1, `Mehrdeutige Startdialoge: ${dialogs.length}.`);
   if (dialogs.length === 1) {
-    assert(dialogs[0].recoveryPrompt === true || classifyPassiveStartupDialog(dialogs[0]),
+    assert(dialogs[0].recoveryPrompt === true || megaStartupButton(dialogs[0], currentPid),
       `Unerwarteter Startdialog '${dialogs[0].title ?? "ohne Titel"}'; nichts beantworten.`);
   }
   return dialogs;
@@ -369,6 +369,11 @@ function assertLaunchReadback(listed, launched, label) {
     return;
   }
   assert.equal(recoveryDialogs.length, 0, `${label}: Recovery-Frage ist mehrdeutig.`);
+  if (dialogs.length === 1 && launched.blockedByDialog === true) {
+    assert.equal(launched.ready, false);
+    assert(megaStartupButton(dialogs[0], currentPid));
+    return;
+  }
   assert.equal(launched.ready, true, `${label}: Launch blieb ohne verifiziertes Produktfenster.`);
   assert(Number.isInteger(currentHwnd) && currentHwnd > 0, `${label}: Launch lieferte kein gebundenes HWND.`);
 }
@@ -415,7 +420,7 @@ async function maybeDiscardRecoveryPrompt(id, launched, launchReadback, expected
   return await read("dialog_list", { pid: currentPid }, null, `${id}:fresh-dialogs`, 120_000);
 }
 
-async function maybeDismissStartupDialog(id, launchReadback) {
+async function maybeDismissStartupDialog(id, launchReadback, expectedRef, expectedHash) {
   const declaration = mutationDeclarations.get(id);
   assert(declaration, `Nicht deklarierte optionale Startdialog-Mutation '${id}'.`);
   const dialogs = assertKnownLaunchDialogs(launchReadback);
@@ -424,15 +429,25 @@ async function maybeDismissStartupDialog(id, launchReadback) {
     return;
   }
   const dialog = dialogs[0];
-  const button = classifyPassiveStartupDialog(dialog);
+  const button = megaStartupButton(dialog, currentPid);
+  assert(button, "Unbekannter Startdialog.");
   await mutateAndRead(
     id,
     { hwnd: dialog.hwnd, fingerprint: dialog.fingerprint, button, waitMs: 2_000 },
     (result) => assert.equal(result.closed, true),
     { pid: currentPid },
-    (result) => assert(!(result.dialogs ?? []).some((candidate) => candidate.hwnd === dialog.hwnd)),
+    (result) => assert.deepEqual(assertKnownLaunchDialogs(result), []),
     { mutationTimeoutMs: 120_000, readbackTimeoutMs: 120_000 },
   );
+  await read("instances", { includeHash: true }, (result) => {
+    const owned = result.instances.filter(instance => instance.pid === currentPid);
+    assert.equal(owned.length, 1);
+    assert.equal(owned[0].caseName, expectedRef.split("/").at(-1).split(":").at(-1));
+    assert.equal(owned[0].caseSha256, expectedHash);
+    assert(!/\(Wiederhergestellt\)/iu.test(owned[0].title ?? ""));
+    assert(Number.isSafeInteger(owned[0].hwnd) && owned[0].hwnd > 0);
+    currentHwnd = owned[0].hwnd;
+  }, `${id}:case-binding`);
 }
 
 async function assertBoundUiState(label) {
@@ -626,7 +641,7 @@ try {
       fixtures.gew.targetRef,
       fixtures.gew.sourceHash,
     );
-    await maybeDismissStartupDialog("launch-gew-startup-dialog", launchGewDialogs);
+    await maybeDismissStartupDialog("launch-gew-startup-dialog", launchGewDialogs, fixtures.gew.targetRef, fixtures.gew.sourceHash);
     await assertBoundUiState("launch-gew");
     await read("page", { hwnd: currentHwnd }, (result) => assert(result.ueberschrift));
     await read("help", { hwnd: currentHwnd }, (result) => {
@@ -825,7 +840,7 @@ try {
       fixtures.gew.targetRef,
       gewHash,
     );
-    await maybeDismissStartupDialog("reopen-gew-startup-dialog", reopenGewDialogs);
+    await maybeDismissStartupDialog("reopen-gew-startup-dialog", reopenGewDialogs, fixtures.gew.targetRef, gewHash);
     await assertBoundUiState("reopen-gew");
     let persistedTable;
     await mutateAndRead(
@@ -1558,7 +1573,7 @@ try {
       fixtures.est.targetRef,
       fixtures.est.sourceHash,
     );
-    await maybeDismissStartupDialog("launch-est-startup-dialog", launchEstDialogs);
+    await maybeDismissStartupDialog("launch-est-startup-dialog", launchEstDialogs, fixtures.est.targetRef, fixtures.est.sourceHash);
     await assertBoundUiState("launch-est");
     const terminalHeading = fixtures.est.terminalCollect?.headingAtLaunch;
     assert.equal(typeof terminalHeading, "string", "ESt-Fixture braucht eine profilierte Collect-Endseite.");

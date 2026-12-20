@@ -858,6 +858,12 @@ verwendeten Zielen Qt erreichen. Für `windows`, `close` und `archive_cases` mus
 die Spur Win32 enthalten. Ein zusätzlicher Worker-Aufruf in diesen Schritten
 lässt die Prüfung scheitern, auch wenn der gelesene Wert stimmt.
 
+Erscheint beim Start das Update-Angebot, darf die Mega-Reise nur
+`Abbrechen` wählen. Sie prüft dafür die Prozesskennung, das Fenster, den
+Fingerabdruck, den Angebotstext und die Schalter einschließlich des gesperrten
+`Weiter`. Anschließend müssen der Dialog verschwunden und die Fallkopie über
+Dateinamen und Prüfsumme wieder demselben Prozess zugeordnet sein.
+
 Die Auswahl in der Liste liest die Reise aus dem Fallmodell zurück und nicht
 von der Seite. Der folgende Schritt verlässt die Seite; fehlt dem Fall der
 gewählte Wert, meldet das Programm dort eine Warnung, und der Lauf schlägt
