@@ -214,6 +214,8 @@ try {
     const session = await startQtNativeBroker(options); sessions.push(session); return session;
   } } });
   assert.equal(sessions.length, 0);
+  assert.equal((await (await fetch(ready.baseUrl + "/healthz")).json()).prewarm, null,
+    "The complete native runtime must not prewarm PowerShell workers.");
   // Real Win32 diagnostics do not attach a DLL, even for unsupported/stale processes.
   await first.command("lock-controller");
   assert.equal((await read("desktop_status")).kind, "worker-busy");

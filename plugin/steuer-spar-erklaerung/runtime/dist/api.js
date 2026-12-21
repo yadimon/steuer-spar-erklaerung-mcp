@@ -53228,6 +53228,7 @@ async function runApiRuntime(configPath, overrides = {}) {
     return attachScreenshotImage(config2.resultDir, operation, args, result);
   };
   const native = config2.qtNativeRuntime ? createQtNativeRuntime(config2, loadProductProfile(config2.profileId), shutdown.signal, overrides.qtNativeDependencies) : void 0;
+  const prewarmWorkers = !native?.uia;
   const execute = createApiExecutor(
     config2,
     native ? withQtNativeLifecycle(worker, native) : worker,
@@ -53253,7 +53254,9 @@ async function runApiRuntime(configPath, overrides = {}) {
     log,
     requestShutdown: () => lifecycle.requestShutdown(),
     configurationFingerprint: configIdentity,
-    prewarmStatus: () => ({ ready: isWarmSpareReady(), failure: lastPrewarmFailure(), poolTarget: warmSparePoolStatus().target })
+    ...prewarmWorkers ? {
+      prewarmStatus: () => ({ ready: isWarmSpareReady(), failure: lastPrewarmFailure(), poolTarget: warmSparePoolStatus().target })
+    } : {}
   });
   lifecycle = installApiShutdown(server, shutdown, log);
   try {
@@ -53267,7 +53270,7 @@ async function runApiRuntime(configPath, overrides = {}) {
     throw error62;
   }
   shutdown.signal.addEventListener("abort", shutdownWarmSpare, { once: true });
-  enableWorkerPrewarm();
+  if (prewarmWorkers) enableWorkerPrewarm();
   log({ event: "ready", host: config2.host, port: config2.port });
   return {
     baseUrl: configuredBaseUrl,

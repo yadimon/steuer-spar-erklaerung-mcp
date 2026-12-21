@@ -68,6 +68,11 @@ bei Unterschieden nur Typ und Automatisierungskennung als Beispiele.
 Die Werte bleiben im Leser. Ist die benötigte .NET-Ansicht nicht verfügbar,
 bricht der Vergleich ab.
 
+Mit dem vollständigen Paket startet die API keinen PowerShell-Pool auf
+Vorrat. `/healthz` meldet dann `prewarm: null`. Eine unterstützte
+Worker-Variante startet bei Bedarf einen eigenen Prozess. Ohne natives Paket
+oder mit einem älteren Manifest ohne `uia` bleibt das Vorwärmen aktiv.
+
 ```mermaid
 flowchart TD
     Request["API-Aufruf"] --> Guards["Argumente, Profil und Freigaben prüfen"]

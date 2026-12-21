@@ -896,10 +896,10 @@ Ein früherer Lauf zählt als Vergleichskandidat, wenn er erfolgreich war und
 Commit, Laufzeitartefakte, Ausführungsmodus und gegebenenfalls der native
 Manifest-Hash übereinstimmen. Ein fehlender oder ungültiger Rohbericht lässt
 den Lauf auch bei Exit-Code 0 des Kindprozesses fehlschlagen.
-Der Bereitschaftstest übernimmt `SSE_WORKER_PREWARM_STARTUP_TIMEOUT_MS` aus der
-Pool-Konfiguration; eine längere erlaubte Vorbereitung ist keine schnellere API-Operation.
-Ohne eigene Einstellung beträgt das begrenzte Startbudget 30 Sekunden; es gilt
-für das Vorwärmen im Hintergrund und verändert kein Operationszeitlimit.
+Andere Tests mit aktivem Worker-Pool übernehmen
+`SSE_WORKER_PREWARM_STARTUP_TIMEOUT_MS` aus der Pool-Konfiguration.
+Das Startbudget von standardmäßig 30 Sekunden gilt für das Vorwärmen
+im Hintergrund und verändert kein Operationszeitlimit.
 Ein vor dem ersten Aufruf fehlgeschlagener Lauf liefert keine Gesamtlatenz der Reise.
 
 Die Mega-Reise isoliert den BelegManager-Datenordner vorübergehend in der
