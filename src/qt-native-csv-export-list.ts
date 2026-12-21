@@ -88,7 +88,7 @@ export async function tryQtNativeCsvExportDialogList(
     };
     const before = await inventory();
     const scope = exportScope(before, client, args.pid !== undefined, profile);
-    if (!scope || (scope.folder && !dependencies.nativeUia)) return undefined;
+    if (!scope || (scope.folder && (!dependencies.nativeUia || client.binding.desktop))) return undefined;
     const exportTree = await tree(scope.exported);
     const exported = exportTree && csvExportDescriptor(scope.exported, exportTree.nodes);
     if (!exported) return undefined;

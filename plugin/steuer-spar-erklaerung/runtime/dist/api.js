@@ -25136,6 +25136,7 @@ async function executeCaseCreate(args, timeoutMs, signal, dependencies) {
     }
     let startHeading = "";
     let waitingForCaseWindow = false;
+    let pollMs = 75;
     for (; ; ) {
       const bound2 = await step("instances", {});
       const instance = asArray(bound2.instances).find((entry2) => Number(entry2.pid) === pid7);
@@ -25275,7 +25276,8 @@ async function executeCaseCreate(args, timeoutMs, signal, dependencies) {
         fail("wizard-page", "Die Startseite des Assistenten erschien nicht rechtzeitig nach dem Programmstart.");
       }
       if (signal?.aborted) fail("aborted", "API-Client hat die Fallanlage abgebrochen.");
-      await wait(START_PAGE_POLL_MS);
+      await wait(bound2.backend === "win32" ? pollMs : 1500);
+      pollMs = Math.min(1500, pollMs * 2);
     }
     const named = (read) => asArray(read.unterseiten).filter((entry2) => String(entry2.schalter ?? "") === wizard.beginLink);
     let links2 = named(await step("subpages", { hwnd: hwnd4 }));
@@ -25449,7 +25451,7 @@ async function executeCaseCreate(args, timeoutMs, signal, dependencies) {
     };
   }
 }
-var MIN_STEP_MS, MIN_LAUNCH_MS, WIZARD_RESERVE_MS, START_PAGE_POLL_MS, START_DIALOG_READ_CEILING_MS, UNCERTAIN_EXECUTION_KINDS, EFFECTS, fail;
+var MIN_STEP_MS, MIN_LAUNCH_MS, WIZARD_RESERVE_MS, START_DIALOG_READ_CEILING_MS, UNCERTAIN_EXECUTION_KINDS, EFFECTS, fail;
 var init_case_create_executor = __esm({
   "src/case-create-executor.ts"() {
     "use strict";
@@ -25460,7 +25462,6 @@ var init_case_create_executor = __esm({
     MIN_STEP_MS = 2e3;
     MIN_LAUNCH_MS = 3e4;
     WIZARD_RESERVE_MS = 6e4;
-    START_PAGE_POLL_MS = 1500;
     START_DIALOG_READ_CEILING_MS = 5e3;
     UNCERTAIN_EXECUTION_KINDS = /* @__PURE__ */ new Set([
       "timeout",
@@ -32441,6 +32442,7 @@ async function compareUiaSnapshots(args, deps, budget, signal) {
   const start = performance.now();
   const client = deps.qtNativeClient ?? await deps.qtNativeClientFor(args, budget, signal);
   const { hwnd: hwnd4 } = client.binding;
+  if (client.binding.desktop) return;
   const reps = Number(args.repetitions ?? 3);
   if (args.hwnd !== void 0 && hwnd4 !== args.hwnd) throw new QtNativeTransportError("Wrong snapshot window.", "stale-window");
   const raw = await deps.nativeUia(client.binding, 0, reps, budget - (performance.now() - start), signal);
@@ -32681,7 +32683,7 @@ async function tryQtNativeCsvExportDialogList(args, dependencies, budget, signal
     };
     const before = await inventory2();
     const scope = exportScope(before, client, args.pid !== void 0, profile);
-    if (!scope || scope.folder && !dependencies.nativeUia) return void 0;
+    if (!scope || scope.folder && (!dependencies.nativeUia || client.binding.desktop)) return void 0;
     const exportTree = await tree2(scope.exported);
     const exported = exportTree && csvExportDescriptor(scope.exported, exportTree.nodes);
     if (!exported) return void 0;

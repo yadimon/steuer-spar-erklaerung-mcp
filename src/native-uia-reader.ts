@@ -63,6 +63,7 @@ export async function compareUiaSnapshots(args: Readonly<Record<string, unknown>
   const start = performance.now();
   const client = deps.qtNativeClient ?? await deps.qtNativeClientFor!(args, budget, signal);
   const { hwnd } = client.binding;
+  if (client.binding.desktop) return;
   const reps = Number(args.repetitions ?? 3);
   if (args.hwnd !== undefined && hwnd !== args.hwnd) throw new QtNativeTransportError("Wrong snapshot window.", "stale-window");
   const raw = await deps.nativeUia(client.binding, 0, reps, budget - (performance.now() - start), signal);

@@ -55,7 +55,6 @@ export interface CaseCreateDependencies {
 const MIN_STEP_MS = 2_000;
 const MIN_LAUNCH_MS = 30_000;
 const WIZARD_RESERVE_MS = 60_000;
-const START_PAGE_POLL_MS = 1_500;
 const START_DIALOG_READ_CEILING_MS = 5_000;
 // Der verschachtelte Executor normalisiert Worker-Ausnahmen zu Ergebnissen.
 // Diese Transportfehler beweisen ohne ausdrueckliches false keinen Nichtversand.
@@ -196,6 +195,7 @@ export async function executeCaseCreate(
     // A generic startup frame can be replaced or hidden by a startup dialog.
     let startHeading = "";
     let waitingForCaseWindow = false;
+    let pollMs = 75;
     for (;;) {
       const bound = await step("instances", {});
       const instance = asArray<Record<string, unknown>>(bound.instances).find((entry) => Number(entry.pid) === pid);
@@ -284,7 +284,8 @@ export async function executeCaseCreate(
         fail("wizard-page", "Die Startseite des Assistenten erschien nicht rechtzeitig nach dem Programmstart.");
       }
       if (signal?.aborted) fail("aborted", "API-Client hat die Fallanlage abgebrochen.");
-      await wait(START_PAGE_POLL_MS);
+      await wait(bound.backend === "win32" ? pollMs : 1500);
+      pollMs = Math.min(1500, pollMs * 2);
     }
 
     // Fehlt der Startlink in der nativen Lesung, materialisiert erst ein

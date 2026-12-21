@@ -709,6 +709,17 @@ try {
     return { result, calls, clock };
   }
   const startupMain = { pid: PID, hwnd: HWND - 1, kind: "main", uiaReadOk: false, msaaReadOk: false };
+  {
+    const dialog = { pid: PID, hwnd: HWND + 3, kind: "qt-dialog", recoveryPrompt: true, requiresCaseBinding: true };
+    const inventory = { ok: true, count: 1, windows: [dialog], dialogs: [dialog] };
+    let reads = 0;
+    const { result, calls, clock } = await startupDialogScenario(
+      () => ++reads === 3 ? inventory : emptyStartupDialogs, [{ ...noInstance, backend: "win32" }]);
+    assert.equal(clock, 75 + 150);
+    assert.equal(result.blockedByDialog, true);
+    assert.equal(result.processPreserved, true);
+    assert.equal(closes(calls).length, 0);
+  }
   for (const dialog of [
     { pid: PID, hwnd: HWND + 1, kind: "qt-dialog", recoveryPrompt: true, requiresCaseBinding: true,
       uiaReadOk: true, texts: ["Synthetic recovery question"], fingerprint: "D".repeat(64) },

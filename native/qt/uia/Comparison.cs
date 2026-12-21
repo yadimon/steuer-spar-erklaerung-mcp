@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Linq;
 using System.Globalization;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Web.Script.Serialization;
 using System.Windows.Automation;
 
@@ -153,6 +154,29 @@ internal static class Comparison {
         var name = AutomationElement.FromHandle(hwnd).Current.Name;
         return clock.ElapsedMilliseconds;
     }
+    // SSE can still animate a document after its main window is ready.
+    // Wait only between pairs, and only on a node that actually moved.
+    // A settled rectangle is never itself evidence of reader parity.
+    static void Settle(SSEUiaNode[] reference, SSEUiaNode[] bulk) {
+        var ids = reference.Where(n => !String.IsNullOrEmpty(n.RuntimeId)).ToDictionary(n => n.RuntimeId);
+        foreach (var n in bulk) {
+            SSEUiaNode old;
+            if (String.IsNullOrEmpty(n.RuntimeId) || !ids.TryGetValue(n.RuntimeId, out old)
+                || (n.X == old.X && n.Y == old.Y && n.W == old.W && n.H == old.H)) continue;
+            var elapsed = Stopwatch.StartNew();
+            try {
+                var previous = n.Element.Current.BoundingRectangle;
+                int stable = 0;
+                while (stable < 3 && elapsed.ElapsedMilliseconds < 1200) {
+                    Thread.Sleep(40);
+                    var current = n.Element.Current.BoundingRectangle;
+                    stable = previous == current ? stable + 1 : 0;
+                    previous = current;
+                }
+            } catch (ElementNotAvailableException) { /* Rebind in the next independent pair. */ }
+            break;
+        }
+    }
     internal static object Run(IntPtr hwnd, int count) {
         if (count < 1 || count > 10 || Canary(hwnd) > 1500) throw new InvalidOperationException();
         var times = new long[count]; var cached = new long[count];
@@ -173,6 +197,7 @@ internal static class Comparison {
             if (diff == null || candidate.Score < diff.Score) {
                 best = i; diff = candidate; left = legacy; right = bulk;
             }
+            if (candidate.metadata.Count > 0 && i + 1 < count) Settle(legacy.Nodes, bulk.Nodes);
         }
         long after = Canary(hwnd);
         return new {
