@@ -31,10 +31,15 @@ try {
   assert.match(identity, /^[a-f0-9]{64}$/u); assert.equal(identity, sourceIdentity());
   assert.deepEqual(compatibility().profile, { id: "2025", taxYear: 2025, engineFileMajor: 31, verifiedBuild: "31.0.2.0", qtVersion: "6.9.2" });
   const header = join(generated, "bridge-identity.h"), loader = pe("bridge-load.exe", identity), bridge = pe("sse-qt-read.dll", identity);
+  const reader = pe("sse-uia.exe", identity);
   const packaged = packageNative(loader, bridge, header, temporary);
   const verified = loadQtNativePackage(packaged.qtNativeRuntime, loadProductProfile("2025"));
   assert.equal(verified.manifest.buildIdentity, "SSE_NATIVE_BRIDGE_V2:" + identity);
   assert.equal(hash(readFileSync(verified.loaderPath)), verified.manifest.loader.sha256);
+  assert.equal(hash(readFileSync(verified.uiaPath)), hash(readFileSync(reader)));
+  writeFileSync(verified.uiaPath, Buffer.alloc(512));
+  assert.throws(() => loadQtNativePackage(packaged.qtNativeRuntime, loadProductProfile("2025")), /digest mismatch/u);
+  writeFileSync(verified.uiaPath, readFileSync(reader));
   assert.equal(hash(readFileSync(join(verified.directory, "LICENSE.nlohmann-json"))), hash(readFileSync(join(root, "third_party/nlohmann/LICENSE.MIT"))));
   assert.deepEqual(packageNative(loader, bridge, header, temporary), packaged, "Identical builds must reuse exactly the same verified package.");
   assert.deepEqual(JSON.parse(readFileSync(join(temporary, "native-package.json"), "utf8")), packaged);

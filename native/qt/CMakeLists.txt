@@ -22,6 +22,7 @@ find_package(Qt6 6.9.2 EXACT REQUIRED COMPONENTS Core Gui Widgets)
 find_program(NODE_EXECUTABLE NAMES node REQUIRED)
 
 file(GLOB_RECURSE identity_inputs CONFIGURE_DEPENDS
+  "${CMAKE_CURRENT_SOURCE_DIR}/uia/*.cs" "${CMAKE_CURRENT_SOURCE_DIR}/../../powershell/sse-native.cs"
   "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/*.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/scripts/*.mjs")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${identity_inputs}
@@ -47,11 +48,27 @@ endforeach()
 target_link_libraries(sse-qt-read PRIVATE Qt6::Core Qt6::Gui Qt6::GuiPrivate Qt6::Widgets Advapi32 User32 Shell32 Gdi32)
 target_link_libraries(bridge-load PRIVATE BCrypt User32 Version Ole32 OleAut32 Uiautomationcore WindowsApp)
 
+# Compile the same bulk reader as the managed DLL. Keep UI Automation out of
+# the SSE process and out of the Qt GUI thread.
+set(netfx "$ENV{SystemRoot}/Microsoft.NET/Framework64/v4.0.30319")
+set(uia_reader "${CMAKE_CURRENT_BINARY_DIR}/bin/sse-uia.exe")
+file(TO_NATIVE_PATH "${CMAKE_CURRENT_SOURCE_DIR}" uia_source)
+file(TO_NATIVE_PATH "${CMAKE_CURRENT_BINARY_DIR}" uia_build)
+file(TO_NATIVE_PATH "${netfx}/WPF" uia_wpf)
+add_custom_command(OUTPUT "${uia_reader}"
+  COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/bin"
+  COMMAND "${netfx}/csc.exe" /nologo /target:exe /optimize+ /platform:x64 /codepage:65001
+    "/out:${uia_build}\\bin\\sse-uia.exe" "/lib:${uia_wpf}" /r:UIAutomationClient.dll /r:UIAutomationTypes.dll
+    /r:WindowsBase.dll /r:Microsoft.CSharp.dll /r:System.Web.Extensions.dll
+    "${uia_source}\\..\\..\\powershell\\sse-native.cs"
+    "${uia_source}\\uia\\Reader.cs" "${uia_source}\\uia\\Comparison.cs"
+    "${uia_build}\\generated\\Identity.cs"
+  DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/generated/Identity.cs" VERBATIM)
 add_custom_target(native-package ALL
   COMMAND "${NODE_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/package.mjs"
     "$<TARGET_FILE:bridge-load>" "$<TARGET_FILE:sse-qt-read>"
     "${CMAKE_CURRENT_BINARY_DIR}/generated/bridge-identity.h" "${CMAKE_CURRENT_BINARY_DIR}"
-  DEPENDS bridge-load sse-qt-read VERBATIM)
+  DEPENDS bridge-load sse-qt-read "${uia_reader}" VERBATIM)
 
 option(SSE_QT_BUILD_TESTS "Build the owned synthetic Qt fixture and enable the native integration test" OFF)
 if(SSE_QT_BUILD_TESTS)

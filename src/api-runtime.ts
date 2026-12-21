@@ -226,6 +226,7 @@ export async function runApiRuntime(
     : undefined;
   const execute = createApiExecutor(config, native ? withQtNativeLifecycle(worker, native) : worker,
     native ? { qtNativeClientFor: native.client, nativeDesktopStatus: native.desktopStatus,
+      ...(native.uia ? { nativeUia: native.uia } : {}),
       nativeDesktopStart: native.desktopStart, nativeDesktopStop: native.desktopStop, nativeProduct: native.product,
       nativeLaunch: native.launchVisible, nativeLaunchProbe: native.launchProbe, nativeClose: native.closeVisible } : {});
 

@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 
 export const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const sourceFiles = [
+  "uia/Reader.cs", "uia/Comparison.cs", "../../powershell/sse-native.cs",
   "bridge-auxiliary.h", "bridge-exit-wait.h", "bridge-file-dialog.h", "bridge-web-link.h", "bridge-case-model.h", "bridge-case-note.h", "bridge-menu.h", "bridge-command-catalog.h",
   "bridge-checker.h", "bridge-product.h", "bridge-screenshot.h",
   "bridge-product-restore.h", "bridge-launch-probe.h", "bridge-visible-launch.h", "bridge-close.h", "bridge-close-settle.h", "bridge-scroll-probe.h", "bridge-scroll-uia.h",
@@ -46,6 +47,7 @@ export function sourceIdentity() {
 export function generate(directory) {
   const binding = compatibility(), identity = sourceIdentity();
   mkdirSync(directory, { recursive: true });
+  writeFileSync(join(directory, "Identity.cs"), `[assembly: System.Reflection.AssemblyMetadata("Bridge", "SSE_NATIVE_BRIDGE_V2:${identity}")]\n`);
   writeFileSync(join(directory, "bridge-identity.h"), `#pragma once\n#define SSE_BRIDGE_SOURCE_DIGEST "${identity}"\n`);
   const lines = ["#pragma once", `#define SSE_NATIVE_PROFILE_JSON ${JSON.stringify(JSON.stringify(binding.profile))}`];
   const profile = JSON.parse(readFileSync(join(root, "../../profiles/2025/profile.json"), "utf8"));

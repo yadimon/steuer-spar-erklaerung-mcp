@@ -19,6 +19,7 @@ import { tryQtNativeWarning } from "./qt-native-warning.js";
 import { tryQtNativeMenu } from "./qt-native-menus.js";
 import { tryQtNativeCsvExport } from "./qt-native-csv-export.js";
 import { tryQtNativeExportFolder } from "./qt-native-export-folder.js";
+import { compareUiaSnapshots } from "./native-uia-reader.js";
 import { tryQtNativePositionCreate } from "./qt-native-position-create.js";
 import { tryQtNativeCaseSaveDialog, tryQtNativeSaveNewDialog } from "./qt-native-save-dialog.js";
 import { tryQtNativeSaveAs } from "./qt-native-save-as.js";
@@ -35,6 +36,7 @@ import { tryProfiledAdd } from "./table-profiled-add.js";
 import { executeUstvaOperation, isUstvaOperation, type NestedApiExecutor } from "./ustva-executor.js";
 
 const profiles = [
+  "snapshot_compare",
   "checker_run", "save", "table_add", "table_add_rows", "menu", "menu_close", "menu_click", "checker_reset", "warning_popup_read",
   "toggle", "tracked_set_value", "window_close", "dismiss", "click", "checker_open", "checker_detail", "collect", "screenshot", "scroll", "accessibility_probe",
   "product_info", "instances", "health", "window_restore", "windows", "dialog_list", "dialog_answer", "close",
@@ -123,6 +125,12 @@ export function createQtNativeRouting(
     const append = operation === "table_add" || operation === "table_add_rows";
     const focuslessOnly = append && args.focuslessOnly === true;
     if (append) delete args.focuslessOnly;
+    if (operation === "snapshot_compare") {
+      if (!enabled || !dependencies.nativeUia) return { timeoutMs };
+      const result = await compareUiaSnapshots(args, dependencies, budget, signal);
+      if (result) return { result: finish(result, resourceRefs) };
+      return { timeoutMs: remaining() };
+    }
     if (operation === "close") {
       if (!dependencies.nativeClose) return { timeoutMs };
       const close = () => dependencies.nativeClose!(args, budget, signal);

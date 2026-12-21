@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import { lstatSync, readFileSync, mkdirSync, writeFileSync, copyFileSync, renameSync, existsSync } from "node:fs";
-import { resolve, join, basename } from "node:path";
+import { resolve, join, basename, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { compatibility, root, sourceIdentity } from "./generate-config.mjs";
 
@@ -24,9 +24,12 @@ export function packageNative(loader, bridge, identityHeader, buildDirectory) {
   assert.equal(identity, sourceIdentity(), "Build identity is stale; reconfigure and rebuild before packaging.");
   const loaderBytes = binary(loader, "bridge-load.exe"), bridgeBytes = binary(bridge, "sse-qt-read.dll");
   const buildIdentity = "SSE_NATIVE_BRIDGE_V2:" + identity;
+  const uiaBytes = binary(join(dirname(loader), "sse-uia.exe"), "sse-uia.exe");
+  assert(uiaBytes.includes(Buffer.from(buildIdentity)), "Built UIA reader does not contain the expected source identity.");
   assert(bridgeBytes.includes(Buffer.from(buildIdentity + "\0")), "Built bridge does not contain the expected source identity.");
   assert(loaderBytes.includes(Buffer.from(buildIdentity + "\0")), "Built loader does not contain the expected source identity.");
   const manifest = { schemaVersion: 1, startupAbi: 2, bridgeProtocol: 1, discoveryProtocol: 1, buildIdentity, profile: compatibility().profile,
+    uia: { file: "sse-uia.exe", sha256: hash(uiaBytes) },
     loader: { file: "bridge-load.exe", sha256: hash(loaderBytes) }, bridge: { file: "sse-qt-read.dll", sha256: hash(bridgeBytes) } };
   const manifestBytes = Buffer.from(JSON.stringify(manifest, null, 2) + "\n"), manifestSha256 = hash(manifestBytes);
   const directory = join(resolve(buildDirectory), "packages", manifestSha256);
@@ -37,9 +40,11 @@ export function packageNative(loader, bridge, identityHeader, buildDirectory) {
     assert.equal(hash(readFileSync(join(directory, "manifest.json"))), manifestSha256);
     assert.equal(hash(binary(join(directory, manifest.loader.file), manifest.loader.file)), manifest.loader.sha256);
     assert.equal(hash(binary(join(directory, manifest.bridge.file), manifest.bridge.file)), manifest.bridge.sha256);
+    assert.equal(hash(binary(join(directory, manifest.uia.file), manifest.uia.file)), manifest.uia.sha256);
     for (const [source, name] of notices) assert.equal(hash(readFileSync(join(directory, name))), hash(readFileSync(source)), "Package notice differs from its source.");
   } else {
     mkdirSync(directory, { recursive: true });
+    writeFileSync(join(directory, manifest.uia.file), uiaBytes);
     writeFileSync(join(directory, manifest.loader.file), loaderBytes); writeFileSync(join(directory, manifest.bridge.file), bridgeBytes);
     for (const [source, name] of notices) copyFileSync(source, join(directory, name));
     writeFileSync(join(directory, "manifest.json"), manifestBytes);
