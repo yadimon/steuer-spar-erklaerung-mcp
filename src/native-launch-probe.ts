@@ -97,7 +97,7 @@ function runLoader(options: NativeLaunchProbeOptions, input: string, timeout: nu
         try {
           const diagnostic = decode(stderr) as { kind?: string; error?: string; ok?: boolean };
           if (diagnostic.ok === false && diagnostic.kind && ["worker-busy", "worker-isolation-lost", "desktop-marker-invalid",
-            "ownership", "aborted", "unsupported-product-state"].includes(diagnostic.kind)) return reject(failure(diagnostic.kind));
+            "ownership", "aborted", "startup-exited", "unsupported-product-state"].includes(diagnostic.kind)) return reject(failure(diagnostic.kind));
         } catch { /* Never return loader diagnostics or paths to the caller. */ }
         return reject(failure("native-binding"));
       }

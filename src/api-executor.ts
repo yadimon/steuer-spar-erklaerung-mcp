@@ -114,6 +114,10 @@ export function createApiExecutor(
     telemetry?.enabled ? await telemetry.runNodeLocal(operation, task) : await task();
   const win32 = <T>(task: () => Promise<T>): Promise<T> =>
     telemetry?.enabled ? telemetry.runWin32(task) : task();
+  const { nativeProduct } = dependencies;
+  const productProbe = nativeProduct ? {
+    nativeProductInfo: (ms: number, signal?: AbortSignal) => win32(() => nativeProduct("product_info", {}, ms, signal)),
+  } : {};
   const roots = resourceRoots(config);
   const profilesRoot = dependencies.profilesRoot ?? defaultProfilesRoot;
   const profile = loadProductProfile(config.profileId, profilesRoot);
@@ -280,36 +284,26 @@ export function createApiExecutor(
           redactPaths,
         }));
       }
-      if (operation === "backup_cases") {
+      if (operation === "backup_cases" || operation === "archive_cases") {
         const configured = configuredArgs(operation, args, config);
-        return await local(operation, () => executeLocalBackup({
+        const options = {
           args: configured.args,
           resourceRefs: configured.resourceRefs,
           profile,
           timeoutMs,
           ...(signal ? { signal } : {}),
           redactPaths,
-        }));
-      }
-      if (operation === "archive_cases") {
-        const configured = configuredArgs(operation, args, config);
+        };
+        if (operation === "backup_cases") return await local(operation, () => executeLocalBackup(options));
+        const guard = dependencies.archiveHasRunningSseProcess;
         return await local(operation, () => executeLocalArchive({
-          args: configured.args,
-          resourceRefs: configured.resourceRefs,
-          profile,
-          timeoutMs,
-          ...(signal ? { signal } : {}),
-          redactPaths,
-          ...(dependencies.archiveHasRunningSseProcess
-            ? { hasRunningSseProcess: dependencies.archiveHasRunningSseProcess }
-            : {}),
+          ...options, ...(guard ? { hasRunningSseProcess: guard } : productProbe),
         }));
       }
       if (isWorkspaceExecutorOperation(operation)) {
         return await executeWorkspaceOperation(operation, args, {
           roots, profile, worker,
-          ...(dependencies.nativeProduct ? { nativeProductInfo: (ms, abort) =>
-            win32(() => dependencies.nativeProduct!("product_info", {}, ms, abort)) } : {}),
+          ...productProbe,
           workspaceDir: config.workspaceDir,
           resultDir: config.resultDir,
           timeoutMs,

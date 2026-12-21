@@ -17994,7 +17994,22 @@ function Invoke-SSEWorkerOperation([string]$Operation, $Arguments) {
     $mainUnstableSeen=$false
     $windowProbeSucceeded = $false
     $probeTimer = [Diagnostics.Stopwatch]::StartNew()
+    $launchProcess = $null
     while (($probeTimer.ElapsedMilliseconds + 1000) -lt $probeBudgetMs) {
+      # After a handover the original process can exit before another window
+      # appears. Keep its process handle for the lifetime of this probe.
+      try {
+        if ($null -eq $launchProcess) {
+          $launchProcess = [Diagnostics.Process]::GetProcessById($targetPid)
+          $null = $launchProcess.Handle
+        }
+        $exited = $launchProcess.HasExited
+      } catch [ArgumentException] {
+        $exited = $true
+      } catch {
+        Fail 'Der gestartete Prozess ist nicht mehr sicher pruefbar.' 'startup-probe'
+      }
+      if ($exited) { Fail 'SSE wurde vor der Fensterbereitschaft beendet.' 'startup-exited' }
       $windows = @()
       try {
         $windows = @(Get-Windows 'SSE' | Where-Object {

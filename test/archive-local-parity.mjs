@@ -278,6 +278,18 @@ try {
   assert.equal(existsSync(guardDestination), false);
   assert.equal(sha256(join(guardCases, "alt.Gew2025")), guardArgs.cases[0].expectedSha256);
 
+  const control = new AbortController();
+  const checks = [() => false, () => { control.abort(); return false; }];
+  const cancelled = await executeLocalArchive({
+    args: { dir: guardCases, dest: guardDestination, ...guardArgs },
+    resourceRefs: {}, profile: loadProductProfile("2025"), timeoutMs: 30_000, signal: control.signal,
+    redactPaths: value => value, hasRunningSseProcess: async () => checks.shift()(),
+  });
+  assert.equal(cancelled.kind, "aborted");
+  assert.equal(cancelled.rolledBack, true);
+  assert.equal(existsSync(guardDestination), false);
+  assert.equal(sha256(join(guardCases, "alt.Gew2025")), guardArgs.cases[0].expectedSha256);
+
   const nonPosixCases = join(temporary, "non-posix-cases");
   const nonPosixArgs = writeInventory(nonPosixCases);
   const nonPosixDestination = join(temporary, "non-posix-archive");
@@ -352,6 +364,7 @@ try {
   const backups = join(temporary, "backups");
   for (const directory of [workspace, results, backups]) mkdirSync(directory, { recursive: true });
   let workerCalls = 0;
+  let probes = 0;
   const execute = createApiExecutor(
     {
       host: "127.0.0.1", port: 43127,
@@ -362,13 +375,20 @@ try {
       workerCalls += 1;
       throw new Error("archive_cases darf keinen PowerShell-Worker starten.");
     },
-    { archiveHasRunningSseProcess: async () => false },
+    { nativeProduct: async (operation, args, budget) => {
+      assert.equal(operation, "product_info");
+      assert.deepEqual(args, {});
+      assert(budget > 0 && budget <= 5000);
+      probes++;
+      return { ok: true, backend: "win32", supportedRunning: [], ignoredRunning: [] };
+    } },
   );
   const apiResult = await execute("archive_cases", {
     destinationRef: "backups:lokal", ...apiArgs,
   }, 30_000);
   assert.equal(apiResult.ok, true, JSON.stringify(apiResult));
   assert.equal(workerCalls, 0);
+  assert.equal(probes, 1 + apiArgs.cases.length);
   assert.deepEqual(apiResult.resourceRefs, { destinationRef: "backups:lokal" });
   assert.equal(apiResult.dest, "backups:lokal");
   assert.equal(apiResult.manifest, "backups:lokal/pruefsummen.csv");

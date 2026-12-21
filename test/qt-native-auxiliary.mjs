@@ -93,6 +93,36 @@ assert.equal(await tryQtNativeAuxiliary("window_close", managerTarget,
 // A visible case keeps SSE's passive tips window open. Closing the exact
 // manager leaves it in place; any other peer, or a changed tips window, does not qualify.
 const tips = { ...main, hwnd: 126, order: 2, title: TIPS_TITLE, class: "Qt692QWindow", w: 479, h: 333 };
+const pair = [main, tips, tool];
+const pairTest = async (afterFirst, ...rest) => {
+  const replies = [inventory(...pair), state, accepted, state, gone, afterFirst, ...rest];
+  const pressed = [];
+  const take = command => {
+    const [expected, result] = replies.shift();
+    assert.equal(command, expected);
+    return { result: { ok: true, controllerBound: true, ...result }, receiptAcknowledged: true, durationMs: 1 };
+  };
+  const result = await tryQtNativeAuxiliary("dismiss", idle, { qtNativeClient: {
+    binding: main, request: take, requestAcknowledged(command, input) {
+      pressed.push(input.targetHwnd);
+      assert.deepEqual(input.windows, [pair, [main, tips]][pressed.length - 1]);
+      return take(command);
+    },
+  } }, 4000, undefined, profile);
+  assert.deepEqual(replies, []);
+  return { result, pressed };
+};
+const pairClosed = await pairTest(inventory(main, tips),
+  ...[state, accepted, gone].map(([name, reply]) => [name, { ...reply, targetHwnd: tips.hwnd }]), inventory(main));
+assert.deepEqual(pairClosed.pressed, [tool.hwnd, tips.hwnd]);
+assert.equal(pairClosed.result.geschlossen, 2);
+const pairChanged = await pairTest(inventory(main, { ...tips, hwnd: 101 }));
+assert.deepEqual(pairChanged.pressed, [tool.hwnd]);
+assert.equal(pairChanged.result.outcomeUnknown, true);
+const pairRefused = await pairTest(inventory(main, tips),
+  ["auxiliary_state", { ...ready, targetHwnd: tips.hwnd, eligible: false }]);
+assert.deepEqual(pairRefused.pressed, [tool.hwnd]);
+assert.equal(pairRefused.result.reconciliationRequired, true);
 const peerClient = (windows, ...script) => async () => ({ binding: main,
   request(command) { const [expected, result] = script.shift(); assert.equal(command, expected);
     return { result: { ok: true, controllerBound: true, ...result }, durationMs: 1 }; },

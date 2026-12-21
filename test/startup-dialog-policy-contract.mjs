@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { classifyPassiveStartupDialog } from "./startup-dialog-policy.mjs";
+import { classifyPassiveStartupDialog, megaStartupButton } from "./startup-dialog-policy.mjs";
 
 const dialog = (title, texts, buttons) => ({
   title,
@@ -24,4 +24,17 @@ for (const unsafe of [
   assert.equal(classifyPassiveStartupDialog(unsafe), null, JSON.stringify(unsafe));
 }
 
-process.stdout.write("Live-Startdialogpolicy: nur die exakt bekannte passive Gewinnnotiz wird beantwortet.\n");
+const offer = {
+  ...dialog("Online Update", ["Eine neue Programmversion ist verfügbar!"], ["Abbrechen"]),
+  pid: 7, hwnd: 42, fingerprint: "a".repeat(64), kind: "qt-dialog",
+  recoveryPrompt: false, requiresCaseBinding: false, updatePrompt: true, unsupportedButtons: ["Weiter"],
+};
+assert.equal(classifyPassiveStartupDialog(offer), null);
+assert.equal(megaStartupButton(offer, 7), "Abbrechen");
+assert.equal(megaStartupButton(offer, 8), null);
+for (const change of [
+  { updatePrompt: false }, { fingerprint: null }, { recoveryPrompt: true }, { requiresCaseBinding: true },
+  { kind: "native-dialog" }, { title: "Update" }, { texts: [] }, { unsupportedButtons: [] },
+  { buttons: [{ name: "Abbrechen", enabled: false }] }, { buttons: [...offer.buttons, { name: "Weiter", enabled: true }] },
+]) assert.equal(megaStartupButton({ ...offer, ...change }, 7), null);
+process.stdout.write("Live startup policy: passive profit notice and Mega-only cancellation of a bound update offer passed.\n");

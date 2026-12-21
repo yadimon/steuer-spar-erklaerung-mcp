@@ -175,6 +175,13 @@ export async function executeLaunchOperation(
       // launch_probe ist ein privater Worker-Vertrag und deshalb bewusst kein
       // SseApiOperation. Der Cast bleibt an genau dieser internen Grenze.
       observed = probe ?? await (worker as LaunchWorkerExecutor)("launch_probe", launchProbePlan, remainingMs, signal);
+      if (observed.ok === false && observed.kind === "startup-exited") {
+        return {
+          ok: false, kind: "startup-exited", ...preservedLaunchState(pid, false),
+          error: "SSE wurde vor der Fensterbereitschaft beendet. Vor einem erneuten Start den Fall und die Wiederherstellung prüfen.",
+          effectiveTimeoutMs: launchBudgetMs, probeFailures,
+        };
+      }
       mainWindowSeenUnstable ||= observed.mainWindowUnstable === true;
       if (observed.ok === false) {
         lastProbeError = `launch_probe: ${String(observed.error ?? observed.kind ?? "Startinventur fehlgeschlagen.")}`;

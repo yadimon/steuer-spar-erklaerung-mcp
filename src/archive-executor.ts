@@ -32,7 +32,7 @@ import {
 } from "./local-file-transaction.js";
 import { removeOwnedFile, removeOwnedFilePrefix } from "./owned-file.js";
 import type { ProductProfile } from "./product-profiles.js";
-import { hasRunningSseProcess } from "./sse-process-guard.js";
+import { archiveProcessGuard, type SseProcessProbe } from "./sse-process-guard.js";
 
 interface ArchiveArgument {
   name: string;
@@ -61,15 +61,12 @@ interface OwnedManifest {
   complete: boolean;
 }
 
-export interface LocalArchiveOptions {
+export interface LocalArchiveOptions extends SseProcessProbe {
   args: Record<string, unknown>;
   resourceRefs: Record<string, string>;
   profile: ProductProfile;
   timeoutMs: number | undefined;
-  signal?: AbortSignal;
   redactPaths: <T>(value: T) => T;
-  /** Interne Testnaht; Produktion prueft tasklist.exe fail-closed. */
-  hasRunningSseProcess?: () => Promise<boolean>;
   /** Interne Testnaht nach einer vollstaendig verifizierten Bewegung. */
   afterFileMoved?: (file: { source: string; target: string; sha256: string }) => void | Promise<void>;
   /** Interne Testnaht fuer einen partiellen Manifest-Schreibfehler. */
@@ -297,8 +294,7 @@ export async function executeLocalArchive(options: LocalArchiveOptions): Promise
       }
       seen.add(key);
     }
-    checkStopped();
-    const processIsRunning = options.hasRunningSseProcess ?? hasRunningSseProcess;
+    const processIsRunning = archiveProcessGuard(options, checkStopped, remainingMs);
     if (await processIsRunning()) {
       return localResult(operationError(
         "SteuerSparErklaerung laeuft. Vor der Fallarchivierung alle SSE-Fenster kontrolliert schliessen.",
@@ -379,13 +375,17 @@ export async function executeLocalArchive(options: LocalArchiveOptions): Promise
         await removeOwnedFile(target, copied.identity, file.bytes, file.expectedSha256);
         throw new LocalFileError(`Fall '${file.actualName}' wurde vor dem Entfernen veraendert.`, "postcondition-failed");
       }
-      if (await processIsRunning()) {
+      try {
+        if (await processIsRunning()) {
+          throw new LocalFileError(
+            "SteuerSparErklaerung wurde waehrend der Archivvorbereitung gestartet; NICHTS weiter verschoben.",
+            "precondition-failed",
+          );
+        }
+      } catch (error) {
         await copied.handle.close();
         await removeOwnedFile(target, copied.identity, file.bytes, file.expectedSha256);
-        throw new LocalFileError(
-          "SteuerSparErklaerung wurde waehrend der Archivvorbereitung gestartet; NICHTS weiter verschoben.",
-          "precondition-failed",
-        );
+        throw error;
       }
       try {
         await (options.removeSource ?? unlink)(file.source);

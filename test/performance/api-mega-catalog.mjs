@@ -164,6 +164,7 @@ export const MEGA_MUTATION_READBACKS = Object.freeze([
   mutation("position-create", "created-case", "position_create", "table_read", "the new position page shows an empty table with a zero sum"),
   mutation("position-back", "created-case", "click", "positions", "the overview lists exactly the new position"),
   mutation("search-box-set", "created-case", "set_value", "get_value", "the search box holds the written text"),
+  mutation("search-box-clear", "created-case", "set_value", "get_value", "a second Qt edit clears the search box without selecting a suggestion"),
   mutation("close-created", "created-case", "close", "health", "owned process of the created case is no longer running"),
   mutation("desktop-start", "hidden-desktop", "desktop_start", "desktop_status", "the hidden desktop is active with the started process"),
   mutation("desktop-stop", "hidden-desktop", "desktop_stop", "desktop_status", "no hidden desktop and no process remain"),

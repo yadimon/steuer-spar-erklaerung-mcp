@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { attachMegaExecutionTraces } from "./performance/api-mega-execution-traces.mjs";
+import { attachMegaExecutionTraces, megaRouteFailures } from "./performance/api-mega-execution-traces.mjs";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
@@ -256,6 +256,7 @@ const postflightVerificationWallMs = rounded(performance.now() - postflightVerif
 
 const failureReasons = [
   ...(setupFailure ? [`setup: ${setupFailure.message}`] : []),
+  ...(executionEvidence ? megaRouteFailures(raw.operations.calls) : []),
   ...journeyFailureReasons,
   ...(pidsAfter ? ["owned-sse-process-remained"] : []),
   ...(!receiptConfigIsolationEvidence.active ? ["belegmanager-config-isolation-not-active"] : []),

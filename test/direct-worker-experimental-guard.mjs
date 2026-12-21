@@ -180,4 +180,11 @@ assert.equal(passiveProbe.outcome, "deadline");
 assert.deepEqual(passiveProbe.windows, []);
 assert.deepEqual(passiveProbe.dialogs, []);
 
+const exitedProbe = directWorker("launch_probe", {
+  schemaVersion: 1, planKind: "launch-readiness", pid: 2147483647,
+  hasCase: true, budgetMs: 30_000,
+}, { SSE_PROFILE_ID: "2025" });
+assert.equal(exitedProbe.ok, false);
+assert.equal(exitedProbe.kind, "startup-exited");
+
 process.stdout.write("Direkter Worker: Experimental-Opt-in bleibt auf den paritaetischen Verifikationskatalog begrenzt\n");

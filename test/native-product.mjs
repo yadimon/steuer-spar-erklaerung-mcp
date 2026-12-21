@@ -144,6 +144,14 @@ for (const changes of [{ title: "Dialog" }, { w: 851 }, { hung: true }]) {
   assert.equal(await read("health", { ...running, windows }), undefined);
 }
 const simple = await read("dialog_list", inventory);
+const wizardFrame = { ...window, title: "Steuerprogramm", hwnd: 47 };
+const wizard = await read("dialog_list", { ...inventory, windows: [wizardFrame, plainTips] });
+assert.deepEqual(wizard.windows.map(w => w.kind), ["main", "tips"]);
+assert.deepEqual(wizard.dialogs, []);
+for (const windows of [[{ ...wizardFrame, w: 518 }], [wizardFrame, window], [{ ...wizardFrame, hung: true }],
+  [{ ...wizardFrame, cls: "#32770" }], [wizardFrame, { ...wizardFrame, hwnd: 48, w: 518 }]]) {
+  assert.equal(await read("dialog_list", { ...inventory, windows }), undefined);
+}
 assert.equal(simple.count, 2);
 assert.deepEqual(simple.dialogs, []);
 assert.deepEqual(simple.windows.map(w => w.kind), ["main", "shadow"]);
