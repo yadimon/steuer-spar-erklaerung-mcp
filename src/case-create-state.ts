@@ -1,5 +1,5 @@
 /** Reine Assistenten- und Fehlerzustände der Fallanlage; keine Produktaktionen. */
-import type { WorkerResult } from "./api-contract.js";
+import { asArray, type WorkerResult } from "./api-contract.js";
 import { executionError } from "./executor-errors.js";
 
 export interface CaseCreateWizard {
@@ -35,6 +35,11 @@ export class StepFailure extends Error {
   constructor(readonly result: WorkerResult) {
     super(String(result.error ?? result.kind ?? "Schritt scheiterte."));
   }
+}
+
+export function wizardLinks(read: WorkerResult, wizard: CaseCreateWizard) {
+  return asArray<Record<string, unknown>>(read.unterseiten)
+    .filter(entry => String(entry.schalter ?? "") === wizard.beginLink);
 }
 
 export function mustPreserveFailedCase(error: unknown): boolean {

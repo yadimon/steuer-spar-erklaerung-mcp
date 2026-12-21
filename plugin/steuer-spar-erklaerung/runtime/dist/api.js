@@ -24933,6 +24933,9 @@ var init_bulk_plan_executor = __esm({
 });
 
 // src/case-create-state.ts
+function wizardLinks(read, wizard) {
+  return asArray(read.unterseiten).filter((entry2) => String(entry2.schalter ?? "") === wizard.beginLink);
+}
 function mustPreserveFailedCase(error62) {
   if (!(error62 instanceof StepFailure)) return true;
   const result = error62.result;
@@ -24993,6 +24996,7 @@ var CASE_CREATE_WIZARDS, StepFailure;
 var init_case_create_state = __esm({
   "src/case-create-state.ts"() {
     "use strict";
+    init_api_contract();
     init_executor_errors();
     CASE_CREATE_WIZARDS = Object.freeze({
       einurvor: {
@@ -25279,9 +25283,15 @@ async function executeCaseCreate(args, timeoutMs, signal, dependencies) {
       await wait(bound2.backend === "win32" ? pollMs : 1500);
       pollMs = Math.min(1500, pollMs * 2);
     }
-    const named = (read) => asArray(read.unterseiten).filter((entry2) => String(entry2.schalter ?? "") === wizard.beginLink);
-    let links2 = named(await step("subpages", { hwnd: hwnd4 }));
-    if (!links2.length) links2 = named(await step("subpages", { hwnd: hwnd4 }, budgetMs, dependencies.worker));
+    const first = await step("subpages", { hwnd: hwnd4 });
+    let links2 = wizardLinks(first, wizard);
+    if (first.backend === "qt") {
+      for (const ms of [50, 100, 200, 400, 800]) {
+        if (links2.length) break;
+        await wait(ms);
+        links2 = wizardLinks(await step("subpages", { hwnd: hwnd4 }), wizard);
+      }
+    } else if (!links2.length) links2 = wizardLinks(await step("subpages", { hwnd: hwnd4 }, budgetMs, dependencies.worker), wizard);
     if (links2.length !== 1 || links2[0].typ !== "Hyperlink" || links2[0].aktiviert !== true) {
       fail("wizard-page", `Der Startlink '${wizard.beginLink}' ist auf '${startHeading}' nicht eindeutig aktiv gebunden.`);
     }

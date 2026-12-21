@@ -1022,8 +1022,25 @@ try {
   }
 
   {
-    // Zeigt die native Lesung den Startlink nicht, materialisiert ihn erst der
-    // UIA-Baumlauf des Workers; genau dann liest der Assistent ein zweites Mal.
+    // An early heading can precede the Qt link. Retry only the passive read.
+    const { worker, calls } = scriptedWorker();
+    const waits = [];
+    let pages = 0;
+    const execute = (op, ...params) => op === "subpages"
+      ? Promise.resolve({ ok: true, backend: "qt", unterseiten: ++pages < 3 ? [] : [{ schalter: "Jetzt beginnen", typ: "Hyperlink", aktiviert: true }] })
+      : worker(op, ...params);
+    const result = await executeCaseCreate({ targetRef: TARGET, mode: "einurvor" }, 240_000, undefined, {
+      execute, worker, resolveTarget: () => ({ path: targetPath, ref: TARGET }), wait: async ms => { waits.push(ms); },
+      profile: { taxYear: 2025, startModes: { einurvor: "GewErfass" }, additionalCaseYears: { einurvor: [2026] } },
+    });
+    assert.equal(result.ok, true, JSON.stringify(result));
+    assert.deepEqual(waits.slice(0, 2), [50, 100]);
+    assert.equal(pages, 3);
+    assert.equal(calls.filter(entry => entry.operation === "subpages").length, 0);
+    resetTarget();
+  }
+  {
+    // A worker-only launch retains the fresh UIA walk.
     const { worker, calls } = scriptedWorker();
     let nativeSubpageCalls = 0;
     const execute = (operation, args, timeoutMs, signal) => {
