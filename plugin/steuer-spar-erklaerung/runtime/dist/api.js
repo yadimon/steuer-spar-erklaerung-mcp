@@ -34110,7 +34110,12 @@ async function tryQtNativeDialogAnswer(args, dependencies, budget, signal, profi
 }
 async function tryQtNativeDialogList(args, dependencies, budget, signal, profile) {
   if (Object.keys(args).some((key) => key !== "pid")) return void 0;
-  return await tryQtNativeWarning(args, dependencies, budget, signal, profile, "list") ?? tryQtNativeCsvExportDialogList(args, dependencies, budget, signal, profile);
+  const start = performance.now();
+  const warning2 = await tryQtNativeWarning(args, dependencies, budget, signal, profile, "list");
+  if (warning2) return warning2;
+  const left = Math.floor(budget - (performance.now() - start));
+  if (left < 1 || signal?.aborted) return void 0;
+  return tryQtNativeCsvExportDialogList(args, dependencies, left, signal, profile);
 }
 var init_qt_native_dialog_answer = __esm({
   "src/qt-native-dialog-answer.ts"() {
@@ -45328,14 +45333,21 @@ function createQtNativeRouting(config2, profile, dependencies, finish) {
     }
     if (operation === "product_info" || operation === "instances" || operation === "health" || operation === "window_restore" || operation === "windows" || operation === "dialog_list") {
       if (args.process === "SteuertippsCenter") return { timeoutMs };
+      const inspect2 = (ms) => {
+        const run3 = () => dependencies.nativeProduct(operation, args, ms, signal);
+        return dependencies.telemetry?.enabled ? dependencies.telemetry.runWin32(run3) : run3();
+      };
       if (dependencies.nativeProduct) {
-        const inspect2 = () => dependencies.nativeProduct(operation, args, budget, signal);
-        const result = await (dependencies.telemetry?.enabled ? dependencies.telemetry.runWin32(inspect2) : inspect2());
+        const result = await inspect2(budget);
         if (result) return { result: finish(result, resourceRefs) };
       }
       if (enabled2 && operation === "dialog_list") {
         const result = await measure(() => tryQtNativeDialogList(args, dependencies, remaining(), signal, profile));
         if (result) return { result: finish(result, resourceRefs) };
+        if (dependencies.nativeProduct && typeof args.pid === "number") {
+          const current2 = await inspect2(remaining());
+          if (current2 && (!current2.ok || Array.isArray(current2.windows) && current2.windows.some((w) => w.pid === args.pid && w.kind === "main") && Array.isArray(current2.dialogs) && current2.dialogs.length === 0)) return { result: finish(current2, resourceRefs) };
+        }
       }
       return { timeoutMs: dependencies.nativeProduct || enabled2 ? remaining() : timeoutMs };
     }

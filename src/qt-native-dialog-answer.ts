@@ -26,6 +26,10 @@ export async function tryQtNativeDialogList(
   signal: AbortSignal | undefined, profile: ProductProfile,
 ): Promise<WorkerResult | undefined> {
   if (Object.keys(args).some(key => key !== "pid")) return undefined;
-  return await tryQtNativeWarning(args, dependencies, budget, signal, profile, "list")
-    ?? tryQtNativeCsvExportDialogList(args, dependencies, budget, signal, profile);
+  const start = performance.now();
+  const warning = await tryQtNativeWarning(args, dependencies, budget, signal, profile, "list");
+  if (warning) return warning;
+  const left = Math.floor(budget - (performance.now() - start));
+  if (left < 1 || signal?.aborted) return undefined;
+  return tryQtNativeCsvExportDialogList(args, dependencies, left, signal, profile);
 }

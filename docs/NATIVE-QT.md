@@ -1149,7 +1149,10 @@ prüft `sse-uia.exe` Klasse, Titel, Prozess und Besitzer vor und nach der
 Lesung. Stimmen zudem beide Fensterlisten überein, liefert die API die
 Qt-Beschreibung des Exportdialogs und die Windows-Schaltflächen samt
 Fingerabdruck mit `backend: "qt-win32-uia"`. Bei unbekannten Fenstern
-oder einer geänderten Fensterliste liest der Worker erneut.
+oder einer geänderten Fensterliste kann der Worker erneut lesen. Wechselt
+während der Qt-Bindung das Startfenster, prüft Win32 für eine explizite PID
+noch einmal das gesamte Inventar. Nur ein bestätigtes Hauptfenster ohne
+Dialog erlaubt dabei die direkte Antwort.
 
 Den Ordnerdialog „Ausgabe-Verzeichnis wählen“ bedient
 `file_dialog_select` über den [Qt-Exportordner](../src/qt-native-export-folder.ts)

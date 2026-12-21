@@ -140,14 +140,25 @@ export function createQtNativeRouting(
     if (operation === "product_info" || operation === "instances" || operation === "health" || operation === "window_restore"
       || operation === "windows" || operation === "dialog_list") {
       if (args.process === "SteuertippsCenter") return { timeoutMs };
+      const inspect = (ms: number) => {
+        const run = () => dependencies.nativeProduct!(operation, args, ms, signal);
+        return dependencies.telemetry?.enabled ? dependencies.telemetry.runWin32(run) : run();
+      };
       if (dependencies.nativeProduct) {
-        const inspect = () => dependencies.nativeProduct!(operation, args, budget, signal);
-        const result = await (dependencies.telemetry?.enabled ? dependencies.telemetry.runWin32(inspect) : inspect());
+        const result = await inspect(budget);
         if (result) return { result: finish(result, resourceRefs) };
       }
       if (enabled && operation === "dialog_list") {
         const result = await measure(() => tryQtNativeDialogList(args, dependencies, remaining(), signal, profile));
         if (result) return { result: finish(result, resourceRefs) };
+        // The wizard can replace its startup frame during the first Qt bind.
+        // Require a fresh, complete Win32 projection for the requested PID.
+        // An empty window set alone cannot prove that the transition ended.
+        if (dependencies.nativeProduct && typeof args.pid === "number") {
+          const current = await inspect(remaining());
+          if (current && (!current.ok || (Array.isArray(current.windows) && current.windows.some(w => w.pid === args.pid && w.kind === "main")
+            && Array.isArray(current.dialogs) && current.dialogs.length === 0))) return { result: finish(current, resourceRefs) };
+        }
       }
       return { timeoutMs: dependencies.nativeProduct || enabled ? remaining() : timeoutMs };
     }
