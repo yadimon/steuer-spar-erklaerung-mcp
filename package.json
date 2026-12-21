@@ -128,6 +128,7 @@
     "test:performance-harness": "node --test --experimental-test-isolation=none --test-concurrency=1 test/performance/performance-harness-contract.mjs test/performance/receipt-workload-contract.mjs test/performance/api-load-workload-contract.mjs",
     "test:api-mega-contract": "npm run build:ts && node test/performance/api-mega-contract.mjs",
     "perf:api-mega": "npm run build && node test/run-live-api-mega.mjs",
+    "perf:api-mega:repeat": "node test/run-live-api-mega.mjs --classification=warm --require-baseline",
     "perf:tax-journeys": "npm run build:ts && node test/performance/run-api-tax-journeys.mjs",
     "perf:receipt-workload": "npm run build:ts && node test/performance/run-receipt-workload.mjs",
     "perf:api-load-soak": "npm run build:ts && node test/performance/run-api-load-workload.mjs",

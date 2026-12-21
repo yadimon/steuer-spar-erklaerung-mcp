@@ -12,6 +12,17 @@ export function matchesMegaBaseline(report, identity) {
     report.nativeManifestSha256 === identity.nativeManifestSha256;
 }
 
+export function reusableMegaBaseline(report, identity) {
+  const operations = report?.operations;
+  return matchesMegaBaseline(report, identity) && report.profileId === identity.profileId &&
+    report.source.clean === true && report.source.stableThroughRun === true && report.runtime.stableThroughRun === true &&
+    report.safety?.workerPrewarm?.requested === false && Array.isArray(operations?.calls) &&
+    operations.count > 0 && operations.count === operations.calls.length &&
+    operations.calls.every(call => call?.ok === true && Array.isArray(call.executionTrace?.spans) &&
+      call.executionTrace.spans.length > 0 && call.executionTrace.droppedSpanCount === 0 &&
+      call.executionTrace.spans.every(span => span?.completion === "completed" && span.phase && span.phase !== "worker"));
+}
+
 export function megaJourneyFailureReasons(child, raw) {
   const reasons = [];
   if (!child) reasons.push("child-result-missing");

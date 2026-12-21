@@ -1,14 +1,14 @@
 # Optionaler Qt-Pfad
 
-Die [Native-Matrix](NATIVE-COVERAGE.md) zählt 61 API-Operationen mit mindestens
-einem Qt-Pfad. 55 davon stehen im normalen Betrieb zur Verfügung, sechs
+Die [Native-Matrix](NATIVE-COVERAGE.md) zählt 74 API-Operationen mit mindestens
+einem Qt-Pfad. 65 davon stehen im normalen Betrieb zur Verfügung, neun
 erfordern eine interne Testfreigabe. Der [Qt-Executor](../src/qt-native-executor.ts)
-registriert 33 Operationen. Die übrigen 28 nutzen Qt in bestimmten Profilen
+registriert 38 Operationen. Die übrigen 36 nutzen Qt in bestimmten Profilen
 oder zusammengesetzten Abläufen. Mehrere Varianten zählen einmal.
 
 Die Konfiguration `qtNativeRuntime` aktiviert das separat gebaute, kompatible
-Paket. Die npm-Pakete enthalten es noch nicht. Der externe Windows-Helfer
-desselben Pakets unterstützt zehn weitere Operationen. Er prüft beispielsweise
+Paket. Die npm-Pakete enthalten es noch nicht. Die externen Windows-Helfer
+des Pakets unterstützen elf weitere Operationen. Der Loader prüft beispielsweise
 Produkt und Instanzen und verwaltet den Prozess auf dem sichtbaren oder
 isolierten Desktop. Für die Kombination aus Qt und externem Helfer bei
 `dialog_list` ist der Fensterzustand ausschlaggebend.
@@ -55,6 +55,18 @@ weder eine allgemeine Höchstlaufzeit noch eine Freigabe aller Schreibwege.
 | PowerShell mit C#-Helfer `sse-native.dll` | Bestehende UIA-/Win32-Operationen in isolierten Workerprozessen | Bleibt für nicht migrierte und ausdrücklich gewählte Workerwege zuständig |
 | C++-Brücke `sse-qt-read.dll` | Gebundene Qt-Lesungen und eng begrenzte, quittierte Widgetaktionen | Separates, optionales Paket; kein allgemeiner Schreibzugriff |
 | Externer C++-Loader `bridge-load.exe` | Produkt- und Fensterprüfung, Prozesssteuerung, Bindung und Broker | Win32 sowie begrenzte COM-UIA-Abfragen und Windows-OCR |
+| Externer C#-Leser `sse-uia.exe` | UIA-Vergleich und Beschreibung des CSV-Ordnerdialogs | Ein kurzlebiger Prozess pro Lesung auf dem sichtbaren Desktop |
+
+`snapshot_compare` prüft die UIA-Ansicht unabhängig vom Qt-Baum. Die API
+bindet den Leser an Prozesskennung, Startzeit und Hauptfenster. Ohne `hwnd`
+muss der Broker die Eindeutigkeit bestätigen. Der Leser vergleicht pro Paar
+eine Einzelabfrage der Eigenschaften mit der Cache-Lesung aus dem Quellcode
+von `sse-native.dll`. Beide laufen in derselben UIA-Ansicht ohne Standardproxies.
+Bei Abweichungen beobachtet der Leser kurz die Geometrie, bevor das nächste
+vollständige Paar beginnt. Er meldet das beste Paar, alle Laufzeiten und
+bei Unterschieden nur Typ und Automatisierungskennung als Beispiele.
+Die Werte bleiben im Leser. Ist die benötigte .NET-Ansicht nicht verfügbar,
+bricht der Vergleich ab.
 
 ```mermaid
 flowchart TD
@@ -1115,7 +1127,7 @@ der Windows-Dialog „Ausgabe-Verzeichnis wählen“. Die Antwort nennt ihn unte
 `newDialogs` als gesehen, nicht als gelesen. Schaltflächen und Fingerprint
 fehlen, denn die Brücke liest keine fremden Windows-Dialoge.
 `file_dialog_select` bindet ihn über Titel und Besitzer. Wer ihn stattdessen
-beantworten will, liest ihn mit `dialog_list` über den Worker. Hat die Seite
+beantworten will, liest ihn mit `dialog_list`. Hat die Seite
 nachweislich nichts angeklickt, bleibt der Zustand unverändert. Bleibt der
 Ordnerdialog aus oder erscheint etwas anderes, ist der Ausgang unbekannt.
 Eine Brücke ohne `exportLinkProtocol` lässt den Link beim Worker.
@@ -1127,9 +1139,12 @@ Worker bildet, sodass jeder der beiden Antwortwege sie annimmt. Die Fenster
 erscheinen wie beim Worker nach absteigender Fläche. Die Schaltflächen
 nennen als Quelle `qt-accessibility`, und `qtReadOk` ersetzt die UIA- und
 MSAA-Marken. Daneben dürfen nur das Hauptfenster, Steuer-Spar-Tipps und
-Eingabeanzeigen des Systems offen sein. Den Ordnerdialog des Betriebssystems
-und jedes andere Fenster beschreibt Qt nicht. Dann liest der Worker, ebenso
-wenn sich die Fensterliste während der Lesung ändert.
+Eingabeanzeigen des Systems offen sein. Für den sichtbaren Ordnerdialog
+prüft `sse-uia.exe` Klasse, Titel, Prozess und Besitzer vor und nach der
+Lesung. Stimmen zudem beide Fensterlisten überein, liefert die API die
+Qt-Beschreibung des Exportdialogs und die Windows-Schaltflächen samt
+Fingerabdruck mit `backend: "qt-win32-uia"`. Bei unbekannten Fenstern
+oder einer geänderten Fensterliste liest der Worker erneut.
 
 Den Ordnerdialog „Ausgabe-Verzeichnis wählen“ bedient
 `file_dialog_select` über den [Qt-Exportordner](../src/qt-native-export-folder.ts)
@@ -1544,7 +1559,9 @@ den verweigerten Einstieg.
 Die C++-Quellen und der Paketbau liegen unter [native/qt](../native/qt/CMakeLists.txt).
 Voraussetzungen sind Windows x64, MSVC, ein Windows-SDK mit C++/WinRT
 und `WindowsApp.lib`, CMake ab 3.24, Node.js und das Qt-6.9.2-SDK für
-MSVC x64 einschließlich privater Gui-Header. Der normale npm-Build benötigt
+MSVC x64 einschließlich privater Gui-Header. Der UIA-Leser benötigt zusätzlich
+den x64-C#-Compiler und die WPF-UIA-Bibliotheken des .NET Framework 4.x.
+Der normale npm-Build benötigt
 das zusätzliche Qt-SDK nicht. Für die OCR-Prüfung muss Windows eine
 unterstützte Erkennungssprache des Benutzerprofils bereitstellen.
 
@@ -1562,12 +1579,12 @@ Die verwendeten Drittanbieterquellen und Hinweise stehen in
 
 Nach erfolgreichem Build enthält `artifacts/qt-native/native-package.json` das
 fertige `qtNativeRuntime`-Objekt für die API-Konfiguration. Das zugehörige
-Verzeichnis unter `artifacts/qt-native/packages/` enthält Loader, DLL, Manifest
+Verzeichnis unter `artifacts/qt-native/packages/` enthält Loader, DLL, UIA-Leser, Manifest
 und Lizenzhinweise. Sein Name ist der Manifest-Hash. Gleiche Binärdateien
 verwenden dasselbe geprüfte Verzeichnis; veränderte Builds erzeugen ein neues.
 Beim Verschieben des vollständigen Pakets muss nur `directory` angepasst werden.
 
-Der Paketbau bindet beide Binärdateien an die aktuelle Quellenidentität und
+Der Paketbau bindet alle drei Binärdateien an die aktuelle Quellenidentität und
 prüft PE-Format, x64-Architektur sowie die Übereinstimmung des nativen Profils
 mit dem öffentlichen Produktprofil. Zur Laufzeit prüft der Loader zusätzlich
 die Produkt- und Qt-Binärdateien gegen `native/qt/compatibility.json`.
@@ -1618,11 +1635,14 @@ Werte des kompatiblen Pakets zu ersetzen:
     "qtVersion": "6.9.2"
   },
   "loader": { "file": "bridge-load.exe", "sha256": "<SHA256 des Helfers>" },
-  "bridge": { "file": "sse-qt-read.dll", "sha256": "<SHA256 der DLL>" }
+  "bridge": { "file": "sse-qt-read.dll", "sha256": "<SHA256 der DLL>" },
+  "uia": { "file": "sse-uia.exe", "sha256": "<SHA256 des UIA-Lesers>" }
 }
 ```
 
-Der API-Start prüft Manifest-Pin, Schema, Profilzuordnung und beide Binärdateien,
+Ältere Manifeste ohne `uia` bleiben gültig. Die zusätzlichen UIA-Lesepfade
+erfordern einen Neubau. Die API prüft die Datei des Lesers vor jedem Aufruf.
+Der API-Start prüft Manifest-Pin, Schema, Profilzuordnung und alle Binärdateien,
 bevor ein Helfer gestartet werden kann. Zusätzliche Felder, abweichende
 Dateinamen und symbolische Dateiverknüpfungen werden abgelehnt. Manifest und
 Binärdateien werden begrenzt gelesen. Diese Integritätsprüfung ersetzt keine

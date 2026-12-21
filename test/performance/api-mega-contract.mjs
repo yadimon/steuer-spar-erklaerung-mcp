@@ -17,7 +17,7 @@ import {
   MEGA_MUTATION_READBACKS,
   MEGA_OPERATION_CATALOG,
 } from "./api-mega-catalog.mjs";
-import { matchesMegaBaseline, MEGA_BENCHMARK, megaJourneyFailureReasons } from "./api-mega-report.mjs";
+import { matchesMegaBaseline, MEGA_BENCHMARK, megaJourneyFailureReasons, reusableMegaBaseline } from "./api-mega-report.mjs";
 
 const workerIdentity = {
   head: "a".repeat(40),
@@ -50,6 +50,18 @@ assert.equal(matchesMegaBaseline(nativeReport, { ...nativeIdentity, nativeManife
 assert.equal(matchesMegaBaseline(workerReport, { ...workerIdentity, head: "e".repeat(40) }), false);
 assert.equal(matchesMegaBaseline(workerReport, { ...workerIdentity, artifactFingerprint: "f".repeat(64) }), false);
 assert.equal(matchesMegaBaseline({ ...workerReport, status: "failed" }, workerIdentity), false);
+
+const repeatIdentity = { ...nativeIdentity, profileId: "2025" };
+const prior = { ...nativeReport, profileId: "2025", source: { ...nativeReport.source, clean: true, stableThroughRun: true },
+  runtime: { ...nativeReport.runtime, stableThroughRun: true }, safety: { workerPrewarm: { requested: false } },
+  operations: { count: 1, calls: [{ ok: true, executionTrace: { droppedSpanCount: 0, spans: [{ phase: "qt-native", completion: "completed" }] } }] } };
+assert.equal(reusableMegaBaseline(prior, repeatIdentity), true);
+for (const change of [{ profileId: "other" }, { status: "failed" }, { nativeManifestSha256: null }, { safety: {} },
+  { runtime: { ...prior.runtime, stableThroughRun: false } }, { source: { ...prior.source, clean: false } },
+  { operations: { count: 0, calls: [] } }, { operations: { count: 1, calls: [{ ok: true }] } },
+  { operations: { count: 1, calls: [{ ok: true, executionTrace: { droppedSpanCount: 0, spans: [] } }] } },
+  { operations: { count: 1, calls: [{ ok: true, executionTrace: { droppedSpanCount: 0, spans: [{ phase: "worker", completion: "completed" }] } }] } }])
+  assert.equal(reusableMegaBaseline({ ...prior, ...change }, repeatIdentity), false);
 
 const successfulChild = { status: 0, signal: null };
 const successfulRawReport = {

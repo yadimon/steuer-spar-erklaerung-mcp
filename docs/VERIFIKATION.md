@@ -638,11 +638,11 @@ Mutationen. Ein fehlgeschlagener Lauf bleibt ein fehlgeschlagener Live-Nachweis.
 ## Native-Integration getrennt zählen
 
 Die [Native-Matrix](NATIVE-COVERAGE.md) führt die 108 Operationen getrennt
-vom historischen Live-Stand. 72 haben einen Qt-Pfad, davon 63 im normalen
+vom historischen Live-Stand. 74 haben einen Qt-Pfad, davon 65 im normalen
 Betrieb und neun ausschließlich mit interner Testfreigabe. 38 sind im
-Qt-Executor registriert, 34 weitere nutzen Qt für bestimmte Profile oder
-Abläufe. Zehn zusätzliche Operationen unterstützen den Windows-Helfer.
-`dialog_list` zählt trotz zweier nativer Varianten nur bei Qt.
+Qt-Executor registriert, 36 weitere nutzen Qt für bestimmte Profile oder
+Abläufe. Elf zusätzliche Operationen unterstützen die Windows-Helfer.
+`dialog_list` zählt trotz mehrerer nativer Varianten nur bei Qt.
 
 Die [synthetischen Tests](../test/qt-native-extra.mjs) prüfen die Übergabe
 an den Worker vor einer Aktion und den verbindlichen Stopp bei unbekanntem
@@ -822,6 +822,14 @@ sie selbst — die Messwege liegen bei:
 npm run perf:api-mega
 ```
 
+Nach einem erfolgreichen Lauf spart `npm run perf:api-mega:repeat` den
+erneuten Build. Die Wiederholung prüft im selben Evidenzverzeichnis vor
+dem Start, ob Profil, Commit, Laufzeitdateien und natives Paket mit einem
+erfolgreichen Lauf ohne Worker übereinstimmen. Ein geänderter Arbeitsbaum
+oder veraltete Build-Dateien stoppen den Lauf. Alle Schritte, Rücklesungen
+und Abschlussprüfungen laufen erneut. Die gemeldete API-Zeit umfasst
+keinen Build.
+
 Der Lauf führt eine vollständige Referenzreise gegen die installierte Anwendung
 aus und meldet die Gesamtzeit sowie die Zeit je Aufruf. Wer eine Änderung
 bewertet, misst davor und danach auf **derselben** Maschine, abwechselnd und
@@ -854,9 +862,11 @@ dem Musterfall gehören dazu:
 
 Die Ausführungsspuren der Reise prüfen auch den Weg zum Ziel. Ein erfolgreicher
 Aufruf von `click`, `set_value`, `dismiss` oder `window_close` muss bei den hier
-verwendeten Zielen Qt erreichen. Für `windows`, `close` und `archive_cases` muss
-die Spur Win32 enthalten. Ein zusätzlicher Worker-Aufruf in diesen Schritten
-lässt die Prüfung scheitern, auch wenn der gelesene Wert stimmt.
+verwendeten Zielen Qt erreichen. Für `windows`, `close`, `archive_cases`,
+`snapshot_compare` und die Rücklesung des Export-Ordnerdialogs muss die Spur
+Win32 enthalten. Die Reise deaktiviert das Vorwärmen der PowerShell-Worker.
+Ein Worker-Aufruf lässt die Prüfung in jedem Schritt scheitern, auch wenn
+der gelesene Wert stimmt.
 
 Erscheint beim Start das Update-Angebot, darf die Mega-Reise nur
 `Abbrechen` wählen. Sie prüft dafür die Prozesskennung, das Fenster, den

@@ -665,12 +665,6 @@ try {
       assert(result.count > 0);
       assert.equal(result.count, result.nodes.length);
     });
-    await read("snapshot_compare", { hwnd: currentHwnd, repetitions: 2 }, (result) => {
-      assert.equal(result.backend, "win32-uia");
-      assert.deepEqual([result.legacy.runs.length, result.bulk.runs.length, result.bulk.stats.source], [2, 2, "cache"]);
-      assert.equal(result.equivalent, true);
-      assert.equal(result.privateValuesReturned, false);
-    });
     const probeNode = snap.nodes.find((node) => typeof node.rid === "string" && node.rid);
     assert(probeNode, "Snapshot lieferte keine Runtime-ID fuer den Accessibility-Probe.");
     await read("accessibility_probe", {
@@ -717,6 +711,14 @@ try {
     });
     await read("case_changes", { hwnd: currentHwnd }, (result) => {
       assert.deepEqual([result.canUndo, result.canRedo, result.count, result.changes], [false, false, 0, []]);
+    });
+    // Let the launch layout settle during the model reads. The same start page is still open.
+    await read("snapshot_compare", { hwnd: currentHwnd, repetitions: 2 }, (result) => {
+      assert.equal(result.backend, "win32-uia");
+      assert.deepEqual([result.legacy.runs.length, result.bulk.runs.length, result.bulk.stats.source], [2, 2, "cache"]);
+      assert.equal(result.equivalent, true);
+      assert.equal(result.canaryAfter.ok, true);
+      assert.equal(result.privateValuesReturned, false);
     });
     await mutateAndRead(
       "case-goto-path",

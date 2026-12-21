@@ -1,29 +1,29 @@
 # Native-Abdeckung je API-Operation
 
-Von den **108 API-Operationen** können **63** im normalen Betrieb mindestens
+Von den **108 API-Operationen** können **65** im normalen Betrieb mindestens
 eine Variante über die Qt-DLL ausführen. Fünf davon, `case_outline`,
 `case_read`, `case_checker`, `case_changes` und `case_note_set`, gibt es nur
 mit Qt. Neun weitere Qt-Pfade sind internen
-Belegtests vorbehalten. Für **10 weitere** Operationen gibt es einen externen
-Windows-Helfer. Das ergibt 82 verschiedene Operationen mit einem nativen Pfad,
-davon 73 im normalen Betrieb. Teilabdeckung zählt mit. Wie oft Aufrufe ohne
+Belegtests vorbehalten. Für **11 weitere** Operationen gibt es externe
+Windows-Helfer. Das ergibt 85 verschiedene Operationen mit einem nativen Pfad,
+davon 76 im normalen Betrieb. Teilabdeckung zählt mit. Wie oft Aufrufe ohne
 Worker auskommen, lässt sich daraus nicht ableiten.
 
 | Kennzahl | Anzahl |
 | --- | ---: |
 | API-Operationen | 108 |
-| Mit Qt-DLL-Pfad, einschließlich 9 interner Testpfade und 5 Operationen nur mit Qt | 72 |
+| Mit Qt-DLL-Pfad, einschließlich 9 interner Testpfade und 5 Operationen nur mit Qt | 74 |
 | Davon im [Qt-Executor](../src/qt-native-executor.ts) registriert | 38 |
-| Davon weitere [profilierte Operationen und Kompositionen](../src/qt-native-routing.ts) | 34 |
-| Ohne Qt-DLL-Pfad | 36 |
-| Davon mit eigenem Win32-Pfad, teilweise mit COM-UIA | 10 |
-| Davon ohne eigenen nativen Pfad | 26 |
+| Davon weitere [profilierte Operationen und Kompositionen](../src/qt-native-routing.ts) | 36 |
+| Ohne Qt-DLL-Pfad | 34 |
+| Davon mit eigenem Windows-Pfad, teilweise mit UIA | 11 |
+| Davon ohne eigenen nativen Pfad | 23 |
 | Funktional live belegt, unabhängig vom Backend | 102 |
 | Live nur auf dem Fehlerpfad belegt | 6 |
 | Live ungetestet | 0 |
 
 Jede Operation im [API-Katalog](../src/api-contract.ts) zählt einmal.
-Von den 34 Pfaden außerhalb des Qt-Executors sind vier UStVA-Kompositionen,
+Von den 36 Qt-Pfaden außerhalb des Qt-Executors sind vier UStVA-Kompositionen,
 eine Beleg-Komposition und vier profilierte Zeilenschreiboperationen. Die Backend-Auswahl trifft
 der [API-Executor](../src/api-executor.ts). `dialog_list` zählt bei Qt, obwohl
 für eine leere Dialogliste auch Win32 ausreicht. `health` und `window_restore`
@@ -73,7 +73,8 @@ Auftrag. Verwerfen erfordert `discardChanges: true`. Ein fremdes Fenster,
 ein unklarer Dialog oder ein verlorenes Ergebnis erlaubt keinen blinden
 zweiten Schließversuch.
 
-Die C#-Hilfsbibliothek `sse-native.dll` gehört zum Worker. Als Qt-Pfad zählt
+Die C#-Hilfsbibliothek `sse-native.dll` gehört zum Worker. Der separate Leser
+`sse-uia.exe` nutzt dieselbe Baumlesung ohne PowerShell. Als Qt-Pfad zählt
 die C++-Brücke `sse-qt-read.dll` im SSE-Prozess. Native Fenstererkennung, Broker
 und Transportquittungen sind gemeinsame Infrastruktur.
 
@@ -82,7 +83,7 @@ und Transportquittungen sind gemeinsame Infrastruktur.
 | Operation | Bereich | Direkter nativer Pfad | Funktionaler Live-Stand |
 | --- | --- | --- | --- |
 | `accessibility_probe` | Seite und Navigation | **Qt optional** (Schaltfläche oder Menüeintrag per Runtime-ID mit COM-UIA) | funktional belegt |
-| `archive_cases` | Dateien und API | Nicht umgestellt | funktional belegt |
+| `archive_cases` | Dateien und API | Nicht umgestellt (Node-Dateizugriff mit Win32-Prüfung laufender Instanzen) | funktional belegt |
 | `backup_cases` | Dateien und API | Nicht umgestellt | funktional belegt |
 | `capabilities` | Dateien und API | Nicht umgestellt | funktional belegt |
 | `case_changes` | Seite und Navigation | **Nur Qt** (Rückgängig-Liste der Sitzung aus dem Datenmodell des Programms) | funktional belegt (eigene Qt-Reise) |
@@ -111,7 +112,7 @@ und Transportquittungen sind gemeinsame Infrastruktur.
 | `desktop_status` | Programm und Fenster | **Win32 optional** | funktional belegt |
 | `desktop_stop` | Programm und Fenster | **Win32/UIA optional** | funktional belegt |
 | `dialog_answer` | Felder und Bedienung | **Qt optional** („Jetzt ignorieren“ bei geprüfter Warnung, Exportlink und „Schließen“/„OK“ im CSV-Export) | funktional belegt |
-| `dialog_list` | Felder und Bedienung | **Qt optional** (profilierte Warnung, CSV-Exportdialog mit Erfolgsmeldung) oder **Win32 optional** (dialogfrei) | funktional belegt |
+| `dialog_list` | Felder und Bedienung | **Qt optional** (profilierte Warnung, CSV-Export mit Erfolgsmeldung oder UIA-Ordnerdialog) oder **Win32 optional** (dialogfrei) | funktional belegt |
 | `dismiss` | Felder und Bedienung | **Qt optional** (kein oder ein profiliertes Nebenfenster) | funktional belegt |
 | `export_csv` | Dateien und API | **Qt optional** (gebundener Menüeintrag, Dialog mit Worker-Fingerprint) | funktional belegt |
 | `file_dialog_select` | Felder und Bedienung | **Qt optional** (Ordnerdialog des CSV-Exports, Speicherdialog eines neuen Falls) | funktional belegt |
@@ -156,7 +157,7 @@ und Transportquittungen sind gemeinsame Infrastruktur.
 | `scroll_page` | Seite und Navigation | **Qt optional** (Formularbereich) | funktional belegt |
 | `set_value` | Felder und Bedienung | **Qt optional** (nur globale Suche) | funktional belegt |
 | `snapshot` | Seite und Navigation | **Qt optional** | funktional belegt |
-| `snapshot_compare` | Seite und Navigation | Nicht umgestellt | funktional belegt |
+| `snapshot_compare` | Seite und Navigation | **Win32/UIA optional** (sichtbares, explizites oder eindeutiges SSE-Hauptfenster) | funktional belegt |
 | `subpages` | Seite und Navigation | **Qt optional** | funktional belegt |
 | `table_add` | Tabellen | **Qt optional** (profilierte Einzelanlage) | funktional belegt |
 | `table_add_rows` | Tabellen | **Qt optional** (profilierte Mehrfachanlage) | funktional belegt |
@@ -236,8 +237,9 @@ und Transportquittungen sind gemeinsame Infrastruktur.
   die Seite des Dialogs selbst an. Der folgende Ordnerdialog wird als
   gesehen gemeldet, ohne Fingerprint.
 - `dialog_list` beschreibt den offenen CSV-Exportdialog und seine
-  Erfolgsmeldung über Qt mit den Fingerprints des Workers. Mit dem
-  Ordnerdialog oder einem anderen Fenster daneben liest der Worker.
+  Erfolgsmeldung über Qt mit den Fingerprints des Workers. Den zugehörigen
+  sichtbaren Ordnerdialog liest der UIA-Helfer zwischen zwei identischen
+  Fensterlisten. Bei unbekannten Fenstern übernimmt der Worker die Lesung.
 - `accessibility_probe` prüft Schaltflächen und Menüeinträge per Runtime-ID
   gegen eine unabhängige UIA-Lesung. Zusätzliche Selektoren, MSAA und
   angeforderte RawView-Unterbäume mit Kindern erfordern den Worker.

@@ -14,6 +14,7 @@ import { beginBelegManagerConfigIsolation } from "./performance/belegmanager-con
 import {
   isSuccessfulMegaReport,
   matchesMegaBaseline,
+  reusableMegaBaseline,
   MEGA_BENCHMARK,
   megaJourneyFailureReasons,
 } from "./performance/api-mega-report.mjs";
@@ -57,7 +58,9 @@ const sourceBefore = megaSourceFingerprint();
 assert.equal(sourceBefore.status, "", "Live-Benchmark verweigert einen nicht sauberen Arbeitsbaum.");
 assertFreshMegaDist();
 const runtimeBefore = megaRuntimeFingerprint();
+const profileId = process.env.SSE_PROFILE_ID ?? "2025";
 const baselineIdentity = {
+  profileId,
   head: sourceBefore.head,
   artifactFingerprint: runtimeBefore.fingerprint,
   executionBackend,
@@ -72,6 +75,11 @@ const previousReports = readdirSync(evidenceRoot, { withFileTypes: true })
     } catch { return []; }
   });
 const sameFingerprintReports = previousReports.filter(({ report }) => matchesMegaBaseline(report, baselineIdentity));
+if (process.argv.includes("--require-baseline")) {
+  assert.equal(classification, "warm");
+  assert(sameFingerprintReports.some(({ report }) => reusableMegaBaseline(report, baselineIdentity)),
+    "Kein erfolgreicher nativer Lauf mit identischem Profil, Commit, Build und Paket. Zuerst npm run perf:api-mega ausführen.");
+}
 const baselineOrdinal = previousReports.length + 1;
 const observedRunClass = sameFingerprintReports.length
   ? "repeat-same-source-runtime-fingerprint"
@@ -84,7 +92,6 @@ for (const path of [jsonPath, markdownPath, rawPath]) {
   assert.equal(existsSync(path), false, `Stale Performance-Evidenz wird nicht ueberschrieben: ${path}`);
 }
 
-const profileId = process.env.SSE_PROFILE_ID ?? "2025";
 const profile = loadProductProfile(profileId);
 assert.equal(profile.status, "supported", `Profil '${profileId}' ist nicht voll unterstuetzt.`);
 assert.equal(profile.operationAccess, "full", `Profil '${profileId}' hat keinen vollen Operationszugriff.`);
@@ -275,6 +282,7 @@ const report = {
   benchmark: MEGA_BENCHMARK,
   status: passed ? "passed" : "failed",
   classification,
+  profileId,
   executionBackend,
   nativeManifestSha256,
   classificationEvidence: {
