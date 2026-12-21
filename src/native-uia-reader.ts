@@ -59,7 +59,8 @@ export function createUiaReader(pkg: QtNativePackage, stop: AbortSignal, telemet
 
 export async function compareUiaSnapshots(args: Readonly<Record<string, unknown>>, deps: QtNativeExecutorDependencies,
   budget: number, signal?: AbortSignal): Promise<WorkerResult | undefined> {
-  if (!deps.nativeUia || args.hwnd === undefined) return;
+  // Only the managed provider proves uniqueness for an implicit target.
+  if (!deps.nativeUia || (args.hwnd === undefined && (deps.qtNativeClient || !deps.qtNativeClientFor))) return;
   const start = performance.now();
   const client = deps.qtNativeClient ?? await deps.qtNativeClientFor!(args, budget, signal);
   const { hwnd } = client.binding;
@@ -70,7 +71,9 @@ export async function compareUiaSnapshots(args: Readonly<Record<string, unknown>
   const parsed = comparison.safeParse(raw);
   if (!parsed.success) throw new QtNativeTransportError("Invalid snapshot evidence.", "native-contract");
   const data = parsed.data;
-  if ([data.legacy, data.bulk].some(s => s.runs.length !== reps || s.stats.n !== s.count || !s.runs.includes(s.ms))
+  if ([data.legacy, data.bulk].some(s => s.runs.length !== reps || s.stats.n !== s.count)
+    || !data.legacy.runs.some((ms, i) => ms === data.legacy.ms && data.bulk.runs[i] === data.bulk.ms)
+    || data.canaryAfter.ok !== (data.canaryAfter.ms <= 1500)
     || data.equivalent !== (data.missingCount + data.extraCount + data.metadataMismatchCount + data.valueMismatchCount === 0)
     || (data.equivalent && data.bulk.count !== data.legacy.count))
     throw new QtNativeTransportError("Inconsistent snapshot evidence.", "native-contract");

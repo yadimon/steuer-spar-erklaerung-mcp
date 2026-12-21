@@ -22012,7 +22012,7 @@ var init_mcp_schemas_ui = __esm({
       "sse_snapshot_compare": external_exports.object({
         hwnd: WINDOW_HANDLE.optional(),
         repetitions: external_exports.number().int().min(1).max(10).optional().describe(
-          "Unmittelbare Legacy/Bulk-Vergleichspaare im selben Worker; Vorgabe 3, mindestens ein exaktes Paar ist fuer Paritaet erforderlich"
+          "Legacy/Bulk-Vergleichspaare im selben UIA-Prozess. Vorgabe 3, mindestens ein exaktes Paar ist für Parität erforderlich."
         )
       }).strict(),
       "sse_accessibility_probe": external_exports.object({

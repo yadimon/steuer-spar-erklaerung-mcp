@@ -22555,7 +22555,7 @@ var init_mcp_schemas_ui = __esm({
       "sse_snapshot_compare": external_exports.object({
         hwnd: WINDOW_HANDLE.optional(),
         repetitions: external_exports.number().int().min(1).max(10).optional().describe(
-          "Unmittelbare Legacy/Bulk-Vergleichspaare im selben Worker; Vorgabe 3, mindestens ein exaktes Paar ist fuer Paritaet erforderlich"
+          "Legacy/Bulk-Vergleichspaare im selben UIA-Prozess. Vorgabe 3, mindestens ein exaktes Paar ist für Parität erforderlich."
         )
       }).strict(),
       "sse_accessibility_probe": external_exports.object({
@@ -32448,7 +32448,7 @@ function createUiaReader(pkg, stop2, telemetry) {
   };
 }
 async function compareUiaSnapshots(args, deps, budget, signal) {
-  if (!deps.nativeUia || args.hwnd === void 0) return;
+  if (!deps.nativeUia || args.hwnd === void 0 && (deps.qtNativeClient || !deps.qtNativeClientFor)) return;
   const start = performance.now();
   const client = deps.qtNativeClient ?? await deps.qtNativeClientFor(args, budget, signal);
   const { hwnd: hwnd4 } = client.binding;
@@ -32459,7 +32459,7 @@ async function compareUiaSnapshots(args, deps, budget, signal) {
   const parsed = comparison.safeParse(raw);
   if (!parsed.success) throw new QtNativeTransportError("Invalid snapshot evidence.", "native-contract");
   const data2 = parsed.data;
-  if ([data2.legacy, data2.bulk].some((s) => s.runs.length !== reps || s.stats.n !== s.count || !s.runs.includes(s.ms)) || data2.equivalent !== (data2.missingCount + data2.extraCount + data2.metadataMismatchCount + data2.valueMismatchCount === 0) || data2.equivalent && data2.bulk.count !== data2.legacy.count)
+  if ([data2.legacy, data2.bulk].some((s) => s.runs.length !== reps || s.stats.n !== s.count) || !data2.legacy.runs.some((ms, i) => ms === data2.legacy.ms && data2.bulk.runs[i] === data2.bulk.ms) || data2.canaryAfter.ok !== data2.canaryAfter.ms <= 1500 || data2.equivalent !== (data2.missingCount + data2.extraCount + data2.metadataMismatchCount + data2.valueMismatchCount === 0) || data2.equivalent && data2.bulk.count !== data2.legacy.count)
     throw new QtNativeTransportError("Inconsistent snapshot evidence.", "native-contract");
   return { ok: true, hwnd: hwnd4, ...data2, backend: "win32-uia", nativeDurationMs: performance.now() - start, physicalInputUsed: false };
 }

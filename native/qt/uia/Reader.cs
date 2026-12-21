@@ -59,6 +59,18 @@ internal static class Reader {
         }
     }
 
+    // Match the proxy-free Framework view of Get-UiSnapshot. If the
+    // runtime lacks this switch never publish a different tree.
+    internal static void SelectProxyFreeView() {
+        var manager = typeof(AutomationElement).Assembly.GetType("MS.Internal.Automation.ProxyManager", true);
+        manager.GetMethod("DisableDefaultProxies", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)
+            .Invoke(null, null);
+    }
+    internal static void CheckProxyFreeView() {
+        if (AppDomain.CurrentDomain.GetAssemblies().Any(a => String.Equals(a.GetName().Name,
+            "UIAutomationClientsideProviders", StringComparison.OrdinalIgnoreCase))) throw new InvalidOperationException();
+    }
+
     [MTAThread]
     static int Main(string[] args) {
         try {
@@ -71,16 +83,11 @@ internal static class Reader {
                 var handle = process.Handle;
                 if (process.StartTime.ToFileTimeUtc() != Int64.Parse(args[5])) return 2;
                 Check(process, main, folder);
-                // Match the proxy-free Framework view of Get-UiSnapshot. If the
-                // runtime lacks this switch never publish a different tree.
-                var manager = typeof(AutomationElement).Assembly.GetType("MS.Internal.Automation.ProxyManager", true);
-                manager.GetMethod("DisableDefaultProxies", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)
-                    .Invoke(null, null);
+                SelectProxyFreeView();
                 SW.EnterPhysicalDpiContext();
                 var json = new JavaScriptSerializer { MaxJsonLength = 1024 * 1024 };
                 object result = folder == IntPtr.Zero ? Comparison.Run(main, count) : Folder(folder, args[4].Split('|'));
-                if (AppDomain.CurrentDomain.GetAssemblies().Any(a => String.Equals(a.GetName().Name,
-                    "UIAutomationClientsideProviders", StringComparison.OrdinalIgnoreCase))) return 3;
+                CheckProxyFreeView();
                 Check(process, main, folder);
                 var output = json.Serialize(new { pid = process.Id, hwnd = main.ToInt64(), folder = folder.ToInt64(), result });
                 Console.OutputEncoding = new UTF8Encoding(false);

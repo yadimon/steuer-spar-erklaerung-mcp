@@ -7,6 +7,38 @@ import { compatibility, generate, root, sourceFiles, sourceIdentity } from "../n
 import { packageNative } from "../native/qt/scripts/package.mjs";
 import { loadQtNativePackage } from "../dist/qt-native-package.js";
 import { loadProductProfile } from "../dist/product-profiles.js";
+import { compareUiaSnapshots } from "../dist/native-uia-reader.js";
+
+{
+  const stats = { n: 1, err: 0, cyc: 0, cycleRid: "", cycleName: "", truncated: false, valErr: 0, scrollErr: 0 };
+  const legacy = { count: 1, ms: 3, runs: [3, 5], stats };
+  const bulk = { ...legacy, stats: { ...stats, source: "cache", snapshotMs: 2, fallbackReason: "", depthLimited: false } };
+  const report = { equivalent: true, legacy, bulk, canaryAfter: { ok: true, ms: 2, msg: "" }, runtimeIdChurnCount: 0,
+    missingCount: 0, extraCount: 0, metadataMismatchCount: 0, valueMismatchCount: 0, privateValuesReturned: false,
+    samples: { missing: [], extra: [], metadata: [], values: [] } };
+  const binding = { pid: 7, hwnd: 42, desktop: "" };
+  const compare = (changes, hwnd = 42) => compareUiaSnapshots({ hwnd, repetitions: 2 }, {
+    qtNativeClient: { binding }, nativeUia: async (target, folder, reps) => {
+      assert.deepEqual([target, folder, reps], [binding, 0, 2]);
+      return { ...report, ...changes };
+    },
+  }, 3000);
+  const read = await compare({});
+  assert.deepEqual([read.hwnd, read.backend, read.equivalent, read.physicalInputUsed], [42, "win32-uia", true, false]);
+  const implicit = { qtNativeClientFor: async () => ({ binding }), nativeUia: async () => report };
+  assert.equal((await compareUiaSnapshots({ repetitions: 2 }, implicit, 3000)).hwnd, 42);
+  assert.equal(await compareUiaSnapshots({}, { ...implicit, qtNativeClient: { binding } }, 3000), undefined);
+  assert.equal(await compareUiaSnapshots({}, { ...implicit,
+    qtNativeClientFor: async () => ({ binding: { ...binding, desktop: "Synthetic" } }) }, 3000), undefined);
+  await assert.rejects(compareUiaSnapshots({}, { ...implicit,
+    qtNativeClientFor: async () => { throw new Error("ambiguous"); } }, 3000), /ambiguous/);
+  await assert.rejects(compare({}, 43), /Wrong snapshot window/);
+  for (const change of [{ legacy: { ...legacy, runs: [3] } }, { bulk: { ...bulk, ms: 42 } }, { equivalent: false },
+    { bulk: { ...bulk, ms: 5 } }, { canaryAfter: { ok: true, ms: 1501, msg: "" } },
+    { bulk: { ...bulk, count: 2 } }, { missingCount: 1 }, { bulk: { ...bulk, stats: { ...bulk.stats, truncated: true } } },
+    { privateValuesReturned: true }, { samples: { ...report.samples, values: [{ type: "Edit", aid: "a", value: "private" }] } }])
+    await assert.rejects(compare(change), /snapshot evidence/);
+}
 
 const temporary = mkdtempSync(join(tmpdir(), "sse-native-build-"));
 const hash = bytes => createHash("sha256").update(bytes).digest("hex");

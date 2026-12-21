@@ -1,0 +1,58 @@
+using System;
+using System.Linq;
+using System.Threading;
+using System.Windows.Forms;
+using System.Web.Script.Serialization;
+
+internal static class ReaderTest {
+    static SSEUiaNode Node(int i, int parent, string rid, string kind, string value = null) {
+        return new SSEUiaNode { Index = i, ParentIndex = parent, Depth = parent < 0 ? 0 : 1,
+            Name = "Private caption", RuntimeId = rid, ControlType = kind, AutomationId = "public-id",
+            Value = value, Enabled = true };
+    }
+    static void Require(bool ok, string error) {
+        if (!ok) throw new Exception(error);
+    }
+    [STAThread]
+    static void Main() {
+        var root = Node(0, -1, "1", "Group");
+        var edit = Node(1, 0, "2", "Edit", "1.234,00");
+        var before = new[]{root, edit};
+        var shift = new[]{ Node(9,-1,"1","Group"), Node(10,9,"2","Edit","1234") };
+        Require(Comparison.Compare(before, shift).Score == 0, "Grouped amount or shifted lineage");
+        var churn = new[]{root, Node(1,0,"3","Edit","1.234,00")};
+        var moved = Comparison.Compare(before, churn);
+        Require(moved.Score == 0 && moved.churn == 1, "Runtime ID churn");
+        shift[1].ReadOnly = true;
+        Require(Comparison.Compare(before, shift).values.Count == 1, "Read-only state lost");
+        shift[1].ReadOnly = null;
+        shift[1].Value = "private value";
+        var mismatch = Comparison.Compare(before, shift);
+        Require(mismatch.values.Count == 1, "Value mismatch lost");
+        Require(!new JavaScriptSerializer().Serialize(mismatch).Contains("private value"), "Value leak");
+        shift[0].Name = "Changed";
+        Require(Comparison.Compare(before, shift).metadata.Count == 2, "Changed ancestry lost");
+        churn[1].Value = "changed";
+        var changed = Comparison.Compare(before, churn);
+        Require(changed.missing.Count == 1 && changed.extra.Count == 1, "False runtime ID match");
+        Require(Comparison.Compare(before, new[]{ root, edit, Node(2,0,"4","Edit","1.234,00") }).extra.Count == 1, "Duplicate lost");
+        using (var form = new Form { Text = "UIA view", ShowInTaskbar = false, Opacity = 0.01,
+            StartPosition = FormStartPosition.Manual, Left = -20000, Top = -20000 }) {
+            form.Controls.Add(new Button { Text = "OK" });
+            form.Show();
+            IntPtr hwnd = form.Handle;
+            Exception error = null;
+            var thread = new Thread(() => {
+                try {
+                    Reader.SelectProxyFreeView();
+                    var snapshot = SSEUiaTree.Describe(hwnd, 400, 10000, 8, false, false);
+                    Require(snapshot.WalkErrors == 0 && !snapshot.Nodes.Any(n => n.ControlType == "TitleBar"), "Unexpected proxy subtree");
+                    Reader.CheckProxyFreeView();
+                } catch (Exception e) { error = e; }
+            });
+            thread.Start();
+            while (!thread.Join(10)) Application.DoEvents();
+            if (error != null) throw error;
+        }
+    }
+}

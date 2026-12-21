@@ -73,6 +73,15 @@ add_custom_target(native-package ALL
 option(SSE_QT_BUILD_TESTS "Build the owned synthetic Qt fixture and enable the native integration test" OFF)
 if(SSE_QT_BUILD_TESTS)
   enable_testing()
+  add_custom_target(uia-reader-tests ALL
+    COMMAND "${netfx}/csc.exe" /nologo /target:exe /main:ReaderTest /platform:x64 /codepage:65001
+      "/out:${uia_build}\\bin\\uia-tests.exe" "/lib:${uia_wpf}" /r:UIAutomationClient.dll /r:UIAutomationTypes.dll
+      /r:WindowsBase.dll /r:Microsoft.CSharp.dll /r:System.Web.Extensions.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll
+      "${uia_source}\\..\\..\\powershell\\sse-native.cs"
+      "${uia_source}\\uia\\Reader.cs" "${uia_source}\\uia\\Comparison.cs" "${uia_source}\\tests\\uia-reader.cs"
+    DEPENDS "${uia_reader}" VERBATIM)
+  add_test(NAME native-uia-reader COMMAND "${CMAKE_CURRENT_BINARY_DIR}/bin/uia-tests.exe")
+  set_tests_properties(native-uia-reader PROPERTIES TIMEOUT 30 RUN_SERIAL TRUE)
   add_executable(bridge-menu-motion-test tests/menu-motion.cpp)
   target_compile_options(bridge-menu-motion-test PRIVATE /Zc:__cplusplus /permissive- /EHsc /utf-8 /W4)
   target_compile_definitions(bridge-menu-motion-test PRIVATE QT_NO_KEYWORDS)
