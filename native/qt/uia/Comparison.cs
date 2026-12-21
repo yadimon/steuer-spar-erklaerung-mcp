@@ -154,27 +154,22 @@ internal static class Comparison {
         var name = AutomationElement.FromHandle(hwnd).Current.Name;
         return clock.ElapsedMilliseconds;
     }
-    // SSE can still animate a document after its main window is ready.
-    // Wait only between pairs, and only on a node that actually moved.
-    // A settled rectangle is never itself evidence of reader parity.
-    static void Settle(SSEUiaNode[] reference, SSEUiaNode[] bulk) {
-        var ids = reference.Where(n => !String.IsNullOrEmpty(n.RuntimeId)).ToDictionary(n => n.RuntimeId);
-        foreach (var n in bulk) {
-            SSEUiaNode old;
-            if (String.IsNullOrEmpty(n.RuntimeId) || !ids.TryGetValue(n.RuntimeId, out old)
-                || (n.X == old.X && n.Y == old.Y && n.W == old.W && n.H == old.H)) continue;
-            var elapsed = Stopwatch.StartNew();
-            try {
-                var previous = n.Element.Current.BoundingRectangle;
-                int stable = 0;
-                while (stable < 3 && elapsed.ElapsedMilliseconds < 1200) {
-                    Thread.Sleep(40);
-                    var current = n.Element.Current.BoundingRectangle;
-                    stable = previous == current ? stable + 1 : 0;
-                    previous = current;
-                }
-            } catch (ElementNotAvailableException) { /* Rebind in the next independent pair. */ }
-            break;
+    // A parent can stop moving while a nested document is still expanding.
+    // Wait between complete comparison pairs for a stable layout across the
+    // whole tree. The observations never contribute to the comparison score.
+    static void Settle(IntPtr hwnd, SSEUiaNode[] previous) {
+        var clock = Stopwatch.StartNew();
+        long changed = 0;
+        while (clock.ElapsedMilliseconds < 1600 && clock.ElapsedMilliseconds - changed < 250) {
+            Thread.Sleep(45);
+            var fresh = SSEUiaTree.Describe(hwnd, 5000, 1500, 20, false, false);
+            if (fresh.Truncated || fresh.WalkErrors != 0) return;
+            var nodes = fresh.Nodes;
+            if (nodes.Length != previous.Length || nodes.Where((n, i) =>
+                n.X != previous[i].X || n.Y != previous[i].Y || n.W != previous[i].W ||
+                n.H != previous[i].H || n.ControlType != previous[i].ControlType).Any())
+                changed = clock.ElapsedMilliseconds;
+            previous = nodes;
         }
     }
     internal static object Run(IntPtr hwnd, int count) {
@@ -197,7 +192,7 @@ internal static class Comparison {
             if (diff == null || candidate.Score < diff.Score) {
                 best = i; diff = candidate; left = legacy; right = bulk;
             }
-            if (candidate.metadata.Count > 0 && i + 1 < count) Settle(legacy.Nodes, bulk.Nodes);
+            if (candidate.Score > 0 && i + 1 < count) Settle(hwnd, bulk.Nodes);
         }
         long after = Canary(hwnd);
         return new {

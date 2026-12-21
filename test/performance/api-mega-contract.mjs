@@ -280,7 +280,7 @@ assert.match(journey, /callApiOperationEnvelope/u);
 assert.doesNotMatch(journey, /@modelcontextprotocol|StdioClientTransport|callWorker|sse-worker\.ps1|powershell(?:\.exe)?/iu,
   "Die Reise darf weder MCP noch den PowerShell-Worker direkt steuern.");
 assert.match(runner, /test\/with-api\.mjs/u);
-assert.match(runner, /SSE_TEST_API_PREWARM: "1"/u);
+assert.match(runner, /SSE_TEST_API_PREWARM: "0"/u);
 assert.match(runner, /beginBelegManagerConfigIsolation/u);
 assert.match(runner, /SSE_MEGA_BELEGMANAGER_ISOLATED: "1"/u);
 assert.match(runner, /receiptConfigIsolationEvidence\.ownChangeRestored/u);

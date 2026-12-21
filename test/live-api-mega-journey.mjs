@@ -34,7 +34,7 @@ assert(baseUrl && /^http:\/\/(?:127\.0\.0\.1|\[::1\]):\d+$/u.test(baseUrl), "Dir
 assert(rawReportPath && !existsSync(rawReportPath), "Neuer create-only Rohberichtspfad ist Pflicht.");
 assert(statusPath, "MEGA_STATUS.md-Pfad fehlt.");
 assert.equal(process.env.SSE_TEST_INTERACTIVE_RECEIPT_LEASE_ACTIVE, "1", "Interaktive Test-Lease ist nicht aktiv.");
-assert.equal(process.env.SSE_TEST_API_PREWARM, "1", "Der kanonische Lauf braucht den normalen API-Worker-Prewarm.");
+assert.equal(process.env.SSE_TEST_API_PREWARM, "0", "Der native Lauf darf keine Reserve-Worker starten.");
 assert.equal(process.env.SSE_MEGA_BELEGMANAGER_ISOLATED, "1",
   "Der kanonische Lauf braucht einen leeren, isolierten BelegManager-DataDir.");
 assert(!process.env.SSE_TEST_INTERACTIVE_RECEIPT_TOKEN, "Der API-Client darf den internen Receipt-Lease-Nonce nicht sehen.");
@@ -306,8 +306,7 @@ const pdfRef = `documents:${pdfName}`;
 const healthzStartedAt = performance.now();
 const initialHealthz = await readApiHealthz({ baseUrl });
 const healthzWallMs = rounded(performance.now() - healthzStartedAt);
-assert.equal(initialHealthz.prewarm?.ready, true,
-  `API worker prewarm was not ready before the first catalog operation: ${JSON.stringify(initialHealthz.prewarm)}`);
+assert.equal(initialHealthz.prewarm, null, "Der native Lauf muss ohne vorgewärmte Worker starten.");
 const setupWallMs = rounded(performance.now() - preflightStartedAt);
 
 function fieldMap(state) {
@@ -667,6 +666,8 @@ try {
       assert.equal(result.count, result.nodes.length);
     });
     await read("snapshot_compare", { hwnd: currentHwnd, repetitions: 2 }, (result) => {
+      assert.equal(result.backend, "win32-uia");
+      assert.deepEqual([result.legacy.runs.length, result.bulk.runs.length, result.bulk.stats.source], [2, 2, "cache"]);
       assert.equal(result.equivalent, true);
       assert.equal(result.privateValuesReturned, false);
     });
@@ -1118,7 +1119,13 @@ try {
       { hwnd: exportDialog.hwnd, fingerprint: exportDialog.fingerprint, button: exportButton, waitMs: 3_000 },
       null,
       { pid: currentPid },
-      (result) => assert((result.dialogs ?? []).some((dialog) => dialog.title === "Ausgabe-Verzeichnis wählen")),
+      (result) => {
+        assert.equal(result.backend, "qt-win32-uia");
+        const folder = result.dialogs.filter(dialog => dialog.title === "Ausgabe-Verzeichnis wählen");
+        assert.equal(folder.length, 1);
+        assert.deepEqual([folder[0].kind, folder[0].uiaReadOk, folder[0].pid], ["native-dialog", true, currentPid]);
+        assert.match(folder[0].fingerprint, /^[A-F0-9]{64}$/u);
+      },
       { mutationTimeoutMs: 120_000, readbackTimeoutMs: 120_000 },
     );
     await mutateAndRead(
@@ -2321,12 +2328,12 @@ try {
         transportEvidence: {
           childClientReceivesNonce: false,
           apiServerModeSharedAcrossLocalClients: true,
-          prewarmWorkersInheritServerEnvironment: true,
+          prewarmWorkersInheritServerEnvironment: false,
           nonceRemovedFromWorkerArgumentsBeforeDispatch: true,
         },
       },
       workerPrewarm: {
-        requested: true,
+        requested: false,
         readyBeforeFirstCatalogOperation: initialHealthz.prewarm?.ready === true,
         status: initialHealthz.prewarm,
         configuredPoolSize: initialHealthz.prewarm?.poolTarget ?? null,

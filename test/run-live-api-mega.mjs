@@ -174,7 +174,7 @@ try {
         SSE_CASE_DIR: caseDirectory,
         SSE_PRESERVE_TEST_SANDBOX_ON_FAILURE: "1",
         SSE_TEST_INTERACTIVE_RECEIPTS: "1",
-        SSE_TEST_API_PREWARM: "1",
+        SSE_TEST_API_PREWARM: "0",
         SSE_MEGA_BELEGMANAGER_ISOLATED: "1",
         SSE_MEGA_CLASSIFICATION: classification,
         SSE_MEGA_RAW_REPORT: rawPath,

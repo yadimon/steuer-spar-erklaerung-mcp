@@ -11,13 +11,17 @@ const route = (operation, ...phases) => ({ operation, ok: true, label: "step",
   executionTrace: { spans: phases.map(phase => ({ phase })) } });
 assert.deepEqual(megaRouteFailures([
   route("dismiss", "qt-native"), route("archive_cases", "node-local", "win32"),
-  route("snapshot_compare", "worker"), route("dialog_list", "win32", "worker"),
+  route("snapshot_compare", "win32"), route("dialog_list", "win32", "qt-native"),
 ]), []);
 assert.deepEqual(megaRouteFailures([
   route("window_close", "qt-native", "worker"), route("windows", "api"),
+  route("snapshot_compare", "worker"), route("launch", "worker"), route("dialog_list", "qt-native", "worker"),
 ]), [
   "step (window_close): expected qt-native without worker, observed qt-native, worker",
   "step (windows): expected win32 without worker, observed api",
+  "step (snapshot_compare): expected win32 without worker, observed worker",
+  "step (launch): unexpected worker dispatch",
+  "step (dialog_list): unexpected worker dispatch",
 ]);
 
 const temporary = mkdtempSync(join(tmpdir(), "sse-mega-trace-join-"));

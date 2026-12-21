@@ -92,6 +92,7 @@ static Json nativeLaunchProbe(const Json &request) {
         return result;
     };
     double transitionSince = -1;
+    double unexpectedSince = -1;
     while (elapsed() + 1000 < budget) {
         const auto windows = inventory();
         Json mains = Json::array();
@@ -117,9 +118,17 @@ static Json nativeLaunchProbe(const Json &request) {
                 transition = "transient-window";
                 continue;
             }
-            return inspect("unknown-window");
+            // A short-lived Qt surface can appear alongside the splash.
+            // Never count a frame containing it towards readiness.
+            if (cls.rfind("Qt", 0) != 0 || window.at("hung").get<bool>()) return inspect("unknown-window");
+            transition = "unknown-window";
+            break;
         }
         if (mains.size() > 1) return inspect("multiple-main");
+        if (transition && std::string(transition) == "unknown-window") {
+            if (unexpectedSince < 0) unexpectedSince = elapsed();
+            if (elapsed() - unexpectedSince >= 750) return inspect(transition);
+        } else unexpectedSince = -1;
         // The splash, generic frame and first real window can overlap. A
         // disabled root can equally mean a modal question. Count no sample
         // toward readiness until the entire ambiguous set has disappeared.
@@ -137,7 +146,10 @@ static Json nativeLaunchProbe(const Json &request) {
         }
         unstable = unstable || !mains.empty();
         HANDLE waits[] = {process, owner.value};
-        if (WaitForMultipleObjects(2, waits, FALSE, 250) == WAIT_FAILED) throw DiscoveryError("native-binding", "Readiness wait failed");
+        // Look for the first candidate promptly. Keep the stability samples
+        // spaced apart even when a window appears immediately.
+        const DWORD interval = transition || mains.empty() ? 75 : 250;
+        if (WaitForMultipleObjects(2, waits, FALSE, interval) == WAIT_FAILED) throw DiscoveryError("native-binding", "Readiness wait failed");
     }
     return finish("deadline", Json::array());
 }
