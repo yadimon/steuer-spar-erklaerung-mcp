@@ -1087,13 +1087,20 @@ export async function testNativePageProjections() {
   assert.equal(detailRead.closeBinding.method, "qt-accessibility-press");
   assert.deepEqual(detailActions, ["activate-table-cell", "press"]);
 
-  async function readTransition({ narrowPolls = 0, neverRestored = false, panelStaysOpen = false, foreignCell = false } = {}) {
+  async function readTransition({ openingPolls = 0, narrowPolls = 0, neverRestored = false, panelStaysOpen = false,
+    foreignCell = false, truncated = false } = {}) {
     detailState = "list"; detailActions.length = 0;
     let remaining = narrowPolls;
     const client = { ...detailClient,
       request: async (operation, args) => {
         const measurement = await detailClient.request(operation, args);
-        if (operation !== "accessibility_snapshot" || args.toolTitle !== "BelegManager" || !detailActions.includes("press")) return measurement;
+        if (operation !== "accessibility_snapshot" || args.toolTitle !== "BelegManager") return measurement;
+        if (detailActions.length === 1 && openingPolls > 0) {
+          openingPolls--;
+          return { ...measurement, result: { ...measurement.result, nodes: receiptNodes,
+            tableProof: receiptGridFixture(receiptNodes), stats: { ...stats, n: receiptNodes.length } } };
+        }
+        if (!detailActions.includes("press")) return measurement;
         const narrow = neverRestored || remaining-- > 0;
         const selectedNodes = measurement.result.nodes.map(node => {
           if (!node.aid.endsWith(".tableWidget_mainTabel")) return node;
@@ -1101,7 +1108,8 @@ export async function testNativePageProjections() {
           if (foreignCell && node.type === "DataItem" && node.x === 320) return { ...node, name: "Foreign value" };
           return node;
         });
-        return { ...measurement, result: { ...measurement.result, nodes: selectedNodes } };
+        return { ...measurement, result: { ...measurement.result, nodes: selectedNodes,
+          stats: { ...measurement.result.stats, truncated } } };
       },
       requestAcknowledged: async (operation, args) => {
         const reply = await detailClient.requestAcknowledged(operation, args);
@@ -1111,12 +1119,12 @@ export async function testNativePageProjections() {
     };
     const result = await executeQtNativeOperation("receipt_manager_read", {
       rowRid: receipts.rows[0].rowRid, rowFingerprint: receipts.rows[0].rowFingerprint,
-      expectedListFingerprint: receipts.listFingerprint, waitMs: neverRestored || panelStaysOpen || foreignCell ? 100 : 1000,
+      expectedListFingerprint: receipts.listFingerprint, waitMs: neverRestored || panelStaysOpen || foreignCell || truncated ? 100 : 1000,
     }, { qtNativeClient: client }, 5000, undefined, loadProductProfile("2025"));
     assert.deepEqual(detailActions, ["activate-table-cell", "press"], "A restore read cannot repeat the close or selection");
     return result;
   }
-  const delayedReceiptRead = await readTransition({ narrowPolls: 2 });
+  const delayedReceiptRead = await readTransition({ openingPolls: 2, narrowPolls: 2 });
   assert.equal(delayedReceiptRead.ok, true);
   assert.equal(delayedReceiptRead.listFingerprint, receipts.listFingerprint);
   assert.equal(delayedReceiptRead.row.cells.length, 9);
@@ -1127,4 +1135,5 @@ export async function testNativePageProjections() {
   assert.equal(unclosedReceiptRead.ok, false);
   assert.equal(unclosedReceiptRead.dialogFreeAfter, false);
   assert.equal((await readTransition({ foreignCell: true })).ok, false);
+  assert.equal((await readTransition({ truncated: true })).ok, false);
 }

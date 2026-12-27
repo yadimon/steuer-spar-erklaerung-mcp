@@ -39031,6 +39031,12 @@ async function executeQtNativeReceiptManagerRead(client, args, timeoutMs, signal
   const policy3 = parsedPolicy.data;
   const started = performance.now();
   const remaining = () => Math.floor(timeoutMs - (performance.now() - started));
+  const retryRead = async (deadline, attempt) => {
+    const left = deadline - performance.now();
+    if (left <= 0) return false;
+    await delay23(Math.min(left, 25 * Math.min(attempt, 4)), void 0, { signal });
+    return performance.now() < deadline;
+  };
   let mutationDispatched = false;
   let clickBinding = { method: "already-open-detail", clickCount: 0 };
   let closeBinding = null;
@@ -39124,15 +39130,15 @@ async function executeQtNativeReceiptManagerRead(client, args, timeoutMs, signal
         };
       }
       const openDeadline = Math.min(started + timeoutMs, performance.now() + waitMs);
+      let attempts = 0;
       do {
-        await delay23(Math.min(100, Math.max(1, openDeadline - performance.now())));
         detail2 = await receiptDetailSnapshot(client, policy3, budget(), signal);
         nativeDurationMs += detail2.nativeDurationMs;
         fields2 = receiptDetailFields(detail2.nodes);
         editable = receiptEditableValues(detail2.nodes, policy3);
         identityMatches2 = editable.complete && detailIdentityMatches(editable.values, rowBefore, policy3);
         if (fields2.length && identityMatches2 && exactDetailClose(detail2.nodes, policy3).length === 1) break;
-      } while (performance.now() < openDeadline && remaining() > 0);
+      } while (await retryRead(openDeadline, ++attempts));
     }
     const detailFingerprint = editable.complete ? detailBindingFingerprint(editable.values) : null;
     const closeTargets = exactDetailClose(detail2.nodes, policy3);
@@ -39144,16 +39150,14 @@ async function executeQtNativeReceiptManagerRead(client, args, timeoutMs, signal
       closeBinding = closed.binding;
       if (closed.reply.result.ok === true) {
         const restoreDeadline = Math.min(started + timeoutMs, performance.now() + waitMs);
+        let attempts = 0;
         do {
-          await delay23(Math.min(100, Math.max(1, restoreDeadline - performance.now())));
           restored = await receiptDetailSnapshot(client, policy3, budget(), signal);
           nativeDurationMs += restored.nativeDurationMs;
           const candidate = receiptList(restored.nodes, policy3, restored.tableProof);
-          if (!("error" in candidate)) {
-            listAfter = candidate;
-            if (listRestored(candidate) && receiptDetailFields(restored.nodes).length === 0) break;
-          }
-        } while (performance.now() < restoreDeadline && remaining() > 0);
+          listAfter = "error" in candidate || restored.stats.truncated ? null : candidate;
+          if (listAfter && listRestored(listAfter) && receiptDetailFields(restored.nodes).length === 0) break;
+        } while (await retryRead(restoreDeadline, ++attempts));
       }
     }
     const dirtyAfter = await receiptDirtyState(client, args.hwnd, policy3.title, budget(), signal);
