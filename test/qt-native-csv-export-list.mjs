@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { loadProductProfile } from "../dist/product-profiles.js";
+import { compareUiaSnapshots } from "../dist/native-uia-reader.js";
+import { parseApiOperationResult } from "../dist/result-contract.js";
 import { QtNativeTransportError } from "../dist/qt-native-client.js";
 import { CSV_EXPORT_BUTTON } from "../dist/qt-native-csv-export.js";
 import { CSV_EXPORT_SUCCESS_TITLE, tryQtNativeCsvExportDialogList } from "../dist/qt-native-csv-export-list.js";
@@ -108,6 +110,26 @@ const folder = { ...exportWindow, hwnd: 96, title: "Ausgabe-Verzeichnis wählen"
     { ...unread, ...descriptor, hwnd: 96, pid: 7, cls: "#32770", title: folder.title, kind: "native-dialog",
       x: 1515, y: 792, w: 810, h: 540, minimiert: false, uiaReadOk: true });
   assert.deepEqual(result.dialogs.find(dialog => dialog.hwnd === exportWindow.hwnd), exportDescriptor);
+  for (const [reason, kind] of [
+    ["session-controller-busy", "busy"], ["controller-lock-abandoned", "worker-isolation-lost"],
+    ["controller-lock-unavailable", "worker-isolation-lost"], ["controller-lock-thread-changed", "worker-isolation-lost"],
+    ["controller-lock-release-failed", "worker-isolation-lost"], ["controller-lock-dispose-failed", "worker-isolation-lost"],
+  ]) {
+    const nativeUia = async () => ({ controllerError: reason });
+    const denied = await trial({ ...open, nativeUia });
+    assert.deepEqual(denied.calls, ["window_inventory", "accessibility_snapshot"]);
+    const refusal = parseApiOperationResult("dialog_list", denied.result);
+    assert.deepEqual([refusal.ok, refusal.kind, refusal.reason], [false, kind, reason]);
+    const compared = await compareUiaSnapshots({ hwnd: binding.hwnd }, { qtNativeClient: { binding }, nativeUia }, 3000);
+    assert.deepEqual(parseApiOperationResult("snapshot_compare", compared), refusal);
+  }
+  await assert.rejects(trial({ ...open, nativeUia: async () => ({ controllerError: "unknown" }) }), { kind: "worker-isolation-lost" });
+  for (const kind of ["busy", "worker-busy", "worker-isolation-lost", "aborted"]) {
+    const refusal = new QtNativeTransportError("Reader refused", kind);
+    await assert.rejects(trial({ ...open, nativeUia: async () => { throw refusal; } }), error => error === refusal);
+  }
+  const uncertain = new QtNativeTransportError("Controller lost", "native-transport", true);
+  await assert.rejects(trial({ ...open, nativeUia: async () => { throw uncertain; } }), error => error === uncertain);
   for (const change of [
     { desktop: "Synthetic" }, { after: inventory([exportWindow, main]) },
     { after: inventory([{ ...folder, hwnd: 97 }, exportWindow, main]) },

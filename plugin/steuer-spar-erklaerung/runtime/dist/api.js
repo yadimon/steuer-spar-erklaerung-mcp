@@ -32422,6 +32422,30 @@ var init_qt_native_package = __esm({
 // src/native-uia-reader.ts
 import { execFile as execFile4 } from "node:child_process";
 import { promisify as promisify2 } from "node:util";
+function uiaControllerFailure(raw) {
+  if (!raw || typeof raw !== "object" || !Object.hasOwn(raw, "controllerError")) return;
+  const refusal = controllerRefusal.safeParse(raw);
+  if (!refusal.success) throw new QtNativeTransportError("Invalid UIA controller evidence.", "worker-isolation-lost", true);
+  const reason = refusal.data.controllerError;
+  const common2 = { ok: false, backend: "win32-uia", reason, mutationStarted: false, physicalInputUsed: false, foregroundLeaseUsed: false };
+  if (reason === "session-controller-busy") return {
+    ...common2,
+    kind: "busy",
+    error: "Another controller owns the session.",
+    retryable: true,
+    waited: false,
+    resultingState: "unchanged",
+    cleanupRequired: false
+  };
+  return {
+    ...common2,
+    kind: "worker-isolation-lost",
+    error: "UIA controller isolation lost.",
+    retryable: false,
+    resultingState: "unknown",
+    cleanupRequired: true
+  };
+}
 function createUiaReader(pkg, stop2, telemetry) {
   return (binding, folder2, repetitions, budget, signal) => {
     const run3 = async () => {
@@ -32456,6 +32480,8 @@ async function compareUiaSnapshots(args, deps, budget, signal) {
   const reps = Number(args.repetitions ?? 3);
   if (args.hwnd !== void 0 && hwnd4 !== args.hwnd) throw new QtNativeTransportError("Wrong snapshot window.", "stale-window");
   const raw = await deps.nativeUia(client.binding, 0, reps, budget - (performance.now() - start), signal);
+  const refusal = uiaControllerFailure(raw);
+  if (refusal) return refusal;
   const parsed = comparison.safeParse(raw);
   if (!parsed.success) throw new QtNativeTransportError("Invalid snapshot evidence.", "native-contract");
   const data2 = parsed.data;
@@ -32463,7 +32489,7 @@ async function compareUiaSnapshots(args, deps, budget, signal) {
     throw new QtNativeTransportError("Inconsistent snapshot evidence.", "native-contract");
   return { ok: true, hwnd: hwnd4, ...data2, backend: "win32-uia", nativeDurationMs: performance.now() - start, physicalInputUsed: false };
 }
-var count, stats, sample, timing, comparison, folderDescriptor, invoke;
+var count, stats, sample, timing, comparison, folderDescriptor, invoke, controllerRefusal;
 var init_native_uia_reader = __esm({
   "src/native-uia-reader.ts"() {
     "use strict";
@@ -32511,6 +32537,14 @@ var init_native_uia_reader = __esm({
       texts: external_exports.array(external_exports.string()).max(1200)
     }).strict();
     invoke = promisify2(execFile4);
+    controllerRefusal = external_exports.object({ controllerError: external_exports.enum([
+      "session-controller-busy",
+      "controller-lock-abandoned",
+      "controller-lock-unavailable",
+      "controller-lock-thread-changed",
+      "controller-lock-release-failed",
+      "controller-lock-dispose-failed"
+    ]) }).strict();
   }
 });
 
@@ -32701,8 +32735,11 @@ async function tryQtNativeCsvExportDialogList(args, dependencies, budget, signal
     let folder2;
     if (scope.folder && dependencies.nativeUia) {
       const start = performance.now();
-      const read = folderDescriptor.safeParse(await dependencies.nativeUia(client.binding, scope.folder.hwnd, 0, left(), signal));
+      const raw = await dependencies.nativeUia(client.binding, scope.folder.hwnd, 0, left(), signal);
       nativeDurationMs += performance.now() - start;
+      const refusal = uiaControllerFailure(raw);
+      if (refusal) return refusal;
+      const read = folderDescriptor.safeParse(raw);
       if (!read.success) return void 0;
       folder2 = { ...frame(scope.folder, scope.folder.title, "native-dialog"), ...UNREAD, ...read.data, uiaReadOk: true };
     } else if (scope.notice) {
@@ -32735,7 +32772,7 @@ async function tryQtNativeCsvExportDialogList(args, dependencies, budget, signal
       physicalInputUsed: false
     };
   } catch (error62) {
-    if (error62 instanceof QtNativeTransportError && !signal?.aborted) return void 0;
+    if (error62 instanceof QtNativeTransportError && !signal?.aborted && !error62.outcomeUnknown && !["busy", "worker-busy", "worker-isolation-lost", "aborted"].includes(error62.kind)) return void 0;
     throw error62;
   }
 }

@@ -34,6 +34,24 @@ const invoke = promisify(execFile);
 export type NativeUiaReader = (binding: Readonly<QtNativeBinding>, folder: number, repetitions: number,
   budget: number, signal?: AbortSignal) => Promise<unknown>;
 
+const controllerRefusal = z.object({ controllerError: z.enum([
+  "session-controller-busy", "controller-lock-abandoned", "controller-lock-unavailable",
+  "controller-lock-thread-changed", "controller-lock-release-failed", "controller-lock-dispose-failed",
+]) }).strict();
+
+/** Match the worker's zero-wait refusal contract for both UIA operations. */
+export function uiaControllerFailure(raw: unknown): WorkerResult | undefined {
+  if (!raw || typeof raw !== "object" || !Object.hasOwn(raw, "controllerError")) return;
+  const refusal = controllerRefusal.safeParse(raw);
+  if (!refusal.success) throw new QtNativeTransportError("Invalid UIA controller evidence.", "worker-isolation-lost", true);
+  const reason = refusal.data.controllerError;
+  const common = { ok: false, backend: "win32-uia", reason, mutationStarted: false, physicalInputUsed: false, foregroundLeaseUsed: false };
+  if (reason === "session-controller-busy") return { ...common, kind: "busy", error: "Another controller owns the session.",
+    retryable: true, waited: false, resultingState: "unchanged", cleanupRequired: false };
+  return { ...common, kind: "worker-isolation-lost", error: "UIA controller isolation lost.",
+    retryable: false, resultingState: "unknown", cleanupRequired: true };
+}
+
 export function createUiaReader(pkg: QtNativePackage, stop: AbortSignal, telemetry?: ExecutionTelemetry): NativeUiaReader {
   return (binding, folder, repetitions, budget, signal) => {
     const run = async () => {
@@ -68,6 +86,8 @@ export async function compareUiaSnapshots(args: Readonly<Record<string, unknown>
   const reps = Number(args.repetitions ?? 3);
   if (args.hwnd !== undefined && hwnd !== args.hwnd) throw new QtNativeTransportError("Wrong snapshot window.", "stale-window");
   const raw = await deps.nativeUia(client.binding, 0, reps, budget - (performance.now() - start), signal);
+  const refusal = uiaControllerFailure(raw);
+  if (refusal) return refusal;
   const parsed = comparison.safeParse(raw);
   if (!parsed.success) throw new QtNativeTransportError("Invalid snapshot evidence.", "native-contract");
   const data = parsed.data;

@@ -13,6 +13,24 @@ using System.Windows.Automation;
 // neither the API process nor the product hosts the client-side COM calls.
 internal static class Reader {
     const string FolderTitle = "Ausgabe-Verzeichnis wählen";
+    const string Controller = @"Local\SteuerSparErklaerungApi.SseWorkerController";
+
+    // The broker has already released its window-context lease. Acquire our
+    // own on this thread, and publish nothing until release is confirmed.
+    internal static string WithController(string name, Action read) {
+        var lease = SSEWorkerControllerLease.Acquire(name);
+        string failure = lease.Reason;
+        try {
+            if (lease.Status == "acquired") read();
+        } catch { failure = "read-failed"; }
+        finally {
+            // An abandoned mutex also belongs to this thread, but never
+            // permits UIA access.
+            failure = SSEWorkerControllerLease.ReleaseAndClose(lease) ?? failure;
+        }
+        return failure;
+    }
+
     static string Title(IntPtr window) {
         var title = new StringBuilder(4096);
         SW.GetWindowTextW(window, title, title.Capacity);
@@ -82,13 +100,18 @@ internal static class Reader {
             using (var process = Process.GetProcessById(Int32.Parse(args[0]))) {
                 var handle = process.Handle;
                 if (process.StartTime.ToFileTimeUtc() != Int64.Parse(args[5])) return 2;
-                Check(process, main, folder);
-                SelectProxyFreeView();
-                SW.EnterPhysicalDpiContext();
+                object result = null;
+                string failure = WithController(Controller, () => {
+                    Check(process, main, folder);
+                    SelectProxyFreeView();
+                    SW.EnterPhysicalDpiContext();
+                    result = folder == IntPtr.Zero ? Comparison.Run(main, count) : Folder(folder, args[4].Split('|'));
+                    CheckProxyFreeView();
+                    Check(process, main, folder);
+                });
+                if (failure == "read-failed") return 1;
+                if (failure != null) result = new { controllerError = failure };
                 var json = new JavaScriptSerializer { MaxJsonLength = 1024 * 1024 };
-                object result = folder == IntPtr.Zero ? Comparison.Run(main, count) : Folder(folder, args[4].Split('|'));
-                CheckProxyFreeView();
-                Check(process, main, folder);
                 var output = json.Serialize(new { pid = process.Id, hwnd = main.ToInt64(), folder = folder.ToInt64(), result });
                 Console.OutputEncoding = new UTF8Encoding(false);
                 Console.Write(output);

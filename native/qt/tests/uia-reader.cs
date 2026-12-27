@@ -13,8 +13,38 @@ internal static class ReaderTest {
     static void Require(bool ok, string error) {
         if (!ok) throw new Exception(error);
     }
+    static string ReadOnOtherThread(string name, Action read) {
+        string status = null;
+        var thread = new Thread(() => status = Reader.WithController(name, read));
+        thread.Start();
+        Require(thread.Join(5000), "Controller blocked a competing reader");
+        return status;
+    }
+    static void CheckController() {
+        string name = @"Local\SSE-UiaReaderTest-" + Guid.NewGuid().ToString("N");
+        int reads = 0;
+        Action read = () => reads++;
+        using (var mutex = new Mutex(false, name)) {
+            Require(mutex.WaitOne(0), "Cannot take test lease");
+            try { Require(ReadOnOtherThread(name, read) == "session-controller-busy" && reads == 0, "Busy reader entered UIA"); }
+            finally { mutex.ReleaseMutex(); }
+            Require(Reader.WithController(name, () => {
+                reads++;
+                Require(ReadOnOtherThread(name, read) == "session-controller-busy", "Lease lost during a read");
+            }) == null && reads == 1, "Reader did not hold the lease");
+            Require(ReadOnOtherThread(name, read) == null && reads == 2, "Successful read leaked its lease");
+            Require(Reader.WithController(name, () => { throw new Exception(); }) == "read-failed", "Read failure masked");
+            Require(ReadOnOtherThread(name, read) == null && reads == 3, "Failed read leaked its lease");
+            var owner = new Thread(() => mutex.WaitOne());
+            owner.Start();
+            Require(owner.Join(5000), "Test owner did not exit");
+            Require(Reader.WithController(name, read) == "controller-lock-abandoned" && reads == 3, "Abandoned reader entered UIA");
+            Require(ReadOnOtherThread(name, read) == null && reads == 4, "Abandoned lease was not released");
+        }
+    }
     [STAThread]
     static void Main() {
+        CheckController();
         var root = Node(0, -1, "1", "Group");
         var edit = Node(1, 0, "2", "Edit", "1.234,00");
         var before = new[]{root, edit};

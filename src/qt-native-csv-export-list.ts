@@ -1,6 +1,6 @@
 import type { WorkerResult } from "./api-contract.js";
 import { SSE_DIALOG_BUTTONS } from "./operation-schema-primitives.js";
-import { folderDescriptor } from "./native-uia-reader.js";
+import { folderDescriptor, uiaControllerFailure } from "./native-uia-reader.js";
 import { EXPORT_FOLDER_TITLE } from "./qt-native-export-folder.js";
 import type { ProductProfile } from "./product-profiles.js";
 import { QtNativeTransportError, type QtNativeClient } from "./qt-native-client.js";
@@ -96,8 +96,11 @@ export async function tryQtNativeCsvExportDialogList(
     let folder;
     if (scope.folder && dependencies.nativeUia) {
       const start = performance.now();
-      const read = folderDescriptor.safeParse(await dependencies.nativeUia(client.binding, scope.folder.hwnd, 0, left(), signal));
+      const raw = await dependencies.nativeUia(client.binding, scope.folder.hwnd, 0, left(), signal);
       nativeDurationMs += performance.now() - start;
+      const refusal = uiaControllerFailure(raw);
+      if (refusal) return refusal;
+      const read = folderDescriptor.safeParse(raw);
       if (!read.success) return undefined;
       folder = { ...frame(scope.folder, scope.folder.title, "native-dialog"), ...UNREAD, ...read.data, uiaReadOk: true };
     } else if (scope.notice) {
@@ -122,8 +125,10 @@ export async function tryQtNativeCsvExportDialogList(
     return { ok: true, count: windows.length, dialogs: windows.filter(window => window.kind === "qt-dialog" || window.kind === "native-dialog"), windows,
       backend: folder ? "qt-win32-uia" : "qt", nativeDurationMs, physicalInputUsed: false };
   } catch (error) {
-    // A pure read: whatever this path cannot establish, the worker reads afresh within the remaining budget.
-    if (error instanceof QtNativeTransportError && !signal?.aborted) return undefined;
+    // A fresh worker may resolve an unreadable dialog, but must never
+    // consume a controller refusal or an abandoned lease by trying again.
+    if (error instanceof QtNativeTransportError && !signal?.aborted && !error.outcomeUnknown
+      && !["busy", "worker-busy", "worker-isolation-lost", "aborted"].includes(error.kind)) return undefined;
     throw error;
   }
 }
