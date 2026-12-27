@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import { lstatSync, readFileSync, mkdirSync, writeFileSync, copyFileSync, renameSync, existsSync } from "node:fs";
-import { resolve, join, basename, dirname } from "node:path";
+import { resolve, join, basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { compatibility, root, sourceIdentity } from "./generate-config.mjs";
 
@@ -19,12 +19,12 @@ function binary(path, name) {
   return bytes;
 }
 
-export function packageNative(loader, bridge, identityHeader, buildDirectory) {
+export function packageNative(loader, bridge, reader, identityHeader, buildDirectory) {
   const identity = readFileSync(identityHeader, "utf8").match(/^#define SSE_BRIDGE_SOURCE_DIGEST "([a-f0-9]{64})"$/mu)?.[1];
   assert.equal(identity, sourceIdentity(), "Build identity is stale; reconfigure and rebuild before packaging.");
   const loaderBytes = binary(loader, "bridge-load.exe"), bridgeBytes = binary(bridge, "sse-qt-read.dll");
   const buildIdentity = "SSE_NATIVE_BRIDGE_V2:" + identity;
-  const uiaBytes = binary(join(dirname(loader), "sse-uia.exe"), "sse-uia.exe");
+  const uiaBytes = binary(reader, "sse-uia.exe");
   assert(uiaBytes.includes(Buffer.from(buildIdentity)), "Built UIA reader does not contain the expected source identity.");
   assert(bridgeBytes.includes(Buffer.from(buildIdentity + "\0")), "Built bridge does not contain the expected source identity.");
   assert(loaderBytes.includes(Buffer.from(buildIdentity + "\0")), "Built loader does not contain the expected source identity.");
@@ -56,6 +56,6 @@ export function packageNative(loader, bridge, identityHeader, buildDirectory) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  assert.equal(process.argv.length, 6, "Expected loader, bridge, generated identity header and build directory.");
+  assert.equal(process.argv.length, 7, "Expected loader, bridge, UIA reader, generated identity header and build directory.");
   console.log(JSON.stringify(packageNative(...process.argv.slice(2).map(path => resolve(path))), null, 2));
 }
