@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { createExecutionTelemetry } from "../dist/execution-telemetry.js";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -65,6 +66,16 @@ try {
     assert.throws(() => parseQtNativeRuntimeConfig(invalid), /qtNativeRuntime/);
   }
   const nativePackage = loadQtNativePackage(nativeConfig, profile);
+  // A legacy package remains valid for normal use. Mega requires native snapshot
+  // comparison, so reject it before the interactive probe or the first mutation.
+  const legacyMega = spawnSync(process.execPath, ["test/with-api.mjs", process.execPath, "--version"], {
+    encoding: "utf8", windowsHide: true, timeout: 15_000,
+    env: { ...process.env, SSE_PROFILE_ID: profile.id, SSE_TEST_INTERACTIVE_RECEIPTS: "1",
+      SSE_TEST_NATIVE_PACKAGE: nativeConfig.directory, SSE_TEST_NATIVE_MANIFEST_SHA256: nativeConfig.manifestSha256,
+      SSE_MEGA_RAW_REPORT: join(temporary, "legacy.json"), SSE_CASE_DIR: join(temporary, "cases") },
+  });
+  assert.equal(legacyMega.status, 1);
+  assert.match(legacyMega.stderr, /vollständige native Paket mit sse-uia\.exe/u);
   const statusMarker = { schemaVersion: 1, owner: "sse", name: "Owned", pid: 99 };
   const statusOptions = { package: nativePackage, profile, timeoutMs: 1000 };
   const rawStatus = { ok: true, desktop: "Owned", pid: 99, reachable: true, additionalInstances: [], loaderBuildIdentity: manifest.buildIdentity, loaderMs: 1,

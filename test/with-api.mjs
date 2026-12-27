@@ -59,6 +59,9 @@ function interactiveReceiptLease() {
   if (Boolean(nativeDirectory) !== Boolean(nativeDigest)) throw new Error("Native package and digest must be supplied together.");
   const nativePackage = nativeDirectory ? loadQtNativePackage({ directory: nativeDirectory, manifestSha256: nativeDigest },
     loadProductProfile(process.env.SSE_PROFILE_ID)) : null;
+  if (process.env.SSE_MEGA_RAW_REPORT && !nativePackage?.uiaPath) {
+    throw new Error("Die API-Mega-Reise braucht das vollständige native Paket mit sse-uia.exe.");
+  }
   const probe = nativePackage ? spawnSync(nativePackage.loaderPath, ["--stdin"], {
     input: JSON.stringify({ mode: "interactive-session" }), encoding: "utf8", windowsHide: true,
     timeout: 10_000, maxBuffer: 64 * 1024,
