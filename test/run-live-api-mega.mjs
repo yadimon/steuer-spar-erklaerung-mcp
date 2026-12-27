@@ -215,8 +215,8 @@ if (raw?.operations?.calls) {
 }
 
 const postflightVerificationStartedAt = performance.now();
-const sourceAfter = megaSourceFingerprint();
-const runtimeAfter = megaRuntimeFingerprint();
+// Restore the owned setting as soon as the process check permits it. Git and
+// artifact inspection can fail independently of BelegManager isolation.
 const pidsAfter = ssePids();
 if (receiptConfigIsolation && pidsAfter === "") {
   try {
@@ -228,6 +228,8 @@ if (receiptConfigIsolation && pidsAfter === "") {
     setupFailure ??= new Error(`BelegManager-Konfiguration wurde nicht restauriert: ${error.message}`);
   }
 }
+const sourceAfter = megaSourceFingerprint();
+const runtimeAfter = megaRuntimeFingerprint();
 const markerAfterState = desktopMarkerState();
 const markerAfter = markerEvidence(markerAfterState);
 const markerUnchanged = markerAfterState === markerBeforeState;
@@ -238,7 +240,10 @@ const fingerprintStable =
   sourceAfter.fingerprint === sourceBefore.fingerprint &&
   runtimeAfter.fingerprint === runtimeBefore.fingerprint;
 const fingerprintVerificationWallMs = rounded(performance.now() - postflightVerificationStartedAt);
-const journeyFailureReasons = megaJourneyFailureReasons(child, raw);
+const journeyFailureReasons = [
+  ...(executionEvidence ? megaRouteFailures(raw.operations.calls) : []),
+  ...megaJourneyFailureReasons(child, raw),
+];
 const cleanupSafe = !setupFailure && journeyFailureReasons.length === 0 &&
   pidsAfter === "" && receiptConfigIsolationEvidence.ownChangeRestored &&
   receiptConfigIsolationEvidence.cleanupComplete && markerSafe && officialUnchanged && fingerprintStable;
@@ -263,7 +268,6 @@ const postflightVerificationWallMs = rounded(performance.now() - postflightVerif
 
 const failureReasons = [
   ...(setupFailure ? [`setup: ${setupFailure.message}`] : []),
-  ...(executionEvidence ? megaRouteFailures(raw.operations.calls) : []),
   ...journeyFailureReasons,
   ...(pidsAfter ? ["owned-sse-process-remained"] : []),
   ...(!receiptConfigIsolationEvidence.active ? ["belegmanager-config-isolation-not-active"] : []),

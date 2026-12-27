@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readUstvaViewport, assertUstvaFieldVisible } from "../ustva-viewport.mjs";
 import { runInNewContext } from "node:vm";
+import { megaRouteFailures } from "./api-mega-execution-traces.mjs";
 import { sanitizeNativePositionDiagnostic, sanitizePositionCheckpoint } from "../../dist/table-cursor-position.js";
 import { readFileSync } from "node:fs";
 import { SSE_API_OPERATIONS } from "../../dist/api-contract.js";
@@ -300,6 +301,30 @@ assert.match(runner, /fullConfigRestored: false/u);
 assert.match(runner, /if \(receiptConfigIsolation && pidsAfter === ""\)/u,
   "Config rollback must wait until every SSE process is closed.");
 assert.match(runner, /const cleanupSafe = [^;]+receiptConfigIsolationEvidence\.ownChangeRestored[^;]+receiptConfigIsolationEvidence\.cleanupComplete/u);
+// Exercise the actual postflight before allowing a failed Git probe to abort a run.
+const restoreBlock = runner.slice(runner.indexOf("const postflightVerificationStartedAt"), runner.indexOf("const markerAfterState"));
+const restored = [];
+for (const pids of ["23", ""]) {
+  assert.throws(() => runInNewContext(restoreBlock, {
+    performance, ssePids: () => pids,
+    receiptConfigIsolation: { restore() { restored.push(pids); return {}; } },
+    receiptConfigIsolationEvidence: {}, setupFailure: null,
+    megaSourceFingerprint() { throw new Error("failed Git probe"); },
+  }), /failed Git probe/u);
+}
+assert.deepEqual(restored, [""], "Restore before Git inspection only after proving that SSE has exited.");
+
+const cleanupBlock = runner.slice(runner.indexOf("const journeyFailureReasons ="), runner.indexOf("let disposableCleanup ="));
+const mayRemoveCases = (phase) => runInNewContext(`${cleanupBlock}\ncleanupSafe`, {
+  megaJourneyFailureReasons, megaRouteFailures, child: successfulChild, executionEvidence: { count: 1 },
+  raw: { ...successfulRawReport, operations: { count: 1, calls: [
+    { operation: "snapshot_compare", ok: true, label: "step", executionTrace: { spans: [{ phase }] } },
+  ] } },
+  receiptConfigIsolationEvidence: { ownChangeRestored: true, cleanupComplete: true },
+  setupFailure: null, pidsAfter: "", markerSafe: true, officialUnchanged: true, fingerprintStable: true,
+});
+assert.equal(mayRemoveCases("win32"), true);
+assert.equal(mayRemoveCases("worker"), false, "Retain the diagnostic copies after an unexpected worker dispatch.");
 assert.match(runner, /Object\.assign\(receiptConfigIsolationEvidence, \{ ownChangeRestored, fullConfigRestored,[\s\S]+?cleanupComplete, cleanupErrors \}\)/u);
 assert.doesNotMatch(runner, /Object\.assign\(receiptConfigIsolationEvidence, receiptConfigIsolation\.restore\(\)\)/u,
   "Reports must select safe cleanup metadata instead of copying private configuration fingerprints.");
