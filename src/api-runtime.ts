@@ -27,7 +27,7 @@ import { withCombinedAbortSignal } from "./abort.js";
 import { readFileBounded } from "./bounded-files.js";
 import { createRotatingJsonlLogger } from "./jsonl-logger.js";
 import { createQtNativeRuntime, type QtNativeRuntimeDependencies } from "./qt-native-runtime.js";
-import { withQtNativeLifecycle } from "./qt-native-worker.js";
+import { nativeExecutorDependencies, withQtNativeLifecycle } from "./qt-native-worker.js";
 import { loadProductProfile } from "./product-profiles.js";
 import type { ScenarioExecutor } from "./scenario.js";
 
@@ -228,10 +228,7 @@ export async function runApiRuntime(
   // PowerShell on demand for unsupported variants instead of starting a pool.
   const prewarmWorkers = !native?.uia;
   const execute = createApiExecutor(config, native ? withQtNativeLifecycle(worker, native) : worker,
-    native ? { qtNativeClientFor: native.client, nativeDesktopStatus: native.desktopStatus,
-      ...(native.uia ? { nativeUia: native.uia } : {}),
-      nativeDesktopStart: native.desktopStart, nativeDesktopStop: native.desktopStop, nativeProduct: native.product,
-      nativeLaunch: native.launchVisible, nativeLaunchProbe: native.launchProbe, nativeClose: native.closeVisible } : {});
+    native ? nativeExecutorDependencies(native) : {});
 
   const logDir = join(dirname(config.configPath), "logs");
   const logPath = join(logDir, "api.jsonl");

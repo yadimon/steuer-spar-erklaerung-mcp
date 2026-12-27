@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApiExecutor } from "../dist/api-executor.js";
 import { createQtNativeRuntime } from "../dist/qt-native-runtime.js";
-import { withQtNativeLifecycle } from "../dist/qt-native-worker.js";
+import { nativeExecutorDependencies, withQtNativeLifecycle } from "../dist/qt-native-worker.js";
 import { loadQtNativePackage } from "../dist/qt-native-package.js";
 import { loadProductProfile } from "../dist/product-profiles.js";
 import { createSseApiServer } from "../dist/api-server.js";
@@ -148,10 +148,7 @@ try {
   }, loadProductProfile(config.profileId), nativeShutdown.signal, { telemetry }) : null;
   if (native && process.env.SSE_TEST_OPERATION_TRACE_DIR) throw new Error("Native benchmark cannot update the Worker coverage ledger.");
   const executor = createApiExecutor(config, native ? withQtNativeLifecycle(worker, native) : worker,
-    { telemetry, ...(native ? { qtNativeClientFor: native.client, nativeDesktopStatus: native.desktopStatus,
-      ...(native.uia ? { nativeUia: native.uia } : {}),
-      nativeDesktopStart: native.desktopStart, nativeDesktopStop: native.desktopStop, nativeProduct: native.product,
-      nativeLaunch: native.launchVisible, nativeLaunchProbe: native.launchProbe, nativeClose: native.closeVisible } : {}) });
+    { telemetry, ...(native ? nativeExecutorDependencies(native) : {}) });
   const execute = native ? executor : traceOperations("worker", executor);
   server = createSseApiServer({
     execute,

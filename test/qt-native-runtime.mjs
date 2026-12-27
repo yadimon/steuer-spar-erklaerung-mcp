@@ -7,6 +7,7 @@ import { join, resolve } from "node:path";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import { parseQtNativeRuntimeConfig } from "../dist/qt-native-config.js";
 import { loadQtNativePackage } from "../dist/qt-native-package.js";
+import { nativeExecutorDependencies } from "../dist/qt-native-worker.js";
 import { createQtNativeRuntime } from "../dist/qt-native-runtime.js";
 import { loadProductProfile } from "../dist/product-profiles.js";
 import { loadApiServerConfig } from "../dist/api-config.js";
@@ -184,7 +185,16 @@ try {
 
   const measured = createExecutionTelemetry({ enabled: true });
   const measuredHarness = harness({ telemetry: measured });
-  await measured.runApi("get_value", () => measuredHarness.runtime.client({}, 1000));
+  const runtime = measuredHarness.runtime;
+  const capabilities = nativeExecutorDependencies(runtime);
+  assert.deepEqual(capabilities, {
+    qtNativeClientFor: runtime.client, nativeDesktopStatus: runtime.desktopStatus, nativeDesktopStart: runtime.desktopStart,
+    nativeDesktopStop: runtime.desktopStop, nativeProduct: runtime.product, nativeLaunch: runtime.launchVisible,
+    nativeLaunchProbe: runtime.launchProbe, nativeClose: runtime.closeVisible,
+  });
+  const reader = async () => { throw new Error("Binding capabilities must not start a read."); };
+  assert.deepEqual(nativeExecutorDependencies({ ...runtime, uia: reader }), { ...capabilities, nativeUia: reader });
+  await measured.runApi("get_value", () => capabilities.qtNativeClientFor({}, 1000));
   assert.deepEqual(measured.consumeCompleted()[0].spans.map(span => span.phase), ["api", "discovery", "bind"]);
   await measured.runApi("get_value", () => measuredHarness.runtime.client({}, 1000));
   assert.deepEqual(measured.consumeCompleted()[0].spans.map(span => span.phase), ["api"],

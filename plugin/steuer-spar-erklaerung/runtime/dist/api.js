@@ -53059,6 +53059,19 @@ var init_qt_native_runtime = __esm({
 
 // src/qt-native-worker.ts
 import { performance as performance25 } from "node:perf_hooks";
+function nativeExecutorDependencies(native) {
+  return {
+    qtNativeClientFor: native.client,
+    ...native.uia ? { nativeUia: native.uia } : {},
+    nativeDesktopStatus: native.desktopStatus,
+    nativeDesktopStart: native.desktopStart,
+    nativeDesktopStop: native.desktopStop,
+    nativeProduct: native.product,
+    nativeLaunch: native.launchVisible,
+    nativeLaunchProbe: native.launchProbe,
+    nativeClose: native.closeVisible
+  };
+}
 function withQtNativeLifecycle(worker, native) {
   let active = false;
   return async (operation, args, timeoutMs, signal) => {
@@ -53244,17 +53257,7 @@ async function runApiRuntime(configPath, overrides = {}) {
   const execute = createApiExecutor(
     config2,
     native ? withQtNativeLifecycle(worker, native) : worker,
-    native ? {
-      qtNativeClientFor: native.client,
-      nativeDesktopStatus: native.desktopStatus,
-      ...native.uia ? { nativeUia: native.uia } : {},
-      nativeDesktopStart: native.desktopStart,
-      nativeDesktopStop: native.desktopStop,
-      nativeProduct: native.product,
-      nativeLaunch: native.launchVisible,
-      nativeLaunchProbe: native.launchProbe,
-      nativeClose: native.closeVisible
-    } : {}
+    native ? nativeExecutorDependencies(native) : {}
   );
   const logDir = join18(dirname17(config2.configPath), "logs");
   const logPath = join18(logDir, "api.jsonl");
