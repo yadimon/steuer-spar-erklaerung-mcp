@@ -2082,6 +2082,7 @@
           },
           "faelle": {
             "types": [
+              "array-empty",
               "array-many:object",
               "array-one:object"
             ],
@@ -2464,6 +2465,7 @@
           },
           "nachher": {
             "types": [
+              "array-empty",
               "array-many:string-other",
               "array-one:string-other"
             ],
@@ -2554,6 +2556,7 @@
           },
           "vorher": {
             "types": [
+              "array-empty",
               "array-many:string-other",
               "array-one:string-other"
             ],
