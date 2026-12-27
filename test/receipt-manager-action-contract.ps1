@@ -16,6 +16,8 @@ $tokens = $null
 $errors = $null
 $ast = [Management.Automation.Language.Parser]::ParseFile($workerPath, [ref]$tokens, [ref]$errors)
 if ($errors.Count) { throw "Worker-Parserfehler: $($errors[0].Message)" }
+. (Join-Path $PSScriptRoot 'ast-nodes.ps1')
+$workerFunctions = @(Get-TestAstNodes $ast ([Management.Automation.Language.FunctionDefinitionAst]))
 foreach ($functionName in @(
   'Get-SSEReceiptManagerPolicy',
   'Get-SSEReceiptManagerState',
@@ -28,21 +30,14 @@ foreach ($functionName in @(
   'Get-SSEReceiptManagerDetailIdentityTitle',
   'Test-SSEReceiptManagerPdfHeader'
 )) {
-  $definitions = @($ast.FindAll({
-    param($node)
-    $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $functionName
-  }, $true))
+  $definitions = @($workerFunctions.Where({ $_.Name -eq $functionName }))
   Assert-True ($definitions.Count -eq 1) "$functionName ist nicht eindeutig vorhanden."
   if ($functionName -in @('Get-SSEReceiptManagerState','Get-SSEReceiptManagerListProjection','ConvertTo-SSEReceiptManagerInputValue','ConvertTo-SSEReceiptManagerVatRate','ConvertFrom-SSEReceiptManagerDisplayValue','Get-SSEReceiptManagerDetailIdentityTitle','Test-SSEReceiptManagerPdfHeader')) {
     Invoke-Expression $definitions[0].Extent.Text
   }
 }
 
-$detailBindingDefinition = @($ast.FindAll({
-  param($node)
-  $node -is [Management.Automation.Language.FunctionDefinitionAst] -and
-    $node.Name -eq 'Get-SSEReceiptManagerDetailBindingFingerprint'
-}, $true))[0].Extent.Text
+$detailBindingDefinition = @($workerFunctions.Where({ $_.Name -eq 'Get-SSEReceiptManagerDetailBindingFingerprint' }))[0].Extent.Text
 $bindingFieldOffsets = @('title','date','documentNumber','amount','vatRate','net','note') | ForEach-Object {
   $detailBindingDefinition.IndexOf("$_=")
 }
@@ -61,11 +56,7 @@ Assert-True (($worker.Split(@('Get-SSEReceiptManagerDetailBindingFingerprint'), 
 # Die bisherige Eingangsklassifikation bleibt als Differentialreferenz
 # eingefroren; der komplette nachfolgende Projektor stammt aus derselben
 # Funktionsdefinition und kann dadurch nicht zwischen Alt und Neu driften.
-$listProjectionDefinition = @($ast.FindAll({
-  param($node)
-  $node -is [Management.Automation.Language.FunctionDefinitionAst] -and
-    $node.Name -eq 'Get-SSEReceiptManagerListProjection'
-}, $true))[0].Extent.Text
+$listProjectionDefinition = @($workerFunctions.Where({ $_.Name -eq 'Get-SSEReceiptManagerListProjection' }))[0].Extent.Text
 $indexedClassificationStart = $listProjectionDefinition.IndexOf('  # Dieser Index gilt nur fuer den aktuellen')
 $classificationEnd = $listProjectionDefinition.IndexOf('  $filterText =', $indexedClassificationStart)
 Assert-True ($indexedClassificationStart -ge 0 -and $classificationEnd -gt $indexedClassificationStart) `
@@ -132,12 +123,11 @@ $policy = $catalog.windows.receiptManager
 $foregroundCatalogStart = $worker.IndexOf('$foregroundRequiredReceiptOps = @(')
 $foregroundGateStart = $worker.IndexOf('$profilePolicyOperation -in $foregroundRequiredReceiptOps')
 $buildGateStart = $worker.IndexOf('Assert-SSEVerifiedBuildForOperation $profilePolicyOperation $a', $foregroundGateStart)
-$dispatchAufrufe = @($ast.FindAll({
-  param($node)
-  $node -is [Management.Automation.Language.CommandAst] -and
-    $node.GetCommandName() -ceq 'Invoke-SSEWorkerOperation' -and
-    $node.Extent.Text -ceq 'Invoke-SSEWorkerOperation $Op $a'
-}, $true))
+$workerCommands = @(Get-TestAstNodes $ast ([Management.Automation.Language.CommandAst]))
+$dispatchAufrufe = @($workerCommands.Where({
+  $_.GetCommandName() -ceq 'Invoke-SSEWorkerOperation' -and
+  $_.Extent.Text -ceq 'Invoke-SSEWorkerOperation $Op $a'
+}))
 Assert-True ($dispatchAufrufe.Count -eq 2) 'Genau ein warmer und ein kalter aeusserer Dispatcheraufruf erwartet.'
 Assert-True ($foregroundCatalogStart -ge 0) 'Der Worker besitzt keinen zentralen BelegManager-Interaktionskatalog.'
 Assert-True ($foregroundGateStart -gt $foregroundCatalogStart) 'Der BelegManager-Interaktionsguard fehlt.'
@@ -188,12 +178,10 @@ $menuBlock = $worker.Substring($menuStart, $menuEnd - $menuStart)
 $namedMenuIndex = $menuBlock.IndexOf("`$wunsch = [string](Arg `$a 'name')")
 $listOnlyIndex = $menuBlock.IndexOf('if (-not $wunsch) {')
 $listWalkIndex = $menuBlock.IndexOf('$t = Walk-Tree $hwnd 1200')
-$openNamedCalls = @($ast.FindAll({
-  param($node)
-  $node -is [Management.Automation.Language.CommandAst] -and
-    $node.Extent.StartOffset -ge $menuStart -and $node.Extent.EndOffset -le $menuEnd -and
-    $node.Extent.Text -ceq 'Open-SSEMenuByName $hwnd $wunsch'
-}, $true))
+$openNamedCalls = @($workerCommands.Where({
+  $_.Extent.StartOffset -ge $menuStart -and $_.Extent.EndOffset -le $menuEnd -and
+  $_.Extent.Text -ceq 'Open-SSEMenuByName $hwnd $wunsch'
+}))
 Assert-True ($openNamedCalls.Count -eq 1) 'Der benannte Menuepfad muss genau einen gebundenen Oeffnungsaufruf enthalten.'
 $openNamedIndex = $openNamedCalls[0].Extent.StartOffset - $menuStart
 Assert-True ($namedMenuIndex -ge 0 -and $listOnlyIndex -gt $namedMenuIndex -and $listWalkIndex -gt $listOnlyIndex) `
@@ -207,11 +195,9 @@ Assert-True (([regex]::Matches($menuBlock, [regex]::Escape('$t = Walk-Tree $hwnd
   'Der menu-Block enthaelt mehr als einen Menuezeilen-Walk.'
 
 $workerAst = [Management.Automation.Language.Parser]::ParseInput($worker, [ref]$null, [ref]$null)
+$sourceFunctions = @(Get-TestAstNodes $workerAst ([Management.Automation.Language.FunctionDefinitionAst]))
 function Get-WorkerFunctionText([string]$Name) {
-  $definitions = @($workerAst.FindAll({
-    param($node)
-    $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $Name
-  }, $true))
+  $definitions = @($sourceFunctions.Where({ $_.Name -ceq $Name }))
   Assert-True ($definitions.Count -eq 1) "$Name ist nicht eindeutig vorhanden."
   $definitions[0].Extent.Text
 }
@@ -1272,10 +1258,7 @@ namespace ReceiptImportWaitContract {
  }
 }
 '@
-$definition = @($ast.FindAll({ param($node)
-  $node -is [Management.Automation.Language.FunctionDefinitionAst] -and
-  $node.Name -ceq 'Wait-SSEReceiptImportDialogClosed'
-}, $true))
+$definition = @($workerFunctions.Where({ $_.Name -ceq 'Wait-SSEReceiptImportDialogClosed' }))
 Assert-ImportWait ($definition.Count -eq 1) 'Import dialog wait must be uniquely defined.'
 # Nur Uhr, Schlafen und native Fensterabfrage ersetzen; der echte Warteablauf
 # bleibt erhalten und haengt nicht von der Auslastung des Testrechners ab.
@@ -1314,10 +1297,10 @@ $threw = $false
 try { $null = Wait-SSEReceiptImportDialogClosed ([IntPtr]4711) 150 } catch { $threw = $true }
 Assert-ImportWait $threw 'An unreadable dialog was treated as closed.'
 
-$loops = @($ast.FindAll({ param($node)
-  $node -is [Management.Automation.Language.DoWhileStatementAst] -and
-  $node.Extent.Text.Contains('$previewChanged -and [bool]$listAfter.rowsComplete')
-}, $true))
+$workerDoWhileLoops = @(Get-TestAstNodes $ast ([Management.Automation.Language.DoWhileStatementAst]))
+$loops = @($workerDoWhileLoops.Where({
+  $_.Extent.Text.Contains('$previewChanged -and [bool]$listAfter.rowsComplete')
+}))
 Assert-ImportWait ($loops.Count -eq 1) 'The complete import proof must be a single observation loop.'
 $loop = $loops[0].Extent.Text
 Assert-ImportWait (-not ($loop -match 'Click-VerifiedPoint|\.Invoke\(|Invoke-SSEReceiptManagerOpenFileDialog')) 'Import must not be retriggered while observing readiness.'
@@ -1419,9 +1402,7 @@ function Get-SSEReceiptManagerState {
 Assert-ImportWait (-not $verified) 'Ein erstmalig vollstaendiger Read an der Fristgrenze wurde ohne Ruhephase akzeptiert.'
 
 # Offene Menueeintraege brauchen vollstaendige Popup-Nachweise.
-$definition=@($ast.FindAll({param($node)
-  $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq 'Get-SSEOpenMenuEntryMatches'
-},$true))[0]
+$definition=@($workerFunctions.Where({ $_.Name -ceq 'Get-SSEOpenMenuEntryMatches' }))[0]
 Invoke-Expression $definition.Extent.Text
 function Fail {param($message,$kind) throw $kind}
 function ConvertTo-MenuLabel {param($name) ($name -replace '&','').Trim()}
@@ -1453,9 +1434,7 @@ if(@(Get-SSEOpenMenuEntryMatches ([IntPtr]11) 42 'Sichern').Count -ne 0 -or $scr
 Write-Output 'Menu lookup: popup scope, complete evidence, uniqueness and shadow deduplication - passed'
 
 # A missing expansion pattern must fail before any mutation or popup wait.
-$definition=@($ast.FindAll({param($node)
-  $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq 'Open-SSEMenuByName'
-},$true))[0]
+$definition=@($workerFunctions.Where({ $_.Name -ceq 'Open-SSEMenuByName' }))[0]
 Invoke-Expression $definition.Extent.Text
 $script:menuPatternRequests=New-Object System.Collections.ArrayList
 $script:unsupportedMenu=[pscustomobject]@{}
@@ -1485,9 +1464,7 @@ Write-Output 'Menu expansion: unsupported patterns rejected before mutation - pa
 foreach ($receiptValueName in @('ConvertTo-SSEReceiptManagerVatRate','ConvertFrom-SSEReceiptManagerDisplayValue',
   'Get-SSEReceiptManagerFieldValue','Test-SSEReceiptManagerFieldValue','Get-SSEReceiptManagerEditableValues',
   'Get-SSEReceiptManagerDetailBindingFingerprint','Get-SSETextSha256','Get-SSETrackedDateParts','Test-SSETrackedValueEquivalent')) {
-  $receiptValueDefinitions = @($ast.FindAll({param($node)
-    $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $receiptValueName
-  }, $true))
+  $receiptValueDefinitions = @($workerFunctions.Where({ $_.Name -ceq $receiptValueName }))
   Assert-True ($receiptValueDefinitions.Count -eq 1) 'Actual receipt value helper is not unique.'
   Invoke-Expression $receiptValueDefinitions[0].Extent.Text
 }
@@ -1575,9 +1552,7 @@ Write-Output 'Receipt values: actual readers, input round-trips, unknowns, reada
 
 # A stricter reader must not hide input that already cleared the VAT field.
 foreach ($vatHelperName in @('New-SSECommitResult','Get-SSEReceiptManagerBoundFieldObservation','Set-SSEReceiptManagerVatRateSelection')) {
-  $vatHelpers = @($ast.FindAll({param($node)
-    $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $vatHelperName
-  }, $true))
+  $vatHelpers = @($workerFunctions.Where({ $_.Name -ceq $vatHelperName }))
   Assert-True ($vatHelpers.Count -eq 1) 'Actual VAT helper is not unique.'
   Invoke-Expression $vatHelpers[0].Extent.Text
 }
@@ -1623,9 +1598,7 @@ foreach ($expected in @($null,'%')) {
   $result=Set-SSEReceiptManagerVatRateSelection ([IntPtr]7) 100 $vatFixture.state $vatFixture.policy $vatBinding $expected '0 %' 1
   Assert-True (-not $result.ok -and -not $result.mutationStarted -and $script:receiptCommitCalls -eq 0) 'An unproven expected rate authorized a clear/no-op.'
 }
-$vatDefinition=@($ast.FindAll({param($node)
-  $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq 'Set-SSEReceiptManagerVatRateSelection'
-},$true))[0]
+$vatDefinition=@($workerFunctions.Where({ $_.Name -ceq 'Set-SSEReceiptManagerVatRateSelection' }))[0]
 $normalizer=@($vatDefinition.FindAll({param($node)
   $node -is [Management.Automation.Language.AssignmentStatementAst] -and $node.Left.Extent.Text -ceq '$normalizeRate'
 },$true))
@@ -1651,18 +1624,15 @@ foreach ($raw in @($null,'%')) {
     Assert-True (-not $selectionResult.ok -and $null -eq $selectionResult.after -and $selectionResult.mutationStarted) 'Selection failure hid an uncertain mutation.'
   }
 }
-$vatFailure=@($ast.FindAll({param($node)
-  $node -is [Management.Automation.Language.IfStatementAst] -and $node.Extent.Text.StartsWith('if (-not $vatCommit.ok)')
-},$true))
+$workerBranches = @(Get-TestAstNodes $ast ([Management.Automation.Language.IfStatementAst]))
+$vatFailure=@($workerBranches.Where({ $_.Extent.Text.StartsWith('if (-not $vatCommit.ok)') }))
 Assert-True ($vatFailure.Count -eq 1) 'Actual VAT caller failure boundary is ambiguous.'
 $script:receiptCommitEvidence=New-SSECommitResult 'interference-after-value' 1 2 ([pscustomobject]@{mutationStarted=$true})
 $vatCommit=Set-SSEReceiptManagerVatRateSelection ([IntPtr]7) 100 $vatFixture.state $vatFixture.policy $vatBinding '19 %' '0 %' 1
 $failedField=$null;$failedReason=$null;$uncertainFieldMutation=$false;$failedInputGuard=$false
 Invoke-Expression ('foreach ($transaction in @([pscustomobject]@{name="vatRate"})) {'+$vatFailure[0].Extent.Text+'; throw "Failed VAT did not stop the actual forward loop"}')
 Assert-True ($failedField -ceq 'vatRate' -and $uncertainFieldMutation -and $failedInputGuard) 'Actual VAT caller lost partial input or interference.'
-$trackedCommit=@($ast.FindAll({param($node)
-  $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq 'Commit-TrackedValue'
-},$true))
+$trackedCommit=@($workerFunctions.Where({ $_.Name -ceq 'Commit-TrackedValue' }))
 Assert-True ($trackedCommit.Count -eq 1) 'Actual clear input producer is ambiguous.'
 $backspace=@($trackedCommit[0].FindAll({param($node)
   $node -is [Management.Automation.Language.InvokeMemberExpressionAst] -and $node.Extent.Text -ceq "[System.Windows.Forms.SendKeys]::SendWait('{BACKSPACE}')"

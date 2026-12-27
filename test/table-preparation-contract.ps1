@@ -18,9 +18,11 @@ function Get-SSETablePreparationState([IntPtr]$MainHwnd) {
 $errors=$null
 $ast=[Management.Automation.Language.Parser]::ParseFile((Join-Path $root 'powershell\sse-worker.ps1'),[ref]$null,[ref]$errors)
 if ($errors.Count) {throw 'Worker source does not parse.'}
+. (Join-Path $PSScriptRoot 'ast-nodes.ps1')
+$workerFunctions = @(Get-TestAstNodes $ast ([Management.Automation.Language.FunctionDefinitionAst]))
 foreach ($name in @('Arg','Get-SSEBoundedIntegerArg','Get-SSETextSha256','Resolve-SSEClosableNonmodalWindowPolicy',
   'Test-SSESafeAuxiliaryDescriptor','Test-SSESystemOverlayDescriptor','Test-SSEWindowDecorationDescriptor','ConvertTo-Vergleichsform','Test-Versand')) {
-  $definitions=@($ast.FindAll({param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $name},$true))
+  $definitions=@($workerFunctions.Where({ $_.Name -ceq $name }))
   if ($definitions.Count -ne 1) {throw "Production dependency $name is ambiguous."}
   . ([scriptblock]::Create($definitions[0].Extent.Text))
 }

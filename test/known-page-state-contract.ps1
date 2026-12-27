@@ -51,11 +51,10 @@ foreach ($zustand in @('value', 'enabled', 'readOnly')) {
 
 # Execute only the actual pure binding and heading helpers. The worker entry point and its
 # UI Automation implementation are never loaded or dispatched by this test.
+. (Join-Path $PSScriptRoot 'ast-nodes.ps1')
+$workerFunctions = @(Get-TestAstNodes $ast ([Management.Automation.Language.FunctionDefinitionAst]))
 foreach ($helperName in @('Get-KnownPageHeading', 'Test-KnownPageHeading', 'Test-KnownPageFields')) {
-  $helpers = @($ast.FindAll({
-    param($node)
-    $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $helperName
-  }, $true))
+  $helpers = @($workerFunctions.Where({ $_.Name -ceq $helperName }))
   if ($helpers.Count -ne 1) { throw "Heading helper is not unique: $helperName" }
   Invoke-Expression $helpers[0].Extent.Text
 }

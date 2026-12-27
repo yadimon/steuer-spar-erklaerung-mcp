@@ -8,6 +8,9 @@ function Read-Ast([string]$Path){
   $value
 }
 $actualAst=Read-Ast (Join-Path $repository 'powershell/sse-worker.ps1')
+. (Join-Path $PSScriptRoot 'ast-nodes.ps1')
+# The checkbox and close fixtures dot-source this script and share its worker tree.
+$workerFunctions = @(Get-TestAstNodes $actualAst ([Management.Automation.Language.FunctionDefinitionAst]))
 $comboAst=Read-Ast (Join-Path $repository 'powershell/table-combobox.ps1')
 Add-Type -TypeDefinition @'
 using System;
@@ -111,12 +114,12 @@ public sealed class VatOptionElement {
 function Step-VatFixtureClock([int]$Milliseconds){[VatFixtureClock]::Now += $Milliseconds}
 foreach($name in @('Get-SSEReceiptManagerFieldValue','Test-SSEReceiptManagerFieldValue','ConvertTo-SSEReceiptManagerVatRate',
  'Get-SSEReceiptManagerLiveEditableField','Get-SSEReceiptManagerBoundFieldObservation','Test-SSELastInputUnchanged','Emit','Fail')){
-  $defs=@($actualAst.FindAll({param($n)$n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq $name}.GetNewClosure(),$true))
+  $defs=@($workerFunctions.Where({ $_.Name -ceq $name }.GetNewClosure()))
   Assert-True ($defs.Count -eq 1) 'Actual source helper is ambiguous.'
   Invoke-Expression $defs[0].Extent.Text
 }
 foreach($name in @('Wait-SSEReceiptManagerLiveFieldValue','Test-SSEReceiptManagerInputContext','Test-SSEReceiptManagerVatContext','Set-SSEReceiptManagerVatRateSelection')){
-  $defs=@($actualAst.FindAll({param($n)$n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq $name}.GetNewClosure(),$true))
+  $defs=@($workerFunctions.Where({ $_.Name -ceq $name }.GetNewClosure()))
   Assert-True ($defs.Count -eq 1) 'Selection implementation helper is ambiguous.'
   Invoke-Expression ($defs[0].Extent.Text.Replace('[Diagnostics.Stopwatch]','[VatFixtureClock]').Replace('Start-Sleep -Milliseconds','Step-VatFixtureClock -Milliseconds'))
 }
@@ -125,7 +128,8 @@ foreach($name in @('Get-SSETableComboSourceDiagnostics','Test-SSETableComboNodeD
   Assert-True ($defs.Count -eq 1) 'Actual popup helper is ambiguous.'
   Invoke-Expression $defs[0].Extent.Text
 }
-$sentinel=@($actualAst.FindAll({param($n)$n -is [Management.Automation.Language.AssignmentStatementAst] -and $n.Left.Extent.Text -ceq '$script:SSE_CAPTURE_SENTINEL'},$true))
+$workerAssignments = @(Get-TestAstNodes $actualAst ([Management.Automation.Language.AssignmentStatementAst]))
+$sentinel=@($workerAssignments.Where({ $_.Left.Extent.Text -ceq '$script:SSE_CAPTURE_SENTINEL' }))
 Assert-True ($sentinel.Count -eq 1) 'Actual capture sentinel ambiguous.'
 Invoke-Expression $sentinel[0].Extent.Text
 $script:T0=[Diagnostics.Stopwatch]::StartNew();$script:SSE_CAPTURE_OPERATION_RESULT=$true
@@ -314,7 +318,7 @@ Assert-True ($caught -ceq $script:SSE_CAPTURE_SENTINEL -and $script:SSE_CAPTURED
 # Dieselbe Auswahl mit der tatsaechlichen Klickfunktion verbinden. Nur die
 # nativen Fenster-/Zeiger-/UIA-Grenzen und die Uhr bleiben modelliert.
 foreach($name in @('Click-VerifiedPoint','Set-SSEForegroundLeaseInputCheckpoint')){
- $defs=@($actualAst.FindAll({param($n)$n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq $name}.GetNewClosure(),$true))
+ $defs=@($workerFunctions.Where({ $_.Name -ceq $name }.GetNewClosure()))
  Assert-True ($defs.Count -eq 1) 'Actual physical producer or checkpoint ambiguous.'
  Invoke-Expression ($defs[0].Extent.Text.Replace('Start-Sleep -Milliseconds','Step-VatFixtureClock -Milliseconds'))
 }
@@ -356,12 +360,11 @@ Write-Output 'Receipt VAT selection: actual guards, transient loss, semantic suc
 & {
 foreach($name in @('Enter-SSEForegroundLease','Exit-SSEForegroundLease','Complete-SSEPhysicalSection',
  'Show-SSEWindow','Hide-SSETopmost','Get-SSEInputEpochEvidence','New-SSECommitResult','Commit-TrackedValue')){
- $defs=@($actualAst.FindAll({param($n)$n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq $name}.GetNewClosure(),$true))
+ $defs=@($workerFunctions.Where({ $_.Name -ceq $name }.GetNewClosure()))
  Assert-True ($defs.Count -eq 1) 'Actual foreground lifetime helper ambiguous.'
  Invoke-Expression $defs[0].Extent.Text
 }
-$initialLease=@($actualAst.FindAll({param($n)$n -is [Management.Automation.Language.AssignmentStatementAst] -and
- $n.Left.Extent.Text -ceq '$script:SSE_FOREGROUND_LEASE'},$true))
+$initialLease=@($workerAssignments.Where({ $_.Left.Extent.Text -ceq '$script:SSE_FOREGROUND_LEASE' }))
 Assert-True ($initialLease.Count -eq 1) 'Actual foreground lease initializer ambiguous.'
 function Set-SSEForegroundWindowCore($window,[switch]$Topmost){[SW]::Foreground=$window;$true}
 function Test-SSEWindowIsLockScreen {$false}

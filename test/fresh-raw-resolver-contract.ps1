@@ -197,8 +197,10 @@ Assert-Result (Model) $true 'fresh-exact-model-cells'
 $AE::Root=$null;Assert-Result (Focus) $false 'fresh-focus-element-unbound'
 # Exercise the actual PowerShell entry points, including diagnostic aggregation.
 $workerAst=[Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot '..\powershell\sse-worker.ps1'),[ref]$null,[ref]$null)
+. (Join-Path $PSScriptRoot 'ast-nodes.ps1')
+$workerFunctions = @(Get-TestAstNodes $workerAst ([Management.Automation.Language.FunctionDefinitionAst]))
 foreach($name in @('Get-SSETableReadUncachedElement','Get-SSETableReadOnlyModelCells','Get-SSEGridReadUncachedTable')) {
-  $definitions=@($workerAst.FindAll({param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $name},$true))
+  $definitions=@($workerFunctions.Where({ $_.Name -ceq $name }))
   if($definitions.Count -ne 1) {throw 'Actual fresh resolver entry point is not unique.'}
   . ([scriptblock]::Create($definitions[0].Extent.Text))
 }

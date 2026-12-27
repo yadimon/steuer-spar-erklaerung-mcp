@@ -195,10 +195,10 @@ public static class SW {
 $workerSource=[IO.File]::ReadAllText($workerPath).Replace('[System.Windows.Forms.SendKeys]','[SseTrackedTextFixture.SendKeys]')
 if([SseTrackedTextFixture.SendKeys].FullName -cne 'SseTrackedTextFixture.SendKeys') {throw 'The commit contract did not bind its isolated input recorder.'}
 $ast = [Management.Automation.Language.Parser]::ParseInput($workerSource, [ref]$null, [ref]$null)
+. (Join-Path $PSScriptRoot 'ast-nodes.ps1')
+$workerFunctions = @(Get-TestAstNodes $ast ([Management.Automation.Language.FunctionDefinitionAst]))
 foreach ($name in @('Commit-TrackedValue','Commit-TrackedValueFocusless','New-SSECommitResult','Send-SSETrackedLiteralText','Get-SSETrackedCharacterSubstitution','Get-SSETrackedDateParts','Test-SSETrackedValueEquivalent','Test-SSETrackedFieldValue','Test-SSETrackedCommitPrecondition','Get-SSEReceiptManagerBoundFieldObservation')) {
-  $definition = @($ast.FindAll({ param($node)
-    $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $name
-  }, $true))
+  $definition = @($workerFunctions.Where({ $_.Name -ceq $name }))
   if ($definition.Count -ne 1) { throw "Ambiguous production function: $name" }
   Invoke-Expression $definition[0].Extent.Text
 }
@@ -592,16 +592,15 @@ foreach ($failure in @('denied','unreadable','drift')) {
 }
 # Exercise the real receipt failure/rollback blocks, including a transport that
 # wrote only a prefix. No rollback may replace an unknown or interfered value.
-$failedCommit = @($ast.FindAll({ param($node)
-  $node -is [Management.Automation.Language.IfStatementAst] -and
-  $node.Clauses[0].Item1.Extent.Text.Contains('[string]$commit.method') -and
-  $node.Extent.Text.Contains('Feldcommit meldete')
-}, $true))
-$rollback = @($ast.FindAll({ param($node)
-  $node -is [Management.Automation.Language.IfStatementAst] -and
-  $node.Extent.Text.StartsWith('if ($failedField)') -and
-  $node.Extent.Text.Contains('cleanupRequired')
-}, $true))
+$workerBranches = @(Get-TestAstNodes $ast ([Management.Automation.Language.IfStatementAst]))
+$failedCommit = @($workerBranches.Where({
+  $_.Clauses[0].Item1.Extent.Text.Contains('[string]$commit.method') -and
+  $_.Extent.Text.Contains('Feldcommit meldete')
+}))
+$rollback = @($workerBranches.Where({
+  $_.Extent.Text.StartsWith('if ($failedField)') -and
+  $_.Extent.Text.Contains('cleanupRequired')
+}))
 Assert-True ($failedCommit.Count -eq 1 -and $rollback.Count -eq 1) 'Receipt rollback production blocks are ambiguous.'
 function Get-SSEReceiptManagerLiveEditableField { param($Hwnd, $Binding) $Binding }
 function Get-SSEReceiptManagerFieldValue { param($Resolved) [SW]::Value.Current.Value }
@@ -648,11 +647,11 @@ foreach ($scenario in @(
   Assert-True ($script:emitted.rollback.fields.Count -eq 1) 'Failed field was not independently accounted for.'
   Assert-True (@([SW]::Events | Where-Object { $_ -ceq 'unicode' }).Count -eq $scenario.writes) 'Unsafe rollback wrote an unknown/interfered field.'
 }
-$receiptForward=@($ast.FindAll({param($node)
- $node -is [Management.Automation.Language.AssignmentStatementAst] -and
- $node.Left.Extent.Text -ceq '$commit' -and
- $node.Right.Extent.Text.StartsWith('Commit-TrackedValue $toolHwnd $resolved.node')
-},$true))
+$workerAssignments = @(Get-TestAstNodes $ast ([Management.Automation.Language.AssignmentStatementAst]))
+$receiptForward=@($workerAssignments.Where({
+  $_.Left.Extent.Text -ceq '$commit' -and
+  $_.Right.Extent.Text.StartsWith('Commit-TrackedValue $toolHwnd $resolved.node')
+}))
 Assert-True ($receiptForward.Count -eq 1) 'Actual receipt forward commit assignment is ambiguous.'
 foreach($case in @(
  @{kind='currency';before='1.234,00';formatted='1234,00';requested='2345,00'},
@@ -681,12 +680,12 @@ Assert-True ([SW]::Value.Current.Value -ceq '1.234,00' -and ([SW]::Events -join 
 
 # The real receipt loop routes vatRate separately in BOTH directions. Its
 # catalog kind must never enter the typed text/currency/date transport.
-$receiptLoop=@($ast.FindAll({param($node)
- $node -is [Management.Automation.Language.ForEachStatementAst] -and
- $node.Variable.Extent.Text -ceq '$transaction' -and
- $node.Body.Extent.Text.Contains('$vatState = Get-SSEReceiptManagerState') -and
- $node.Body.Extent.Text.Contains('$commit = Commit-TrackedValue')
-},$true))
+$workerForEachLoops = @(Get-TestAstNodes $ast ([Management.Automation.Language.ForEachStatementAst]))
+$receiptLoop=@($workerForEachLoops.Where({
+  $_.Variable.Extent.Text -ceq '$transaction' -and
+  $_.Body.Extent.Text.Contains('$vatState = Get-SSEReceiptManagerState') -and
+  $_.Body.Extent.Text.Contains('$commit = Commit-TrackedValue')
+}))
 Assert-True ($receiptLoop.Count -eq 1) 'Actual receipt forward loop is ambiguous.'
 function Get-SSEReceiptManagerState {param($Hwnd,$Policy,[switch]$WithValues,[switch]$ReturnFailure) [pscustomobject]@{}}
 function Resolve-SSEReceiptManagerEditableFieldNode {param($State,$Policy,$Field,[switch]$ReturnFailure) $script:vatBinding}
@@ -712,12 +711,8 @@ try{Invoke-Expression $rollback[0].Extent.Text}catch{if($_.Exception.Message -cn
 Assert-True ($script:emitted.rollback.ok -and [SW]::Value.Current.Value -ceq '19 %') 'Actual receipt VAT reverse branch entered the generic commit.'
 Assert-True (($script:vatSelections -join '|') -ceq '19 % -> 7 %|7 % -> 19 %' -and [SW]::Events.Count -eq 0) 'VAT routing sent text input or replayed selection.'
 
-$searchCapture=@($ast.FindAll({param($node)
- $node -is [Management.Automation.Language.AssignmentStatementAst] -and $node.Left.Extent.Text -ceq '$currentSearchText'
-},$true))
-$searchCommitCall=@($ast.FindAll({param($node)
- $node -is [Management.Automation.Language.AssignmentStatementAst] -and $node.Left.Extent.Text -ceq '$searchCommit'
-},$true))
+$searchCapture=@($workerAssignments.Where({ $_.Left.Extent.Text -ceq '$currentSearchText' }))
+$searchCommitCall=@($workerAssignments.Where({ $_.Left.Extent.Text -ceq '$searchCommit' }))
 Assert-True ($searchCapture.Count -eq 1 -and $searchCommitCall.Count -eq 1) 'Actual receipt-search capture or commit is ambiguous.'
 Reset-TestState;[SW]::SetRawNull()
 $searchValueObject=[SW]::Value;$modeBefore=[pscustomobject]@{hwnd=[IntPtr]7};$searchNodes=@($script:node);$Text='Synthetic Search'
@@ -748,15 +743,11 @@ Assert-True $strictProof 'An Edit snapshot without optional Name failed under st
 # Inject one non-native input marker at the real literal helper boundary.
 # Rebind only the call seam; both commit and literal bodies remain production
 # code. A marker without any own send must never become a new checkpoint.
-$inputGuardDefinition=@($ast.FindAll({param($node)
- $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq 'Test-SSELastInputUnchanged'
-},$true))
+$inputGuardDefinition=@($workerFunctions.Where({ $_.Name -ceq 'Test-SSELastInputUnchanged' }))
 Assert-True ($inputGuardDefinition.Count -eq 1) 'Actual input guard is ambiguous.'
 Invoke-Expression $inputGuardDefinition[0].Extent.Text
 function Get-SSELastInputTick { [uint64][SW]::Tick }
-$literalDefinition=@($ast.FindAll({param($node)
- $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq 'Send-SSETrackedLiteralText'
-},$true))
+$literalDefinition=@($workerFunctions.Where({ $_.Name -ceq 'Send-SSETrackedLiteralText' }))
 Assert-True ($literalDefinition.Count -eq 1) 'Actual literal helper is ambiguous.'
 Invoke-Expression ($literalDefinition[0].Extent.Text.Replace('function Send-SSETrackedLiteralText(','function Invoke-ActualTrackedLiteralText('))
 function Send-SSETrackedLiteralText($Hwnd,$Target,$ValuePattern,$Value,$InputBefore,$Point,$InputCheckpoint){
@@ -914,14 +905,15 @@ Write-Output 'Keyboard chords: the runtime scripts hand SendKeys named keys only
 & {
  foreach($name in @('Enter-SSEForegroundLease','Exit-SSEForegroundLease','Show-SSEWindow','Hide-SSETopmost',
   'Complete-SSEPhysicalSection','Get-SSEInputEpochEvidence')){
-  $def=@($ast.FindAll({param($n)$n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq $name}.GetNewClosure(),$true))
+  $def=@($workerFunctions.Where({ $_.Name -ceq $name }.GetNewClosure()))
   Assert-True ($def.Count -eq 1) 'Actual compound lifetime helper ambiguous.'
   Invoke-Expression $def[0].Extent.Text
  }
- $leaseInit=@($ast.FindAll({param($n)$n -is [Management.Automation.Language.AssignmentStatementAst] -and
-  $n.Left.Extent.Text -ceq '$script:SSE_FOREGROUND_LEASE'},$true))
- $updateClause=@($ast.FindAll({param($n)$n -is [Management.Automation.Language.SwitchStatementAst] -and
-  @($n.Clauses|Where-Object {$_.Item1.Extent.Text -ceq "'receipt_manager_update'"}).Count -eq 1},$true))
+ $leaseInit=@($workerAssignments.Where({ $_.Left.Extent.Text -ceq '$script:SSE_FOREGROUND_LEASE' }))
+ $workerSwitches = @(Get-TestAstNodes $ast ([Management.Automation.Language.SwitchStatementAst]))
+ $updateClause=@($workerSwitches.Where({
+   @($_.Clauses|Where-Object {$_.Item1.Extent.Text -ceq "'receipt_manager_update'"}).Count -eq 1
+ }))
  Assert-True ($leaseInit.Count -eq 1 -and $updateClause.Count -eq 1) 'Actual receipt scope source ambiguous.'
  $items=@(@($updateClause[0].Clauses|Where-Object {$_.Item1.Extent.Text -ceq "'receipt_manager_update'"})[0].Item2.Statements)
  $begin=@(0..($items.Count-1)|Where-Object {$items[$_].Extent.Text.StartsWith('$updateLease=')})

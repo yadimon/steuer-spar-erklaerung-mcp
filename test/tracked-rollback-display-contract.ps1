@@ -5,8 +5,10 @@ Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
 . (Join-Path $Repo 'powershell/table-values.ps1')
 $errors=$null;$ast=[Management.Automation.Language.Parser]::ParseFile($WorkerPath,[ref]$null,[ref]$errors)
 if($errors.Count){throw 'Actual worker source parse failed'}
+. (Join-Path $PSScriptRoot 'ast-nodes.ps1')
+$workerFunctions = @(Get-TestAstNodes $ast ([Management.Automation.Language.FunctionDefinitionAst]))
 foreach($name in @('Arg','Get-SSETrackedDateParts','Test-SSETrackedValueEquivalent','Test-SSETrackedFieldValue','Test-SSEVerifiedCommitMethod','Test-KnownPageHeading','Test-KnownPageFields','Test-SSELastInputUnchanged','Get-SSETrackedCharacterSubstitution')){
- $f=@($ast.FindAll({param($n)$n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq $name},$true));if($f.Count -ne 1){throw 'Actual helper must be unique'}
+ $f=@($workerFunctions.Where({ $_.Name -ceq $name }));if($f.Count -ne 1){throw 'Actual helper must be unique'}
  . ([scriptblock]::Create($f[0].Extent.Text))
 }
 $clauses=@($ast.FindAll({param($n)$n -is [Management.Automation.Language.SwitchStatementAst]},$true)|ForEach-Object{$_.Clauses}|Where-Object{$_.Item1.Value -ceq 'tracked_set_value'})

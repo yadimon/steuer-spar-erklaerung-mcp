@@ -4,10 +4,12 @@ $source=[IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\powershell\sse-worke
 $errors=$null
 $ast=[Management.Automation.Language.Parser]::ParseInput($source,[ref]$null,[ref]$errors)
 if (@($errors).Count) {throw 'Worker source does not parse.'}
+. (Join-Path $PSScriptRoot 'ast-nodes.ps1')
+$workerFunctions = @(Get-TestAstNodes $ast ([Management.Automation.Language.FunctionDefinitionAst]))
 foreach ($name in @('Test-SSEExactProperties','Test-SSETableNumberPolicy','Get-SSETableMutationTargetProof','Get-SSETableMutationTargetLocation','Get-SSEInputEpochEvidence',
   'Test-SSETableMutationInheritedContext','Test-SSETableMutationActionEpoch','Initialize-SSETableMutationFocus',
   'Resolve-SSEOwnedInputTick')) {
-  $found=@($ast.FindAll({param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $name},$true))
+  $found=@($workerFunctions.Where({ $_.Name -ceq $name }))
   if ($found.Count -ne 1) {throw 'Private mutation proof must be unique.'}
   . ([scriptblock]::Create($found[0].Extent.Text))
 }
@@ -247,9 +249,7 @@ $targetResponses=@($ast.FindAll({param($node)
   $node.Clauses[0].Item1.Extent.Text -ceq '$cursorPhase -ceq ''mutation-target'''
 },$true))
 if ($targetResponses.Count -ne 1) {throw 'Private mutation-target response is not unique.'}
-$failDefinition=@($ast.FindAll({param($node)
-  $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq 'Fail'
-},$true))
+$failDefinition=@($workerFunctions.Where({ $_.Name -ceq 'Fail' }))
 if ($failDefinition.Count -ne 1) {throw 'Worker Fail projection is not unique.'}
 . ([scriptblock]::Create($failDefinition[0].Extent.Text))
 $targetResponse=[scriptblock]::Create($targetResponses[0].Extent.Text)

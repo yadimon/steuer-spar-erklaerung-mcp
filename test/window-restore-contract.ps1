@@ -18,11 +18,10 @@ $functionNames = @(
   'Test-SSESystemOverlayDescriptor',
   'Get-DialogDescriptor'
 )
+. (Join-Path $PSScriptRoot 'ast-nodes.ps1')
+$workerFunctions = @(Get-TestAstNodes $ast ([Management.Automation.Language.FunctionDefinitionAst]))
 foreach ($functionName in $functionNames) {
-  $definition = @($ast.FindAll({
-    param($node)
-    $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $functionName
-  }, $true))
+  $definition = @($workerFunctions.Where({ $_.Name -eq $functionName }))
   if ($definition.Count -ne 1) { throw "Funktion $functionName ist nicht eindeutig vorhanden." }
   Invoke-Expression $definition[0].Extent.Text
 }

@@ -26,11 +26,10 @@ function Assert-True([bool]$Condition, [string]$Message) {
   if (-not $Condition) { throw $Message }
 }
 
+. (Join-Path $PSScriptRoot 'ast-nodes.ps1')
+$workerFunctions = @(Get-TestAstNodes $ast ([Management.Automation.Language.FunctionDefinitionAst]))
 foreach ($name in @('Read-SSEToggleState', 'Get-DirtyStateFast', 'Convert-ExactElementToNode')) {
-  $definitions = @($ast.FindAll({
-    param($node)
-    $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $name
-  }, $true))
+  $definitions = @($workerFunctions.Where({ $_.Name -ceq $name }))
   Assert-True ($definitions.Count -eq 1) "$name ist nicht eindeutig vorhanden."
   Invoke-Expression $definitions[0].Extent.Text
 }

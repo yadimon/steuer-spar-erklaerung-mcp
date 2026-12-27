@@ -3,8 +3,10 @@ $workerPath=Join-Path $PSScriptRoot '..\powershell\sse-worker.ps1'
 $errors=$null
 $ast=[Management.Automation.Language.Parser]::ParseFile($workerPath,[ref]$null,[ref]$errors)
 if ($errors.Count) {throw 'Worker syntax is invalid.'}
+. (Join-Path $PSScriptRoot 'ast-nodes.ps1')
+$workerFunctions = @(Get-TestAstNodes $ast ([Management.Automation.Language.FunctionDefinitionAst]))
 foreach ($name in @('Get-SSECaseFileMatch','Get-SSECheckerStartPolicy','Test-SSECheckerStartCaption','Resolve-SSECheckerStartNode','Read-SSECheckerToolbarTree','Invoke-SSECheckerStart')) {
-  $definition=@($ast.FindAll({param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $name},$true))
+  $definition=@($workerFunctions.Where({ $_.Name -ceq $name }))
   if ($definition.Count -ne 1) {throw 'Productive checker helper is absent or ambiguous.'}
   . ([scriptblock]::Create($definition[0].Extent.Text))
 }

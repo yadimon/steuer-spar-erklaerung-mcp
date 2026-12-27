@@ -1,18 +1,22 @@
 $ErrorActionPreference='Stop'
 $menuWorker=Join-Path (Split-Path $PSScriptRoot -Parent) 'powershell/sse-worker.ps1'
 $menuAst=[Management.Automation.Language.Parser]::ParseFile($menuWorker,[ref]$null,[ref]$null)
-$menuSwitch=@($menuAst.FindAll({param($n)$n -is [Management.Automation.Language.SwitchStatementAst] -and
- @($n.Clauses|Where-Object{$_.Item1.Extent.Text -ceq "'menu_click'"}).Count -eq 1},$true))
+. (Join-Path $PSScriptRoot 'ast-nodes.ps1')
+$menuFunctions = @(Get-TestAstNodes $menuAst ([Management.Automation.Language.FunctionDefinitionAst]))
+$menuSwitches = @(Get-TestAstNodes $menuAst ([Management.Automation.Language.SwitchStatementAst]))
+$menuSwitch=@($menuSwitches.Where({
+  @($_.Clauses|Where-Object{$_.Item1.Extent.Text -ceq "'menu_click'"}).Count -eq 1
+}))
 if($menuSwitch.Count -ne 1){throw 'Actual menu_click dispatcher is ambiguous.'}
 $menuBody=@($menuSwitch[0].Clauses|Where-Object{$_.Item1.Extent.Text -ceq "'menu_click'"})[0].Item2.Extent.Text
 if(([regex]::Matches($menuBody,'\[Diagnostics\.Stopwatch\]')).Count -ne 1 -or
  ([regex]::Matches($menuBody,'Start-Sleep -Milliseconds')).Count -ne 2){throw 'Menu clock replacement boundaries changed.'}
-$menuPoint=@($menuAst.FindAll({param($n)$n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq 'Click-VerifiedPoint'},$true))
+$menuPoint=@($menuFunctions.Where({ $_.Name -ceq 'Click-VerifiedPoint' }))
 if($menuPoint.Count -ne 1){throw 'Actual point helper is ambiguous.'}
 $menuParameters=@($menuPoint[0].Parameters|ForEach-Object{$_.Name.VariablePath.UserPath})
 if($menuParameters[2] -cne 'ExpectedInputTick' -or 'ExpectedRuntimeId' -notin $menuParameters -or 'ThrowOnFailure' -notin $menuParameters){throw 'Actual point binding parameters changed.'}
 foreach($name in @('ConvertTo-Vergleichsform','ConvertTo-MenuLabel')){
- $definition=@($menuAst.FindAll({param($n)$n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq $name}.GetNewClosure(),$true))
+ $definition=@($menuFunctions.Where({ $_.Name -ceq $name }.GetNewClosure()))
  if($definition.Count -ne 1){throw 'Actual menu label helper is ambiguous.'}
  . ([scriptblock]::Create($definition[0].Extent.Text))
 }

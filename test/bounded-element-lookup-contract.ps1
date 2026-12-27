@@ -102,12 +102,11 @@ public static class FakeUia {
 $errors = $null
 $ast = [Management.Automation.Language.Parser]::ParseFile($workerPath, [ref]$null, [ref]$errors)
 Assert-True ($errors.Count -eq 0) "Worker-Parserfehler: $($errors[0].Message)"
+. (Join-Path $PSScriptRoot 'ast-nodes.ps1')
+$workerFunctions = @(Get-TestAstNodes $ast ([Management.Automation.Language.FunctionDefinitionAst]))
 foreach ($name in @('Test-SSEElementVisible', 'Test-SSEElementIdentity', 'Set-SSEAidElement', 'Get-SSEAidElement',
                     'Find-SSEAutomationIdBelow', 'Find-ExactAutomationElement')) {
-  $definition = @($ast.FindAll({
-    param($node)
-    $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name
-  }, $true))
+  $definition = @($workerFunctions.Where({ $_.Name -eq $name }))
   Assert-True ($definition.Count -eq 1) "$name ist nicht eindeutig vorhanden."
   Invoke-Expression $definition[0].Extent.Text
 }
@@ -217,9 +216,7 @@ Write-Output 'Begrenzte Elementsuche: keine Teilbaumsuche, Abstieg entlang der I
 
 # Nicht gefundene Blaetterschalter: erst ein vollstaendiger Baum beweist ihre
 # Abwesenheit. Ein limitierter Baum muss unbekannt melden, nicht dead-end.
-$buttonDefinition = @($ast.FindAll({ param($node)
-  $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Find-SSENamedButton'
-}, $true))[0]
+$buttonDefinition = @($workerFunctions.Where({ $_.Name -eq 'Find-SSENamedButton' }))[0]
 Invoke-Expression $buttonDefinition.Extent.Text
 $script:SSE_NAMED_BUTTON_AIDS = @{}
 $script:buttonTree = [pscustomobject]@{nodes=@();stats=[pscustomobject]@{truncated=$true;err=0}}

@@ -23,11 +23,10 @@ $workerSource = Get-Content -LiteralPath $workerPath -Raw
 $errors = $null
 $ast = [Management.Automation.Language.Parser]::ParseFile($workerPath, [ref]$null, [ref]$errors)
 if ($errors.Count) { throw "Worker-Parserfehler: $($errors[0].Message)" }
+. (Join-Path $PSScriptRoot 'ast-nodes.ps1')
+$workerFunctions = @(Get-TestAstNodes $ast ([Management.Automation.Language.FunctionDefinitionAst]))
 
-$definition = @($ast.FindAll({
-  param($node)
-  $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'WarteAufSeitenwechsel'
-}, $true))
+$definition = @($workerFunctions.Where({ $_.Name -eq 'WarteAufSeitenwechsel' }))
 if ($definition.Count -ne 1) { throw 'Funktion WarteAufSeitenwechsel ist nicht eindeutig vorhanden.' }
 $quelltext = $definition[0].Extent.Text
 
@@ -74,17 +73,14 @@ if ($workerSource -notmatch [regex]::Escape('$svp.SetValue($trefferTitel)') -or
 # echte Blaetterschleife mit vorgegebenen Beobachtungen aus; jeder zusaetzliche
 # Invoke nach dem beobachteten Ziel ist ein Fehler, auch ohne echte UI.
 . (Join-Path $root 'powershell\goto-route.ps1')
-$navigationLoops = @($ast.FindAll({
-  param($node)
-  $node -is [Management.Automation.Language.WhileStatementAst] -and
-  $node.Condition.Extent.Text -ceq '$verbraucht -lt $route.budget' -and
-  $node.Extent.Text.Contains('$stillstand')
-}, $true))
+$workerWhileLoops = @(Get-TestAstNodes $ast ([Management.Automation.Language.WhileStatementAst]))
+$navigationLoops = @($workerWhileLoops.Where({
+  $_.Condition.Extent.Text -ceq '$verbraucht -lt $route.budget' -and
+  $_.Extent.Text.Contains('$stillstand')
+}))
 if ($navigationLoops.Count -ne 1) { throw 'Blaetterschleife nicht eindeutig vorhanden.' }
 $navigationLoop = [scriptblock]::Create($navigationLoops[0].Extent.Text)
-$targetProofDefinitions = @($ast.FindAll({ param($node)
-  $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq 'Get-SSEGotoTargetProof'
-}, $true))
+$targetProofDefinitions = @($workerFunctions.Where({ $_.Name -ceq 'Get-SSEGotoTargetProof' }))
 if ($targetProofDefinitions.Count -ne 1) { throw 'Zielbeweis ist nicht eindeutig vorhanden.' }
 
 function Assert-DelayedNavigationStops([string[]]$Headings, [int]$ExpectedClicks) {
@@ -123,10 +119,7 @@ Assert-DelayedNavigationStops @('Startseite','Zwischenseite','Zielseite') 1
 # Der Engine-30-Blattknoten hat keine AutomationId. Der schnelle Einzelzugriff
 # darf dort nicht in jeder Pollrunde auf einen groesseren Baumlauf zurueckfallen.
 # Fuehre die echte Routingfunktion mit zwei Engines und einem bekannten Ziel aus.
-$headingDefinitions = @($ast.FindAll({
-  param($node)
-  $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'AktuelleUeberschrift'
-}, $true))
+$headingDefinitions = @($workerFunctions.Where({ $_.Name -eq 'AktuelleUeberschrift' }))
 if ($headingDefinitions.Count -ne 1) { throw 'AktuelleUeberschrift ist nicht eindeutig vorhanden.' }
 Invoke-Expression $headingDefinitions[0].Extent.Text
 
@@ -180,10 +173,7 @@ if ((AktuelleUeberschrift ([IntPtr]7)) -ne 'known' -or
 
 # Wenn Qt die gebundene Ueberschrift neu baut, muss der echte Helper den
 # veralteten Merker verwerfen und fuer goto nur den kleinen Baum lesen.
-$helperDefinitions = @($ast.FindAll({
-  param($node)
-  $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Get-CurrentHeading'
-}, $true))
+$helperDefinitions = @($workerFunctions.Where({ $_.Name -eq 'Get-CurrentHeading' }))
 if ($helperDefinitions.Count -ne 1) { throw 'Get-CurrentHeading ist nicht eindeutig vorhanden.' }
 Invoke-Expression $helperDefinitions[0].Extent.Text
 function Get-SSEVisibleHeadingNode { param($h, $tree) [pscustomobject]@{ aid='heading-AID'; name='walked' } }
@@ -198,9 +188,7 @@ if ((Get-CurrentHeading ([IntPtr]7) $null -CompactFallback) -ne 'walked' -or
 
 Write-Output 'goto-Wartezeiten: begrenzt; verzoegert erreichte Ziele werden vor weiterem Invoke bestaetigt - bestanden'
 
-$headingWait = @($ast.FindAll({param($node)
-  $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq 'WarteAufUeberschrift'
-}, $true))[0]
+$headingWait = @($workerFunctions.Where({ $_.Name -ceq 'WarteAufUeberschrift' }))[0]
 Invoke-Expression $headingWait.Extent.Text
 $knownTarget = [pscustomobject]@{page='target'}
 $script:targetReads = 0
@@ -227,9 +215,7 @@ try { $null = WarteAufUeberschrift ([IntPtr]4242) 'Startseite' 'Zielseite' 250 }
 catch { $genericTargetFailed=$_.Exception.Message -ceq 'navigation-blocked' }
 if (-not $genericTargetFailed) { throw 'Eine generische Zielueberschrift ohne fertige Tabelle erlaubte weitere Navigation.' }
 
-$bodyReadiness = @($ast.FindAll({param($node)
-  $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq 'Test-SSEGotoTableReadiness'
-}, $true))
+$bodyReadiness = @($workerFunctions.Where({ $_.Name -ceq 'Test-SSEGotoTableReadiness' }))
 if ($bodyReadiness.Count -ne 1) { throw 'Tabellen-Fertigpruefung fehlt oder ist mehrdeutig.' }
 Invoke-Expression $bodyReadiness[0].Extent.Text
 $script:bodyWalks=0
@@ -416,9 +402,7 @@ public static class SSEUiaTree {
 '@
 foreach ($functionName in @('Test-SSEElementIdentity','Test-SSEElementVisible','Convert-ExactElementToNode',
     'ConvertTo-SSESnapshotNodes','Get-UiSnapshot','Test-SSEMainContentAncestry','Get-SSEMainContentTree')) {
-  $definitions=@($ast.FindAll({param($node)
-    $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $functionName
-  },$true))
+  $definitions=@($workerFunctions.Where({ $_.Name -ceq $functionName }))
   if ($definitions.Count -ne 1) { throw "Scope helper is ambiguous: $functionName" }
   Invoke-Expression $definitions[0].Extent.Text
 }
@@ -533,26 +517,20 @@ Write-Output 'goto: exact content scope proves owned identity before/after; adja
 $targetFunctions = @{}
 foreach ($name in @('Test-KnownPageHeading','Test-KnownPageFields','IstZielseite','Get-SSEGotoTargetProof',
     'WarteAufZielseite','WarteAufSeitenwechsel','DrueckeKnopf')) {
-  $definitions = @($ast.FindAll({ param($node)
-    $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $name
-  }.GetNewClosure(), $true))
+  $definitions = @($workerFunctions.Where({ $_.Name -ceq $name }.GetNewClosure()))
   if ($definitions.Count -ne 1) { throw "Zielhelfer ist nicht eindeutig: $name" }
   $targetFunctions[$name] = $definitions[0].Extent.Text
 }
 function Get-InitialTargetBranch($Tree) {
-  $initialRead = @($Tree.FindAll({ param($node)
-    $node -is [Management.Automation.Language.AssignmentStatementAst] -and
-    $node.Extent.Text -ceq '$start = AktuelleUeberschrift $hwnd'
-  }, $true))
-  $initialProof = @($Tree.FindAll({ param($node)
-    $node -is [Management.Automation.Language.AssignmentStatementAst] -and
-    $node.Extent.Text -ceq '$zielBeweis = Get-SSEGotoTargetProof $hwnd $start'
-  }, $true))
-  $initialSuccess = @($Tree.FindAll({ param($node)
-    $node -is [Management.Automation.Language.IfStatementAst] -and
-    $node.Clauses[0].Item1.Extent.Text -ceq '$zielBeweis.bereit -eq $true' -and
-    $node.Extent.Text.Contains("weg=@('schon dort')")
-  }, $true))
+  # Each counterexample supplies its own tree. Keep the indexes local to this invocation.
+  $initialAssignments = @(Get-TestAstNodes $Tree ([Management.Automation.Language.AssignmentStatementAst]))
+  $initialRead = @($initialAssignments.Where({ $_.Extent.Text -ceq '$start = AktuelleUeberschrift $hwnd' }))
+  $initialProof = @($initialAssignments.Where({ $_.Extent.Text -ceq '$zielBeweis = Get-SSEGotoTargetProof $hwnd $start' }))
+  $initialBranches = @(Get-TestAstNodes $Tree ([Management.Automation.Language.IfStatementAst]))
+  $initialSuccess = @($initialBranches.Where({
+    $_.Clauses[0].Item1.Extent.Text -ceq '$zielBeweis.bereit -eq $true' -and
+    $_.Extent.Text.Contains("weg=@('schon dort')")
+  }))
   if ($initialRead.Count -ne 1 -or $initialProof.Count -ne 1 -or $initialSuccess.Count -ne 1) {
     throw 'Initiale Zielpruefung ist nicht eindeutig vorhanden.'
   }

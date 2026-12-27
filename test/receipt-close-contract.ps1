@@ -2,7 +2,7 @@ $ErrorActionPreference='Stop'
 $repository=Split-Path $PSScriptRoot -Parent
 . (Join-Path $repository 'test/receipt-vat-selection-contract.ps1')
 foreach($name in @('Get-SSEReceiptManagerState','Get-SSETextSha256','Get-SSEReceiptManagerListProjection','Close-SSEReceiptManagerDetailView')){
- $definition=@($actualAst.FindAll({param($n)$n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq $name}.GetNewClosure(),$true))
+ $definition=@($workerFunctions.Where({ $_.Name -ceq $name }.GetNewClosure()))
  Assert-True ($definition.Count -eq 1) 'Actual state helper ambiguous.'
  Invoke-Expression ($definition[0].Extent.Text.Replace('[Diagnostics.Stopwatch]','[VatFixtureClock]').Replace('Start-Sleep -Milliseconds','Step-VatFixtureClock -Milliseconds'))
 }
@@ -208,8 +208,8 @@ $caught=$null
 try{$null=Get-SSEReceiptManagerListProjection $state $policy -ReturnFailure}catch{$caught=$_.Exception.Message}
 Assert-True ($caught -ceq $script:SSE_CAPTURE_SENTINEL -and $script:closeCapturePayload -and
  [Object]::ReferenceEquals($script:closeCapturePayload,$script:SSE_CAPTURED_OPERATION_RESULT)) 'Actual grid projection catch swallowed captured operation.'
-$closeCallers=@($actualAst.FindAll({param($n)$n -is [Management.Automation.Language.TryStatementAst] -and
- $n.Body.Extent.Text.Contains('Close-SSEReceiptManagerDetailView')},$true))
+$workerTries = @(Get-TestAstNodes $actualAst ([Management.Automation.Language.TryStatementAst]))
+$closeCallers=@($workerTries.Where({ $_.Body.Extent.Text.Contains('Close-SSEReceiptManagerDetailView') }))
 Assert-True ($closeCallers.Count -eq 5) 'Actual close capture caller inventory changed.'
 foreach($caller in $closeCallers){
  Reset-Fixture 'close-caller-capture'

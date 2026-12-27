@@ -21,6 +21,8 @@ $workerSource = Get-Content -LiteralPath $workerPath -Raw
 $errors = $null
 $ast = [Management.Automation.Language.Parser]::ParseFile($workerPath, [ref]$null, [ref]$errors)
 if ($errors.Count) { throw "Worker-Parserfehler: $($errors[0].Message)" }
+. (Join-Path $PSScriptRoot 'ast-nodes.ps1')
+$workerFunctions = @(Get-TestAstNodes $ast ([Management.Automation.Language.FunctionDefinitionAst]))
 
 function Assert-True([bool]$Condition, [string]$Message) {
   if (-not $Condition) { throw $Message }
@@ -28,10 +30,7 @@ function Assert-True([bool]$Condition, [string]$Message) {
 
 . (Join-Path $root 'powershell\table-values.ps1')
 foreach ($name in @('Wait-SSEToggleSettled', 'Wait-SSEComboValue', 'Wait-SSEComboExpansionState', 'Wait-SSESaveButtonDisabled', 'Wait-SSETableCellValue', 'Wait-SSEMenuPopup')) {
-  $definitions = @($ast.FindAll({
-    param($node)
-    $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $name
-  }, $true))
+  $definitions = @($workerFunctions.Where({ $_.Name -ceq $name }))
   Assert-True ($definitions.Count -eq 1) "$name ist nicht eindeutig vorhanden."
   Invoke-Expression $definitions[0].Extent.Text
 }
@@ -295,10 +294,10 @@ Assert-True ($stillOpen.result -eq $false -and $stillOpen.elapsedMs -ge 250) 'Ei
 
 # Der CSV-Export darf weder auf Verdacht schlafen noch nach einem Fehler
 # ein zweites Mal oeffnen. Nur Beobachtungen laufen in der Warteschleife.
-$exportSwitch = @($ast.FindAll({ param($node)
-  $node -is [Management.Automation.Language.SwitchStatementAst] -and
-    @($node.Clauses | Where-Object { $_.Item1.Extent.Text -ceq "'export_csv'" }).Count -eq 1
-}, $true))
+$workerSwitches = @(Get-TestAstNodes $ast ([Management.Automation.Language.SwitchStatementAst]))
+$exportSwitch = @($workerSwitches.Where({
+  @($_.Clauses | Where-Object { $_.Item1.Extent.Text -ceq "'export_csv'" }).Count -eq 1
+}))
 Assert-True ($exportSwitch.Count -eq 1) 'CSV-Export ist nicht eindeutig im Dispatcher vorhanden.'
 $exportBody = @($exportSwitch[0].Clauses | Where-Object { $_.Item1.Extent.Text -ceq "'export_csv'" })[0].Item2
 $exportCommands = @($exportBody.FindAll({ param($node)
@@ -326,9 +325,7 @@ Write-Output 'Bedingte Wartezeiten: volles Signal oder volle Frist, zeichengenau
 # Engine 31 liefert fuer FromPoint das Fenster unter seinem Combo-Popup.
 # Die letzte Pruefung vor mouse-down muss deshalb die aktuelle Option UND
 # ihren sichtbaren Listen-Vorfahren am gebundenen Punkt nachweisen.
-$pointDefinition = @($ast.FindAll({ param($node)
-  $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq 'Test-SSEComboOptionPoint'
-}, $true))[0]
+$pointDefinition = @($workerFunctions.Where({ $_.Name -ceq 'Test-SSEComboOptionPoint' }))[0]
 Invoke-Expression $pointDefinition.Extent.Text
 Add-Type -TypeDefinition 'public static class ComboPointProperties { public static string ControlTypeProperty = "type"; }'
 $script:AE = [ComboPointProperties]
@@ -374,9 +371,7 @@ foreach ($failure in @('none','combo-hidden','combo-unknown','combo-stale','coll
   $validPoint = Test-SSEComboOptionPoint ([IntPtr]4242) $pointBinding 20 20
   Assert-True ($validPoint -eq ($failure -ceq 'none')) "Combo-Punktpruefung akzeptiert unvollstaendigen Zustand '$failure'."
 }
-$clickDefinition = @($ast.FindAll({ param($node)
-  $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq 'Click-VerifiedPoint'
-}, $true))[0]
+$clickDefinition = @($workerFunctions.Where({ $_.Name -ceq 'Click-VerifiedPoint' }))[0]
 $pointSetters = @($clickDefinition.Body.FindAll({ param($node)
   $node -is [Management.Automation.Language.CommandAst] -and $node.GetCommandName() -ceq 'Set-SSECursorPoint'
 }, $true))
@@ -421,9 +416,7 @@ foreach ($pointCheck in $pointChecks) {
 Assert-True ($finalPointChecks.Count -ge 1) 'Die letzte Popup-Punktbindung mit den tatsaechlichen Klickkoordinaten fehlt.'
 Write-Output 'Combo-Punkt: frische Identitaet, sichtbares Popup und gebundene Geometrie vor mouse-down - bestanden'
 
-$popupRootDefinition = @($ast.FindAll({ param($node)
-  $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq 'Test-SSEComboPopupRoot'
-}, $true))[0]
+$popupRootDefinition = @($workerFunctions.Where({ $_.Name -ceq 'Test-SSEComboPopupRoot' }))[0]
 Invoke-Expression $popupRootDefinition.Extent.Text
 $popupPointBinding = [pscustomobject]@{
   mainHwnd=4242;clickHwnd=5252;processId=9001;expectedPage='Seite';expectedCurrent=''

@@ -3,22 +3,37 @@ $root=Split-Path $PSScriptRoot -Parent
 $errors=$null
 $ast=[Management.Automation.Language.Parser]::ParseFile((Join-Path $root 'powershell/sse-worker.ps1'),[ref]$null,[ref]$errors)
 if($errors.Count){throw 'Actual worker does not parse.'}
+. (Join-Path $PSScriptRoot 'ast-nodes.ps1')
+$workerFunctions = @(Get-TestAstNodes $ast ([Management.Automation.Language.FunctionDefinitionAst]))
 function Assert-True($Value,[string]$Message){if(-not $Value){throw $Message}}
 foreach($name in @('Get-SSEReceiptManagerState','Get-SSETextSha256','Resolve-SSEReceiptManagerEditableFieldNode','Get-SSEReceiptManagerFieldValue',
  'Test-SSEReceiptManagerFieldValue','ConvertTo-SSEReceiptManagerVatRate','Get-SSEReceiptManagerLiveEditableField',
  'Get-SSEReceiptManagerBoundFieldObservation','Set-SSEReceiptManagerVatRateSelection','Wait-SSEReceiptManagerLiveFieldValue','Fail','Emit')){
- $defs=@($ast.FindAll({param($n)$n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq $name}.GetNewClosure(),$true))
+ $defs=@($workerFunctions.Where({ $_.Name -ceq $name }.GetNewClosure()))
  Assert-True ($defs.Count -eq 1) 'Actual helper is ambiguous.'
  Invoke-Expression $defs[0].Extent.Text
 }
-$sentinel=@($ast.FindAll({param($n)$n -is [Management.Automation.Language.AssignmentStatementAst] -and $n.Left.Extent.Text -ceq '$script:SSE_CAPTURE_SENTINEL'},$true))
+$workerAssignments = @(Get-TestAstNodes $ast ([Management.Automation.Language.AssignmentStatementAst]))
+$sentinel=@($workerAssignments.Where({ $_.Left.Extent.Text -ceq '$script:SSE_CAPTURE_SENTINEL' }))
 Assert-True ($sentinel.Count -eq 1) 'Actual capture sentinel is ambiguous.'
 Invoke-Expression $sentinel[0].Extent.Text
 $script:T0=[Diagnostics.Stopwatch]::StartNew();$script:SSE_CAPTURE_OPERATION_RESULT=$true
-$rollback=@($ast.FindAll({param($n)$n -is [Management.Automation.Language.IfStatementAst] -and $n.Extent.Text.StartsWith('if ($failedField)') -and $n.Extent.Text.Contains('rollbackEntries')},$true))
-$forward=@($ast.FindAll({param($n)$n -is [Management.Automation.Language.ForEachStatementAst] -and $n.Variable.Extent.Text -ceq '$transaction' -and $n.Body.Extent.Text.Contains('$vatState = Get-SSEReceiptManagerState') -and $n.Body.Extent.Text.Contains('$commit = Commit-TrackedValue')},$true))
-$finalValues=@($ast.FindAll({param($n)$n -is [Management.Automation.Language.ForEachStatementAst] -and $n.Variable.Extent.Text -ceq '$transaction' -and
- $n.Body.Extent.Text.Contains('$valuesAfter[$transaction.name]') -and $n.Body.Extent.Text.Contains('Test-SSEReceiptManagerFieldValue')},$true))
+$workerBranches = @(Get-TestAstNodes $ast ([Management.Automation.Language.IfStatementAst]))
+$rollback=@($workerBranches.Where({
+  $_.Extent.Text.StartsWith('if ($failedField)') -and
+  $_.Extent.Text.Contains('rollbackEntries')
+}))
+$workerForEachLoops = @(Get-TestAstNodes $ast ([Management.Automation.Language.ForEachStatementAst]))
+$forward=@($workerForEachLoops.Where({
+  $_.Variable.Extent.Text -ceq '$transaction' -and
+  $_.Body.Extent.Text.Contains('$vatState = Get-SSEReceiptManagerState') -and
+  $_.Body.Extent.Text.Contains('$commit = Commit-TrackedValue')
+}))
+$finalValues=@($workerForEachLoops.Where({
+  $_.Variable.Extent.Text -ceq '$transaction' -and
+  $_.Body.Extent.Text.Contains('$valuesAfter[$transaction.name]') -and
+  $_.Body.Extent.Text.Contains('Test-SSEReceiptManagerFieldValue')
+}))
 Assert-True ($rollback.Count -eq 1 -and $forward.Count -eq 1 -and $finalValues.Count -eq 1) 'Actual receipt transaction boundaries are ambiguous.'
 $vatPolicy=[pscustomobject]@{automationIdSuffix='.vat.QLineEdit';controlType='Edit';valueKind='vat-rate'}
 $titlePolicy=[pscustomobject]@{automationIdSuffix='.title.QLineEdit';controlType='Edit';valueKind='text'}

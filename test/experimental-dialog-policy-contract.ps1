@@ -21,11 +21,10 @@ $cancellationDefinition = @($ast.FindAll({
 }, $true))
 if ($cancellationDefinition.Count -ne 1) { throw 'Sicherer Abbruch fuer Uebermittlungsdialoge ist nicht eindeutig vorhanden.' }
 Invoke-Expression $cancellationDefinition[0].Extent.Text
+. (Join-Path $PSScriptRoot 'ast-nodes.ps1')
+$workerFunctions = @(Get-TestAstNodes $ast ([Management.Automation.Language.FunctionDefinitionAst]))
 foreach ($functionName in @('Test-SSERecoveryPromptWindowCandidate', 'Test-SSERecoveryPromptDescriptor', 'Test-SSEEntryDeletionPromptDescriptor')) {
-  $definition = @($ast.FindAll({
-    param($node)
-    $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $functionName
-  }, $true))
+  $definition = @($workerFunctions.Where({ $_.Name -eq $functionName }))
   if ($definition.Count -ne 1) { throw "Recovery-Dialogpolicy $functionName ist nicht eindeutig vorhanden." }
   Invoke-Expression $definition[0].Extent.Text
 }

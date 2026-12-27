@@ -34,6 +34,7 @@ export const serialBuildSteps = Object.freeze([
 
 export const parallelSteps = Object.freeze([
   nodeFile("suite-runner-contract", "test/suite-runner-contract.mjs"),
+  psFile("ast-nodes-contract", "test/ast-nodes-contract.ps1"),
   nodeFile("zod-resource-bounds", "test/zod-resource-bounds.mjs"),
   nodeFile("test-inventory-contract", "test/test-inventory-contract.mjs"),
   nodeFile("with-api-cleanup", "test/with-api-cleanup.mjs"),

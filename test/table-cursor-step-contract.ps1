@@ -4,9 +4,11 @@ $source=[IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\powershell\sse-worke
 $parseErrors=$null
 $ast=[Management.Automation.Language.Parser]::ParseInput($source,[ref]$null,[ref]$parseErrors)
 if (@($parseErrors).Count) {throw 'Worker syntax is invalid.'}
+. (Join-Path $PSScriptRoot 'ast-nodes.ps1')
+$workerFunctions = @(Get-TestAstNodes $ast ([Management.Automation.Language.FunctionDefinitionAst]))
 foreach ($name in @('Test-SSEExactProperties','Test-SSETableNativeCursorStepPlan','Invoke-SSETableNativeCursorStep','Get-SSETableExceptionDiagnostic','Get-SSETextSha256',
   'Get-SSETableNativePositionCheckpointProof','Invoke-SSETableNativePositionPreparation','Test-SSETableNumberPolicy')) {
-  $definitions=@($ast.FindAll({param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $name},$true))
+  $definitions=@($workerFunctions.Where({ $_.Name -ceq $name }))
   if ($definitions.Count -ne 1) {throw 'Productive private step helper must be unique.'}
   . ([scriptblock]::Create($definitions[0].Extent.Text))
 }

@@ -4,8 +4,10 @@ $ErrorActionPreference='Stop'
 $source=[IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\powershell\sse-worker.ps1'))
 $ast=[Management.Automation.Language.Parser]::ParseInput($source,[ref]$null,[ref]$null)
 function Assert-True($Value,[string]$Message) { if (-not $Value) { throw $Message } }
+. (Join-Path $PSScriptRoot 'ast-nodes.ps1')
+$workerFunctions = @(Get-TestAstNodes $ast ([Management.Automation.Language.FunctionDefinitionAst]))
 foreach ($name in @('Get-SSETableLiveInputState','Invoke-SSETableReadSemanticFocus','Complete-SSETableComboEditor')) {
-  $functions=@($ast.FindAll({param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $name},$true))
+  $functions=@($workerFunctions.Where({ $_.Name -ceq $name }))
   Assert-True ($functions.Count -eq 1) "Missing productive function: $name"
   . ([scriptblock]::Create($functions[0].Extent.Text))
 }

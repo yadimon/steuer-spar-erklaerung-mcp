@@ -4,8 +4,10 @@ $worker=Join-Path $PSScriptRoot '..\powershell\sse-worker.ps1'
 $errors=$null
 $ast=[Management.Automation.Language.Parser]::ParseFile($worker,[ref]$null,[ref]$errors)
 if ($errors.Count) {throw 'The production worker must parse.'}
+. (Join-Path $PSScriptRoot 'ast-nodes.ps1')
+$workerFunctions = @(Get-TestAstNodes $ast ([Management.Automation.Language.FunctionDefinitionAst]))
 foreach ($name in @('Invoke-SSETableReadInitialFocus','Get-SSETableExceptionDiagnostic','Test-SSETableReadHomeSnapshotSemantics')) {
-  $definitions=@($ast.FindAll({param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $name},$true))
+  $definitions=@($workerFunctions.Where({ $_.Name -ceq $name }))
   if ($definitions.Count -ne 1) {throw "Production helper $name is ambiguous."}
   . ([scriptblock]::Create($definitions[0].Extent.Text))
 }

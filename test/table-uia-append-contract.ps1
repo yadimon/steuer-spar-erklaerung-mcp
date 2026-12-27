@@ -8,8 +8,10 @@ $ErrorActionPreference='Stop'
 # would fail on a missing type, member or command.
 $worker=Join-Path $Repo 'powershell/sse-worker.ps1'
 $ast=[Management.Automation.Language.Parser]::ParseFile($worker,[ref]$null,[ref]$null)
+. (Join-Path $PSScriptRoot 'ast-nodes.ps1')
+$workerFunctions = @(Get-TestAstNodes $ast ([Management.Automation.Language.FunctionDefinitionAst]))
 foreach($name in @('Arg','New-SSETableRowDetails','Get-SSETableProfileColumn')){
-  $definition=@($ast.FindAll({param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $name},$true))
+  $definition=@($workerFunctions.Where({ $_.Name -ceq $name }))
   if($definition.Count -ne 1){throw "Expected exactly one production helper: $name"}
   . ([scriptblock]::Create($definition[0].Extent.Text))
 }
