@@ -23,9 +23,10 @@ export const single = (nodes: QtSnapshotNode[], suffix: string) => {
 };
 
 /** Navigation and detail close update on a later UI tick. Opening a row can finish synchronously. */
+export const RECEIPT_TRANSITION_MS = 100;
 export async function waitForReceiptTransition(deadline: number, signal?: AbortSignal) {
   const left = deadline - performance.now();
-  if (left > 0) await delay(Math.min(left, 100), undefined, { signal });
+  if (left > 0) await delay(Math.min(left, RECEIPT_TRANSITION_MS), undefined, { signal });
 }
 
 /** Once a passive read misses a transition, check again promptly, then back off. */

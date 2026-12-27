@@ -8,6 +8,7 @@ import { isSystemOverlay, readProcessWindowInventory } from "./qt-native-project
 import { readQtNativeSnapshot, type QtSnapshotNode } from "./qt-native-snapshot.js";
 import { fail, receiptFingerprint, receiptState } from "./qt-native-receipts.js";
 import { cancelKnownReceiptLinkTransfer } from "./qt-native-receipt-link-dialog.js";
+import { RECEIPT_TRANSITION_MS, waitForReceiptTransition } from "./qt-native-receipt-run.js";
 import {
   checkedLinkRow, exactLinkControl, linkListIdentity, linkRowIdentity, linkStatesEqual, linkTimestampTransition, projectLinkMode,
   receiptLinkPolicySchema, receiptModifiedTimestamp, ReceiptLinkError, resolveLinkRow, type LinkItem, type LinkMode, type LinkSnapshot,
@@ -109,8 +110,11 @@ export async function executeQtNativeReceiptManagerLink(
     if (node.type !== "Button") throw new ReceiptLinkError("The exact link action is not a button.", "profile-contract");
     return dispatch(snapshot, node, "press", toolTitle, {}, persistent);
   };
-  const poll = async <T>(read: () => Promise<T | null>, message: string, unknownOnFailure = false): Promise<T> => {
+  const poll = async <T>(read: () => Promise<T | null>, message: string, phase: "navigation" | "content" | "edit"): Promise<T> => {
+    const unknownOnFailure = phase === "edit";
     const deadline = performance.now() + Math.min(waitMs, budget());
+    const retryMs = 25;
+    let first = true;
     do {
       let value: T | null;
       try { value = await read(); }
@@ -121,8 +125,14 @@ export async function executeQtNativeReceiptManagerLink(
         throw error;
       }
       if (value !== null) return value;
-      if (performance.now() >= deadline) break;
-      await delay(Math.min(25, Math.max(1, deadline - performance.now())), undefined, { signal });
+      const left = deadline - performance.now();
+      if (left <= 0) break;
+      // Check once immediately. A pending navigation usually needs a UI tick.
+      // Keep short budgets and in-place model callbacks on the quick cadence.
+      if (first && phase === "navigation" && left > RECEIPT_TRANSITION_MS + retryMs) {
+        await waitForReceiptTransition(deadline, signal);
+      } else await delay(Math.min(retryMs, Math.max(1, left)), undefined, { signal });
+      first = false;
     } while (performance.now() < deadline);
     throw new ReceiptLinkError(message, "postcondition-failed", unknownOnFailure);
   };
@@ -142,7 +152,7 @@ export async function executeQtNativeReceiptManagerLink(
       const candidates = (await inventory()).windows.filter(candidate => candidate.pid === client.binding.pid && candidate.title === policy.title);
       if (candidates.length > 1) throw new ReceiptLinkError("The newly opened receipt link manager is ambiguous.", "ambiguous", true);
       return candidates[0] ?? null;
-    }, "The receipt link manager did not open within its bound.");
+    }, "The receipt link manager did not open within its bound.", "navigation");
     if (!new RegExp(policy.classPattern, "u").test(window.class) || window.minimized || window.hung)
       throw new ReceiptLinkError("The receipt link manager differs from its catalogue.", "stale-window", true);
     managerHwnd = window.hwnd;
@@ -150,13 +160,13 @@ export async function executeQtNativeReceiptManagerLink(
       const snapshot = await toolRead();
       const state = receiptState(snapshot.nodes, snapshot.hwnd, policy);
       return !state.error && state.state === "start" ? snapshot : null;
-    }, "The receipt link manager did not reach its catalogue start state.");
+    }, "The receipt link manager did not reach its catalogue start state.", "content");
     const target = exactLinkControl(start.nodes, link.startTargetAutomationIdSuffix);
     if (target.name !== `Belege mit "${args.expectedLinkTarget}" verknüpfen`)
       throw new ReceiptLinkError("The exact receipt link start target differs from the acknowledged target.", "stale");
     const show = policy.actions.showAllReceipts!;
     const shown = await press(start, exactLinkControl(start.nodes, show.automationIdSuffix, show.expectedName), policy.title); showClick ??= shown;
-    return poll(readMode, "The receipt link manager did not expose a complete, counted link list.");
+    return poll(readMode, "The receipt link manager did not expose a complete, counted link list.", "navigation");
   };
   const closeMode = async (kind: "apply" | "cancel") => {
     const snapshot = await toolRead(), boundHwnd = snapshot.hwnd;
@@ -170,7 +180,7 @@ export async function executeQtNativeReceiptManagerLink(
       const windows = (await inventory()).windows;
       return !windows.some(window => window.hwnd === boundHwnd)
         && !windows.some(window => window.pid === client.binding.pid && window.title === policy.title) ? true : null;
-    }, "The exact receipt link manager did not close after its acknowledged button; do not replay.");
+    }, "The exact receipt link manager did not close after its acknowledged button; do not replay.", "navigation");
     managerHwnd = null; lastMode = null; managerCloseAcknowledged = false;
     if (kind === "apply") {
       const transfer = await cancelKnownReceiptLinkTransfer(client, policy, waitMs, budget,
@@ -249,7 +259,7 @@ export async function executeQtNativeReceiptManagerLink(
         if (candidate.footerCount === expectedCount && linkStatesEqual(candidate, expectedStates)) return null;
         if (candidate.footerCount === previousCount && linkStatesEqual(candidate, previousStates)) return null;
         throw new ReceiptLinkError("Other receipt link states changed during the exact checkbox commit; no further action dispatched.", "stale", true);
-      }, "The exact receipt checkbox, modification timestamp and footer did not reach the requested staged state; do not replay.", true);
+      }, "The exact receipt checkbox, modification timestamp and footer did not reach the requested staged state; do not replay.", "edit");
     }
     const mainBeforeApply = await mainRead();
     if (mainBeforeApply.dirty !== dirtyBefore)

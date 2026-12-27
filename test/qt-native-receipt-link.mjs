@@ -57,6 +57,7 @@ function fixture(options = {}) {
   let opens = 0, state = "start", dirty = false, edited = false, applied = false, transfer = false;
   let footerLag = false, readCount = 0, listReads = 0;
   let transferLag = options.transferLag ?? 0;
+  let openingLag = options.openingLag ?? 0;
   const inventoryTimes = [];
   const timestamps = rows.map(() => options.initialFutureTimestamp ? new Date(Date.now() + 60_000).toISOString()
     : options.initialTimestamp ?? "2025-01-01T00:00:00.000Z"), pendingTimestamps = new Map();
@@ -139,7 +140,7 @@ function fixture(options = {}) {
     const descriptor = (hwnd, title) => ({ hwnd, title, pid: 99, class: "Qt692QWindow", order: hwnd,
       x: 0, y: 0, w: 1000, h: 600, minimized: false, hung: false });
     const windows = [descriptor(42, dirty ? "Synthetic case *" : "Synthetic case")];
-    if (managerHwnd !== null) windows.push(descriptor(managerHwnd, policy.title));
+    if (managerHwnd !== null && openingLag-- <= 0) windows.push(descriptor(managerHwnd, policy.title));
     if (transfer && transferLag-- <= 0) windows.push(descriptor(120, policy.linkValueTransferDialog.title));
     if (options.windowDrift && applied) windows.push(descriptor(130, "Foreign window"));
     return { ok: true, windows, visibleWindowCount: windows.length, productWindowCount: windows.length, untitledWindows: [] };
@@ -226,6 +227,11 @@ assert(isQtNativeOperation("receipt_manager_link"));
 // Successful queued-callback cases use the normal provider wait budget, not
 // a scheduler-speed assertion. Rejection/deadline cases retain 100 ms below.
 const positiveCallbackWaitMs = 4000;
+const deferred = fixture({ openingLag: 2, transfer: "known" });
+const eventuallyOpen = await deferred.run({ waitMs: positiveCallbackWaitMs });
+assert.equal(eventuallyOpen.verified, true);
+assert.equal(deferred.actions.filter(action => action.aid.endsWith(link.mainToolbarAutomationIdSuffix)).length, 2);
+assert.equal(deferred.actions.filter(action => action.aid.endsWith(link.applyAutomationIdSuffix)).length, 1);
 const absent = fixture();
 const noPrompt = await absent.run({ waitMs: positiveCallbackWaitMs });
 assert.equal(noPrompt.ok, true);
