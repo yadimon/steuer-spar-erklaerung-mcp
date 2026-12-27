@@ -18,7 +18,9 @@ import {
   MEGA_MUTATION_READBACKS,
   MEGA_OPERATION_CATALOG,
 } from "./api-mega-catalog.mjs";
-import { matchesMegaBaseline, MEGA_BENCHMARK, megaJourneyFailureReasons, reusableMegaBaseline } from "./api-mega-report.mjs";
+import {
+  matchesMegaBaseline, MEGA_BENCHMARK, megaJourneyFailureReasons, reusableMegaBaseline, summarizeMegaHistory,
+} from "./api-mega-report.mjs";
 
 const workerIdentity = {
   head: "a".repeat(40),
@@ -53,16 +55,58 @@ assert.equal(matchesMegaBaseline(workerReport, { ...workerIdentity, artifactFing
 assert.equal(matchesMegaBaseline({ ...workerReport, status: "failed" }, workerIdentity), false);
 
 const repeatIdentity = { ...nativeIdentity, profileId: "2025" };
-const prior = { ...nativeReport, profileId: "2025", source: { ...nativeReport.source, clean: true, stableThroughRun: true },
-  runtime: { ...nativeReport.runtime, stableThroughRun: true }, safety: { workerPrewarm: { requested: false } },
-  operations: { count: 1, calls: [{ ok: true, executionTrace: { droppedSpanCount: 0, spans: [{ phase: "qt-native", completion: "completed" }] } }] } };
+const priorCalls = MEGA_OPERATION_CATALOG.filter(entry => entry.classification === "covered").map(({ operation }) => ({
+  operation, ok: true, executionTrace: { operation, droppedSpanCount: 0,
+    spans: ["win32", "qt-native"].map(phase => ({ phase, completion: "completed" })) },
+}));
+const prior = {
+  ...nativeReport, schemaVersion: 1, profileId: "2025", timings: { totalWallMs: 100 },
+  source: { ...nativeReport.source, clean: true, stableThroughRun: true },
+  runtime: { ...nativeReport.runtime, stableThroughRun: true },
+  safety: { workerPrewarm: { requested: false } },
+  catalogCoverage: { coveredDeclaredCount: priorCalls.length, coveredExecutedCount: priorCalls.length },
+  mutationCoverage: { declared: MEGA_MUTATION_READBACKS.length, failed: 0, unexecuted: 0,
+    passed: MEGA_MUTATION_READBACKS.length, skipped: 0,
+    records: MEGA_MUTATION_READBACKS.map(({ id }) => ({ id, result: "passed" })) },
+  executionEvidence: { count: priorCalls.length },
+  operations: { count: priorCalls.length, calls: priorCalls },
+};
 assert.equal(reusableMegaBaseline(prior, repeatIdentity), true);
+function withSkip(id, skipReason) {
+  const coverage = prior.mutationCoverage;
+  const records = coverage.records.map(record => record.id === id ? { id, result: "skipped", skipReason } : record);
+  return { ...prior, mutationCoverage: { ...coverage, records, passed: coverage.passed - 1, skipped: 1 } };
+}
+assert.equal(reusableMegaBaseline(withSkip("launch-gew-startup-dialog", "no-passive-startup-dialog-present"), repeatIdentity), true);
+assert.equal(reusableMegaBaseline(withSkip("launch-gew-startup-dialog", "no-recovery-prompt-present"), repeatIdentity), false);
+assert.equal(reusableMegaBaseline(withSkip("backup-cases", "no-passive-startup-dialog-present"), repeatIdentity), false);
 for (const change of [{ profileId: "other" }, { status: "failed" }, { nativeManifestSha256: null }, { safety: {} },
   { runtime: { ...prior.runtime, stableThroughRun: false } }, { source: { ...prior.source, clean: false } },
-  { operations: { count: 0, calls: [] } }, { operations: { count: 1, calls: [{ ok: true }] } },
-  { operations: { count: 1, calls: [{ ok: true, executionTrace: { droppedSpanCount: 0, spans: [] } }] } },
-  { operations: { count: 1, calls: [{ ok: true, executionTrace: { droppedSpanCount: 0, spans: [{ phase: "worker", completion: "completed" }] } }] } }])
+  { operations: { count: 0, calls: [] } }, { executionEvidence: { count: 1 } }, { timings: {} },
+  { catalogCoverage: {} }, { mutationCoverage: { ...prior.mutationCoverage, unexecuted: 1 } },
+  { mutationCoverage: { ...prior.mutationCoverage, records: prior.mutationCoverage.records.slice(1) } },
+  { operations: { ...prior.operations, calls: priorCalls.with(0, priorCalls[1]) } }])
   assert.equal(reusableMegaBaseline({ ...prior, ...change }, repeatIdentity), false);
+const snapshotIndex = priorCalls.findIndex(call => call.operation === "snapshot_compare");
+const snapshotCall = priorCalls[snapshotIndex];
+for (const traceChange of [{ operation: "other" }, { droppedSpanCount: 1 }, { spans: [] },
+  { spans: [{ phase: "win32", completion: "pending" }] }, { spans: [{ phase: "qt-native", completion: "completed" }] },
+  { spans: [...snapshotCall.executionTrace.spans, { phase: "worker", completion: "completed" }] }]) {
+  const call = { ...snapshotCall, executionTrace: { ...snapshotCall.executionTrace, ...traceChange } };
+  const operations = { ...prior.operations, calls: priorCalls.with(snapshotIndex, call) };
+  assert.equal(reusableMegaBaseline({ ...prior, operations }, repeatIdentity), false);
+}
+const history = [
+  { name: "failed", report: { ...prior, status: "failed" } },
+  { name: "old", report: workerReport },
+  { name: "other-profile", report: { ...prior, profileId: "other" } },
+  { name: "incomplete", report: { ...prior, operations: { count: 1, calls: [snapshotCall] }, executionEvidence: { count: 1 } } },
+];
+assert.equal(summarizeMegaHistory(history.values(), repeatIdentity).priorComparableCount, 0);
+assert.deepEqual(summarizeMegaHistory([...history, { name: "complete", report: prior }].values(), repeatIdentity), {
+  previousSuccessfulReports: ["old", "other-profile", "incomplete", "complete"],
+  priorSameFingerprintCount: 3, priorComparableCount: 1,
+});
 
 const successfulChild = { status: 0, signal: null };
 const successfulRawReport = {
@@ -257,7 +301,9 @@ assert.doesNotMatch(journey, /skipCount:/u,
   "API-Aufrufzaehler und ausgeschlossene Katalogoperationen muessen getrennte Einheiten bleiben.");
 assert.match(journey, /journeyWallMsExcludingCleanup/u);
 assert.match(journey, /cleanupWallMs/u);
-assert.match(runner, /previousReports[\s\S]+?sameFingerprintReports/u);
+assert.match(runner, /summarizeMegaHistory\(previousReports\(\), baselineIdentity\)/u);
+assert.match(runner, /assert\(priorComparableCount > 0,/u);
+assert.match(runner, /comparableWholeJourneyBaselineExists: priorComparableCount > 0/u);
 assert.doesNotMatch(runner, /comparableWholeJourneyBaselineExists:\s*false/u,
   "Erste-/Folgebaseline darf nicht dauerhaft hart codiert sein.");
 assert.match(runner, /note:\s*!passed[\s\S]+?failed run is not a canonical whole-journey baseline/u,

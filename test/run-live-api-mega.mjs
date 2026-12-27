@@ -12,9 +12,7 @@ import { loadProductProfile } from "../dist/product-profiles.js";
 import { desktopMarkerState, ssePids } from "./direct-worker-helpers.mjs";
 import { beginBelegManagerConfigIsolation } from "./performance/belegmanager-config-isolation.mjs";
 import {
-  isSuccessfulMegaReport,
-  matchesMegaBaseline,
-  reusableMegaBaseline,
+  summarizeMegaHistory,
   MEGA_BENCHMARK,
   megaJourneyFailureReasons,
 } from "./performance/api-mega-report.mjs";
@@ -66,22 +64,25 @@ const baselineIdentity = {
   executionBackend,
   nativeManifestSha256,
 };
-const previousReports = readdirSync(evidenceRoot, { withFileTypes: true })
-  .filter((entry) => entry.isFile() && entry.name.endsWith(".json") && !entry.name.startsWith("."))
-  .flatMap((entry) => {
+function* previousReports() {
+  for (const entry of readdirSync(evidenceRoot, { withFileTypes: true })) {
+    if (!entry.isFile() || !entry.name.endsWith(".json") || entry.name.startsWith(".")) continue;
+    let report;
     try {
-      const report = JSON.parse(readFileSync(join(evidenceRoot, entry.name), "utf8"));
-      return isSuccessfulMegaReport(report) ? [{ name: entry.name, report }] : [];
-    } catch { return []; }
-  });
-const sameFingerprintReports = previousReports.filter(({ report }) => matchesMegaBaseline(report, baselineIdentity));
+      report = JSON.parse(readFileSync(join(evidenceRoot, entry.name), "utf8"));
+    } catch { continue; }
+    yield { name: entry.name, report };
+  }
+}
+const { previousSuccessfulReports, priorSameFingerprintCount, priorComparableCount } =
+  summarizeMegaHistory(previousReports(), baselineIdentity);
 if (process.argv.includes("--require-baseline")) {
   assert.equal(classification, "warm");
-  assert(sameFingerprintReports.some(({ report }) => reusableMegaBaseline(report, baselineIdentity)),
+  assert(priorComparableCount > 0,
     "Kein erfolgreicher nativer Lauf mit identischem Profil, Commit, Build und Paket. Zuerst npm run perf:api-mega ausführen.");
 }
-const baselineOrdinal = previousReports.length + 1;
-const observedRunClass = sameFingerprintReports.length
+const baselineOrdinal = previousSuccessfulReports.length + 1;
+const observedRunClass = priorSameFingerprintCount
   ? "repeat-same-source-runtime-fingerprint"
   : "first-for-source-runtime-fingerprint";
 const reportStem = `${timestamp}-${sourceBefore.head.slice(0, 12)}-${classification}`;
@@ -293,20 +294,21 @@ const report = {
     requestedCacheState: classification,
     observedRunClass,
     claim: "cold/warm is operator intent; comparability is derived from prior reports, fingerprints, prewarm readiness, and launch evidence",
-    priorSuccessfulWholeJourneyCount: previousReports.length,
-    priorSameFingerprintCount: sameFingerprintReports.length,
+    priorSuccessfulWholeJourneyCount: previousSuccessfulReports.length,
+    priorSameFingerprintCount,
+    priorComparableCount,
     workerPrewarm: raw?.safety?.workerPrewarm ?? null,
     firstLaunchWallMs: raw?.operations?.calls?.find((entry) => entry.label === "launch-gew:mutation")?.wallMs ?? null,
     workerInitializationMs: raw?.environment?.sse?.workerInitializationMs ?? null,
   },
   generatedAt,
   historicalComparison: {
-    comparableWholeJourneyBaselineExists: sameFingerprintReports.length > 0,
+    comparableWholeJourneyBaselineExists: priorComparableCount > 0,
     baselineOrdinal,
-    previousSuccessfulReports: previousReports.map((entry) => entry.name),
+    previousSuccessfulReports,
     note: !passed
       ? "This failed run is not a canonical whole-journey baseline; historical numbers remain component-only context."
-      : previousReports.length
+      : previousSuccessfulReports.length
         ? `This is canonical whole-journey baseline #${baselineOrdinal}; prior canonical reports are eligible for explicit comparison when their fingerprints and run evidence match.`
         : "This is the first canonical whole-journey baseline; historical numbers are component-only and are not deltas for this report.",
   },

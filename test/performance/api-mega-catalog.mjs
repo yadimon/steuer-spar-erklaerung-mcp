@@ -92,6 +92,16 @@ const mutation = (id, phase, operation, readbackOperation, assertion) => Object.
   id, phase, operation, readbackOperation, assertion,
 });
 
+// Only absence of a known optional dialog can replace a mutation and readback.
+export function isMegaDialogSkip(id, reason) {
+  if (typeof id !== "string") return false;
+  if (id.endsWith("-recovery-discard")) return reason === "no-recovery-prompt-present";
+  if (id.endsWith("-startup-dialog")) return reason === "no-passive-startup-dialog-present";
+  if (id === "export-dialog-cleanup") return reason === "no-post-export-dialog-present";
+  return id === "export-success-dialog" &&
+    (reason === "no-post-export-dialog-present" || reason === "no-exact-export-success-dialog-present");
+}
+
 /**
  * Every state-changing step the implementation may execute. Runtime records
  * copy these declarations and add mutation/readback timings plus pass/fail.

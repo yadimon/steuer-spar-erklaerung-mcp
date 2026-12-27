@@ -16,6 +16,7 @@ import {
 import { profiledTablePage } from "./profiled-table-page.mjs";
 import { megaStartupButton } from "./startup-dialog-policy.mjs";
 import {
+  isMegaDialogSkip,
   MEGA_EXCLUDED_DOMAINS,
   MEGA_MUTATION_READBACKS,
   MEGA_OPERATION_CATALOG,
@@ -163,6 +164,7 @@ function megaFailureDiagnostics(value) {
 function recordMutationSkip(id, skipReason) {
   const declaration = mutationDeclarations.get(id);
   assert(declaration, `Nicht deklarierte optionale Mutation '${id}'.`);
+  assert(isMegaDialogSkip(id, skipReason), `Unzulässige Auslassung bei '${id}'.`);
   assert.equal(declaration.phase, currentPhase, `${id}: Manifestphase stimmt nicht.`);
   assert(!mutationRecords.some((entry) => entry.id === id), `${id}: optionale Mutation wurde doppelt verbucht.`);
   mutationRecords.push({
