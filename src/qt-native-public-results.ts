@@ -112,10 +112,14 @@ export class ResultTracking {
   }
 
   /** Read once after a confirmed forward commit; the new rows become the next step's baseline. */
-  async after(changed: boolean): Promise<TrackedStep> {
+  async after(committedAt: number | null): Promise<TrackedStep> {
     const before = this.rows;
-    if (!changed) return { complete: true, diff: [], rowsBefore: before.length, rowsAfter: before.length };
-    await delay(SETTLE_MS, undefined, { signal: this.read.signal });
+    if (committedAt === null) return { complete: true, diff: [], rowsBefore: before.length, rowsAfter: before.length };
+    // The application already recomputes while we verify the field and the surrounding page.
+    const readyAt = committedAt + SETTLE_MS;
+    for (let remaining = readyAt - performance.now(); remaining > 0; remaining = readyAt - performance.now()) {
+      await delay(Math.ceil(remaining), undefined, { signal: this.read.signal });
+    }
     const rows = await readRows(this.read, this.window, false);
     if (rows) this.rows = rows;
     return { complete: !!rows, diff: rows ? diffResultRows(before, rows) : [], rowsBefore: before.length, rowsAfter: rows?.length ?? 0 };

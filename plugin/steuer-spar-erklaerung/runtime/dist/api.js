@@ -36865,7 +36865,8 @@ function evidence(spec, before, after, wanted, expected, pid7, tracked) {
 async function apply(read, spec, before, wanted, restoring) {
   const change2 = before.value !== wanted;
   if (change2) await read.dispatch(spec, before, wanted);
-  const deadline = performance.now() + Math.min(read.budget(), 500);
+  const started = performance.now();
+  const deadline = started + Math.min(read.budget(), 500);
   let after = await read.observe(spec, change2);
   read.immediateReadbacks++;
   while (change2 && !restoring && after.value === wanted && !after.dirty && performance.now() < deadline && read.budget() > 50) {
@@ -36877,7 +36878,7 @@ async function apply(read, spec, before, wanted, restoring) {
     ensure(otherFields(before, spec) === otherFields(after, spec), "interference", "Weitere Katalogfelder haben sich geändert.");
   }
   ensure(change2 || before.dirty === after.dirty, "interference", "Unerwartete Änderung des Speicherzustands.");
-  return after;
+  return { after, committedAt: change2 ? started : null };
 }
 async function executeFieldStep(read, spec, reverse = false) {
   const { args } = spec;
@@ -36903,9 +36904,9 @@ async function executeFieldStep(read, spec, reverse = false) {
       resultingState: "unchanged"
     };
   }
-  const after = await apply(read, spec, before, wanted, reverse);
-  const change2 = before.value !== wanted;
-  const tracked = read.tracking && !reverse ? await read.tracking.after(change2) : void 0;
+  const { after, committedAt } = await apply(read, spec, before, wanted, reverse);
+  const change2 = committedAt !== null;
+  const tracked = read.tracking && !reverse ? await read.tracking.after(committedAt) : void 0;
   const proof2 = evidence(spec, before, after, wanted, expected, read.client.binding.pid, tracked);
   if (after.value === wanted && after.value === expected && (reverse || !change2 || after.dirty) && (tracked?.complete ?? true)) {
     return { ...proof2, ok: true, verified: true };
@@ -36915,7 +36916,7 @@ async function executeFieldStep(read, spec, reverse = false) {
   if (attempt) {
     const current2 = await read.observe(spec);
     ensure(current2.value === wanted, "interference", "Eigener Wert vor der Rücknahme nicht mehr bestätigt.");
-    restored = await apply(read, spec, current2, before.value, true);
+    restored = (await apply(read, spec, current2, before.value, true)).after;
   }
   const ok = restored.value === before.value;
   const rollback = spec.type === "CheckBox" ? { versucht: attempt, erfolgreich: ok, ist: restored.value, erwartet: before.value } : {
@@ -37350,10 +37351,13 @@ var init_qt_native_public_results = __esm({
         }
       }
       /** Read once after a confirmed forward commit; the new rows become the next step's baseline. */
-      async after(changed) {
+      async after(committedAt) {
         const before = this.rows;
-        if (!changed) return { complete: true, diff: [], rowsBefore: before.length, rowsAfter: before.length };
-        await delay21(SETTLE_MS, void 0, { signal: this.read.signal });
+        if (committedAt === null) return { complete: true, diff: [], rowsBefore: before.length, rowsAfter: before.length };
+        const readyAt = committedAt + SETTLE_MS;
+        for (let remaining = readyAt - performance.now(); remaining > 0; remaining = readyAt - performance.now()) {
+          await delay21(Math.ceil(remaining), void 0, { signal: this.read.signal });
+        }
         const rows2 = await readRows(this.read, this.window, false);
         if (rows2) this.rows = rows2;
         return { complete: !!rows2, diff: rows2 ? diffResultRows(before, rows2) : [], rowsBefore: before.length, rowsAfter: rows2?.length ?? 0 };

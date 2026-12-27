@@ -84,6 +84,11 @@ function withDetails(page) {
 function fixture(pages, { actions = [ack, ack, ack, ack], desk = { desktop: "Synthetic" }, ticks = [], windowTitle = title,
   values = [], open = false, peers = [], detailsAck = ack } = {}) {
   const writes = [], workers = [], requests = [];
+  const editTimes = [], resultTimes = [];
+  function resultSnapshot() {
+    resultTimes.push(performance.now());
+    return values.length > 1 ? values.shift() : values[0];
+  }
   const main = { ...binding, title: windowTitle, ...rect, class: "Qt692QWindowIcon", hung: false, minimized: false, order: 0 };
   const shown = () => [main, ...(open ? [werte] : []), ...peers];
   const auxiliary = () => ({ ok: true, controllerBound: true, auxiliaryProtocol: 1, targetHwnd: werte.hwnd, eligible: open, exists: open });
@@ -92,7 +97,7 @@ function fixture(pages, { actions = [ack, ack, ack, ack], desk = { desktop: "Syn
       windows: [binding], exactLaunchCase: true, windowCaseMatch: null }),
     window_inventory: () => ({ ok: true, windows: shown(), untitledWindows: [],
       visibleWindowCount: shown().length, productWindowCount: shown().length }),
-    accessibility_snapshot: params => params?.toolTitle === WERTE_INFO_TITLE ? (values.length > 1 ? values.shift() : values[0]) : pages.shift(),
+    accessibility_snapshot: params => params?.toolTitle === WERTE_INFO_TITLE ? resultSnapshot() : pages.shift(),
     auxiliary_state: auxiliary,
   };
   const client = {
@@ -111,6 +116,7 @@ function fixture(pages, { actions = [ack, ack, ack, ack], desk = { desktop: "Syn
         open = true;
         return detailsAck(args);
       }
+      editTimes.push(performance.now());
       return actions.shift()(args);
     },
   };
@@ -118,7 +124,7 @@ function fixture(pages, { actions = [ack, ack, ack, ack], desk = { desktop: "Syn
     configPath: join(root, "config.json"), caseDir: root, workspaceDir: root,
     resultDir: root, backupsDir: root, documentsDir: root,
   }, async op => { workers.push(op); return { ok: false, kind: "worker-route" }; }, { qtNativeClient: client });
-  return { run, writes, workers, requests, isOpen: () => open };
+  return { run, writes, workers, requests, editTimes, resultTimes, isOpen: () => open };
 }
 
 const estFile = join(root, "synthetic.ESt2025");
@@ -308,6 +314,10 @@ try {
   const plan = await opened.run("fill_fields", bulk);
   assert.equal(plan.resultingState, "completed-verified", JSON.stringify(plan));
   assert.deepEqual(plan.completed.map(item => item.result.ergebnisDiff.length), [1, 0]);
+  assert.equal(opened.resultTimes.length, 4);
+  assert.equal(opened.editTimes.length, 2);
+  assert.ok(opened.resultTimes[2] - opened.editTimes[0] >= 500);
+  assert.ok(opened.resultTimes[3] - opened.editTimes[1] >= 500);
   assert.deepEqual(plan.completed.map(item => item.result.ergebnisFensterGeschlossen), [true, true]);
   assert.equal(plan.ergebnisFensterGeschlossen, true);
   assert.deepEqual(opened.writes.map(w => w.action ?? "auxiliary_close"), ["press", "replace-edit-text", "replace-edit-text",

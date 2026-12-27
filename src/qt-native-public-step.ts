@@ -44,7 +44,8 @@ function evidence(spec: FieldSpec, before: Observation, after: Observation, want
 async function apply(read: FieldSession, spec: FieldSpec, before: Observation, wanted: Value, restoring: boolean) {
   const change = before.value !== wanted;
   if (change) await read.dispatch(spec, before, wanted);
-  const deadline = performance.now() + Math.min(read.budget(), 500);
+  const started = performance.now();
+  const deadline = started + Math.min(read.budget(), 500);
   let after = await read.observe(spec, change);
   read.immediateReadbacks++;
   while (change && !restoring && after.value === wanted && !after.dirty
@@ -57,7 +58,7 @@ async function apply(read: FieldSession, spec: FieldSpec, before: Observation, w
     ensure(otherFields(before, spec) === otherFields(after, spec), "interference", "Weitere Katalogfelder haben sich geändert.");
   }
   ensure(change || before.dirty === after.dirty, "interference", "Unerwartete Änderung des Speicherzustands.");
-  return after;
+  return { after, committedAt: change ? started : null };
 }
 
 /** A normal postcondition failure may undo only a value still proven to be our own. */
@@ -74,10 +75,10 @@ export async function executeFieldStep(read: FieldSession, spec: FieldSpec, reve
     return { ok: false, verified: false, kind: "precondition-failed", error: "Vorwert oder Seitenepoche stimmt nicht überein.",
       backend: "qt", mutationStarted: false, physicalInputUsed: false, outcomeUnknown: false, resultingState: "unchanged" };
   }
-  const after = await apply(read, spec, before, wanted, reverse);
-  const change = before.value !== wanted;
+  const { after, committedAt } = await apply(read, spec, before, wanted, reverse);
+  const change = committedAt !== null;
   // Reverse steps restore a proven value; like the worker's rollback they are not result-tracked.
-  const tracked = read.tracking && !reverse ? await read.tracking.after(change) : undefined;
+  const tracked = read.tracking && !reverse ? await read.tracking.after(committedAt) : undefined;
   const proof = evidence(spec, before, after, wanted, expected, read.client.binding.pid, tracked);
   if (after.value === wanted && after.value === expected && (reverse || !change || after.dirty) && (tracked?.complete ?? true)) {
     return { ...proof, ok: true, verified: true };
@@ -87,7 +88,7 @@ export async function executeFieldStep(read: FieldSession, spec: FieldSpec, reve
   if (attempt) {
     const current = await read.observe(spec);
     ensure(current.value === wanted, "interference", "Eigener Wert vor der Rücknahme nicht mehr bestätigt.");
-    restored = await apply(read, spec, current, before.value, true);
+    restored = (await apply(read, spec, current, before.value, true)).after;
   }
   const ok = restored.value === before.value;
   const rollback = spec.type === "CheckBox"
