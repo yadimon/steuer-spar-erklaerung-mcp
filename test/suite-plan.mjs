@@ -337,6 +337,7 @@ const FAST_STEP_NAMES = new Set([
   "qt-native-classify",
   "qt-native-goto",
   "suite-runner-contract",
+  "ast-nodes-contract",
   "test-inventory-contract",
   "public-skills",
   "repository-privacy",
