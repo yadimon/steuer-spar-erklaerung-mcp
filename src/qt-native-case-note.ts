@@ -68,15 +68,20 @@ export const executeQtNativeCaseNoteSet = pageReader(async (read, args) => {
   await read.change("case_note", { ...target, action: "show" });
   try {
     const deadline = performance.now() + Math.max(0, Math.min(WINDOW_MS, read.budget() - 1000));
-    for (;;) {
-      const state = await noteState(read, target);
-      if (state.window && state.shown === before.text && state.text === before.text && state.current === casePath) break;
+    let state = await noteState(read, target);
+    while (!state.window || state.shown !== before.text || state.text !== before.text || state.current !== casePath) {
+      const remaining = deadline - performance.now();
+      if (remaining > 0) {
+        await delay(Math.min(25, remaining), undefined, { signal: read.signal }).catch(() => {
+          throw new QtNativeTransportError("Der Auftrag wurde abgebrochen, während das Notizfenster geöffnet wurde.", "aborted", true);
+        });
+      }
+      // The event loop may resume after both deadlines. Do not start another
+      // read or accept a late window once the confirmation period has ended.
       if (performance.now() >= deadline) {
         throw new QtNativeTransportError("Das Notizfenster zeigt die Notiz dieser Seite nicht. Kein zweiter Versuch.", "native-incomplete", true);
       }
-      await delay(25, undefined, { signal: read.signal }).catch(() => {
-        throw new QtNativeTransportError("Der Auftrag wurde abgebrochen, während das Notizfenster geöffnet wurde.", "aborted", true);
-      });
+      state = await noteState(read, target);
     }
     const written = await read.change("case_note", { ...target, action: "write", text });
     const closed = await read.change("case_note", { ...target, action: "hide" });

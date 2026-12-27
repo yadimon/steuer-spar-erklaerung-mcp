@@ -122,6 +122,12 @@ assert.deepEqual(outcome(await set("x", { state: { ok: false, code: "case-model-
   [false, "case-model-stale", false, []]);
 
 // After the command nothing is repeated, and every doubt is reported as such.
+// With only the write/close reserve left, probe once. A second read would
+// show a matching window and incorrectly allow the write.
+const noPollBudget = await set("Late", { lag: 1, timeoutMs: 1000 });
+assert.deepEqual(outcome(noPollBudget), [false, "native-incomplete", true, ["show"]]);
+assert.deepEqual(noPollBudget.calls, ["window_context", "case_model", "case_note_state", "case_note_state"]);
+assert.equal(noPollBudget.kept(), "");
 // The window never comes, or shows another text than the page's note.
 assert.deepEqual(outcome(await set("x", { lag: 1000, timeoutMs: 2500 })), [false, "native-incomplete", true, ["show"]]);
 assert.deepEqual(outcome(await set("x", { note: "Old", shows: "something else", timeoutMs: 2500 })), [false, "native-incomplete", true, ["show"]]);

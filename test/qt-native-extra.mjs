@@ -19,7 +19,6 @@ import "./qt-native-position-create.mjs";
 import "./qt-native-case-model.mjs";
 import "./qt-native-case-goto.mjs";
 import "./qt-native-case-insight.mjs";
-import "./qt-native-case-note.mjs";
 import { createHash } from "node:crypto";
 import { loadProductProfile } from "../dist/product-profiles.js";
 import { executeQtNativeUiState } from "../dist/qt-native-ui-state.js";
@@ -28,6 +27,10 @@ import {
   executeQtNativeCheck, executeQtNativeCheckerClose, executeQtNativeMenu, executeQtNativeReadFull, executeQtNativeResultDetails,
   executeQtNativeScrollPage,
 } from "../dist/qt-native-extra.js";
+
+// Other modules run synchronous fixtures between top-level awaits. Finish
+// them before measuring the note window's real polling deadlines.
+await import("./qt-native-case-note.mjs");
 
 const profile = loadProductProfile("2025");
 const main = { hwnd: 42, pid: 99, title: "SteuerSparErklärung 2025", class: "Qt692QWindowIcon",

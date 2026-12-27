@@ -38691,15 +38691,18 @@ var init_qt_native_case_note = __esm({
       await read.change("case_note", { ...target3, action: "show" });
       try {
         const deadline = performance.now() + Math.max(0, Math.min(WINDOW_MS, read.budget() - 1e3));
-        for (; ; ) {
-          const state = await noteState(read, target3);
-          if (state.window && state.shown === before.text && state.text === before.text && state.current === casePath) break;
+        let state = await noteState(read, target3);
+        while (!state.window || state.shown !== before.text || state.text !== before.text || state.current !== casePath) {
+          const remaining = deadline - performance.now();
+          if (remaining > 0) {
+            await delay22(Math.min(25, remaining), void 0, { signal: read.signal }).catch(() => {
+              throw new QtNativeTransportError("Der Auftrag wurde abgebrochen, während das Notizfenster geöffnet wurde.", "aborted", true);
+            });
+          }
           if (performance.now() >= deadline) {
             throw new QtNativeTransportError("Das Notizfenster zeigt die Notiz dieser Seite nicht. Kein zweiter Versuch.", "native-incomplete", true);
           }
-          await delay22(25, void 0, { signal: read.signal }).catch(() => {
-            throw new QtNativeTransportError("Der Auftrag wurde abgebrochen, während das Notizfenster geöffnet wurde.", "aborted", true);
-          });
+          state = await noteState(read, target3);
         }
         const written = await read.change("case_note", { ...target3, action: "write", text: text7 });
         const closed = await read.change("case_note", { ...target3, action: "hide" });
