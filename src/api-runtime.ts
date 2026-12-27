@@ -27,7 +27,7 @@ import { withCombinedAbortSignal } from "./abort.js";
 import { readFileBounded } from "./bounded-files.js";
 import { createRotatingJsonlLogger } from "./jsonl-logger.js";
 import { createQtNativeRuntime, type QtNativeRuntimeDependencies } from "./qt-native-runtime.js";
-import { withQtNativeLifecycle } from "./qt-native-worker.js";
+import { nativeExecutorDependencies, withQtNativeLifecycle } from "./qt-native-worker.js";
 import { loadProductProfile } from "./product-profiles.js";
 import type { ScenarioExecutor } from "./scenario.js";
 
@@ -224,10 +224,11 @@ export async function runApiRuntime(
   const native = config.qtNativeRuntime
     ? createQtNativeRuntime(config, loadProductProfile(config.profileId), shutdown.signal, overrides.qtNativeDependencies)
     : undefined;
+  // With the full native package the normal journey needs no worker. Keep
+  // PowerShell on demand for unsupported variants instead of starting a pool.
+  const prewarmWorkers = !native?.uia;
   const execute = createApiExecutor(config, native ? withQtNativeLifecycle(worker, native) : worker,
-    native ? { qtNativeClientFor: native.client, nativeDesktopStatus: native.desktopStatus,
-      nativeDesktopStart: native.desktopStart, nativeDesktopStop: native.desktopStop, nativeProduct: native.product,
-      nativeLaunch: native.launchVisible, nativeLaunchProbe: native.launchProbe, nativeClose: native.closeVisible } : {});
+    native ? nativeExecutorDependencies(native) : {});
 
   const logDir = join(dirname(config.configPath), "logs");
   const logPath = join(logDir, "api.jsonl");
@@ -240,7 +241,9 @@ export async function runApiRuntime(
     log,
     requestShutdown: () => lifecycle.requestShutdown(),
     configurationFingerprint: configIdentity,
-    prewarmStatus: () => ({ ready: isWarmSpareReady(), failure: lastPrewarmFailure(), poolTarget: warmSparePoolStatus().target }),
+    ...(prewarmWorkers ? {
+      prewarmStatus: () => ({ ready: isWarmSpareReady(), failure: lastPrewarmFailure(), poolTarget: warmSparePoolStatus().target }),
+    } : {}),
   });
   lifecycle = installApiShutdown(server, shutdown, log);
   try { await listenSseApiServer(server, config.host, config.port); }
@@ -254,7 +257,7 @@ export async function runApiRuntime(
   // Erst nach dem erfolgreichen Binden vorwaermen: bei einem Portkonflikt
   // waere der Reservearbeiter sofort wieder ueberfluessig. Die Umgebung
   // (Profil-Id, Programmpfad, Fallordner) steht zu diesem Zeitpunkt fest.
-  enableWorkerPrewarm();
+  if (prewarmWorkers) enableWorkerPrewarm();
   log({ event: "ready", host: config.host, port: config.port });
   return {
     baseUrl: configuredBaseUrl,

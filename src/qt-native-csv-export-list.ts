@@ -1,5 +1,7 @@
 import type { WorkerResult } from "./api-contract.js";
 import { SSE_DIALOG_BUTTONS } from "./operation-schema-primitives.js";
+import { folderDescriptor, uiaControllerFailure } from "./native-uia-reader.js";
+import { EXPORT_FOLDER_TITLE } from "./qt-native-export-folder.js";
 import type { ProductProfile } from "./product-profiles.js";
 import { QtNativeTransportError, type QtNativeClient } from "./qt-native-client.js";
 import { csvExportDescriptor, isCsvExportTitle, type Inventory } from "./qt-native-csv-export.js";
@@ -40,12 +42,14 @@ function exportScope(inventory: Inventory, client: QtNativeClient, bound: boolea
   const main = windows.filter(window => window.hwnd === hwnd);
   const exports = windows.filter(window => isCsvExportTitle(window.title));
   const notices = windows.filter(window => window.title === CSV_EXPORT_SUCCESS_TITLE);
-  const dialogs = [...exports, ...notices];
-  if (main.length !== 1 || exports.length !== 1 || notices.length > 1 || dialogs.includes(main[0]!)
-    || dialogs.some(window => window.minimized || window.w <= 0 || window.h <= 0 || !/^Qt\d+QWindow(?:Icon)?$/u.test(window.class))
+  const folders = windows.filter(window => window.title === EXPORT_FOLDER_TITLE && window.class === "#32770");
+  const dialogs = [...exports, ...notices, ...folders];
+  if (main.length !== 1 || exports.length !== 1 || notices.length + folders.length > 1 || dialogs.includes(main[0]!)
+    || dialogs.some(window => window.minimized || window.w <= 0 || window.h <= 0
+      || (window !== folders[0] && !/^Qt\d+QWindow(?:Icon)?$/u.test(window.class)))
     || windows.some(window => window !== main[0] && !dialogs.includes(window)
       && auxiliaryWindowKind(window, profile) !== "steuer-tipps")) return undefined;
-  return { main: main[0]!, exported: exports[0]!, notice: notices[0] };
+  return { main: main[0]!, exported: exports[0]!, notice: notices[0], folder: folders[0] };
 }
 const counted = (inventory: Inventory) => JSON.stringify([inventory.windows, inventory.untitledWindows, inventory.visibleWindowCount,
   inventory.productWindowCount]);
@@ -54,9 +58,8 @@ const same = (left: Inventory, right: Inventory) => counted(left) === counted(ri
 /**
  * sse_dialog_list while the CSV export dialog is open, alone or under its
  * success notice. Both descriptors carry the fingerprints the worker forms, so
- * either backend accepts the following answer. The native folder dialog and
- * every other window are not readable here and decline to the worker, like an
- * inventory that changed during the read.
+ * either backend accepts the following answer. The native folder requires a
+ * separate, owner-bound UIA read inside the same two inventories.
  */
 export async function tryQtNativeCsvExportDialogList(
   args: Readonly<Record<string, unknown>>, dependencies: QtNativeExecutorDependencies, budget: number,
@@ -85,12 +88,22 @@ export async function tryQtNativeCsvExportDialogList(
     };
     const before = await inventory();
     const scope = exportScope(before, client, args.pid !== undefined, profile);
-    if (!scope) return undefined;
+    if (!scope || (scope.folder && (!dependencies.nativeUia || client.binding.desktop))) return undefined;
     const exportTree = await tree(scope.exported);
     const exported = exportTree && csvExportDescriptor(scope.exported, exportTree.nodes);
     if (!exported) return undefined;
     let notice: ReturnType<typeof noticeDescriptor>;
-    if (scope.notice) {
+    let folder;
+    if (scope.folder && dependencies.nativeUia) {
+      const start = performance.now();
+      const raw = await dependencies.nativeUia(client.binding, scope.folder.hwnd, 0, left(), signal);
+      nativeDurationMs += performance.now() - start;
+      const refusal = uiaControllerFailure(raw);
+      if (refusal) return refusal;
+      const read = folderDescriptor.safeParse(raw);
+      if (!read.success) return undefined;
+      folder = { ...frame(scope.folder, scope.folder.title, "native-dialog"), ...UNREAD, ...read.data, uiaReadOk: true };
+    } else if (scope.notice) {
       const noticeTree = await tree(scope.notice);
       if (!noticeTree?.windowEnabled || noticeTree.modalBlocked || noticeTree.activeModalHwnd !== scope.notice.hwnd
         || exportTree.activeModalHwnd !== scope.notice.hwnd) return undefined;
@@ -102,17 +115,20 @@ export async function tryQtNativeCsvExportDialogList(
       [scope.exported.hwnd, { ...frame(scope.exported, scope.exported.title, "qt-dialog"), buttons: exported.buttons,
         texts: exported.texts, fingerprint: exported.fingerprint, ...QT_READ }],
       ...(notice ? [[scope.notice!.hwnd, notice] as const] : []),
+      ...(folder ? [[folder.hwnd, folder] as const] : []),
     ]);
     // Get-Windows lists by descending area and breaks ties by enumeration order.
     const listed = [...before.windows, ...before.untitledWindows.map(window => ({ ...window, title: "" }))]
       .sort((first, second) => second.w * second.h - first.w * first.h || first.order - second.order);
     const windows = listed.map(window => described.get(window.hwnd)
       ?? { ...frame(window, window.title, window === scope.main ? "main" : window.title ? "tips" : "shadow"), ...UNREAD });
-    return { ok: true, count: windows.length, dialogs: windows.filter(window => window.kind === "qt-dialog"), windows,
-      backend: "qt", nativeDurationMs, physicalInputUsed: false };
+    return { ok: true, count: windows.length, dialogs: windows.filter(window => window.kind === "qt-dialog" || window.kind === "native-dialog"), windows,
+      backend: folder ? "qt-win32-uia" : "qt", nativeDurationMs, physicalInputUsed: false };
   } catch (error) {
-    // A pure read: whatever this path cannot establish, the worker reads afresh within the remaining budget.
-    if (error instanceof QtNativeTransportError && !signal?.aborted) return undefined;
+    // A fresh worker may resolve an unreadable dialog, but must never
+    // consume a controller refusal or an abandoned lease by trying again.
+    if (error instanceof QtNativeTransportError && !signal?.aborted && !error.outcomeUnknown
+      && !["busy", "worker-busy", "worker-isolation-lost", "aborted"].includes(error.kind)) return undefined;
     throw error;
   }
 }

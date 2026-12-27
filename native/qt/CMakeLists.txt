@@ -22,6 +22,7 @@ find_package(Qt6 6.9.2 EXACT REQUIRED COMPONENTS Core Gui Widgets)
 find_program(NODE_EXECUTABLE NAMES node REQUIRED)
 
 file(GLOB_RECURSE identity_inputs CONFIGURE_DEPENDS
+  "${CMAKE_CURRENT_SOURCE_DIR}/uia/*.cs" "${CMAKE_CURRENT_SOURCE_DIR}/../../powershell/sse-native.cs"
   "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/*.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/scripts/*.mjs")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${identity_inputs}
@@ -47,15 +48,46 @@ endforeach()
 target_link_libraries(sse-qt-read PRIVATE Qt6::Core Qt6::Gui Qt6::GuiPrivate Qt6::Widgets Advapi32 User32 Shell32 Gdi32)
 target_link_libraries(bridge-load PRIVATE BCrypt User32 Version Ole32 OleAut32 Uiautomationcore WindowsApp)
 
+# Compile the same bulk reader as the managed DLL. Keep UI Automation out of
+# the SSE process and out of the Qt GUI thread.
+set(netfx "$ENV{SystemRoot}/Microsoft.NET/Framework64/v4.0.30319")
+set(uia_reader "${CMAKE_CURRENT_BINARY_DIR}/bin/sse-uia.exe")
+set(uia_identity "${CMAKE_CURRENT_BINARY_DIR}/generated/Identity.cs")
+file(TO_NATIVE_PATH "${CMAKE_CURRENT_SOURCE_DIR}" uia_source)
+file(TO_NATIVE_PATH "${CMAKE_CURRENT_BINARY_DIR}" uia_build)
+file(TO_NATIVE_PATH "${netfx}/WPF" uia_wpf)
+set(uia_sources
+  "${uia_source}\\..\\..\\powershell\\sse-native.cs"
+  "${uia_source}\\uia\\Reader.cs" "${uia_source}\\uia\\Comparison.cs")
+set(uia_compiler "${netfx}/csc.exe" /nologo /target:exe /platform:x64 /codepage:65001
+  "/lib:${uia_wpf}" /r:UIAutomationClient.dll /r:UIAutomationTypes.dll
+  /r:WindowsBase.dll /r:Microsoft.CSharp.dll /r:System.Web.Extensions.dll)
+add_custom_command(OUTPUT "${uia_reader}"
+  COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/bin"
+  COMMAND ${uia_compiler} /optimize+ "/out:${uia_build}\\bin\\sse-uia.exe"
+    ${uia_sources} "${uia_build}\\generated\\Identity.cs"
+  DEPENDS "${uia_identity}" VERBATIM)
 add_custom_target(native-package ALL
   COMMAND "${NODE_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/package.mjs"
-    "$<TARGET_FILE:bridge-load>" "$<TARGET_FILE:sse-qt-read>"
+    "$<TARGET_FILE:bridge-load>" "$<TARGET_FILE:sse-qt-read>" "${uia_reader}"
     "${CMAKE_CURRENT_BINARY_DIR}/generated/bridge-identity.h" "${CMAKE_CURRENT_BINARY_DIR}"
-  DEPENDS bridge-load sse-qt-read VERBATIM)
+  DEPENDS bridge-load sse-qt-read "${uia_reader}" VERBATIM)
 
 option(SSE_QT_BUILD_TESTS "Build the owned synthetic Qt fixture and enable the native integration test" OFF)
 if(SSE_QT_BUILD_TESTS)
   enable_testing()
+  set(uia_tests "${CMAKE_CURRENT_BINARY_DIR}/bin/uia-tests.exe")
+  # Both assemblies compile the same sources. Depending on the reader binary
+  # here would give two MSBuild projects ownership of the same output.
+  add_custom_command(OUTPUT "${uia_tests}"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/bin"
+    COMMAND ${uia_compiler} /main:ReaderTest "/out:${uia_build}\\bin\\uia-tests.exe"
+      /r:System.Windows.Forms.dll /r:System.Drawing.dll
+      ${uia_sources} "${uia_source}\\tests\\uia-reader.cs"
+    DEPENDS "${uia_identity}" tests/uia-reader.cs VERBATIM)
+  add_custom_target(uia-reader-tests ALL DEPENDS "${uia_tests}")
+  add_test(NAME native-uia-reader COMMAND "${uia_tests}")
+  set_tests_properties(native-uia-reader PROPERTIES TIMEOUT 30 RUN_SERIAL TRUE)
   add_executable(bridge-menu-motion-test tests/menu-motion.cpp)
   target_compile_options(bridge-menu-motion-test PRIVATE /Zc:__cplusplus /permissive- /EHsc /utf-8 /W4)
   target_compile_definitions(bridge-menu-motion-test PRIVATE QT_NO_KEYWORDS)

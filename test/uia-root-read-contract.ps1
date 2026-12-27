@@ -1,8 +1,10 @@
 $ErrorActionPreference='Stop'
 $ast=[Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot '..\powershell\sse-worker.ps1'),[ref]$null,[ref]$null)
+. (Join-Path $PSScriptRoot 'ast-nodes.ps1')
+$workerFunctions = @(Get-TestAstNodes $ast ([Management.Automation.Language.FunctionDefinitionAst]))
 foreach($name in @('Arg','Fail','Get-SSEMainWindowCandidates','Resolve-SSEMainWindowDescriptor',
   'Get-SSETextSha256','Get-SSEInteractionWindowSet','New-SSEUiStateRootContext','Get-SSEUiStateRootFailure','Get-UiSnapshot')){
-  $definition=@($ast.FindAll({param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq $name},$true))
+  $definition=@($workerFunctions.Where({ $_.Name -ceq $name }))
   if($definition.Count -ne 1){throw 'Productive UIA root helper not unique.'}
   . ([scriptblock]::Create($definition[0].Extent.Text))
 }
@@ -93,7 +95,7 @@ if($null -ne (New-SSEUiStateRootContext $script:window @($script:window,$script:
 Reset-RootFixture;[SyntheticRootAE]::Fail=$false;[SSEUiaTree]::Fail=$true
 $fallback=Get-UiSnapshot ([IntPtr]111)
 if($fallback.stats.source -cne 'treewalker' -or $script:legacyCalls -ne 1 -or [SSEUiaTree]::Calls -ne 1){throw 'Non-root bulk failure lost its existing legacy snapshot boundary.'}
-$legacyDefinition=@($ast.FindAll({param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq 'Walk-TreeLegacy'},$true))
+$legacyDefinition=@($workerFunctions.Where({ $_.Name -ceq 'Walk-TreeLegacy' }))
 if($legacyDefinition.Count -ne 1){throw 'Productive legacy snapshot missing.'}
 . ([scriptblock]::Create($legacyDefinition[0].Extent.Text))
 Reset-RootFixture;[SyntheticRootAE]::Fail=$false;[SyntheticRootAE]::FailAtCall=2;[SSEUiaTree]::Fail=$true

@@ -34,6 +34,7 @@ export const serialBuildSteps = Object.freeze([
 
 export const parallelSteps = Object.freeze([
   nodeFile("suite-runner-contract", "test/suite-runner-contract.mjs"),
+  psFile("ast-nodes-contract", "test/ast-nodes-contract.ps1"),
   nodeFile("zod-resource-bounds", "test/zod-resource-bounds.mjs"),
   nodeFile("test-inventory-contract", "test/test-inventory-contract.mjs"),
   nodeFile("with-api-cleanup", "test/with-api-cleanup.mjs"),
@@ -133,6 +134,7 @@ export const parallelSteps = Object.freeze([
   psFile("table-read-obstruction", "test/table-read-obstruction-contract.ps1"),
   nodeFile("desktop-marker-contract", "test/desktop-marker-contract.mjs"),
   psFile("desktop-marker-write-contract", "test/desktop-marker-write-contract.ps1"),
+  psFile("center-view-contract", "test/center-view-contract.ps1"),
   nodeFile("focusless-commit-contract", "test/focusless-commit-contract.mjs"),
   nodeFile("file-dialog-folder-contract", "test/file-dialog-folder-contract.mjs"),
   nodeFile("native-build-cache", "test/native-build-cache.mjs"),
@@ -336,6 +338,7 @@ const FAST_STEP_NAMES = new Set([
   "qt-native-classify",
   "qt-native-goto",
   "suite-runner-contract",
+  "ast-nodes-contract",
   "test-inventory-contract",
   "public-skills",
   "repository-privacy",
@@ -393,6 +396,7 @@ const FAST_STEP_NAMES = new Set([
   "foreground-lease-contract",
   "desktop-marker-contract",
   "desktop-marker-write-contract",
+  "center-view-contract",
   "focusless-commit-contract",
   "file-dialog-folder-contract",
   "atomic-files",

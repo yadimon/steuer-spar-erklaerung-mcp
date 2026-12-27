@@ -5,9 +5,9 @@ $worker=Join-Path $PSScriptRoot '..\powershell\sse-worker.ps1'
 $tokens=$null;$errors=$null
 $ast=[Management.Automation.Language.Parser]::ParseFile($worker,[ref]$tokens,[ref]$errors)
 if($errors.Count) {throw 'Worker cannot be parsed.'}
-$functions=@($ast.FindAll({param($node)
-  $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq 'New-SSETableRowDetails'
-},$true))
+. (Join-Path $PSScriptRoot 'ast-nodes.ps1')
+$workerFunctions = @(Get-TestAstNodes $ast ([Management.Automation.Language.FunctionDefinitionAst]))
+$functions=@($workerFunctions.Where({ $_.Name -ceq 'New-SSETableRowDetails' }))
 if($functions.Count -ne 1) {throw 'Expected the actual typed row-details helper.'}
 . ([scriptblock]::Create($functions[0].Extent.Text))
 . $ModulePath
@@ -495,9 +495,7 @@ public static class SW {
 }
 '@
 foreach($helper in @('Get-ContentBounds','LiesZeilen','Test-SSEMainContentBinding')) {
-  $definitions=@($ast.FindAll({param($node)
-    $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $helper
-  },$true))
+  $definitions=@($workerFunctions.Where({ $_.Name -ceq $helper }))
   Assert ($definitions.Count -eq 1) ('Expected exactly one actual scope consumer: '+$helper)
   . ([scriptblock]::Create($definitions[0].Extent.Text))
 }

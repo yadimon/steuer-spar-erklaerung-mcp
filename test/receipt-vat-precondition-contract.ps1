@@ -3,13 +3,13 @@ $root = Split-Path $PSScriptRoot -Parent
 $errors = $null
 $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $root 'powershell/sse-worker.ps1'), [ref]$null, [ref]$errors)
 if ($errors.Count) { throw 'Actual worker does not parse.' }
+. (Join-Path $PSScriptRoot 'ast-nodes.ps1')
+$workerFunctions = @(Get-TestAstNodes $ast ([Management.Automation.Language.FunctionDefinitionAst]))
 function Assert-True($Condition, [string]$Message) { if (-not $Condition) { throw $Message } }
 foreach ($name in @('ConvertTo-SSEReceiptManagerVatRate','Get-SSEReceiptManagerFieldValue',
   'Test-SSEReceiptManagerFieldValue','Get-SSEReceiptManagerLiveEditableField','Get-SSEReceiptManagerBoundFieldObservation',
   'Set-SSEReceiptManagerVatRateSelection','Wait-SSEReceiptManagerLiveFieldValue','Emit')) {
-  $definitions = @($ast.FindAll({param($node)
-    $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $name
-  }.GetNewClosure(), $true))
+  $definitions = @($workerFunctions.Where({ $_.Name -ceq $name }.GetNewClosure()))
   Assert-True ($definitions.Count -eq 1) 'Actual receipt helper is ambiguous.'
   Invoke-Expression $definitions[0].Extent.Text
 }
@@ -86,9 +86,8 @@ $result=Set-SSEReceiptManagerVatRateSelection ([IntPtr]7) 100 ([pscustomobject]@
 Assert-True (-not $result.ok -and -not $result.mutationStarted -and $result.error -ceq 'Synthetic bound read unavailable' -and
   $result.method -ceq 'epoch-value-changed' -and $result.interference -and -not $result.inputInterference -and
   $script:liveReads -eq 1 -and $script:commits.Count -eq 0) 'Native read failure was lost, became a no-op or lost its guard contract.'
-$sentinel=@($ast.FindAll({param($node)
-  $node -is [Management.Automation.Language.AssignmentStatementAst] -and $node.Left.Extent.Text -ceq '$script:SSE_CAPTURE_SENTINEL'
-}, $true))
+$workerAssignments = @(Get-TestAstNodes $ast ([Management.Automation.Language.AssignmentStatementAst]))
+$sentinel=@($workerAssignments.Where({ $_.Left.Extent.Text -ceq '$script:SSE_CAPTURE_SENTINEL' }))
 Assert-True ($sentinel.Count -eq 1) 'Actual capture sentinel assignment is ambiguous.'
 Invoke-Expression $sentinel[0].Extent.Text
 $script:T0=[Diagnostics.Stopwatch]::StartNew()

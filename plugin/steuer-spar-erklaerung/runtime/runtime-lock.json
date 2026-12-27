@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
   "packageName": "steuer-spar-erklaerung-mcp",
-  "packageVersion": "0.1.0-beta.65",
+  "packageVersion": "0.1.0-beta.66",
   "apiPackageName": "@yadimon/steuer-spar-erklaerung-api",
   "mcpPackageName": "@yadimon/steuer-spar-erklaerung-mcp",
   "pluginName": "steuer-spar-erklaerung",
-  "pluginVersion": "0.1.0-beta.65",
+  "pluginVersion": "0.1.0-beta.66",
   "entries": {
     "mcp": "dist/mcp.js",
     "api": "dist/api.js"
@@ -18,13 +18,13 @@
     },
     {
       "path": "dist/api.js",
-      "sha256": "fc3a930ecb6b2ae84fa114ed8fa8bfacc7a207d9a6742364942ce56eed9d89ed",
-      "size": 2379333
+      "sha256": "e2d63e7912804441a757d9fe35ab13fdcb287c9692257dc950adcd533d2577c4",
+      "size": 2389896
     },
     {
       "path": "dist/mcp.js",
-      "sha256": "6eceaed3ff4bd5d2822d7e30cca5259521b7e956807200303563ee83a4180b9c",
-      "size": 1843046
+      "sha256": "cc2347b523d9f04519ff597b5bfded5d4ccfe99353484856d0043ca321c047f8",
+      "size": 1843039
     },
     {
       "path": "powershell/akad-parser.ps1",
@@ -103,8 +103,8 @@
     },
     {
       "path": "powershell/sse-worker.ps1",
-      "sha256": "d51acd61975d20b5f2d01f7aaa9fd6d746aab14ddeb3fc2417930fd67cbc3d6a",
-      "size": 1723922
+      "sha256": "eaefb1b2bf479359b1b794c87ac79b8678fb2969f2a17c60841b8c41106e1450",
+      "size": 1725418
     },
     {
       "path": "powershell/structure-binding.ps1",

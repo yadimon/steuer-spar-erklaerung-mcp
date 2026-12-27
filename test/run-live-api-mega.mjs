@@ -12,8 +12,7 @@ import { loadProductProfile } from "../dist/product-profiles.js";
 import { desktopMarkerState, ssePids } from "./direct-worker-helpers.mjs";
 import { beginBelegManagerConfigIsolation } from "./performance/belegmanager-config-isolation.mjs";
 import {
-  isSuccessfulMegaReport,
-  matchesMegaBaseline,
+  summarizeMegaHistory,
   MEGA_BENCHMARK,
   megaJourneyFailureReasons,
 } from "./performance/api-mega-report.mjs";
@@ -57,23 +56,33 @@ const sourceBefore = megaSourceFingerprint();
 assert.equal(sourceBefore.status, "", "Live-Benchmark verweigert einen nicht sauberen Arbeitsbaum.");
 assertFreshMegaDist();
 const runtimeBefore = megaRuntimeFingerprint();
+const profileId = process.env.SSE_PROFILE_ID ?? "2025";
 const baselineIdentity = {
+  profileId,
   head: sourceBefore.head,
   artifactFingerprint: runtimeBefore.fingerprint,
   executionBackend,
   nativeManifestSha256,
 };
-const previousReports = readdirSync(evidenceRoot, { withFileTypes: true })
-  .filter((entry) => entry.isFile() && entry.name.endsWith(".json") && !entry.name.startsWith("."))
-  .flatMap((entry) => {
+function* previousReports() {
+  for (const entry of readdirSync(evidenceRoot, { withFileTypes: true })) {
+    if (!entry.isFile() || !entry.name.endsWith(".json") || entry.name.startsWith(".")) continue;
+    let report;
     try {
-      const report = JSON.parse(readFileSync(join(evidenceRoot, entry.name), "utf8"));
-      return isSuccessfulMegaReport(report) ? [{ name: entry.name, report }] : [];
-    } catch { return []; }
-  });
-const sameFingerprintReports = previousReports.filter(({ report }) => matchesMegaBaseline(report, baselineIdentity));
-const baselineOrdinal = previousReports.length + 1;
-const observedRunClass = sameFingerprintReports.length
+      report = JSON.parse(readFileSync(join(evidenceRoot, entry.name), "utf8"));
+    } catch { continue; }
+    yield { name: entry.name, report };
+  }
+}
+const { previousSuccessfulReports, priorSameFingerprintCount, priorComparableCount } =
+  summarizeMegaHistory(previousReports(), baselineIdentity);
+if (process.argv.includes("--require-baseline")) {
+  assert.equal(classification, "warm");
+  assert(priorComparableCount > 0,
+    "Kein erfolgreicher nativer Lauf mit identischem Profil, Commit, Build und Paket. Zuerst npm run perf:api-mega ausführen.");
+}
+const baselineOrdinal = previousSuccessfulReports.length + 1;
+const observedRunClass = priorSameFingerprintCount
   ? "repeat-same-source-runtime-fingerprint"
   : "first-for-source-runtime-fingerprint";
 const reportStem = `${timestamp}-${sourceBefore.head.slice(0, 12)}-${classification}`;
@@ -84,7 +93,6 @@ for (const path of [jsonPath, markdownPath, rawPath]) {
   assert.equal(existsSync(path), false, `Stale Performance-Evidenz wird nicht ueberschrieben: ${path}`);
 }
 
-const profileId = process.env.SSE_PROFILE_ID ?? "2025";
 const profile = loadProductProfile(profileId);
 assert.equal(profile.status, "supported", `Profil '${profileId}' ist nicht voll unterstuetzt.`);
 assert.equal(profile.operationAccess, "full", `Profil '${profileId}' hat keinen vollen Operationszugriff.`);
@@ -174,7 +182,7 @@ try {
         SSE_CASE_DIR: caseDirectory,
         SSE_PRESERVE_TEST_SANDBOX_ON_FAILURE: "1",
         SSE_TEST_INTERACTIVE_RECEIPTS: "1",
-        SSE_TEST_API_PREWARM: "1",
+        SSE_TEST_API_PREWARM: "0",
         SSE_MEGA_BELEGMANAGER_ISOLATED: "1",
         SSE_MEGA_CLASSIFICATION: classification,
         SSE_MEGA_RAW_REPORT: rawPath,
@@ -208,8 +216,8 @@ if (raw?.operations?.calls) {
 }
 
 const postflightVerificationStartedAt = performance.now();
-const sourceAfter = megaSourceFingerprint();
-const runtimeAfter = megaRuntimeFingerprint();
+// Restore the owned setting as soon as the process check permits it. Git and
+// artifact inspection can fail independently of BelegManager isolation.
 const pidsAfter = ssePids();
 if (receiptConfigIsolation && pidsAfter === "") {
   try {
@@ -221,6 +229,8 @@ if (receiptConfigIsolation && pidsAfter === "") {
     setupFailure ??= new Error(`BelegManager-Konfiguration wurde nicht restauriert: ${error.message}`);
   }
 }
+const sourceAfter = megaSourceFingerprint();
+const runtimeAfter = megaRuntimeFingerprint();
 const markerAfterState = desktopMarkerState();
 const markerAfter = markerEvidence(markerAfterState);
 const markerUnchanged = markerAfterState === markerBeforeState;
@@ -231,7 +241,10 @@ const fingerprintStable =
   sourceAfter.fingerprint === sourceBefore.fingerprint &&
   runtimeAfter.fingerprint === runtimeBefore.fingerprint;
 const fingerprintVerificationWallMs = rounded(performance.now() - postflightVerificationStartedAt);
-const journeyFailureReasons = megaJourneyFailureReasons(child, raw);
+const journeyFailureReasons = [
+  ...(executionEvidence ? megaRouteFailures(raw.operations.calls) : []),
+  ...megaJourneyFailureReasons(child, raw),
+];
 const cleanupSafe = !setupFailure && journeyFailureReasons.length === 0 &&
   pidsAfter === "" && receiptConfigIsolationEvidence.ownChangeRestored &&
   receiptConfigIsolationEvidence.cleanupComplete && markerSafe && officialUnchanged && fingerprintStable;
@@ -256,7 +269,6 @@ const postflightVerificationWallMs = rounded(performance.now() - postflightVerif
 
 const failureReasons = [
   ...(setupFailure ? [`setup: ${setupFailure.message}`] : []),
-  ...(executionEvidence ? megaRouteFailures(raw.operations.calls) : []),
   ...journeyFailureReasons,
   ...(pidsAfter ? ["owned-sse-process-remained"] : []),
   ...(!receiptConfigIsolationEvidence.active ? ["belegmanager-config-isolation-not-active"] : []),
@@ -275,26 +287,28 @@ const report = {
   benchmark: MEGA_BENCHMARK,
   status: passed ? "passed" : "failed",
   classification,
+  profileId,
   executionBackend,
   nativeManifestSha256,
   classificationEvidence: {
     requestedCacheState: classification,
     observedRunClass,
     claim: "cold/warm is operator intent; comparability is derived from prior reports, fingerprints, prewarm readiness, and launch evidence",
-    priorSuccessfulWholeJourneyCount: previousReports.length,
-    priorSameFingerprintCount: sameFingerprintReports.length,
+    priorSuccessfulWholeJourneyCount: previousSuccessfulReports.length,
+    priorSameFingerprintCount,
+    priorComparableCount,
     workerPrewarm: raw?.safety?.workerPrewarm ?? null,
     firstLaunchWallMs: raw?.operations?.calls?.find((entry) => entry.label === "launch-gew:mutation")?.wallMs ?? null,
     workerInitializationMs: raw?.environment?.sse?.workerInitializationMs ?? null,
   },
   generatedAt,
   historicalComparison: {
-    comparableWholeJourneyBaselineExists: sameFingerprintReports.length > 0,
+    comparableWholeJourneyBaselineExists: priorComparableCount > 0,
     baselineOrdinal,
-    previousSuccessfulReports: previousReports.map((entry) => entry.name),
+    previousSuccessfulReports,
     note: !passed
       ? "This failed run is not a canonical whole-journey baseline; historical numbers remain component-only context."
-      : previousReports.length
+      : previousSuccessfulReports.length
         ? `This is canonical whole-journey baseline #${baselineOrdinal}; prior canonical reports are eligible for explicit comparison when their fingerprints and run evidence match.`
         : "This is the first canonical whole-journey baseline; historical numbers are component-only and are not deltas for this report.",
   },

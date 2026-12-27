@@ -3,12 +3,14 @@ $ErrorActionPreference='Stop'
 foreach($name in @('Resolve-SSEReceiptManagerEditableFieldNode','Get-SSEReceiptManagerDetailProjection',
  'Get-SSEReceiptManagerDetailBindingFingerprint','Get-SSEReceiptManagerEditableValues','ConvertFrom-SSEReceiptManagerDisplayValue',
  'Get-SSEReceiptManagerDetailIdentityTitle','Get-SSEReceiptManagerStableCellNames','Get-SSEReceiptManagerWindowSet')){
- $definition=@($actualAst.FindAll({param($n)$n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq $name}.GetNewClosure(),$true))
+ $definition=@($workerFunctions.Where({ $_.Name -ceq $name }.GetNewClosure()))
  Assert-True ($definition.Count -eq 1) 'Actual final dependency ambiguous.'
  Invoke-Expression $definition[0].Extent.Text
 }
-$finalTries=@($actualAst.FindAll({param($n)$n -is [Management.Automation.Language.TryStatementAst] -and
- $n.Body.Extent.Text.Contains('$finalPhase = ''detail-state''') -and $n.CatchClauses.Extent.Text.Contains('finalVerificationError')},$true))
+$finalTries=@($workerTries.Where({
+  $_.Body.Extent.Text.Contains('$finalPhase = ''detail-state''') -and
+  $_.CatchClauses.Extent.Text.Contains('finalVerificationError')
+}))
 Assert-True ($finalTries.Count -eq 1) 'Actual final verification block ambiguous.'
 $actualSource=Get-Content -LiteralPath (Join-Path $repository 'powershell/sse-worker.ps1') -Raw
 $start=$actualSource.IndexOf('    $detailClose = $null; $detailCloseError = $null; $finalReadFailure = $null')

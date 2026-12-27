@@ -709,6 +709,17 @@ try {
     return { result, calls, clock };
   }
   const startupMain = { pid: PID, hwnd: HWND - 1, kind: "main", uiaReadOk: false, msaaReadOk: false };
+  {
+    const dialog = { pid: PID, hwnd: HWND + 3, kind: "qt-dialog", recoveryPrompt: true, requiresCaseBinding: true };
+    const inventory = { ok: true, count: 1, windows: [dialog], dialogs: [dialog] };
+    let reads = 0;
+    const { result, calls, clock } = await startupDialogScenario(
+      () => ++reads === 3 ? inventory : emptyStartupDialogs, [{ ...noInstance, backend: "win32" }]);
+    assert.equal(clock, 75 + 150);
+    assert.equal(result.blockedByDialog, true);
+    assert.equal(result.processPreserved, true);
+    assert.equal(closes(calls).length, 0);
+  }
   for (const dialog of [
     { pid: PID, hwnd: HWND + 1, kind: "qt-dialog", recoveryPrompt: true, requiresCaseBinding: true,
       uiaReadOk: true, texts: ["Synthetic recovery question"], fingerprint: "D".repeat(64) },
@@ -1011,8 +1022,25 @@ try {
   }
 
   {
-    // Zeigt die native Lesung den Startlink nicht, materialisiert ihn erst der
-    // UIA-Baumlauf des Workers; genau dann liest der Assistent ein zweites Mal.
+    // An early heading can precede the Qt link. Retry only the passive read.
+    const { worker, calls } = scriptedWorker();
+    const waits = [];
+    let pages = 0;
+    const execute = (op, ...params) => op === "subpages"
+      ? Promise.resolve({ ok: true, backend: "qt", unterseiten: ++pages < 3 ? [] : [{ schalter: "Jetzt beginnen", typ: "Hyperlink", aktiviert: true }] })
+      : worker(op, ...params);
+    const result = await executeCaseCreate({ targetRef: TARGET, mode: "einurvor" }, 240_000, undefined, {
+      execute, worker, resolveTarget: () => ({ path: targetPath, ref: TARGET }), wait: async ms => { waits.push(ms); },
+      profile: { taxYear: 2025, startModes: { einurvor: "GewErfass" }, additionalCaseYears: { einurvor: [2026] } },
+    });
+    assert.equal(result.ok, true, JSON.stringify(result));
+    assert.deepEqual(waits.slice(0, 2), [50, 100]);
+    assert.equal(pages, 3);
+    assert.equal(calls.filter(entry => entry.operation === "subpages").length, 0);
+    resetTarget();
+  }
+  {
+    // A worker-only launch retains the fresh UIA walk.
     const { worker, calls } = scriptedWorker();
     let nativeSubpageCalls = 0;
     const execute = (operation, args, timeoutMs, signal) => {

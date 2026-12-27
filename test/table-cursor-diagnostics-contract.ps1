@@ -20,14 +20,14 @@ namespace System.Windows.Automation {
 }
 '@
 $AE=[System.Windows.Automation.AutomationElement]
+. (Join-Path $PSScriptRoot 'ast-nodes.ps1')
+$workerFunctions = @(Get-TestAstNodes $ast ([Management.Automation.Language.FunctionDefinitionAst]))
 foreach ($helperName in @('Get-SSETableExceptionDiagnostic','Get-SSETextSha256','New-SSETablePositionPhaseDiagnostic')) {
-  $helper=@($ast.FindAll({param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and
-    $node.Name -ceq $helperName},$true))
+  $helper=@($workerFunctions.Where({ $_.Name -ceq $helperName }))
   if ($helper.Count -ne 1) {throw 'Productive diagnostic helper is absent.'}
   . ([scriptblock]::Create($helper[0].Extent.Text))
 }
-$rootSourceHelper=@($ast.FindAll({param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and
-  $node.Name -ceq 'Test-SSETableNativePositionMainWindowSource'},$true))
+$rootSourceHelper=@($workerFunctions.Where({ $_.Name -ceq 'Test-SSETableNativePositionMainWindowSource' }))
 if ($rootSourceHelper.Count -gt 1) {throw 'Productive native main-window source helper is ambiguous.'}
 if ($rootSourceHelper.Count -eq 1) {. ([scriptblock]::Create($rootSourceHelper[0].Extent.Text))}
 $nativeIf=@($ast.FindAll({param($node) $node -is [Management.Automation.Language.IfStatementAst] -and

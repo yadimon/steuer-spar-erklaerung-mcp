@@ -223,6 +223,31 @@ try {
 
   const workers = [], calls = [];
   const config = { profileId: "2025", caseDir: directory, workspaceDir: directory, resultDir: directory, documentsDir: directory, backupsDir: directory };
+  // The generic frame and the main window can overlap briefly. A second
+  // Win32 projection after Qt discovery still has to prove the whole set.
+  for (const [windows, expected] of [
+    [[window], "win32"], [[], "worker"], [[wizardFrame, window], "worker"],
+    [[window, { ...wizardFrame, w: 518 }], "worker"], [[{ ...window, pid: 8 }], "worker"],
+  ]) {
+    const inventories = [[window, wizardFrame], windows];
+    const budgets = [];
+    const duringBind = createApiExecutor(config, async () => ({ ok: true, backend: "worker" }), {
+      qtNativeClient: { binding: { pid: 7, hwnd: 42, desktop: "" }, request: async () => ({
+        result: { ok: true, controllerBound: true, mutationAttempted: false, windows: [
+          { pid: 7, hwnd: 42, title: window.title, x: 1, y: 1, w: 1200, h: 800, hung: false, order: 0, class: window.cls, minimized: false },
+        ], untitledWindows: [], visibleWindowCount: 1, productWindowCount: 1 }, durationMs: 1,
+      }) },
+      nativeProduct: async (operation, args, budget) => {
+        budgets.push(budget);
+        const selected = inventories.shift().filter(w => w.pid === args.pid);
+        return read(operation, { ...inventory, windows: selected }, args);
+      },
+    });
+    const actual = await duringBind("dialog_list", { pid: 7 }, 12000);
+    assert.equal(actual.backend, expected, JSON.stringify(actual));
+    assert.equal(inventories.length, 0);
+    assert(budgets[1] > 0 && budgets[1] < budgets[0]);
+  }
   let answer;
   const execute = createApiExecutor(config, async (operation, args, timeoutMs) => {
     workers.push({ operation, args, timeoutMs });

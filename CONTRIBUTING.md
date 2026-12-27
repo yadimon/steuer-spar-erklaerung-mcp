@@ -64,6 +64,12 @@ das vor dem Start ein geschlossenes SSE verlangt. Der schnelle Lauf enthält
 Windows-PowerShell-Verträge, synthetische API-/MCP-Läufe und Helferprüfungen.
 Er ist deshalb kein rein statischer Prüflauf für einen gerade benutzten PC.
 
+PowerShell-Verträge können mit [Get-TestAstNodes](test/ast-nodes.ps1)
+die gewünschten Knotentypen einmal je geparstem Syntaxbaum auswählen.
+Der Helfer berücksichtigt auch verschachtelte Skriptblöcke. Der jeweilige
+Test prüft weiterhin die Schreibweise und die Eindeutigkeit der Funktionsnamen.
+Für eine veränderte Quellfassung muss der Test die Auswahl neu bilden.
+
 Die getrennte native Qt-Fixture läuft auf einem eigenen inaktiven Desktop
 und wird gesondert opt-in gestartet. Gleichzeitig darf keine Automation des
 echten SSE den sitzungsweiten Controller verwenden.

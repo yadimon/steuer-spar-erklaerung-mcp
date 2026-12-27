@@ -5083,6 +5083,10 @@ function Resolve-SteuertippsCenterWindow($a) {
 
 function Get-SSECenterViewState([IntPtr]$hwnd, [switch]$WithScroll, [switch]$AllowInvalid) {
   $tree = Walk-Tree $hwnd 3000 45 20 -WithValues -WithScroll:$WithScroll
+  Get-SSECenterViewFromTree $tree -AllowInvalid:$AllowInvalid
+}
+
+function Get-SSECenterViewFromTree($tree, [switch]$AllowInvalid) {
   $nodes = @($tree.nodes)
   $path = @($nodes | Where-Object {
     $_.type -eq 'Text' -and $_.aid -like '*.m_currentDataPathLabel'
@@ -5090,22 +5094,43 @@ function Get-SSECenterViewState([IntPtr]$hwnd, [switch]$WithScroll, [switch]$All
   $list = @($nodes | Where-Object {
     $_.type -eq 'List' -and $_.aid -like '*.m_taxFilesView'
   })
+  $items = @($nodes | Where-Object {
+    $_.type -eq 'ListItem' -and $_.aid -like '*.m_taxFilesView'
+  })
   $directory = @($nodes | Where-Object {
     $_.type -eq 'CheckBox' -and $_.aid -like '*.m_buttonStorageDirectory'
   })
   $recent = @($nodes | Where-Object {
     $_.type -eq 'CheckBox' -and $_.aid -like '*.m_buttonStorageRecent'
   })
-  $valid = [bool]($list.Count -eq 1 -and $directory.Count -eq 1 -and $recent.Count -eq 1)
+  # An empty recent history replaces the list with a dedicated page. Missing
+  # list nodes alone cannot distinguish that view from a partial UIA read.
+  $emptyPages = @($nodes | Where-Object { $_.type -eq 'Group' -and $_.aid -like '*.m_emptyStatePage' })
+  $emptyLabels = @($nodes | Where-Object { $_.type -eq 'Image' -and $_.aid -like '*.m_emptyDataFolderLabel' })
+  $valid = [bool]($directory.Count -eq 1 -and $recent.Count -eq 1)
   $directoryActive = [bool]($valid -and $directory[0].checked -eq $true)
   $recentActive = [bool]($valid -and $recent[0].checked -eq $true)
+  if ($valid -and ($emptyPages.Count -or $emptyLabels.Count)) {
+    $content = [string]$recent[0].aid -creplace '\.m_taxfolderContentHeader\.m_buttonStorageRecent$', ''
+    $emptyPage = "$content.m_itemViewLayoutStackedWidget.m_emptyStatePage"
+    $valid = [bool]($recentActive -and $directory[0].checked -eq $false -and
+      $content -clike '*.m_taxFolderContentPage' -and
+      $directory[0].aid -ceq "$content.m_taxfolderContentHeader.m_buttonStorageDirectory" -and
+      $emptyPages.Count -eq 1 -and $emptyPages[0].aid -ceq $emptyPage -and
+      $emptyLabels.Count -eq 1 -and $emptyLabels[0].aid -ceq "$emptyPage.m_emptyDataFolderLabel" -and
+      $path.Count -eq 0 -and $list.Count -eq 0 -and $items.Count -eq 0 -and
+      $tree.stats.truncated -eq $false -and $tree.stats.depthLimited -eq $false -and
+      $tree.stats.err -eq 0 -and $tree.stats.cyc -eq 0)
+  } else {
+    $valid = [bool]($valid -and $list.Count -eq 1)
+  }
   $pathCandidates = @($nodes | Where-Object {
     $_.aid -and ($_.aid -like '*DataPath*' -or $_.aid -like '*dataPath*')
   } | Select-Object -First 8 | ForEach-Object { "$($_.type):$($_.aid)" })
   $valid = [bool]($valid -and ($directoryActive -ne $recentActive))
   $mode = $(if (-not $valid) { 'unbekannt' } elseif ($directoryActive) { 'Verzeichnis' } else { 'Zuletzt verwendet' })
   $valid = [bool]($valid -and $(if ($directoryActive) { $path.Count -eq 1 } else { $path.Count -le 1 }))
-  $diagnostic = ("Fallliste $($list.Count), Pfadzeile $($path.Count), Umschalter Verzeichnis/Zuletzt " +
+  $diagnostic = ("Fallliste $($list.Count), Leerseite/Bild $($emptyPages.Count)/$($emptyLabels.Count), Pfadzeile $($path.Count), Umschalter Verzeichnis/Zuletzt " +
     "$($directory.Count)/$($recent.Count), Modus $mode, Pfadkandidaten $($pathCandidates -join ', ')")
   if (-not $valid -and -not $AllowInvalid) {
     Fail "Steuertipps-Center zeigt keine eindeutige Fallansicht ($diagnostic)." 'unexpected-page'
@@ -5126,9 +5151,7 @@ function Get-SSECenterViewState([IntPtr]$hwnd, [switch]$WithScroll, [switch]$All
     sort = @($nodes | Where-Object {
       $_.type -eq 'ComboBox' -and $_.aid -like '*.m_sortTaxFilesComboBox'
     })
-    caseNodes = @($nodes | Where-Object {
-      $_.type -eq 'ListItem' -and $_.aid -like '*.m_taxFilesView' -and $_.name
-    } | Sort-Object y, x)
+    caseNodes = @($items | Where-Object { $_.name } | Sort-Object y, x)
   }
 }
 

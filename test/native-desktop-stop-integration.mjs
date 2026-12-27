@@ -54,13 +54,22 @@ function preserved(owned, closes = 0) {
   assert.equal(json(owned.statePath).closeEvents, closes); assert.equal(json(owned.statePath).saveInvokes, 0);
   assert.equal(json(owned.statePath).discardInvokes, 0);
 }
-async function quit(owned, expected = 0) {
+async function waitForExit(owned, expected) {
   if (owned.child.exitCode === null) {
-    // A confirmed force-termination can precede Node's exit event; never write to that dead pipe.
-    if (expected === 0) owned.child.stdin.write("quit\n");
-    await Promise.race([owned.exited, delay(5000)]);
+    await Promise.race([owned.exited, delay(5000, undefined, { ref: false })]);
   }
   assert.equal(owned.child.exitCode, expected, owned.item.stderr); owned.item.exitCode = owned.child.exitCode; persist();
+}
+async function verifyStopped(owned, result, expected = 0) {
+  // Windows can confirm either kind of exit before Node receives the event.
+  // Sending quit here could mask a failed stop or write to a closed pipe.
+  assert.equal(result.pid, owned.child.pid);
+  assert.equal(result.processExited, true);
+  await waitForExit(owned, expected);
+}
+async function quit(owned) {
+  if (owned.child.exitCode === null) owned.child.stdin.write("quit\n");
+  await waitForExit(owned, 0);
 }
 try {
   const ownerWithPeer = await fixture("clean", "owner-with-peer");
@@ -79,7 +88,7 @@ try {
   assert(peerStop.result.weitereInstanzen.some(window => window.pid === peer.child.pid));
   preserved(ownerWithPeer); preserved(peer); await quit(peer);
   const afterPeer = await helper(ownerWithPeer).finished;
-  assert.equal(afterPeer.result.ok, true, JSON.stringify(afterPeer)); await quit(ownerWithPeer);
+  assert.equal(afterPeer.result.ok, true, JSON.stringify(afterPeer)); await verifyStopped(ownerWithPeer, afterPeer.result);
   const lateOwner = await fixture("ignore", "late-peer-owner");
   const lateStop = helper(lateOwner, { waitMs: 12000, deadlineUnixMs: Date.now() + 25000 }, helperPath, 26000);
   const lateDeadline = performance.now() + 3000;
@@ -124,7 +133,7 @@ try {
   const allowed = await helper(clean).finished;
   assert.equal(allowed.result.ok, true, JSON.stringify(allowed)); assert.equal(allowed.result.processExited, true);
   assert.equal(allowed.result.desktopMarkeEntfernt, true); assert.equal(allowed.result.hartBeendet, false);
-  assert(!existsSync(clean.markerPath)); await quit(clean); assert.equal(json(clean.statePath).closeEvents, 1);
+  assert(!existsSync(clean.markerPath)); await verifyStopped(clean, allowed.result); assert.equal(json(clean.statePath).closeEvents, 1);
   const exiting = await fixture("ignore", "inventory-during-exit");
   const closing = helper(exiting, { discardChanges: true, failClosingInventory: true, waitMs: 4000 });
   const [signal] = await once(closing.child.stderr, "data", { signal: AbortSignal.timeout(6000) });
@@ -153,7 +162,7 @@ try {
   const overlayClosed = await helper(overlayChurn).finished;
   assert.equal(overlayClosed.result.ok, true, JSON.stringify(overlayClosed));
   assert.equal(overlayClosed.result.hartBeendet, false);
-  await quit(overlayChurn);
+  await verifyStopped(overlayChurn, overlayClosed.result);
   assert(json(overlayChurn.statePath).overlayChanges > 0, "The fixture must actually change its ignored overlay");
   const largeOverlay = await fixture("large-overlay");
   const largeOverlayDenied = await helper(largeOverlay).finished;
@@ -164,7 +173,7 @@ try {
   const discarded = await helper(dirty, { discardChanges: true, waitMs: 4000 }).finished;
   assert.equal(discarded.result.ok, true, JSON.stringify(discarded)); assert.equal(discarded.result.hartBeendet, false);
   assert.equal(discarded.result.speichernAntwort, "Nein"); assert.equal(discarded.result.antwortMethode, "uia-invoke");
-  assert(!existsSync(dirty.markerPath)); await quit(dirty);
+  assert(!existsSync(dirty.markerPath)); await verifyStopped(dirty, discarded.result);
   assert.equal(json(dirty.statePath).discardInvokes, 1); assert.equal(json(dirty.statePath).saveInvokes, 0);
   const duplicate = await fixture("duplicate"); const duplicated = await helper(duplicate, { discardChanges: true }).finished;
   assert.equal(duplicated.result.ok, false); assert.equal(duplicated.result.kind, "confirmation-required"); preserved(duplicate, 1); await quit(duplicate);
@@ -179,9 +188,9 @@ try {
   const noMain = await fixture("no-main"); const noMainDenied = await helper(noMain).finished;
   assert.equal(noMainDenied.result.kind, "confirmation-required"); preserved(noMain);
   const noMainDiscard = await helper(noMain, { discardChanges: true }).finished;
-  assert.equal(noMainDiscard.result.ok, true); assert.equal(noMainDiscard.result.hartBeendet, true); await quit(noMain, 1);
+  assert.equal(noMainDiscard.result.ok, true); assert.equal(noMainDiscard.result.hartBeendet, true); await verifyStopped(noMain, noMainDiscard.result, 1);
   const ignore = await fixture("ignore"); const terminated = await helper(ignore, { discardChanges: true }).finished;
-  assert.equal(terminated.result.ok, true); assert.equal(terminated.result.hartBeendet, true); await quit(ignore, 1);
+  assert.equal(terminated.result.ok, true); assert.equal(terminated.result.hartBeendet, true); await verifyStopped(ignore, terminated.result, 1);
   const orphan = await fixture("unexpected", "helper-death"); const pending = helper(orphan, { waitMs: 8000 });
   const deathDeadline = performance.now() + 5000;
   while (performance.now() < deathDeadline && json(orphan.statePath).closeEvents === 0) await delay(20);

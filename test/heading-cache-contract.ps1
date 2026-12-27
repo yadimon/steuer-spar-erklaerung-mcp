@@ -98,10 +98,10 @@ Write-Output 'Ueberschrift: Merker je Fenster, nur typgeprueft verwendet, sonst 
 # Both tree paths must reject live, hidden labels before selecting a heading.
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 . (Join-Path $root 'powershell/structure-binding.ps1')
+. (Join-Path $PSScriptRoot 'ast-nodes.ps1')
+$workerFunctions = @(Get-TestAstNodes $ast ([Management.Automation.Language.FunctionDefinitionAst]))
 foreach($name in @('Test-SSEElementVisible','Get-SSEVisibleHeadingNode','Get-CurrentHeading','AktuelleUeberschrift')) {
-  $definitions=@($ast.FindAll({param($node)
-    $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $name
-  },$true))
+  $definitions=@($workerFunctions.Where({ $_.Name -ceq $name }))
   Assert-True ($definitions.Count -eq 1) "Heading function '$name' must be uniquely defined."
   Invoke-Expression $definitions[0].Extent.Text
 }

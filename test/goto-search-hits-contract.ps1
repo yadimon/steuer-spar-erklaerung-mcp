@@ -148,12 +148,15 @@ Assert-True ($null -eq (Hit @((Node 0 -1 'Window' 'SteuerSparErklärung' 42 30 1
 $worker = Get-Content -LiteralPath (Join-Path $root 'powershell\sse-worker.ps1') -Raw
 $errors = $null
 $ast = [Management.Automation.Language.Parser]::ParseInput($worker, [ref]$null, [ref]$errors)
+. (Join-Path $PSScriptRoot 'ast-nodes.ps1')
+$workerFunctions = @(Get-TestAstNodes $ast ([Management.Automation.Language.FunctionDefinitionAst]))
+$workerSwitches = @(Get-TestAstNodes $ast ([Management.Automation.Language.SwitchStatementAst]))
+$navigationBodies = @{}
 foreach ($operation in @('goto', 'goto_tree')) {
-  $clause = @(@($ast.FindAll({
-    param($node)
-    $node -is [Management.Automation.Language.SwitchStatementAst] -and
-    @($node.Clauses | Where-Object { $_.Item1.Extent.Text -ceq "'$operation'" }).Count -eq 1
-  }, $true))[0].Clauses | Where-Object { $_.Item1.Extent.Text -ceq "'$operation'" })[0].Item2.Extent.Text
+  $navigationBodies[$operation] = @(@($workerSwitches.Where({
+    @($_.Clauses | Where-Object { $_.Item1.Extent.Text -ceq "'$operation'" }).Count -eq 1
+  }))[0].Clauses | Where-Object { $_.Item1.Extent.Text -ceq "'$operation'" })[0].Item2
+  $clause = $navigationBodies[$operation].Extent.Text
   $target = $(if ($operation -ceq 'goto') { '$trefferTitel' } else { '$ziel' })
   Assert-True ($clause.Contains('$genau = Select-SSESearchHit $tt.nodes ' + $target)) "$operation waehlt Suchtreffer nicht ueber Select-SSESearchHit."
   Assert-True (-not $clause.Contains('-like "*$ziel*"') -and -not $clause.Contains('"*$($_.name)*"')) `
@@ -180,22 +183,14 @@ $exactFirst = SearchPage $prefix @((Row @("$prefix Eva", 'A')), (Row @($prefix, 
 Assert-True ((Select-SSESearchHit $exactFirst $prefix -Accept $prefixRule).y -eq 277) 'Ein exakter Titel ging nicht vor.'
 $exactTwice = SearchPage $prefix @((Row @($prefix, 'A')), (Row @($prefix, 'B')), (Row @("$prefix Eva", 'C')))
 Assert-True ($null -eq (Select-SSESearchHit $exactTwice $prefix -Accept $prefixRule)) 'Ein mehrdeutiger exakter Titel wurde durch die Regel aufgeloest.'
-$gotoClause = @(@($ast.FindAll({
-  param($node)
-  $node -is [Management.Automation.Language.SwitchStatementAst] -and
-  @($node.Clauses | Where-Object { $_.Item1.Extent.Text -ceq "'goto'" }).Count -eq 1
-}, $true))[0].Clauses | Where-Object { $_.Item1.Extent.Text -ceq "'goto'" })[0].Item2.Extent.Text
+$gotoBody = $navigationBodies['goto']
+$gotoClause = $gotoBody.Extent.Text
 Assert-True ($gotoClause.Contains('$genau = Select-SSESearchHit $tt.nodes $trefferTitel -Accept $titelRegel')) `
   'goto uebergibt die ermittelte Titelregel nicht an die produktive Trefferauswahl.'
 
 # The search activation flag predates closing the search panel. Execute the
 # actual success block: a stale flag must never publish success for another
 # heading or for a known page whose required fields are still unavailable.
-$gotoBody = @(@($ast.FindAll({
-  param($node)
-  $node -is [Management.Automation.Language.SwitchStatementAst] -and
-  @($node.Clauses | Where-Object { $_.Item1.Extent.Text -ceq "'goto'" }).Count -eq 1
-}, $true))[0].Clauses | Where-Object { $_.Item1.Extent.Text -ceq "'goto'" })[0].Item2
 
 # Execute the actual dispatcher rule assignment and its actual selector call.
 # A bare ordinal identifies neither an asset nor another page family.
@@ -219,9 +214,7 @@ Assert-True ([object]::ReferenceEquals($ruleAssignments[0].Parent, $hitAssignmen
 $statements = @($ruleAssignments[0].Parent.Statements)
 Assert-True ([array]::IndexOf($statements, $hitAssignments[0]) -eq [array]::IndexOf($statements, $ruleAssignments[0]) + 1) `
   'Zwischen Suchregel und Auswahl darf kein anderer Ablauf die Bindung ersetzen.'
-$headingPredicate = @($ast.FindAll({ param($node)
-  $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq 'Test-KnownPageHeading'
-}, $true))
+$headingPredicate = @($workerFunctions.Where({ $_.Name -ceq 'Test-KnownPageHeading' }))
 Assert-True ($headingPredicate.Count -eq 1) 'Die produktive Titelpruefung fehlt.'
 . ([scriptblock]::Create($headingPredicate[0].Extent.Text))
 $ruleAssignment = [scriptblock]::Create($ruleAssignments[0].Extent.Text)
@@ -271,9 +264,7 @@ Assert-True ((Invoke-GotoSearchSelection $null $prefix $exactFirst -FreeTarget).
 foreach($helper in @('Test-SSESearchListIdentity','Resolve-SSESearchResultList',
   'Test-SSESearchSnapshotIdentity','Resolve-SSEVisibleSearchActivation',
   'Prepare-SSESearchHitClick','Test-SSESearchHitBeforeClick','Invoke-SSESearchHitClick')) {
-  $definition=@($ast.FindAll({param($node)
-    $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $helper
-  },$true))
+  $definition=@($workerFunctions.Where({ $_.Name -ceq $helper }))
   Assert-True ($definition.Count -eq 1) "Suchhelper fehlt oder ist mehrdeutig: $helper"
   . ([scriptblock]::Create($definition[0].Extent.Text))
 }

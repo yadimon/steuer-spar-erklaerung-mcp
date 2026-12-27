@@ -1,8 +1,24 @@
 import { performance } from "node:perf_hooks";
 import { DEFAULT_OPERATION_TIMEOUT_MS } from "./api-contract.js";
 import { QtNativeTransportError } from "./qt-native-client.js";
+import type { ApiExecutorDependencies } from "./api-executor.js";
 import type { QtNativeRuntime } from "./qt-native-runtime.js";
 import type { ScenarioExecutor } from "./scenario.js";
+
+/** The API host and the test host must expose exactly the same native capabilities. */
+export function nativeExecutorDependencies(native: QtNativeRuntime): ApiExecutorDependencies {
+  return {
+    qtNativeClientFor: native.client,
+    ...(native.uia ? { nativeUia: native.uia } : {}),
+    nativeDesktopStatus: native.desktopStatus,
+    nativeDesktopStart: native.desktopStart,
+    nativeDesktopStop: native.desktopStop,
+    nativeProduct: native.product,
+    nativeLaunch: native.launchVisible,
+    nativeLaunchProbe: native.launchProbe,
+    nativeClose: native.closeVisible,
+  };
+}
 
 /** Keep worker mutations behind retained broker ownership without masking a proven worker result. */
 export function withQtNativeLifecycle(worker: ScenarioExecutor, native: QtNativeRuntime): ScenarioExecutor {

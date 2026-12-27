@@ -1561,6 +1561,26 @@
         }
       }
     },
+    "case_changes": {
+      "offline": {
+        "profiles": [],
+        "fields": {}
+      },
+      "live": {
+        "profiles": [],
+        "fields": {}
+      }
+    },
+    "case_checker": {
+      "offline": {
+        "profiles": [],
+        "fields": {}
+      },
+      "live": {
+        "profiles": [],
+        "fields": {}
+      }
+    },
     "case_hash": {
       "offline": {
         "profiles": [],
@@ -1808,26 +1828,6 @@
             ]
           }
         }
-      }
-    },
-    "case_changes": {
-      "offline": {
-        "profiles": [],
-        "fields": {}
-      },
-      "live": {
-        "profiles": [],
-        "fields": {}
-      }
-    },
-    "case_checker": {
-      "offline": {
-        "profiles": [],
-        "fields": {}
-      },
-      "live": {
-        "profiles": [],
-        "fields": {}
       }
     },
     "case_note_set": {
@@ -2082,6 +2082,7 @@
           },
           "faelle": {
             "types": [
+              "array-empty",
               "array-many:object",
               "array-one:object"
             ],
@@ -2464,6 +2465,7 @@
           },
           "nachher": {
             "types": [
+              "array-empty",
               "array-many:string-other",
               "array-one:string-other"
             ],
@@ -2554,6 +2556,7 @@
           },
           "vorher": {
             "types": [
+              "array-empty",
               "array-many:string-other",
               "array-one:string-other"
             ],
@@ -20361,6 +20364,7 @@
           },
           "focusTelemetry": {
             "types": [
+              "object:{\"acquisitions\":\"nonnegative-number\",\"cleanupError\":\"null\",\"cursorRestored\":\"boolean\",\"foreground\":\"object\",\"foregroundHeldMs\":\"nonnegative-number\",\"foregroundRestored\":\"boolean\",\"inputEpoch\":\"object\",\"raises\":\"nonnegative-number\",\"releasedByEmit\":\"boolean\",\"releases\":\"nonnegative-number\",\"restoreSkippedReason\":\"null\",\"topmostCycles\":\"nonnegative-number\"}",
               "object:{\"acquisitions\":\"nonnegative-number\",\"cleanupError\":\"null\",\"cursorRestored\":\"boolean\",\"foreground\":\"object\",\"foregroundHeldMs\":\"nonnegative-number\",\"foregroundRestored\":\"boolean\",\"inputEpoch\":\"object\",\"raises\":\"nonnegative-number\",\"releasedByEmit\":\"boolean\",\"releases\":\"nonnegative-number\",\"restoreSkippedReason\":\"string-other\",\"topmostCycles\":\"nonnegative-number\"}"
             ],
             "labels": [
@@ -25146,6 +25150,17 @@
             "types": [
               "object:{\"import\":\"object\",\"intraCommunityAcquisitions\":\"object\",\"intraCommunityTriangular\":\"object\",\"invoices\":\"object\",\"reverseCharge\":\"object\",\"total\":\"object\"}",
               "object:{\"inputTax\":\"object\",\"inputTaxAdjustment\":\"object\",\"otherRates\":\"object\",\"otherSales\":\"object\",\"reductionInputTax\":\"object\",\"reductionTaxableBase\":\"object\",\"reverseCharge\":\"object\",\"settlement\":\"object\",\"specialAdvancePayment\":\"object\",\"taxable19\":\"object\",\"taxable7\":\"object\",\"taxableTotal\":\"object\",\"taxableZero\":\"object\",\"unauthorizedTax\":\"object\"}"
+            ],
+            "labels": [
+              "worker"
+            ],
+            "outcomes": [
+              "success"
+            ]
+          },
+          "amountsSource": {
+            "types": [
+              "object:{\"mayReuseManualAmounts\":\"boolean\",\"mode\":\"string-other\",\"sourcePeriod\":\"string-other\"}"
             ],
             "labels": [
               "worker"

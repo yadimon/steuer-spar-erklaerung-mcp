@@ -191,16 +191,15 @@ $tokens = $null
 $parseErrors = $null
 $ast = [Management.Automation.Language.Parser]::ParseFile($workerPath, [ref]$tokens, [ref]$parseErrors)
 if ($parseErrors.Count) { throw "Worker-Parserfehler: $($parseErrors[0].Message)" }
+. (Join-Path $PSScriptRoot 'ast-nodes.ps1')
+$workerFunctions = @(Get-TestAstNodes $ast ([Management.Automation.Language.FunctionDefinitionAst]))
 foreach ($name in @(
   'Get-CasePathFromCommandLineText',
   'Get-SSENativeProcessCommandLine',
   'Get-SSECommandLinesForProcessIds',
   'Get-CasePathFromCommandLine'
 )) {
-  $definition = @($ast.FindAll({
-    param($node)
-    $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name
-  }, $true))
+  $definition = @($workerFunctions.Where({ $_.Name -eq $name }))
   Assert-True ($definition.Count -eq 1) "Funktion $name ist nicht eindeutig vorhanden."
   Invoke-Expression $definition[0].Extent.Text
 }

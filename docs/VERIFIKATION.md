@@ -517,6 +517,14 @@ produktfreie Testgrenzen; diese Regressionen ersetzen keine reale Abnahme.
 
 ## Live-Abdeckung
 
+Der Center-Test liest die aktuelle Ansicht auf einem privaten Desktop,
+wechselt bei `center_refresh` kurz den Modus und prüft nach der Rückkehr
+erneut Fallliste, Suche und Sortierung. Bei leerem Verlauf ersetzt das Center
+die Liste durch eine eigene Seite. `test/center-view-contract.ps1` prüft,
+dass Seite, Grafik und Umschalter zum selben Inhaltsbereich gehören und
+dass ein unvollständiger Baum oder widersprüchliche Einträge keinen leeren
+Verlauf belegen können.
+
 Der maßgebliche Stand steht maschinenlesbar in `test/operation-coverage.json`;
 ein Vertragstest hält dieses Dokument dagegen. Dort stehen 102 der 108
 Operationen als live-funktional.
@@ -638,11 +646,11 @@ Mutationen. Ein fehlgeschlagener Lauf bleibt ein fehlgeschlagener Live-Nachweis.
 ## Native-Integration getrennt zählen
 
 Die [Native-Matrix](NATIVE-COVERAGE.md) führt die 108 Operationen getrennt
-vom historischen Live-Stand. 72 haben einen Qt-Pfad, davon 63 im normalen
+vom historischen Live-Stand. 74 haben einen Qt-Pfad, davon 65 im normalen
 Betrieb und neun ausschließlich mit interner Testfreigabe. 38 sind im
-Qt-Executor registriert, 34 weitere nutzen Qt für bestimmte Profile oder
-Abläufe. Zehn zusätzliche Operationen unterstützen den Windows-Helfer.
-`dialog_list` zählt trotz zweier nativer Varianten nur bei Qt.
+Qt-Executor registriert, 36 weitere nutzen Qt für bestimmte Profile oder
+Abläufe. Elf zusätzliche Operationen unterstützen die Windows-Helfer.
+`dialog_list` zählt trotz mehrerer nativer Varianten nur bei Qt.
 
 Die [synthetischen Tests](../test/qt-native-extra.mjs) prüfen die Übergabe
 an den Worker vor einer Aktion und den verbindlichen Stopp bei unbekanntem
@@ -822,6 +830,17 @@ sie selbst — die Messwege liegen bei:
 npm run perf:api-mega
 ```
 
+Nach einem erfolgreichen Lauf spart `npm run perf:api-mega:repeat` den
+erneuten Build. Die Wiederholung prüft im selben Evidenzverzeichnis vor
+dem Start, ob Profil, Commit, Laufzeitdateien und natives Paket mit einem
+erfolgreichen Lauf ohne Worker übereinstimmen. Der Referenzbericht muss alle
+vorgesehenen Operationen und Rücklesungen sowie vollständige Ausführungsspuren
+enthalten. Nur bei optionalen Dialogen zählt ein dokumentierter Grund für
+deren Ausbleiben. Ein geänderter Arbeitsbaum
+oder veraltete Build-Dateien stoppen den Lauf. Alle Schritte, Rücklesungen
+und Abschlussprüfungen laufen erneut. Die gemeldete API-Zeit umfasst
+keinen Build.
+
 Der Lauf führt eine vollständige Referenzreise gegen die installierte Anwendung
 aus und meldet die Gesamtzeit sowie die Zeit je Aufruf. Wer eine Änderung
 bewertet, misst davor und danach auf **derselben** Maschine, abwechselnd und
@@ -829,7 +848,9 @@ mehrfach; eine einzelne Messung trägt keine Aussage.
 
 Die Reise braucht die native Laufzeit: `SSE_TEST_NATIVE_PACKAGE` und
 `SSE_TEST_NATIVE_MANIFEST_SHA256` müssen gemeinsam auf ein kompatibles, separat gebautes
-Paket zeigen. Der Bericht nennt den Ausführungsmodus und die Manifestidentität.
+Paket einschließlich `sse-uia.exe` zeigen. Ein älteres Paket ohne diesen
+Leser wird vor der interaktiven Prüfung abgewiesen. Der Bericht nennt den
+Ausführungsmodus und die Manifestidentität.
 Die Prüfung der interaktiven Sitzung verwendet den verifizierten
 Win32-Helfer ohne PowerShell-Kompilierung. Ohne die beiden Einstellungen
 startet der Lauf nicht, denn die Reise umfasst das Fallmodell, das es nur mit
@@ -854,9 +875,16 @@ dem Musterfall gehören dazu:
 
 Die Ausführungsspuren der Reise prüfen auch den Weg zum Ziel. Ein erfolgreicher
 Aufruf von `click`, `set_value`, `dismiss` oder `window_close` muss bei den hier
-verwendeten Zielen Qt erreichen. Für `windows`, `close` und `archive_cases` muss
-die Spur Win32 enthalten. Ein zusätzlicher Worker-Aufruf in diesen Schritten
-lässt die Prüfung scheitern, auch wenn der gelesene Wert stimmt.
+verwendeten Zielen Qt erreichen. Für `windows`, `close`, `archive_cases`,
+`snapshot_compare` und die Rücklesung des Export-Ordnerdialogs muss die Spur
+Win32 enthalten. Die Reise deaktiviert das Vorwärmen der PowerShell-Worker.
+Ein Worker-Aufruf lässt die Prüfung in jedem Schritt scheitern, auch wenn
+der gelesene Wert stimmt.
+
+Sobald alle SSE-Prozesse beendet sind, stellt der Test die eigene Änderung
+an der BelegManager-Konfiguration vor der abschließenden Git- und
+Dateiprüfung wieder her. Auch bei einer unerwarteten Ausführungsroute
+bleiben die Fallkopien zur Diagnose erhalten.
 
 Erscheint beim Start das Update-Angebot, darf die Mega-Reise nur
 `Abbrechen` wählen. Sie prüft dafür die Prozesskennung, das Fenster, den
@@ -886,10 +914,10 @@ Ein früherer Lauf zählt als Vergleichskandidat, wenn er erfolgreich war und
 Commit, Laufzeitartefakte, Ausführungsmodus und gegebenenfalls der native
 Manifest-Hash übereinstimmen. Ein fehlender oder ungültiger Rohbericht lässt
 den Lauf auch bei Exit-Code 0 des Kindprozesses fehlschlagen.
-Der Bereitschaftstest übernimmt `SSE_WORKER_PREWARM_STARTUP_TIMEOUT_MS` aus der
-Pool-Konfiguration; eine längere erlaubte Vorbereitung ist keine schnellere API-Operation.
-Ohne eigene Einstellung beträgt das begrenzte Startbudget 30 Sekunden; es gilt
-für das Vorwärmen im Hintergrund und verändert kein Operationszeitlimit.
+Andere Tests mit aktivem Worker-Pool übernehmen
+`SSE_WORKER_PREWARM_STARTUP_TIMEOUT_MS` aus der Pool-Konfiguration.
+Das Startbudget von standardmäßig 30 Sekunden gilt für das Vorwärmen
+im Hintergrund und verändert kein Operationszeitlimit.
 Ein vor dem ersten Aufruf fehlgeschlagener Lauf liefert keine Gesamtlatenz der Reise.
 
 Die Mega-Reise isoliert den BelegManager-Datenordner vorübergehend in der

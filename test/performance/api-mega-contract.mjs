@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readUstvaViewport, assertUstvaFieldVisible } from "../ustva-viewport.mjs";
 import { runInNewContext } from "node:vm";
+import { megaRouteFailures } from "./api-mega-execution-traces.mjs";
 import { sanitizeNativePositionDiagnostic, sanitizePositionCheckpoint } from "../../dist/table-cursor-position.js";
 import { readFileSync } from "node:fs";
 import { SSE_API_OPERATIONS } from "../../dist/api-contract.js";
@@ -17,7 +18,9 @@ import {
   MEGA_MUTATION_READBACKS,
   MEGA_OPERATION_CATALOG,
 } from "./api-mega-catalog.mjs";
-import { matchesMegaBaseline, MEGA_BENCHMARK, megaJourneyFailureReasons } from "./api-mega-report.mjs";
+import {
+  matchesMegaBaseline, MEGA_BENCHMARK, megaJourneyFailureReasons, reusableMegaBaseline, summarizeMegaHistory,
+} from "./api-mega-report.mjs";
 
 const workerIdentity = {
   head: "a".repeat(40),
@@ -50,6 +53,60 @@ assert.equal(matchesMegaBaseline(nativeReport, { ...nativeIdentity, nativeManife
 assert.equal(matchesMegaBaseline(workerReport, { ...workerIdentity, head: "e".repeat(40) }), false);
 assert.equal(matchesMegaBaseline(workerReport, { ...workerIdentity, artifactFingerprint: "f".repeat(64) }), false);
 assert.equal(matchesMegaBaseline({ ...workerReport, status: "failed" }, workerIdentity), false);
+
+const repeatIdentity = { ...nativeIdentity, profileId: "2025" };
+const priorCalls = MEGA_OPERATION_CATALOG.filter(entry => entry.classification === "covered").map(({ operation }) => ({
+  operation, ok: true, executionTrace: { operation, droppedSpanCount: 0,
+    spans: ["win32", "qt-native"].map(phase => ({ phase, completion: "completed" })) },
+}));
+const prior = {
+  ...nativeReport, schemaVersion: 1, profileId: "2025", timings: { totalWallMs: 100 },
+  source: { ...nativeReport.source, clean: true, stableThroughRun: true },
+  runtime: { ...nativeReport.runtime, stableThroughRun: true },
+  safety: { workerPrewarm: { requested: false } },
+  catalogCoverage: { coveredDeclaredCount: priorCalls.length, coveredExecutedCount: priorCalls.length },
+  mutationCoverage: { declared: MEGA_MUTATION_READBACKS.length, failed: 0, unexecuted: 0,
+    passed: MEGA_MUTATION_READBACKS.length, skipped: 0,
+    records: MEGA_MUTATION_READBACKS.map(({ id }) => ({ id, result: "passed" })) },
+  executionEvidence: { count: priorCalls.length },
+  operations: { count: priorCalls.length, calls: priorCalls },
+};
+assert.equal(reusableMegaBaseline(prior, repeatIdentity), true);
+function withSkip(id, skipReason) {
+  const coverage = prior.mutationCoverage;
+  const records = coverage.records.map(record => record.id === id ? { id, result: "skipped", skipReason } : record);
+  return { ...prior, mutationCoverage: { ...coverage, records, passed: coverage.passed - 1, skipped: 1 } };
+}
+assert.equal(reusableMegaBaseline(withSkip("launch-gew-startup-dialog", "no-passive-startup-dialog-present"), repeatIdentity), true);
+assert.equal(reusableMegaBaseline(withSkip("launch-gew-startup-dialog", "no-recovery-prompt-present"), repeatIdentity), false);
+assert.equal(reusableMegaBaseline(withSkip("backup-cases", "no-passive-startup-dialog-present"), repeatIdentity), false);
+for (const change of [{ profileId: "other" }, { status: "failed" }, { nativeManifestSha256: null }, { safety: {} },
+  { runtime: { ...prior.runtime, stableThroughRun: false } }, { source: { ...prior.source, clean: false } },
+  { operations: { count: 0, calls: [] } }, { executionEvidence: { count: 1 } }, { timings: {} },
+  { catalogCoverage: {} }, { mutationCoverage: { ...prior.mutationCoverage, unexecuted: 1 } },
+  { mutationCoverage: { ...prior.mutationCoverage, records: prior.mutationCoverage.records.slice(1) } },
+  { operations: { ...prior.operations, calls: priorCalls.with(0, priorCalls[1]) } }])
+  assert.equal(reusableMegaBaseline({ ...prior, ...change }, repeatIdentity), false);
+const snapshotIndex = priorCalls.findIndex(call => call.operation === "snapshot_compare");
+const snapshotCall = priorCalls[snapshotIndex];
+for (const traceChange of [{ operation: "other" }, { droppedSpanCount: 1 }, { spans: [] },
+  { spans: [{ phase: "win32", completion: "pending" }] }, { spans: [{ phase: "qt-native", completion: "completed" }] },
+  { spans: [...snapshotCall.executionTrace.spans, { phase: "worker", completion: "completed" }] }]) {
+  const call = { ...snapshotCall, executionTrace: { ...snapshotCall.executionTrace, ...traceChange } };
+  const operations = { ...prior.operations, calls: priorCalls.with(snapshotIndex, call) };
+  assert.equal(reusableMegaBaseline({ ...prior, operations }, repeatIdentity), false);
+}
+const history = [
+  { name: "failed", report: { ...prior, status: "failed" } },
+  { name: "old", report: workerReport },
+  { name: "other-profile", report: { ...prior, profileId: "other" } },
+  { name: "incomplete", report: { ...prior, operations: { count: 1, calls: [snapshotCall] }, executionEvidence: { count: 1 } } },
+];
+assert.equal(summarizeMegaHistory(history.values(), repeatIdentity).priorComparableCount, 0);
+assert.deepEqual(summarizeMegaHistory([...history, { name: "complete", report: prior }].values(), repeatIdentity), {
+  previousSuccessfulReports: ["old", "other-profile", "incomplete", "complete"],
+  priorSameFingerprintCount: 3, priorComparableCount: 1,
+});
 
 const successfulChild = { status: 0, signal: null };
 const successfulRawReport = {
@@ -244,7 +301,9 @@ assert.doesNotMatch(journey, /skipCount:/u,
   "API-Aufrufzaehler und ausgeschlossene Katalogoperationen muessen getrennte Einheiten bleiben.");
 assert.match(journey, /journeyWallMsExcludingCleanup/u);
 assert.match(journey, /cleanupWallMs/u);
-assert.match(runner, /previousReports[\s\S]+?sameFingerprintReports/u);
+assert.match(runner, /summarizeMegaHistory\(previousReports\(\), baselineIdentity\)/u);
+assert.match(runner, /assert\(priorComparableCount > 0,/u);
+assert.match(runner, /comparableWholeJourneyBaselineExists: priorComparableCount > 0/u);
 assert.doesNotMatch(runner, /comparableWholeJourneyBaselineExists:\s*false/u,
   "Erste-/Folgebaseline darf nicht dauerhaft hart codiert sein.");
 assert.match(runner, /note:\s*!passed[\s\S]+?failed run is not a canonical whole-journey baseline/u,
@@ -280,7 +339,7 @@ assert.match(journey, /callApiOperationEnvelope/u);
 assert.doesNotMatch(journey, /@modelcontextprotocol|StdioClientTransport|callWorker|sse-worker\.ps1|powershell(?:\.exe)?/iu,
   "Die Reise darf weder MCP noch den PowerShell-Worker direkt steuern.");
 assert.match(runner, /test\/with-api\.mjs/u);
-assert.match(runner, /SSE_TEST_API_PREWARM: "1"/u);
+assert.match(runner, /SSE_TEST_API_PREWARM: "0"/u);
 assert.match(runner, /beginBelegManagerConfigIsolation/u);
 assert.match(runner, /SSE_MEGA_BELEGMANAGER_ISOLATED: "1"/u);
 assert.match(runner, /receiptConfigIsolationEvidence\.ownChangeRestored/u);
@@ -288,6 +347,30 @@ assert.match(runner, /fullConfigRestored: false/u);
 assert.match(runner, /if \(receiptConfigIsolation && pidsAfter === ""\)/u,
   "Config rollback must wait until every SSE process is closed.");
 assert.match(runner, /const cleanupSafe = [^;]+receiptConfigIsolationEvidence\.ownChangeRestored[^;]+receiptConfigIsolationEvidence\.cleanupComplete/u);
+// Exercise the actual postflight before allowing a failed Git probe to abort a run.
+const restoreBlock = runner.slice(runner.indexOf("const postflightVerificationStartedAt"), runner.indexOf("const markerAfterState"));
+const restored = [];
+for (const pids of ["23", ""]) {
+  assert.throws(() => runInNewContext(restoreBlock, {
+    performance, ssePids: () => pids,
+    receiptConfigIsolation: { restore() { restored.push(pids); return {}; } },
+    receiptConfigIsolationEvidence: {}, setupFailure: null,
+    megaSourceFingerprint() { throw new Error("failed Git probe"); },
+  }), /failed Git probe/u);
+}
+assert.deepEqual(restored, [""], "Restore before Git inspection only after proving that SSE has exited.");
+
+const cleanupBlock = runner.slice(runner.indexOf("const journeyFailureReasons ="), runner.indexOf("let disposableCleanup ="));
+const mayRemoveCases = (phase) => runInNewContext(`${cleanupBlock}\ncleanupSafe`, {
+  megaJourneyFailureReasons, megaRouteFailures, child: successfulChild, executionEvidence: { count: 1 },
+  raw: { ...successfulRawReport, operations: { count: 1, calls: [
+    { operation: "snapshot_compare", ok: true, label: "step", executionTrace: { spans: [{ phase }] } },
+  ] } },
+  receiptConfigIsolationEvidence: { ownChangeRestored: true, cleanupComplete: true },
+  setupFailure: null, pidsAfter: "", markerSafe: true, officialUnchanged: true, fingerprintStable: true,
+});
+assert.equal(mayRemoveCases("win32"), true);
+assert.equal(mayRemoveCases("worker"), false, "Retain the diagnostic copies after an unexpected worker dispatch.");
 assert.match(runner, /Object\.assign\(receiptConfigIsolationEvidence, \{ ownChangeRestored, fullConfigRestored,[\s\S]+?cleanupComplete, cleanupErrors \}\)/u);
 assert.doesNotMatch(runner, /Object\.assign\(receiptConfigIsolationEvidence, receiptConfigIsolation\.restore\(\)\)/u,
   "Reports must select safe cleanup metadata instead of copying private configuration fingerprints.");

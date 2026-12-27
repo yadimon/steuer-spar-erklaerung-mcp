@@ -47,6 +47,7 @@ export function isQtNativeOperation(operation: string): operation is QtNativeOpe
 }
 
 export interface QtNativeExecutorDependencies {
+  nativeUia?: import("./native-uia-reader.js").NativeUiaReader;
   /** An explicitly bound session, or its managed lazy provider. */
   qtNativeClient?: QtNativeClient;
   qtNativeClientFor?: (args: Readonly<Record<string, unknown>>, timeoutMs: number, signal?: AbortSignal) => Promise<QtNativeClient>;

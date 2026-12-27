@@ -22,6 +22,8 @@ import {
 } from "./suite-runner.mjs";
 
 const expectedNames = [
+  "ast-nodes-contract",
+  "center-view-contract",
   "goto-search-scope",
   "test-inventory-contract",
   "with-api-cleanup",

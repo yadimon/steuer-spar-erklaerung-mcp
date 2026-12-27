@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApiExecutor } from "../dist/api-executor.js";
 import { createQtNativeRuntime } from "../dist/qt-native-runtime.js";
-import { withQtNativeLifecycle } from "../dist/qt-native-worker.js";
+import { nativeExecutorDependencies, withQtNativeLifecycle } from "../dist/qt-native-worker.js";
 import { loadQtNativePackage } from "../dist/qt-native-package.js";
 import { loadProductProfile } from "../dist/product-profiles.js";
 import { createSseApiServer } from "../dist/api-server.js";
@@ -59,6 +59,9 @@ function interactiveReceiptLease() {
   if (Boolean(nativeDirectory) !== Boolean(nativeDigest)) throw new Error("Native package and digest must be supplied together.");
   const nativePackage = nativeDirectory ? loadQtNativePackage({ directory: nativeDirectory, manifestSha256: nativeDigest },
     loadProductProfile(process.env.SSE_PROFILE_ID)) : null;
+  if (process.env.SSE_MEGA_RAW_REPORT && !nativePackage?.uiaPath) {
+    throw new Error("Die API-Mega-Reise braucht das vollständige native Paket mit sse-uia.exe.");
+  }
   const probe = nativePackage ? spawnSync(nativePackage.loaderPath, ["--stdin"], {
     input: JSON.stringify({ mode: "interactive-session" }), encoding: "utf8", windowsHide: true,
     timeout: 10_000, maxBuffer: 64 * 1024,
@@ -148,9 +151,7 @@ try {
   }, loadProductProfile(config.profileId), nativeShutdown.signal, { telemetry }) : null;
   if (native && process.env.SSE_TEST_OPERATION_TRACE_DIR) throw new Error("Native benchmark cannot update the Worker coverage ledger.");
   const executor = createApiExecutor(config, native ? withQtNativeLifecycle(worker, native) : worker,
-    { telemetry, ...(native ? { qtNativeClientFor: native.client, nativeDesktopStatus: native.desktopStatus,
-      nativeDesktopStart: native.desktopStart, nativeDesktopStop: native.desktopStop, nativeProduct: native.product,
-      nativeLaunch: native.launchVisible, nativeLaunchProbe: native.launchProbe, nativeClose: native.closeVisible } : {}) });
+    { telemetry, ...(native ? nativeExecutorDependencies(native) : {}) });
   const execute = native ? executor : traceOperations("worker", executor);
   server = createSseApiServer({
     execute,

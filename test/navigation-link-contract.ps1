@@ -7,14 +7,13 @@ if (-not $WorkerPath) { $WorkerPath = Join-Path $PSScriptRoot '../powershell/sse
 $tokens = $null; $errors = $null
 $ast = [Management.Automation.Language.Parser]::ParseFile($WorkerPath, [ref]$tokens, [ref]$errors)
 if ($errors.Count) { throw 'Der Worker konnte nicht geparst werden.' }
+. (Join-Path $PSScriptRoot 'ast-nodes.ps1')
+$workerFunctions = @(Get-TestAstNodes $ast ([Management.Automation.Language.FunctionDefinitionAst]))
 foreach ($name in @('Click-VerifiedPoint', 'Test-SSELastInputUnchanged', 'Get-SSEInputEpochEvidence',
   'Get-SSEUiaOwnRootAncestry', 'Get-SSEWizardWindowGeometry', 'Test-SSEWizardWindowGeometryEqual',
   'Get-SSEWizardNavigationFrame', 'Set-SSEWizardWindowPosition', 'Sync-SSEWizardNavigationFrame',
   'Test-SSEWizardNavigationFrameBeforeClick')) {
-  $definition = @($ast.FindAll({
-    param($node)
-    $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $name
-  }, $true))
+  $definition = @($workerFunctions.Where({ $_.Name -ceq $name }))
   if ($definition.Count -ne 1) { throw "Die echte Funktion $name fehlt oder ist mehrdeutig." }
   Invoke-Expression $definition[0].Extent.Text
 }

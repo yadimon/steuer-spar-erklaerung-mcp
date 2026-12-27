@@ -7,6 +7,10 @@ import { resolveWindowsPowerShell } from "../../dist/windows-runtime.js";
 
 const hash = bytes => createHash("sha256").update(bytes).digest("hex").toUpperCase();
 const helper = fileURLToPath(new URL("./ini-byte-transaction.ps1", import.meta.url));
+// One process creates and flushes the private preimage, then flushes and
+// verifies the target. Leave time for both durable writes under I/O contention.
+// Killing it mid-transaction leaves the outcome unknown. Never replay a write.
+const transactionTimeoutMs = 60_000;
 const failureKinds = new Set(["locked-or-unavailable", "cas-mismatch", "write-failed", "invalid-or-unavailable"]);
 
 /** Compare, preserve a private preimage, write and read back under one exclusive handle. */
@@ -22,8 +26,12 @@ function transact({ path, expectedHash, bytes, recoveryPath, mode }) {
     "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", helper,
   ], {
     input: JSON.stringify({ path, recoveryPath, mode, expectedHash, newHash, bytesBase64: bytes.toString("base64") }),
-    encoding: "utf8", windowsHide: true, timeout: 15_000, maxBuffer: 65_536,
+    encoding: "utf8", windowsHide: true, timeout: transactionTimeoutMs, maxBuffer: 65_536,
   });
+  if (child.error?.code === "ETIMEDOUT") {
+    throw Object.assign(new Error("INI transaction timed out; target state unknown; recovery artifacts retained."),
+      { rollbackVerified: false, outcomeUnknown: true });
+  }
   let result;
   try { result = JSON.parse(child.stdout ?? ""); }
   catch { throw Object.assign(new Error("INI transaction process failed; target state unknown; recovery artifacts retained."),

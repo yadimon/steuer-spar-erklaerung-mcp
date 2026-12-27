@@ -6,13 +6,16 @@ Add-Type -TypeDefinition @'
 namespace System.Windows.Automation {public sealed class TogglePattern {public static readonly object Pattern=new object();}}
 '@
 foreach($name in @('Read-SSEToggleState','New-SSECommitResult')){
- $definition=@($actualAst.FindAll({param($n)$n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq $name}.GetNewClosure(),$true))
+ $definition=@($workerFunctions.Where({ $_.Name -ceq $name }.GetNewClosure()))
  Assert-True ($definition.Count -eq 1) 'Actual toggle/commit result helper ambiguous.'
  Invoke-Expression $definition[0].Extent.Text
 }
-$forward=@($actualAst.FindAll({param($n)$n -is [Management.Automation.Language.ForEachStatementAst] -and
- $n.Variable.Extent.Text -ceq '$transaction' -and $n.Body.Extent.Text.Contains('$vatState = Get-SSEReceiptManagerState') -and
- $n.Body.Extent.Text.Contains('$commit = Commit-TrackedValue')},$true))
+$workerForEachLoops = @(Get-TestAstNodes $actualAst ([Management.Automation.Language.ForEachStatementAst]))
+$forward=@($workerForEachLoops.Where({
+  $_.Variable.Extent.Text -ceq '$transaction' -and
+  $_.Body.Extent.Text.Contains('$vatState = Get-SSEReceiptManagerState') -and
+  $_.Body.Extent.Text.Contains('$commit = Commit-TrackedValue')
+}))
 Assert-True ($forward.Count -eq 1) 'Actual forward transaction loop ambiguous.'
 $script:checkboxNativeReads=0
 function Get-LiveElement($Window,$Rid,$Aid){
@@ -83,7 +86,7 @@ function Get-LiveElement($Window,$Rid,$Aid){
  $element
 }
 foreach($name in @('Test-SSEReceiptManagerInputContext','Set-SSEReceiptManagerBoolean')){
- $defs=@($actualAst.FindAll({param($n)$n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq $name}.GetNewClosure(),$true))
+ $defs=@($workerFunctions.Where({ $_.Name -ceq $name }.GetNewClosure()))
  Assert-True ($defs.Count -eq 1) 'Actual Boolean helper ambiguous.'
  Invoke-Expression $defs[0].Extent.Text
 }
@@ -143,8 +146,11 @@ foreach($case in @(@{mode='checkbox-capture';mouse=0},@{mode='checkbox-capture-a
   [Object]::ReferenceEquals($script:checkboxCapturePayload,$script:SSE_CAPTURED_OPERATION_RESULT) -and [SW]::MouseCalls -eq $case.mouse) 'Actual checkbox wrapped actual capture or lost its payload.'
 }
 $forwardCandidate=$forward[0].Extent.Text
-$reverse=@($actualAst.FindAll({param($n)$n -is [Management.Automation.Language.IfStatementAst] -and
- $n.Extent.Text.StartsWith('if ($failedField)') -and $n.Extent.Text.Contains('rollbackEntries')},$true))
+$workerBranches = @(Get-TestAstNodes $actualAst ([Management.Automation.Language.IfStatementAst]))
+$reverse=@($workerBranches.Where({
+  $_.Extent.Text.StartsWith('if ($failedField)') -and
+  $_.Extent.Text.Contains('rollbackEntries')
+}))
 Assert-True ($reverse.Count -eq 1) 'Actual inverse aggregation block ambiguous.'
 $reverseCandidate=$reverse[0].Extent.Text
 function Reset-Transaction([string]$Mode,[switch]$Inverse){

@@ -1,4 +1,5 @@
 import { performance } from "node:perf_hooks";
+import { createUiaReader, type NativeUiaReader } from "./native-uia-reader.js";
 import type { ExecutionTelemetry } from "./execution-telemetry.js";
 import { z } from "zod";
 import type { SseApiServerConfig } from "./api-config.js";
@@ -33,6 +34,7 @@ const NAMED_WINDOW_POLL_MS = 150;
 const SHUTDOWN_TIMEOUT_MS = 5_000;
 
 export interface QtNativeRuntime {
+  uia?: NativeUiaReader;
   launchProbe: NativeLaunchProbe;
   launchVisible: NativeLaunch;
   closeVisible(args: Readonly<Record<string, unknown>>, timeoutMs: number, signal?: AbortSignal): Promise<WorkerResult | undefined>;
@@ -290,6 +292,7 @@ export function createQtNativeRuntime(
     });
   }
   const runtime: QtNativeRuntime = {
+    ...(nativePackage.uiaPath ? { uia: createUiaReader(nativePackage, shutdown, telemetry) } : {}),
     async desktopStop(args, timeoutMs, signal) {
       return desktopLifecycle(timeoutMs, MAX_NATIVE_DESKTOP_STOP_TIMEOUT_MS, "win32-uia", signal, (remaining, combined) => executeNativeDesktopStop({
         package: nativePackage, executable: executable[0]!, args,

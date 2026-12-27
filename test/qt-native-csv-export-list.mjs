@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { loadProductProfile } from "../dist/product-profiles.js";
+import { compareUiaSnapshots } from "../dist/native-uia-reader.js";
+import { parseApiOperationResult } from "../dist/result-contract.js";
 import { QtNativeTransportError } from "../dist/qt-native-client.js";
 import { CSV_EXPORT_BUTTON } from "../dist/qt-native-csv-export.js";
 import { CSV_EXPORT_SUCCESS_TITLE, tryQtNativeCsvExportDialogList } from "../dist/qt-native-csv-export-list.js";
@@ -42,11 +44,12 @@ const inventory = (listed, untitled = [], foreign = 0) => ({ windows: listed, un
 const alone = { [TITLE]: page(exportNodes, exportWindow.hwnd) };
 const underNotice = { [TITLE]: page(exportNodes, exportWindow.hwnd, success.hwnd), [CSV_EXPORT_SUCCESS_TITLE]: page(successNodes, success.hwnd) };
 
-async function trial({ args = { pid: binding.pid }, before = inventory([exportWindow, main]), after = before, pages = alone } = {}) {
+async function trial({ args = { pid: binding.pid }, before = inventory([exportWindow, main]), after = before, pages = alone,
+  desktop = "Synthetic", nativeUia } = {}) {
   const calls = [];
   const inventories = [before, after];
   const client = {
-    binding: { ...binding, desktop: "Synthetic" },
+    binding: { ...binding, desktop },
     async request(op, input) {
       calls.push(op);
       const read = { window_inventory: () => inventories.shift(), accessibility_snapshot: () => pages[input.toolTitle] }[op]();
@@ -54,7 +57,7 @@ async function trial({ args = { pid: binding.pid }, before = inventory([exportWi
     },
     async requestAcknowledged(op) { throw new Error(`A list must not write: ${op}`); },
   };
-  const result = await tryQtNativeCsvExportDialogList(args, { qtNativeClient: client }, 8000, undefined, profile);
+  const result = await tryQtNativeCsvExportDialogList(args, { qtNativeClient: client, nativeUia }, 8000, undefined, profile);
   return { calls, result };
 }
 const unread = { buttons: [], texts: [], fingerprint: null, recoveryPrompt: false, requiresCaseBinding: false, updatePrompt: false,
@@ -90,8 +93,53 @@ const exportDescriptor = { hwnd: 91, pid: 7, cls: "Qt692QWindow", title: TITLE, 
   assert.equal(result.count, 3);
 }
 
-// Everything this path cannot describe exactly as the worker would is left to the worker, before or after the first read.
 const folder = { ...exportWindow, hwnd: 96, title: "Ausgabe-Verzeichnis wählen", class: "#32770", order: 0 };
+{
+  const descriptor = { fingerprint: "A".repeat(64), texts: ["Ziel"],
+    buttons: [{ name: "Abbrechen", enabled: true, rid: "42.3", type: "Button", source: "uia", path: null }] };
+  const open = { desktop: "", before: inventory([folder, exportWindow, main]), pages: { [TITLE]: page(exportNodes, exportWindow.hwnd, 0) },
+    nativeUia: async (target, handle, count, budget) => {
+      assert.deepEqual([target.pid, target.hwnd, handle, count], [binding.pid, binding.hwnd, folder.hwnd, 0]);
+      assert(budget > 0 && budget <= 8000);
+      return descriptor;
+    } };
+  const { calls, result } = await trial(open);
+  assert.deepEqual(calls, ["window_inventory", "accessibility_snapshot", "window_inventory"]);
+  assert.deepEqual([result.backend, result.physicalInputUsed, result.dialogs.length], ["qt-win32-uia", false, 2]);
+  assert.deepEqual(result.dialogs.find(dialog => dialog.hwnd === folder.hwnd),
+    { ...unread, ...descriptor, hwnd: 96, pid: 7, cls: "#32770", title: folder.title, kind: "native-dialog",
+      x: 1515, y: 792, w: 810, h: 540, minimiert: false, uiaReadOk: true });
+  assert.deepEqual(result.dialogs.find(dialog => dialog.hwnd === exportWindow.hwnd), exportDescriptor);
+  for (const [reason, kind] of [
+    ["session-controller-busy", "busy"], ["controller-lock-abandoned", "worker-isolation-lost"],
+    ["controller-lock-unavailable", "worker-isolation-lost"], ["controller-lock-thread-changed", "worker-isolation-lost"],
+    ["controller-lock-release-failed", "worker-isolation-lost"], ["controller-lock-dispose-failed", "worker-isolation-lost"],
+  ]) {
+    const nativeUia = async () => ({ controllerError: reason });
+    const denied = await trial({ ...open, nativeUia });
+    assert.deepEqual(denied.calls, ["window_inventory", "accessibility_snapshot"]);
+    const refusal = parseApiOperationResult("dialog_list", denied.result);
+    assert.deepEqual([refusal.ok, refusal.kind, refusal.reason], [false, kind, reason]);
+    const compared = await compareUiaSnapshots({ hwnd: binding.hwnd }, { qtNativeClient: { binding }, nativeUia }, 3000);
+    assert.deepEqual(parseApiOperationResult("snapshot_compare", compared), refusal);
+  }
+  await assert.rejects(trial({ ...open, nativeUia: async () => ({ controllerError: "unknown" }) }), { kind: "worker-isolation-lost" });
+  for (const kind of ["busy", "worker-busy", "worker-isolation-lost", "aborted"]) {
+    const refusal = new QtNativeTransportError("Reader refused", kind);
+    await assert.rejects(trial({ ...open, nativeUia: async () => { throw refusal; } }), error => error === refusal);
+  }
+  const uncertain = new QtNativeTransportError("Controller lost", "native-transport", true);
+  await assert.rejects(trial({ ...open, nativeUia: async () => { throw uncertain; } }), error => error === uncertain);
+  for (const change of [
+    { desktop: "Synthetic" }, { after: inventory([exportWindow, main]) },
+    { after: inventory([{ ...folder, hwnd: 97 }, exportWindow, main]) },
+    { nativeUia: async () => ({ ...descriptor, fingerprint: "short" }) },
+    { nativeUia: async () => ({ ...descriptor, raw: "unexpected" }) },
+    { nativeUia: async () => ({ ...descriptor, buttons: [] }) },
+  ]) assert.equal((await trial({ ...open, ...change })).result, undefined);
+}
+
+// An unsupported or changing window set cannot supply a native answer.
 for (const [options, expected] of [
   [{ args: { pid: 7, hwnd: 91 } }, []],
   [{ args: { pid: 8 } }, []],
@@ -131,4 +179,4 @@ for (const [options, expected] of [
   assert.equal(await tryQtNativeCsvExportDialogList({}, { qtNativeClient: client }, 8000, undefined, profile), undefined);
 }
 
-console.log("Qt-CSV-Exportdialogliste: Exportdialog und Erfolgsmeldung mit Worker-Fingerabdruck, alles andere beim Worker");
+console.log("Qt-CSV-Exportdialogliste mit Erfolgsmeldung, nativem Ordnerdialog und stabiler Fensterbindung");

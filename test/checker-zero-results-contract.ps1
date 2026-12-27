@@ -13,11 +13,10 @@ if ($errors.Count) { throw "Worker-Parserfehler: $($errors[0].Message)" }
 
 # Echte Worker-Implementierungen laden, damit der Test nicht nur Textmarker,
 # sondern das Verhalten der produktiven Auswertung prueft.
+. (Join-Path $PSScriptRoot 'ast-nodes.ps1')
+$workerFunctions = @(Get-TestAstNodes $ast ([Management.Automation.Language.FunctionDefinitionAst]))
 foreach ($functionName in @('Get-SSECheckerTreeItems', 'Get-CheckerResults', 'Test-CheckerResultComplete')) {
-  $definition = @($ast.FindAll({
-    param($node)
-    $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $functionName
-  }, $true))
+  $definition = @($workerFunctions.Where({ $_.Name -eq $functionName }))
   if ($definition.Count -ne 1) { throw "Funktion $functionName ist nicht eindeutig vorhanden." }
   Invoke-Expression $definition[0].Extent.Text
 }

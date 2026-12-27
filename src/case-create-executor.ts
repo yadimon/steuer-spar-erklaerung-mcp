@@ -29,6 +29,7 @@ import {
   mustPreserveFailedCase,
   preserveCaseCreateSaveDialogFailure,
   StepFailure,
+  wizardLinks,
   type CaseCreateWizard,
 } from "./case-create-state.js";
 export { CASE_CREATE_WIZARDS } from "./case-create-state.js";
@@ -55,7 +56,6 @@ export interface CaseCreateDependencies {
 const MIN_STEP_MS = 2_000;
 const MIN_LAUNCH_MS = 30_000;
 const WIZARD_RESERVE_MS = 60_000;
-const START_PAGE_POLL_MS = 1_500;
 const START_DIALOG_READ_CEILING_MS = 5_000;
 // Der verschachtelte Executor normalisiert Worker-Ausnahmen zu Ergebnissen.
 // Diese Transportfehler beweisen ohne ausdrueckliches false keinen Nichtversand.
@@ -196,6 +196,7 @@ export async function executeCaseCreate(
     // A generic startup frame can be replaced or hidden by a startup dialog.
     let startHeading = "";
     let waitingForCaseWindow = false;
+    let pollMs = 75;
     for (;;) {
       const bound = await step("instances", {});
       const instance = asArray<Record<string, unknown>>(bound.instances).find((entry) => Number(entry.pid) === pid);
@@ -284,23 +285,25 @@ export async function executeCaseCreate(
         fail("wizard-page", "Die Startseite des Assistenten erschien nicht rechtzeitig nach dem Programmstart.");
       }
       if (signal?.aborted) fail("aborted", "API-Client hat die Fallanlage abgebrochen.");
-      await wait(START_PAGE_POLL_MS);
+      await wait(bound.backend === "win32" ? pollMs : 1500);
+      pollMs = Math.min(1500, pollMs * 2);
     }
 
-    // Fehlt der Startlink in der nativen Lesung, materialisiert erst ein
-    // UIA-Baumlauf des Workers die Links der Anleitung. Der folgende Klick
-    // bindet weiterhin die exakte Seite und den einen Link.
-    const named = (read: WorkerResult) => asArray<Record<string, unknown>>(read.unterseiten)
-      .filter((entry) => String(entry.schalter ?? "") === wizard.beginLink);
-    let links = named(await step("subpages", { hwnd }));
-    if (!links.length) links = named(await step("subpages", { hwnd }, budgetMs, dependencies.worker));
+    // The GuideViewer can expose its heading before the link layout is complete.
+    const first = await step("subpages", { hwnd });
+    let links = wizardLinks(first, wizard);
+    if (first.backend === "qt") {
+      for (const ms of [50, 100, 200, 400, 800]) {
+        if (links.length) break;
+        await wait(ms);
+        links = wizardLinks(await step("subpages", { hwnd }), wizard);
+      }
+    } else if (!links.length) links = wizardLinks(await step("subpages", { hwnd }, budgetMs, dependencies.worker), wizard);
     if (links.length !== 1 || links[0]!.typ !== "Hyperlink" || links[0]!.aktiviert !== true) {
       fail("wizard-page", `Der Startlink '${wizard.beginLink}' ist auf '${startHeading}' nicht eindeutig aktiv gebunden.`);
     }
 
-    // GuideViewer can recycle an accessibility RuntimeId between workers.
-    // Bind the one semantic link afresh, including its type and exact page,
-    // rather than dispatching to an unrelated anonymous button with that ID.
+    // Bind by page, type and name. GuideViewer can recycle runtime IDs.
     const began = await step("click", {
       name: wizard.beginLink, type: "Hyperlink", hwnd,
       expectedPageBefore: startHeading, expectedPageAfter: wizard.modeChoiceHeading, waitMs: 6_000,

@@ -120,9 +120,10 @@ foreach ($case in @('positive','negative','unknown','error')) {
 }
 # The actual import/Emit/release producer must satisfy the consumer's proof.
 # All SW calls above and foreground restoration below are synthetic callbacks.
+. (Join-Path $PSScriptRoot 'ast-nodes.ps1')
+$workerFunctions = @(Get-TestAstNodes $ast ([Management.Automation.Language.FunctionDefinitionAst]))
 foreach ($name in @('Emit','Enter-SSEForegroundLease','Exit-SSEForegroundLease','Get-SSEForegroundLeaseTelemetry','Get-SSEInputEpochEvidence')) {
-  $definition=@($ast.FindAll({param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and
-    $node.Name -ceq $name},$true))
+  $definition=@($workerFunctions.Where({ $_.Name -ceq $name }))
   if ($definition.Count -ne 1) {throw "$name`: productive lease helper must be unique."}
   . ([scriptblock]::Create($definition[0].Extent.Text))
 }
@@ -278,8 +279,7 @@ foreach($case in @('input-epoch','dirty-state','window-set','editor','snapshot')
 
 # A failure after successful import must still use the already installed fence.
 # Exercise the productive Fail -> Emit -> Exit chain, not a synthetic cleanup.
-$productiveFail=@($ast.FindAll({param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and
-  $node.Name -ceq 'Fail'},$true))
+$productiveFail=@($workerFunctions.Where({ $_.Name -ceq 'Fail' }))
 if($productiveFail.Count -ne 1){throw 'Productive Fail must remain unique.'}
 . ([scriptblock]::Create($productiveFail[0].Extent.Text))
 . ([scriptblock]::Create($initializer[0].Extent.Text))

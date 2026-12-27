@@ -3,8 +3,10 @@ $source=[IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\powershell\sse-worke
 $parseErrors=$null
 $ast=[Management.Automation.Language.Parser]::ParseInput($source,[ref]$null,[ref]$parseErrors)
 if (@($parseErrors).Count) {throw 'Worker syntax is invalid.'}
+. (Join-Path $PSScriptRoot 'ast-nodes.ps1')
+$workerFunctions = @(Get-TestAstNodes $ast ([Management.Automation.Language.FunctionDefinitionAst]))
 foreach ($name in @('Get-UiaElementDescriptor','Get-SSEUiaOwnRootAncestry','Get-AccessibilityProbeData')) {
-  $definition=@($ast.FindAll({param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $name},$true))
+  $definition=@($workerFunctions.Where({ $_.Name -ceq $name }))
   if ($definition.Count -ne 1) {throw "Missing productive helper: $name"}
   . ([scriptblock]::Create($definition[0].Extent.Text))
 }
