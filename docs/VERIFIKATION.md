@@ -517,6 +517,14 @@ produktfreie Testgrenzen; diese Regressionen ersetzen keine reale Abnahme.
 
 ## Live-Abdeckung
 
+Der Center-Test liest die aktuelle Ansicht auf einem privaten Desktop,
+wechselt bei `center_refresh` kurz den Modus und prüft nach der Rückkehr
+erneut Fallliste, Suche und Sortierung. Bei leerem Verlauf ersetzt das Center
+die Liste durch eine eigene Seite. `test/center-view-contract.ps1` prüft,
+dass Seite, Grafik und Umschalter zum selben Inhaltsbereich gehören und
+dass ein unvollständiger Baum oder widersprüchliche Einträge keinen leeren
+Verlauf belegen können.
+
 Der maßgebliche Stand steht maschinenlesbar in `test/operation-coverage.json`;
 ein Vertragstest hält dieses Dokument dagegen. Dort stehen 102 der 108
 Operationen als live-funktional.
