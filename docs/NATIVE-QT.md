@@ -68,6 +68,18 @@ bei Unterschieden nur Typ und Automatisierungskennung als Beispiele.
 Die Werte bleiben im Leser. Ist die benötigte .NET-Ansicht nicht verfügbar,
 bricht der Vergleich ab.
 
+Für den Vergleich und den CSV-Ordnerdialog belegt der Leser die gemeinsame
+Sitzungssperre vom ersten Fensterabgleich bis zur abschließenden Prüfung.
+Bei belegter Sperre meldet er vor der Lesung `busy`, bei ungeklärtem Besitz
+oder fehlgeschlagener Freigabe `worker-isolation-lost`.
+Der Leser gibt ein Ergebnis erst nach bestätigter Freigabe zurück.
+
+Bei gleicher Runtime-ID vergleicht der Leser die Eigenschaften direkt.
+Verschobene Knotenindizes sind zulässig, solange Tiefe und Elternkette
+übereinstimmen. Bei den Texten der Eltern zählt die Groß- und Kleinschreibung,
+beim Knoten selbst bleibt sie außer Betracht. Für geänderte Runtime-IDs
+prüft der Leser zusätzlich den exakten Wert und den Schreibschutz.
+
 Mit dem vollständigen Paket startet die API keinen PowerShell-Pool auf
 Vorrat. `/healthz` meldet dann `prewarm: null`. Eine unterstützte
 Worker-Variante startet bei Bedarf einen eigenen Prozess. Ohne natives Paket

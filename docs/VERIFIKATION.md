@@ -825,7 +825,10 @@ npm run perf:api-mega
 Nach einem erfolgreichen Lauf spart `npm run perf:api-mega:repeat` den
 erneuten Build. Die Wiederholung prüft im selben Evidenzverzeichnis vor
 dem Start, ob Profil, Commit, Laufzeitdateien und natives Paket mit einem
-erfolgreichen Lauf ohne Worker übereinstimmen. Ein geänderter Arbeitsbaum
+erfolgreichen Lauf ohne Worker übereinstimmen. Der Referenzbericht muss alle
+vorgesehenen Operationen und Rücklesungen sowie vollständige Ausführungsspuren
+enthalten. Nur bei optionalen Dialogen zählt ein dokumentierter Grund für
+deren Ausbleiben. Ein geänderter Arbeitsbaum
 oder veraltete Build-Dateien stoppen den Lauf. Alle Schritte, Rücklesungen
 und Abschlussprüfungen laufen erneut. Die gemeldete API-Zeit umfasst
 keinen Build.
@@ -837,7 +840,9 @@ mehrfach; eine einzelne Messung trägt keine Aussage.
 
 Die Reise braucht die native Laufzeit: `SSE_TEST_NATIVE_PACKAGE` und
 `SSE_TEST_NATIVE_MANIFEST_SHA256` müssen gemeinsam auf ein kompatibles, separat gebautes
-Paket zeigen. Der Bericht nennt den Ausführungsmodus und die Manifestidentität.
+Paket einschließlich `sse-uia.exe` zeigen. Ein älteres Paket ohne diesen
+Leser wird vor der interaktiven Prüfung abgewiesen. Der Bericht nennt den
+Ausführungsmodus und die Manifestidentität.
 Die Prüfung der interaktiven Sitzung verwendet den verifizierten
 Win32-Helfer ohne PowerShell-Kompilierung. Ohne die beiden Einstellungen
 startet der Lauf nicht, denn die Reise umfasst das Fallmodell, das es nur mit
@@ -867,6 +872,11 @@ verwendeten Zielen Qt erreichen. Für `windows`, `close`, `archive_cases`,
 Win32 enthalten. Die Reise deaktiviert das Vorwärmen der PowerShell-Worker.
 Ein Worker-Aufruf lässt die Prüfung in jedem Schritt scheitern, auch wenn
 der gelesene Wert stimmt.
+
+Sobald alle SSE-Prozesse beendet sind, stellt der Test die eigene Änderung
+an der BelegManager-Konfiguration vor der abschließenden Git- und
+Dateiprüfung wieder her. Auch bei einer unerwarteten Ausführungsroute
+bleiben die Fallkopien zur Diagnose erhalten.
 
 Erscheint beim Start das Update-Angebot, darf die Mega-Reise nur
 `Abbrechen` wählen. Sie prüft dafür die Prozesskennung, das Fenster, den
