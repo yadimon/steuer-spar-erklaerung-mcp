@@ -50,6 +50,18 @@ internal static class ReaderTest {
         var before = new[]{root, edit};
         var shift = new[]{ Node(9,-1,"1","Group"), Node(10,9,"2","Edit","1234") };
         Require(Comparison.Compare(before, shift).Score == 0, "Grouped amount or shifted lineage");
+        shift[0].Name = "PRIVATE CAPTION";
+        Require(Comparison.Compare(before, shift).metadata.Count == 1, "Parent text must retain its case in the child lineage");
+        shift[0].Name = root.Name;
+        shift[1].Name = "PRIVATE CAPTION";
+        Require(Comparison.Compare(before, shift).Score == 0, "Leaf comparison should ignore case");
+        shift[1].Name = edit.Name;
+        shift[1].ParentIndex = -1;
+        Require(Comparison.Compare(before, shift).metadata.Count == 1, "Parent removed at equal reported depth");
+        shift[1].ParentIndex = 9;
+        shift[0].Enabled = false;
+        Require(Comparison.Compare(before, shift).metadata.Count == 2, "Ancestor enabled state lost");
+        shift[0].Enabled = true;
         var churn = new[]{root, Node(1,0,"3","Edit","1.234,00")};
         var moved = Comparison.Compare(before, churn);
         Require(moved.Score == 0 && moved.churn == 1, "Runtime ID churn");

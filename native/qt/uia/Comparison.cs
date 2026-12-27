@@ -100,13 +100,32 @@ internal static class Comparison {
     static object Metadata(SSEUiaNode n) {
         return new object[]{ n.ControlType, n.Name, n.AutomationId, n.X, n.Y, n.W, n.H, n.Enabled };
     }
-    static string Key(SSEUiaNode node, Dictionary<int,SSEUiaNode> tree, bool full) {
+    static bool SameMetadata(SSEUiaNode a, SSEUiaNode b, StringComparison comparison) {
+        return a.X == b.X && a.Y == b.Y && a.W == b.W && a.H == b.H && a.Enabled == b.Enabled
+            && String.Equals(a.ControlType, b.ControlType, comparison)
+            && String.Equals(a.Name, b.Name, comparison)
+            && String.Equals(a.AutomationId, b.AutomationId, comparison);
+    }
+    // A shifted array index does not change ancestry. The worker compares
+    // leaf text ignoring case, but its parent lineage is case-sensitive.
+    static bool SameLineage(SSEUiaNode a, SSEUiaNode b,
+        Dictionary<int,SSEUiaNode> left, Dictionary<int,SSEUiaNode> right) {
+        if (a.Depth != b.Depth || !SameMetadata(a, b, StringComparison.OrdinalIgnoreCase)) return false;
+        for (int depth = 0; a.ParentIndex >= 0 && b.ParentIndex >= 0; ++depth) {
+            if (depth >= 20) throw new InvalidOperationException();
+            a = left[a.ParentIndex];
+            b = right[b.ParentIndex];
+            if (!SameMetadata(a, b, StringComparison.Ordinal)) return false;
+        }
+        return a.ParentIndex < 0 && b.ParentIndex < 0;
+    }
+    static string UnmatchedKey(SSEUiaNode node, Dictionary<int,SSEUiaNode> tree) {
         var path = new List<object>();
         for (int p = node.ParentIndex; p >= 0; p = tree[p].ParentIndex) {
             if (path.Count >= 20) throw new InvalidOperationException();
             path.Add(Metadata(tree[p]));
         }
-        return Json.Serialize(new object[]{ path, node.Depth, Metadata(node), full ? node.Value : null, full ? node.ReadOnly : null });
+        return Json.Serialize(new object[]{ path, node.Depth, Metadata(node), node.Value, node.ReadOnly });
     }
     internal static Differences Compare(SSEUiaNode[] reference, SSEUiaNode[] bulk) {
         var result = new Differences();
@@ -121,15 +140,15 @@ internal static class Comparison {
                 continue;
             }
             ids.Remove(old.RuntimeId);
-            if (!String.Equals(Key(old, left, false), Key(next, right, false), StringComparison.OrdinalIgnoreCase)) result.metadata.Add(Sample(old));
+            if (!SameLineage(old, next, left, right)) result.metadata.Add(Sample(old));
             if (HasValue(old.ControlType) && (!Equal(old.Value, next.Value) || !Object.Equals(old.ReadOnly, next.ReadOnly)))
                 result.values.Add(Sample(old));
         }
         var rest = bulk.Where(n => String.IsNullOrEmpty(n.RuntimeId) || ids.ContainsKey(n.RuntimeId))
-            .GroupBy(n => Key(n, right, true)).ToDictionary(g => g.Key, g => new Queue<SSEUiaNode>(g));
+            .GroupBy(n => UnmatchedKey(n, right)).ToDictionary(g => g.Key, g => new Queue<SSEUiaNode>(g));
         foreach (var old in unmatched) {
             Queue<SSEUiaNode> matches;
-            if (rest.TryGetValue(Key(old, left, true), out matches) && matches.Count > 0) {
+            if (rest.TryGetValue(UnmatchedKey(old, left), out matches) && matches.Count > 0) {
                 matches.Dequeue();
                 result.churn++;
             } else result.missing.Add(Sample(old));
