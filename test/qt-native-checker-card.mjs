@@ -101,7 +101,7 @@ assert.equal(passive.result.text, text);
 assert.deepEqual(passive.writes, []);
 const inactive = { ...closed, nodes: closed.nodes.slice(0, 5).with(4, { ...closed.nodes[4], checked: false }),
   stats: { ...closed.stats, n: 5 } };
-const fromClosed = await trial("checker_open", [inactive, inactive, closed, closed, active], [proof(false), proof(true)],
+const fromClosed = await trial("checker_open", [inactive, inactive, closed, closed, closed, active], [proof(false), proof(true)],
   [{ action: "press", rid: rid(4), aid: "main.MainToolBar.tb_pruefer", name: "Prüfer", checkerWasOff: true }, opened]);
 assert.equal(fromClosed.result.ok, true, JSON.stringify(fromClosed.result));
 assert.deepEqual(fromClosed.writes.map(([op]) => op), ["accessibility_action", "checker_expand"]);

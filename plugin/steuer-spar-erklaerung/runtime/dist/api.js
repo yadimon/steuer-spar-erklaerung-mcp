@@ -34231,6 +34231,21 @@ function report(after, before, started) {
     hinweis: started ? "Dies ist nur die Softwarepruefung. Kein Abschluss und keine Uebermittlung wurden ausgeloest." : "Der globale Steuerpruefer war bereits aktiv und wurde nicht erneut umgeschaltet."
   };
 }
+async function observeStart(read) {
+  const readyAt = performance.now() + 700;
+  const pause = (ms) => delay11(Math.min(ms, read.budget()), void 0, { signal: read.signal });
+  await pause(100);
+  const first = await observe3(read);
+  if (first.complete && first.result.gesamt > 0) {
+    await pause(100);
+    const second = await observe3(read);
+    if (second.complete && first.dirty === second.dirty && JSON.stringify(first.result) === JSON.stringify(second.result)) {
+      return second;
+    }
+  }
+  while (performance.now() < readyAt) await pause(Math.ceil(readyAt - performance.now()));
+  return observe3(read);
+}
 async function run(read, title, inputTick) {
   const { main: main2 } = await read.windows();
   requireProof2(main2.title === title && !main2.hung, "stale-window", "Das Fallfenster hat sich vor dem Prüferstart geändert.");
@@ -34263,19 +34278,21 @@ async function run(read, title, inputTick) {
     "Die Quittung belegt den ausgeschalteten Prüferbefehl nicht."
   );
   const deadline = performance.now() + Math.min(read.budget(), 25e3);
-  do {
+  let after = await observeStart(read);
+  while (!after.result.aktiv) {
+    if (performance.now() >= deadline) {
+      throw new QtNativeTransportError("Prüferstart ohne Ergebnisbaum innerhalb des Zeitbudgets. Nicht wiederholen.", "timeout", true);
+    }
     await delay11(Math.min(700, read.budget()), void 0, { signal: read.signal });
-    const after = await observe3(read);
-    if (!after.result.aktiv) continue;
-    const end2 = await read.windows();
-    requireProof2(
-      end2.main.title === title && !end2.main.hung && toolbarCommand(after).checked === true,
-      "postcondition-failed",
-      "Die aktive Prüferleiste gehört nicht eindeutig zum gebundenen Fall."
-    );
-    return report(after, before.dirty, true);
-  } while (performance.now() < deadline);
-  throw new QtNativeTransportError("Prüferstart ohne Ergebnisbaum innerhalb des Zeitbudgets. Nicht wiederholen.", "timeout", true);
+    after = await observe3(read);
+  }
+  const end2 = await read.windows();
+  requireProof2(
+    end2.main.title === title && !end2.main.hung && toolbarCommand(after).checked === true,
+    "postcondition-failed",
+    "Die aktive Prüferleiste gehört nicht eindeutig zum gebundenen Fall."
+  );
+  return report(after, before.dirty, true);
 }
 async function startCheckerForOpen(read, title, inputTick) {
   if (!businessCase(title, read.profile)) return void 0;
