@@ -1,4 +1,4 @@
-import { setTimeout as delay } from "node:timers/promises";
+import { retryReceiptRead, waitForReceiptTransition } from "./qt-native-receipt-run.js";
 import type { WorkerResult } from "./api-contract.js";
 import type { ProductProfile } from "./product-profiles.js";
 import { QtNativeAcknowledgmentError, QtNativeTransportError, type QtNativeClient } from "./qt-native-client.js";
@@ -46,14 +46,6 @@ export async function executeQtNativeReceiptManagerRead(
   const policy = parsedPolicy.data;
   const started = performance.now();
   const remaining = () => Math.floor(timeoutMs - (performance.now() - started));
-  // The acknowledged action may already have completed the transition. Read
-  // immediately, then back off only while the UI still needs time to settle.
-  const retryRead = async (deadline: number, attempt: number) => {
-    const left = deadline - performance.now();
-    if (left <= 0) return false;
-    await delay(Math.min(left, 25 * Math.min(attempt, 4)), undefined, { signal });
-    return performance.now() < deadline;
-  };
   let mutationDispatched = false;
   let clickBinding: Record<string, unknown> = { method: "already-open-detail", clickCount: 0 };
   let closeBinding: Record<string, unknown> | null = null;
@@ -143,7 +135,7 @@ export async function executeQtNativeReceiptManagerRead(
       editable = receiptEditableValues(detail.nodes, policy);
       identityMatches = editable.complete && detailIdentityMatches(editable.values, rowBefore, policy);
       if (fields.length && identityMatches && exactDetailClose(detail.nodes, policy).length === 1) break;
-    } while (await retryRead(openDeadline, ++attempts));
+    } while (await retryReceiptRead(openDeadline, ++attempts, signal));
   }
 
   const detailFingerprint = editable.complete ? detailBindingFingerprint(editable.values) : null;
@@ -157,6 +149,7 @@ export async function executeQtNativeReceiptManagerRead(
     closeBinding = closed.binding;
     if (closed.reply.result.ok === true) {
       const restoreDeadline = Math.min(started + timeoutMs, performance.now() + waitMs);
+      await waitForReceiptTransition(restoreDeadline, signal);
       let attempts = 0;
       do {
         restored = await receiptDetailSnapshot(client, policy, budget(), signal);
@@ -164,7 +157,7 @@ export async function executeQtNativeReceiptManagerRead(
         const candidate = receiptList(restored.nodes, policy, restored.tableProof);
         listAfter = "error" in candidate || restored.stats.truncated ? null : candidate;
         if (listAfter && listRestored(listAfter) && receiptDetailFields(restored.nodes).length === 0) break;
-      } while (await retryRead(restoreDeadline, ++attempts));
+      } while (await retryReceiptRead(restoreDeadline, ++attempts, signal));
     }
   }
 
@@ -242,7 +235,7 @@ export async function executeQtNativeReceiptManagerRead(
     offeneBedingungen: openConditions, ...common };
   } catch (error) {
     if (!mutationDispatched) throw error;
-    const kind = error instanceof QtNativeTransportError ? error.kind : "postcondition-failed";
+    const kind = signal?.aborted ? "aborted" : error instanceof QtNativeTransportError ? error.kind : "postcondition-failed";
     return {
       ok: false,
       backend: "qt",

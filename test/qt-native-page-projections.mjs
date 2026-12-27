@@ -919,7 +919,8 @@ export async function testNativePageProjections() {
     { ...receiptNodes[2], i: 2, aid: "receipt.btn_mehrereBelegeAnlegen", name: "Mehrere Belege anlegen", rid: "42.84.4.51" },
     { ...receiptNodes[3], i: 3, aid: "receipt.btn_alleBelegeAnzeigen", name: "Alle Belege anzeigen", rid: "42.84.4.52" },
   ];
-  let actionState = "start";
+  const actionPages = [startNodes, startNodes, startNodes, receiptNodes];
+  let actionPresses = 0;
   const actionClient = { binding: { hwnd: 42, pid: 99 },
     request: async (operation, args) => {
       if (operation === "window_inventory") {
@@ -929,7 +930,7 @@ export async function testNativePageProjections() {
       }
       assert.equal(operation, "accessibility_snapshot");
       const tool = args.toolTitle === "BelegManager";
-      const selectedNodes = tool ? (actionState === "start" ? startNodes : receiptNodes) : mainNodes;
+      const selectedNodes = tool ? actionPages.shift() : mainNodes;
       assert.equal(args.tableProof, undefined, "Receipt control actions must not read the full model");
       return { durationMs: 2, result: { ok: true, controllerBound: true, scope: "qt-accessibility-content",
         hwnd: tool ? 84 : 42, windowRect: { x: 0, y: 0, w: 1000, h: 600 }, windowEnabled: true,
@@ -941,7 +942,7 @@ export async function testNativePageProjections() {
       assert.equal(args.toolTitle, "BelegManager");
       assert.equal(args.aid, "receipt.btn_alleBelegeAnzeigen");
       assert.equal(args.expectedName, "Alle Belege anzeigen");
-      actionState = "list";
+      actionPresses++;
       return { durationMs: 3, mutationAckMs: 1, receiptAcknowledged: true,
         result: { ok: true, mutationAttempted: true } };
     },
@@ -949,6 +950,9 @@ export async function testNativePageProjections() {
   const action = await executeQtNativeOperation("receipt_manager_action", { actionId: "showAllReceipts" },
     { qtNativeClient: actionClient }, 5000, undefined, loadProductProfile("2025"));
   assert.equal(action.ok, true, JSON.stringify(action));
+  assert.equal(actionPresses, 1);
+  assert.equal(actionPages.length, 0);
+  assert.equal(action.nativeDurationMs, 17);
   assert.equal(action.backend, "qt");
   assert.equal(action.stateBefore, "start");
   assert.equal(action.stateAfter, "list");
