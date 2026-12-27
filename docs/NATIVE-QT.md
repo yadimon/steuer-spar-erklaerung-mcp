@@ -835,8 +835,10 @@ Der [Executor](../src/qt-native-case-note.ts) liest Gliederung und
 Notizstand, lehnt gesperrte, unbekannte und nicht offene Seiten ab und lässt
 ein Notizfenster unberührt, das schon offen ist: Es kann ungesendeten Text
 des Menschen enthalten. Nach `show` wartet er, bis das Fenster die Notiz
-dieser Seite zeigt, und löst keinen Schritt zweimal aus. Das Fenster folgt
-der offenen Seite; deshalb bindet jeder Schritt die Seite neu.
+dieser Seite zeigt, und löst keinen Schritt zweimal aus. Vor jeder erneuten
+Abfrage prüft er, ob die Wartefrist nach dem Aufwachen noch läuft. Ist sie
+abgelaufen, meldet er `native-incomplete` und versucht keine Texteingabe.
+Das Fenster folgt der offenen Seite, deshalb bindet jeder Schritt die Seite neu.
 
 Die synthetischen Tests prüfen [Projektion, Filter, Sperren und
 Ablehnungen](../test/qt-native-case-model.mjs), den
