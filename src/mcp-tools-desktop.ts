@@ -135,6 +135,13 @@ export function registerDesktopTools(registry: McpRegistry): void {
       "casePath oeffnen und die Schreibwerkzeuge verwenden. Erfordert das Qt-Backend.",
   });
 
+  registerApiTool("sse_case_page_status", {
+    title: "Bearbeitungsstand einzelner Seiten lesen",
+    description: "Liest zu 1 bis 20 verschiedenen Pfaden aus sse_case_outline, ob der Abschnitt besucht wurde (visited) " +
+      "und welche Markierungen das Programm fuehrt (markedReady, markedUnready). Beide Markierungen koennen fehlen. " +
+      "Oeffnet keine Seite und liefert keine Feldwerte. Uebermittlungsbereiche bleiben gesperrt. Erfordert das Qt-Backend.",
+  });
+
   registerApiTool("sse_case_checker", {
     title: "Pruefhinweise des Falls lesen",
     description: "Liest die Hinweise, die der Steuerpruefer des Programms fuer den geoeffneten Fall bereithaelt, direkt aus dem " +

@@ -10,14 +10,14 @@ Operationsmerkmale in `src/operation-traits.ts`, das Abdeckungsledger
 
 ## Zahlen
 
-- Operationen insgesamt: **108**
-- davon live belegt: **102**
+- Operationen insgesamt: **109**
+- davon live belegt: **103**
 - davon nur auf dem Fehlerpfad belegt: **6**
 - davon live ungetestet: **0**
-- als MCP-Werkzeug veroeffentlicht: **108**
+- als MCP-Werkzeug veroeffentlicht: **109**
 - zusammengesetzte MCP-Werkzeuge: **1**
 - API-Lebenszykluswerkzeuge: **1**
-- nur lesend: **40**, destruktiv: **33**, Aufraeumen: **7**
+- nur lesend: **41**, destruktiv: **33**, Aufraeumen: **7**
 - nach einem Produktupdate gesperrt, bis der Build neu verifiziert ist: **37**
 
 ## HTTP-Oberflaeche
@@ -30,7 +30,7 @@ OpenAPI 3.1.0, Titel „Unoffizielle lokale SteuerSparErklaerung API“.
 | `/healthz` | GET | Lokale API-Erreichbarkeit und Version |
 | `/v1/operations` | GET | Vollstaendiger API-Katalog mit Schemas und Sicherheitsmerkmalen |
 | `/v1/openapi.json` | GET | Diese generierte OpenAPI-3.1-Beschreibung |
-| `/v1/operations/{operation}` | GET, POST | Schema und Sicherheitsmerkmale lesen beziehungsweise die Operation ausfuehren (216 Pfadeintraege fuer 108 Operationen) |
+| `/v1/operations/{operation}` | GET, POST | Schema und Sicherheitsmerkmale lesen beziehungsweise die Operation ausfuehren (218 Pfadeintraege fuer 109 Operationen) |
 
 ## Operationen
 
@@ -50,6 +50,7 @@ gesperrt sind, bis der neue Build live nachverifiziert wurde.
 | `case_hash` | `sse_case_hash` | lesend | – | live belegt |
 | `case_note_set` | `sse_case_note_set` | destruktiv | ja | live belegt |
 | `case_outline` | `sse_case_outline` | lesend | – | live belegt |
+| `case_page_status` | `sse_case_page_status` | lesend | – | live belegt |
 | `case_read` | `sse_case_read` | lesend | – | live belegt |
 | `center_cases` | `sse_center_cases` | lesend | – | live belegt |
 | `center_refresh` | `sse_center_refresh` | zustandsaendernd | – | live belegt |
@@ -151,7 +152,7 @@ gesperrt sind, bis der neue Build live nachverifiziert wurde.
 
 ## MCP-Werkzeuge
 
-Der Server meldet 110 Werkzeuge.
+Der Server meldet 111 Werkzeuge.
 
 ### `sse_accessibility_probe`
 
@@ -240,6 +241,14 @@ Operation: `case_note_set` (destruktiv, drift-gesperrt).
 Liest die vollstaendige Gliederung des geoeffneten Falls aus dem Datenmodell des Programms: jede verfuegbare Seite mit Pfad (fuer sse_case_read und als casePath fuer sse_goto), Titel, navigationPath, Art (page, list, entry, summary), Inhaltstyp, ob sie Daten enthaelt und ob sie eine Notiz traegt (note, Filter withNote).
 
 Operation: `case_outline` (lesend).
+
+### `sse_case_page_status`
+
+**Bearbeitungsstand einzelner Seiten lesen**
+
+Liest zu 1 bis 20 verschiedenen Pfaden aus sse_case_outline, ob der Abschnitt besucht wurde (visited) und welche Markierungen das Programm fuehrt (markedReady, markedUnready).
+
+Operation: `case_page_status` (lesend).
 
 ### `sse_case_read`
 

@@ -20,6 +20,7 @@ import { callApiOperationEnvelope, readApiHealthz } from "../dist/api-client.js"
 import { loadProductProfile } from "../dist/product-profiles.js";
 import { formatCents, parseCents } from "./currency-cents.mjs";
 import { profiledTablePage } from "./profiled-table-page.mjs";
+import { pageStatus, verifyVisits } from "./live-case-page-status.mjs";
 
 assert(process.env.SSE_API_URL && process.env.SSE_TEST_CASE_DIR && process.env.SSE_TEST_NATIVE_PACKAGE,
   "Das Fallmodell braucht die isolierte Test-API und die native Testlaufzeit (SSE_TEST_NATIVE_PACKAGE).");
@@ -260,8 +261,10 @@ try {
   assert.equal((await call("ui_state", { hwnd })).heading, away.caption, "Die Liste wird gelesen, ohne zu blaettern.");
 
   // Every page the case offers opens by its own path: lists, entries and summaries included.
-  const offered = (await call("case_outline", { hwnd })).pages.filter(page => !page.gesperrt && page.content !== "none");
+  const beforeTour = await call("case_outline", { hwnd });
+  const offered = beforeTour.pages.filter(page => !page.gesperrt && page.content !== "none");
   assert(offered.length > 50, "Der Musterfall bietet viele freie Seiten.");
+  const beforeVisits = await pageStatus(call, hwnd, offered, beforeTour.current);
   const shown = new Map();
   for (let index = 0; index < offered.length; index += 20) {
     const batch = await call("case_read", { hwnd, paths: offered.slice(index, index + 20).map(page => page.path) });
@@ -277,6 +280,7 @@ try {
     Number(page.path !== [away.path, ...offered.map(entry => entry.path)][index]), false]));
   const toured = await call("case_outline", { hwnd, under: offered.at(-1).path });
   assert.equal(toured.current, offered.at(-1).path);
+  await verifyVisits(call, refused, hwnd, offered, beforeVisits, toured, outline.pages.find(page => page.gesperrt));
   // The progress display counts the visit of every page.
   assert.deepEqual([toured.summary.sections, toured.summary.visitedSections >= summary.visitedSections,
     toured.summary.visitedSections <= summary.sections], [summary.sections, true, true]);

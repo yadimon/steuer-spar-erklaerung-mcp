@@ -705,6 +705,15 @@ try {
       assert(result.pages[0].tables.some((table) => table.columns.some((column) => column.caption === tableProfile.amountColumn)));
       assert.deepEqual(result.pages.map((page) => "note" in page), [false, false]);
     });
+    await read("case_page_status", { paths: [notePage.path, tablePage.path], hwnd: currentHwnd }, (result) => {
+      assert.deepEqual([result.current, result.count], [outline.current, 2]);
+      assert.deepEqual(result.pages.map(page => page.path), [notePage.path, tablePage.path]);
+      for (const page of result.pages) {
+        assert.deepEqual([typeof page.visited, typeof page.markedReady, typeof page.markedUnready],
+          ["boolean", "boolean", "boolean"]);
+      }
+      assert(result.pages.filter(page => page.markedUnready).length <= outline.summary.markedUnready);
+    });
     await read("case_checker", { hwnd: currentHwnd }, (result) => {
       assert.equal(result.messages.length, result.count);
       const ofType = (type) => result.messages.filter((message) => message.type === type).length;

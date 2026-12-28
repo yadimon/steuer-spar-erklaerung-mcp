@@ -243,6 +243,11 @@ export const UTILITY_OPERATION_RESULT_FIELDS = {
     count: OPTIONAL_NON_NEGATIVE_NUMBER,
     pages: OPTIONAL_ARRAY,
   },
+  case_page_status: {
+    current: OPTIONAL_STRING,
+    count: OPTIONAL_NON_NEGATIVE_NUMBER,
+    pages: OPTIONAL_ARRAY,
+  },
   case_checker: {
     modelVersion: OPTIONAL_STRING,
     state: OPTIONAL_STRING,

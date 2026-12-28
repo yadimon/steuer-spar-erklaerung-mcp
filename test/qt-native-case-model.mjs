@@ -5,6 +5,7 @@ import {
 import { parseApiOperationArgs } from "../dist/operation-catalog.js";
 import { loadProductProfile } from "../dist/product-profiles.js";
 import { executeQtNativeCaseOutline, executeQtNativeCaseRead } from "../dist/qt-native-case-model.js";
+import { testCasePageStatus } from "./qt-native-case-page-status.mjs";
 
 // The projections and both executors run for real; only the Qt transport and the vendor model are synthetic.
 const profile = loadProductProfile("2025");
@@ -318,4 +319,5 @@ huge.children.push(...Array.from({ length: 4000 }, (_, index) => group(label("No
   { value: "x".repeat(200) }))));
 assert.deepEqual(await refusedRead({ paths: ["/.tdlFirm"] }, { pages: { "/.tdlFirm": huge } }), [false, "too-large", 2]);
 
+await testCasePageStatus(trial);
 console.log("qt-native-case-model: ok");

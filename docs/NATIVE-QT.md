@@ -736,6 +736,13 @@ als JSON-Text, die Suche eines Knotens über seinen Pfad und den Inhalt eines
 Knotens als JSON. Dieselben Funktionen nutzt das Programm für seine eigene
 Darstellung. Es wird keine Seite geöffnet und keine Auswahl geändert.
 
+`case_page_status` verlangt `casePageStatusProtocol: 1`. Für die mit
+`pageInfo` angeforderten Zustände liest die Brücke am selben Knoten
+`getSectionVisited`, `isMarkedAsReady` und `isMarkedAsUnready`. Sie löst die
+drei Funktionen einmal je Anfrage auf. Weder Seiteninhalt noch Notizen oder
+Prüferzähler werden dabei angefordert. Die Qt-Reise vergleicht dieselben
+Seiten vor und nach einem Rundgang im Programm.
+
 Vor jedem Aufruf prüft die Brücke Fenster, Prozess und Fenstertitel, genau
 einen Navigationsbaum, dessen Modellklasse, den GUI-Thread und den Typ des
 Modellelements. Seitenpfade bestehen aus druckbaren ASCII-Zeichen und sind
@@ -870,7 +877,7 @@ synthetische Gegenfälle und eine Live-Reise.
 | Zustand der Falldatei | Das Modell nennt, ob die Datei neu, importiert oder schreibgeschützt ist, und ihren Datenstand. | Nutzen gegenüber `ui_state` und `case_hash` klären; Vertrag und Reise fehlen. |
 | Versionen des Inhalts | Das Modell nennt die Version des Steuerinhalts und der eingebundenen Übermittlungsbibliothek. | Abgrenzung zu `product_info`; nur lesend sinnvoll. |
 | Erläuterungen je Seite | Neben der Notiz führt das Modell je Seite eine Erläuterung mit eigenem Text. | Lesen wäre wie bei Notizen möglich; ein Schreibweg ist nicht untersucht. |
-| Zustände je Seite | Besucht, als fertig oder unfertig markiert, Altdaten vorhanden. Die Gliederung liefert bisher nur die Summen in `summary`. | Projektion je Seite; die Suche im Navigationsbaum liest einen Teil davon schon über die Baumzeilen. |
+| Altdaten je Seite | Die Gliederung liefert die Summe in `summary.withOldData`. | Die Bedeutung des Parameters für den einzelnen Knoten ist noch offen. |
 | Seite als fertig oder unfertig markieren | Das Programm führt dafür eigene Befehle für die offene Seite. | Wirkung auf den Fall, Rücknahme und Nachweis über das Modell sind nicht belegt. |
 | Befehlseingang des Programms | Über ihn lassen sich benannte Programmbefehle auslösen und ihre Verfügbarkeit abfragen. `case_note_set` nutzt genau einen davon. | Nur einzeln freigegebene Befehle mit eigenem Vertrag; kein freies Durchreichen. Befehle für Übermittlung, Versand und Druck bleiben ausgeschlossen. |
 | Prüfung nach einer Änderung | Die Prüfhinweise von `case_checker` sind der Stand, den das Programm gerade führt. | Ob und wann das Programm sie nach einer regelrelevanten Änderung selbst erneuert, ist nicht belegt. |

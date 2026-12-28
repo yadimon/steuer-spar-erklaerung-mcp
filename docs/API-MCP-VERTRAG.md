@@ -215,6 +215,7 @@ Direktzugriff auf Steuerdaten.
 | Einzelwert oder Element untersuchen | `get_value`, `find` und `snapshot` liefern den gebundenen Zustand; der Selektornamensraum bestimmt den Lesepfad. |
 | Eine Seite oder Tabelle lesen | Seitenleser und `table_read` liefern strukturierte Daten mit dem jeweiligen Vollständigkeitsvertrag. |
 | Den ganzen Fall überblicken oder Seiten lesen, die nicht offen sind | `case_outline` und `case_read` lesen Gliederung und Seiteninhalt aus dem Datenmodell des Programms, ohne zu blättern. Nur mit Qt-Backend. |
+| Besuch und Bearbeitungsstand einzelner Seiten prüfen | `case_page_status` liest die drei Kennzeichen je Seite ohne Navigation. Nur mit Qt-Backend. |
 | Prüfhinweise des Falls lesen oder nachsehen, was in dieser Sitzung geändert wurde | `case_checker` und `case_changes` lesen die Hinweise des Steuerprüfers und die Rückgängig-Liste aus dem Datenmodell, ohne ein Fenster zu öffnen. Nur mit Qt-Backend. |
 | Eine Notiz an einer Seite hinterlassen, lesen oder entfernen | `case_outline` kennzeichnet Seiten mit Notiz, `case_read` liefert den Text, `case_note_set` schreibt oder entfernt die Notiz der offenen Seite ohne Tastatur und Maus. Nur mit Qt-Backend. |
 | Ein Feld kontrolliert ändern | `tracked_set_value`, über MCP `sse_change_field` oder kataloggebunden `sse_change_known_field`: Ziel und Seite binden, Vorwert lesen und prüfen, schreiben, Commit ausführen und zurücklesen. Je nach Auftrag kommen Summen- oder Ergebnisprüfungen hinzu. |
@@ -491,6 +492,17 @@ Zeichensatz des Programms (Windows-1252). Übermittlungsbereiche zählen nie
 als Treffer. Die Filter lassen sich kombinieren; ohne Treffer ist `count`
 gleich `0`. Die Suche durchläuft jede Seite des Falls und dauert deshalb
 länger als die reine Gliederung.
+
+`case_page_status` (MCP `sse_case_page_status`) erwartet in `paths` ein bis
+zwanzig verschiedene Pfade aus `case_outline` und optional `hwnd`. Die Antwort
+enthält `current`, `count` und `pages` in der angefragten Reihenfolge. Jede
+Seite nennt `path`, `navigationPath`, `kind`, gegebenenfalls `person` und
+drei Wahrheitswerte. `visited` zeigt den Besuch des Abschnitts an.
+`markedReady` und `markedUnready` geben die beiden ausdrücklichen Markierungen
+wieder. Ohne Markierung sind beide falsch. Aus dem Besuch allein folgt keine
+Aussage über die Vollständigkeit der Angaben. Die Abfrage öffnet keine Seite
+und liefert keine Feldwerte. Ein unbekannter Pfad (`not-found`) oder ein
+Übermittlungsbereich (`blocked`) lässt die gesamte Abfrage scheitern.
 
 `case_read` liest eine bis zwanzig Seiten über ihre Pfade. Jede Eingabeseite
 enthält:
@@ -1349,9 +1361,9 @@ mehrdeutige Wahl gesperrt. API-stdio bleibt vollständig vom MCP-stdout getrennt
 - API-Fehlerfelder werden nicht durch eine Fehler-Allowlist abgeschnitten;
   MCP markiert sie mit `isError=true`.
 - Erfolgreiche Antworten bleiben als JSON-Text verfügbar. Einige Werkzeuge
-  erzeugen darin aus Kompatibilitätsgründen eine kompakte Projektion. Alle 110
+  erzeugen darin aus Kompatibilitätsgründen eine kompakte Projektion. Alle 111
   MCP-Werkzeuge veröffentlichen parallel ein vollständiges, redigiertes
-  `structuredContent` mit einem deklarierten `outputSchema`. Bei den 108
+  `structuredContent` mit einem deklarierten `outputSchema`. Bei den 109
   direkten Werkzeugen ist es das API-Ergebnis; `sse_preflight` besitzt einen
   eigenen PC-blinden Kompositionsvertrag. `sse_api_control` ergänzt den
   getrennten API-Lebenszyklusvertrag.
@@ -1368,7 +1380,7 @@ mehrdeutige Wahl gesperrt. API-stdio bleibt vollständig vom MCP-stdout getrennt
   `structuredContent`; die bereits als Bildinhalt übertragenen Base64-Bytes
   (`imageBase64`/`bildBase64`) werden dort nicht dupliziert.
 
-Alle 108 Operationen besitzen ein eigenes `Result_<operation>`-Schema der
+Alle 109 Operationen besitzen ein eigenes `Result_<operation>`-Schema der
 Ergebnisvertragsversion 1. Diese Schemata typisieren die stabile
 Transportfläche und ausgewählte fachliche Kernfelder, bleiben aber mit
 Zusatzfeldern vorwärtskompatibel. Sie sind deshalb ein versionierter

@@ -78,6 +78,7 @@ var init_api_contract = __esm({
       "case_hash",
       "case_note_set",
       "case_outline",
+      "case_page_status",
       "case_read",
       "center_cases",
       "center_refresh",
@@ -20985,12 +20986,16 @@ var init_mcp_schemas_analysis = __esm({
 });
 
 // src/mcp-schemas-desktop.ts
-var SSE_MCP_DESKTOP_SCHEMAS;
+var CASE_PAGES, SSE_MCP_DESKTOP_SCHEMAS;
 var init_mcp_schemas_desktop = __esm({
   "src/mcp-schemas-desktop.ts"() {
     "use strict";
     init_zod();
     init_operation_schema_primitives();
+    CASE_PAGES = external_exports.object({
+      paths: external_exports.array(CASE_PAGE_PATH).min(1).max(20).describe("1 bis 20 verschiedene Seitenpfade aus sse_case_outline"),
+      hwnd: WINDOW_HANDLE.optional()
+    }).strict();
     SSE_MCP_DESKTOP_SCHEMAS = {
       "sse_desktop_start": external_exports.object({
         caseRef: CASE_REF().optional().describe("Falldatei innerhalb des lokal konfigurierten Fallbereichs"),
@@ -21016,10 +21021,8 @@ var init_mcp_schemas_desktop = __esm({
         ),
         hwnd: WINDOW_HANDLE.optional()
       }).strict(),
-      "sse_case_read": external_exports.object({
-        paths: external_exports.array(CASE_PAGE_PATH).min(1).max(20).describe("1 bis 20 verschiedene Seitenpfade aus sse_case_outline"),
-        hwnd: WINDOW_HANDLE.optional()
-      }).strict(),
+      "sse_case_read": CASE_PAGES,
+      "sse_case_page_status": CASE_PAGES,
       "sse_case_checker": external_exports.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
       "sse_case_changes": external_exports.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
       "sse_case_note_set": external_exports.object({
@@ -22406,6 +22409,7 @@ var init_operation_catalog = __esm({
       "sse_case_create": "case_create",
       "sse_case_outline": "case_outline",
       "sse_case_read": "case_read",
+      "sse_case_page_status": "case_page_status",
       "sse_case_checker": "case_checker",
       "sse_case_note_set": "case_note_set",
       "sse_case_changes": "case_changes",
@@ -23594,6 +23598,11 @@ var init_result_utility_fields = __esm({
         pages: OPTIONAL_ARRAY
       },
       case_read: {
+        current: OPTIONAL_STRING,
+        count: OPTIONAL_NON_NEGATIVE_NUMBER,
+        pages: OPTIONAL_ARRAY
+      },
+      case_page_status: {
         current: OPTIONAL_STRING,
         count: OPTIONAL_NON_NEGATIVE_NUMBER,
         pages: OPTIONAL_ARRAY
@@ -43471,6 +43480,7 @@ var init_operation_traits = __esm({
       "case_checker",
       "case_hash",
       "case_outline",
+      "case_page_status",
       "case_read",
       "center_cases",
       "checker_results",
@@ -44208,6 +44218,10 @@ function registerDesktopTools(registry2) {
   registerApiTool("sse_case_read", {
     title: "Seiten des Falls ohne Navigation lesen",
     description: "Liest 1 bis 20 Seiten des geoeffneten Falls direkt aus dem Datenmodell des Programms, ohne sie zu oeffnen: Eingabefelder mit Beschriftung, Wert, Auswahlliste und Schreibbarkeit, Tabellen mit allen Zeilen, Verweise auf Unterseiten und Warnungen der Seite, dazu die Notiz der Seite (note). Die Pfade stammen aus sse_case_outline. Die sichtbare Seite und der Fall bleiben unveraendert. Nicht verfuegbare Seiten liefern not-found, Uebermittlungsbereiche blocked. Zum Aendern die Seite mit sse_goto und casePath oeffnen und die Schreibwerkzeuge verwenden. Erfordert das Qt-Backend."
+  });
+  registerApiTool("sse_case_page_status", {
+    title: "Bearbeitungsstand einzelner Seiten lesen",
+    description: "Liest zu 1 bis 20 verschiedenen Pfaden aus sse_case_outline, ob der Abschnitt besucht wurde (visited) und welche Markierungen das Programm fuehrt (markedReady, markedUnready). Beide Markierungen koennen fehlen. Oeffnet keine Seite und liefert keine Feldwerte. Uebermittlungsbereiche bleiben gesperrt. Erfordert das Qt-Backend."
   });
   registerApiTool("sse_case_checker", {
     title: "Pruefhinweise des Falls lesen",

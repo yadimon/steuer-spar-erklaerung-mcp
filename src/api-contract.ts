@@ -38,6 +38,7 @@ export const SSE_API_OPERATIONS = [
   "case_hash",
   "case_note_set",
   "case_outline",
+  "case_page_status",
   "case_read",
   "center_cases",
   "center_refresh",

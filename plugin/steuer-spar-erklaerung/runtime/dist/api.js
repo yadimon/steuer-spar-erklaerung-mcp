@@ -86,6 +86,7 @@ var init_api_contract = __esm({
       "case_hash",
       "case_note_set",
       "case_outline",
+      "case_page_status",
       "case_read",
       "center_cases",
       "center_refresh",
@@ -21528,12 +21529,16 @@ var init_mcp_schemas_analysis = __esm({
 });
 
 // src/mcp-schemas-desktop.ts
-var SSE_MCP_DESKTOP_SCHEMAS;
+var CASE_PAGES, SSE_MCP_DESKTOP_SCHEMAS;
 var init_mcp_schemas_desktop = __esm({
   "src/mcp-schemas-desktop.ts"() {
     "use strict";
     init_zod();
     init_operation_schema_primitives();
+    CASE_PAGES = external_exports.object({
+      paths: external_exports.array(CASE_PAGE_PATH).min(1).max(20).describe("1 bis 20 verschiedene Seitenpfade aus sse_case_outline"),
+      hwnd: WINDOW_HANDLE.optional()
+    }).strict();
     SSE_MCP_DESKTOP_SCHEMAS = {
       "sse_desktop_start": external_exports.object({
         caseRef: CASE_REF().optional().describe("Falldatei innerhalb des lokal konfigurierten Fallbereichs"),
@@ -21559,10 +21564,8 @@ var init_mcp_schemas_desktop = __esm({
         ),
         hwnd: WINDOW_HANDLE.optional()
       }).strict(),
-      "sse_case_read": external_exports.object({
-        paths: external_exports.array(CASE_PAGE_PATH).min(1).max(20).describe("1 bis 20 verschiedene Seitenpfade aus sse_case_outline"),
-        hwnd: WINDOW_HANDLE.optional()
-      }).strict(),
+      "sse_case_read": CASE_PAGES,
+      "sse_case_page_status": CASE_PAGES,
       "sse_case_checker": external_exports.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
       "sse_case_changes": external_exports.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
       "sse_case_note_set": external_exports.object({
@@ -22954,6 +22957,7 @@ var init_operation_catalog = __esm({
       "sse_case_create": "case_create",
       "sse_case_outline": "case_outline",
       "sse_case_read": "case_read",
+      "sse_case_page_status": "case_page_status",
       "sse_case_checker": "case_checker",
       "sse_case_note_set": "case_note_set",
       "sse_case_changes": "case_changes",
@@ -23206,6 +23210,7 @@ var init_operation_traits = __esm({
       "case_checker",
       "case_hash",
       "case_outline",
+      "case_page_status",
       "case_read",
       "center_cases",
       "checker_results",
@@ -23293,7 +23298,7 @@ var init_operation_traits = __esm({
       "menu_close",
       "window_close"
     ];
-    SSE_QT_ONLY_OPERATIONS = ["case_changes", "case_checker", "case_note_set", "case_outline", "case_read"];
+    SSE_QT_ONLY_OPERATIONS = ["case_changes", "case_checker", "case_note_set", "case_outline", "case_page_status", "case_read"];
     SSE_BUILD_DRIFT_BLOCKED_OPERATIONS = [
       "position_create",
       "case_create",
@@ -23544,7 +23549,7 @@ var init_capabilities = __esm({
       },
       {
         intent: "Ganzen Fall ueberblicken oder Seiten lesen, ohne sie zu oeffnen",
-        operations: ["case_outline", "case_read", "case_checker", "case_changes"],
+        operations: ["case_outline", "case_read", "case_page_status", "case_checker", "case_changes"],
         rule: "Gliederung, Seiteninhalt, Pruefhinweise und Rueckgaengig-Liste kommen aus dem Datenmodell des Programms; nichts wird angeklickt. Zum Aendern die Seite mit goto und casePath oeffnen."
       },
       {
@@ -29584,6 +29589,7 @@ var init_qt_native_client = __esm({
         caseInsight: false,
         caseText: false,
         caseSummary: false,
+        casePageStatus: false,
         caseNote: false
       });
       get extensionsAvailable() {
@@ -29677,6 +29683,7 @@ var init_qt_native_client = __esm({
             caseInsight: offered?.caseModelProtocol === 1 && offered?.caseInsightProtocol === 1,
             caseText: offered?.caseModelProtocol === 1 && offered?.caseTextProtocol === 2,
             caseSummary: offered?.caseModelProtocol === 1 && offered?.caseSummaryProtocol === 1,
+            casePageStatus: offered?.caseModelProtocol === 1 && offered?.casePageStatusProtocol === 1,
             caseNote: offered?.caseModelProtocol === 1 && offered?.caseNoteProtocol === 1
           });
           return this;
@@ -38486,10 +38493,10 @@ var init_case_model_projection = __esm({
 function check3(valid2) {
   if (!valid2) throw new QtNativeTransportError("Die Antwort des Fallmodells ist unvollständig.", "native-contract");
 }
-async function readCaseModel(read, args, paths, { text: text7, summary: summary2 = false, notes = false } = {}) {
+async function readCaseModel(read, args, paths, { text: text7, summary: summary2 = false, notes = false, pageInfo } = {}) {
   const { client, signal } = read;
   const offered = client.extensionsAvailable;
-  if (!offered.caseModel || text7 !== void 0 && !offered.caseText || summary2 && !offered.caseSummary || notes && !offered.caseNote) {
+  if (!offered.caseModel || text7 !== void 0 && !offered.caseText || summary2 && !offered.caseSummary || notes && !offered.caseNote || pageInfo === "status" && !offered.casePageStatus) {
     throw new QtNativeTransportError("Die geladene Qt-Brücke liest das Fallmodell nicht.", "native-unsupported");
   }
   const context = await verifyQtCaseBinding(client, args, read.budget(), signal, read.profile);
@@ -38512,7 +38519,13 @@ async function readCaseModel(read, args, paths, { text: text7, summary: summary2
     check3(result2.controllerBound === true && result2.mutationAttempted === false && result2.caseModelProtocol === 1 && result2.pid === pid7 && result2.hwnd === hwnd4 && Array.isArray(result2.pages) && result2.pages.length === wanted.length);
     return result2;
   };
-  const result = await ask(paths, { ...text7 !== void 0 && { text: text7 }, ...summary2 && { summary: summary2 }, ...notes && { notes } });
+  const result = await ask(paths, {
+    ...text7 !== void 0 && { text: text7 },
+    ...summary2 && { summary: summary2 },
+    ...notes && { notes },
+    ...pageInfo && { pageInfo }
+  });
+  check3(pageInfo !== "status" || result.casePageStatusProtocol === 1);
   try {
     const outline = projectCaseOutline(result.outline);
     const named = (wanted, list) => {
@@ -38543,7 +38556,37 @@ async function readCaseModel(read, args, paths, { text: text7, summary: summary2
     throw error62;
   }
 }
-var MAX_PAGES_BYTES, caseBranchLocked, locked, executeQtNativeCaseOutline, executeQtNativeCaseRead;
+async function selectedPages(read, args, operation, options, project3) {
+  const paths = args.paths;
+  if (!Array.isArray(paths) || paths.length < 1 || paths.length > 20 || !paths.every(isCasePagePath) || new Set(paths).size !== paths.length) {
+    throw new QtNativeTransportError(operation + " erwartet 1 bis 20 verschiedene Seitenpfade des Fallmodells.", "bad-args");
+  }
+  const model = await readCaseModel(read, args, paths, options);
+  const pages = paths.map((path3, index) => {
+    const known = model.outline.pages.find((page2) => page2.path === path3);
+    const raw = model.pages[index];
+    check3(raw && raw.path === path3 && typeof raw.found === "boolean");
+    if ("notes" in options) check3(raw.found === (raw.content !== void 0));
+    if (!known || !raw.found) {
+      throw new QtNativeTransportError("Die Seite '" + path3 + "' ist im geöffneten Fall nicht verfügbar.", "not-found");
+    }
+    if (locked(known.navigationPath)) {
+      throw new QtNativeTransportError("Die Seite '" + path3 + "' gehört zu einem Übermittlungsbereich und bleibt gesperrt.", "blocked");
+    }
+    const place2 = { path: path3, navigationPath: known.navigationPath, kind: known.kind, ...known.person && { person: known.person } };
+    try {
+      return { ...place2, ...project3(raw, known.content, model.noted?.includes(path3) === true) };
+    } catch (error62) {
+      if (error62 instanceof CaseModelShapeError) throw new QtNativeTransportError(error62.message, "native-contract");
+      throw error62;
+    }
+  });
+  if (Buffer.byteLength(JSON.stringify(pages)) > MAX_PAGES_BYTES) {
+    throw new QtNativeTransportError("Die angeforderten Seiten sind zusammen zu groß; weniger Seiten je Aufruf anfordern.", "too-large");
+  }
+  return { ok: true, current: model.outline.current, count: pages.length, pages };
+}
+var MAX_PAGES_BYTES, caseBranchLocked, locked, executeQtNativeCaseOutline, executeQtNativeCaseRead, executeQtNativeCasePageStatus;
 var init_qt_native_case_model = __esm({
   "src/qt-native-case-model.ts"() {
     "use strict";
@@ -38578,39 +38621,18 @@ var init_qt_native_case_model = __esm({
         pages
       };
     });
-    executeQtNativeCaseRead = pageReader(async (read, args) => {
-      const paths = args.paths;
-      if (!Array.isArray(paths) || paths.length < 1 || paths.length > 20 || !paths.every(isCasePagePath) || new Set(paths).size !== paths.length) {
-        throw new QtNativeTransportError("case_read erwartet 1 bis 20 verschiedene Seitenpfade des Fallmodells.", "bad-args");
-      }
-      const model = await readCaseModel(read, args, paths, { notes: true });
-      const pages = paths.map((path3, index) => {
-        const known = model.outline.pages.find((page2) => page2.path === path3);
-        const raw = model.pages[index];
-        check3(raw && raw.path === path3 && typeof raw.found === "boolean" && raw.found === (raw.content !== void 0) && (raw.note === void 0 || typeof raw.note === "string" && model.noted.includes(path3)));
-        const note = typeof raw.note === "string" ? { note: raw.note } : {};
-        const place2 = known && { path: path3, navigationPath: known.navigationPath, kind: known.kind, ...known.person && { person: known.person } };
-        if (!known || !raw.found) {
-          throw new QtNativeTransportError("Die Seite '" + path3 + "' ist im geöffneten Fall nicht verfügbar.", "not-found");
-        }
-        if (locked(known.navigationPath)) {
-          throw new QtNativeTransportError("Die Seite '" + path3 + "' gehört zu einem Übermittlungsbereich und bleibt gesperrt.", "blocked");
-        }
-        if (known.content === "none") return { ...place2, content: "none", ...note };
-        try {
-          const content = projectCasePage(raw.content);
-          check3(content.content === known.content);
-          return { ...place2, ...content, ...note };
-        } catch (error62) {
-          if (error62 instanceof CaseModelShapeError) throw new QtNativeTransportError(error62.message, "native-contract");
-          throw error62;
-        }
-      });
-      if (Buffer.byteLength(JSON.stringify(pages)) > MAX_PAGES_BYTES) {
-        throw new QtNativeTransportError("Die angeforderten Seiten sind zusammen zu groß; weniger Seiten je Aufruf anfordern.", "too-large");
-      }
-      return { ok: true, current: model.outline.current, count: pages.length, pages };
-    });
+    executeQtNativeCaseRead = pageReader((read, args) => selectedPages(read, args, "case_read", { notes: true }, (raw, expected, noted) => {
+      check3(raw.note === void 0 || typeof raw.note === "string" && noted);
+      const note = typeof raw.note === "string" ? { note: raw.note } : {};
+      if (expected === "none") return { content: "none", ...note };
+      const content = projectCasePage(raw.content);
+      check3(content.content === expected);
+      return { ...content, ...note };
+    }));
+    executeQtNativeCasePageStatus = pageReader((read, args) => selectedPages(read, args, "case_page_status", { pageInfo: "status" }, ({ visited, markedReady, markedUnready }) => {
+      check3(typeof visited === "boolean" && typeof markedReady === "boolean" && typeof markedUnready === "boolean");
+      return { visited, markedReady, markedUnready };
+    }));
   }
 });
 
@@ -42518,6 +42540,11 @@ var init_result_utility_fields = __esm({
         count: OPTIONAL_NON_NEGATIVE_NUMBER,
         pages: OPTIONAL_ARRAY
       },
+      case_page_status: {
+        current: OPTIONAL_STRING,
+        count: OPTIONAL_NON_NEGATIVE_NUMBER,
+        pages: OPTIONAL_ARRAY
+      },
       case_checker: {
         modelVersion: OPTIONAL_STRING,
         state: OPTIONAL_STRING,
@@ -43332,7 +43359,7 @@ async function executeQtNativeOperation(operation, args, dependencies, timeoutMs
     const client = dependencies.qtNativeClient ?? await dependencies.qtNativeClientFor(args, timeoutMs, signal);
     const remaining = Math.floor(timeoutMs - (performance14.now() - started));
     if (remaining < 1) throw new QtNativeTransportError("Native operation deadline exceeded before dispatch.", "native-timeout");
-    const execute = operation === "goto" ? executeQtNativeGoto : operation === "known_page_state" ? executeQtNativeKnownPageState : operation === "page" ? internalUstvaPage ? executeQtNativeUstvaPage : executeQtNativePage : operation === "ui_state" ? executeQtNativeUiState : operation === "help" ? executeQtNativeHelp : operation === "case_outline" ? executeQtNativeCaseOutline : operation === "case_read" ? executeQtNativeCaseRead : operation === "case_checker" ? executeQtNativeCaseChecker : operation === "case_changes" ? executeQtNativeCaseChanges : operation === "case_note_set" ? executeQtNativeCaseNoteSet : operation === "read_table" ? executeQtNativeReadTable : operation === "checker_results" ? executeQtNativeCheckerResults : operation === "check" ? executeQtNativeCheck : operation === "checker_close" ? executeQtNativeCheckerClose : operation === "menu" ? executeQtNativeMenu : operation === "read_full" ? executeQtNativeReadFull : operation === "result_details" ? executeQtNativeResultDetails : operation === "scroll_page" ? executeQtNativeScrollPage : operation === "tree_top" ? executeQtNativeTreeTop : operation === "tree_scroll" ? executeQtNativeTreeScroll : operation === "combo_options" ? executeQtNativeComboOptions : operation === "combo_select" ? executeQtNativeComboSelect : operation === "set_value" ? executeQtNativeSetValue : operation === "positions" ? executeQtNativePositions : operation === "ustva_read" ? executeQtNativeUstvaRead : operation === "receipt_manager_action" ? executeQtNativeReceiptManagerAction : operation === "receipt_manager_read" ? executeQtNativeReceiptManagerRead : operation === "receipt_manager_update" ? executeQtNativeReceiptManagerUpdate : operation === "receipt_manager_link" ? executeQtNativeReceiptManagerLink : operation === "receipt_manager_classification_options" ? executeQtNativeClassificationOptions : operation === "receipt_manager_classify" ? executeQtNativeClassify : operation === "receipt_manager_list" ? executeQtNativeReceiptManagerList : operation === "read_page" ? args.form === true ? executeQtNativeFormState : executeQtNativeReadPage : operation === "subpages" ? executeQtNativeSubpages : operation === "find" ? args.scope ? executeQtNativeCatalog : executeQtNativeFind : operation === "snapshot" ? executeQtNativeSnapshot : operation === "table_read" ? executeQtNativeTableRead : typeof args.rid === "string" && args.rid.startsWith("42.") ? executeQtSnapshotGetValue : executeQtNativeGetValue;
+    const execute = operation === "goto" ? executeQtNativeGoto : operation === "known_page_state" ? executeQtNativeKnownPageState : operation === "page" ? internalUstvaPage ? executeQtNativeUstvaPage : executeQtNativePage : operation === "ui_state" ? executeQtNativeUiState : operation === "help" ? executeQtNativeHelp : operation === "case_outline" ? executeQtNativeCaseOutline : operation === "case_read" ? executeQtNativeCaseRead : operation === "case_page_status" ? executeQtNativeCasePageStatus : operation === "case_checker" ? executeQtNativeCaseChecker : operation === "case_changes" ? executeQtNativeCaseChanges : operation === "case_note_set" ? executeQtNativeCaseNoteSet : operation === "read_table" ? executeQtNativeReadTable : operation === "checker_results" ? executeQtNativeCheckerResults : operation === "check" ? executeQtNativeCheck : operation === "checker_close" ? executeQtNativeCheckerClose : operation === "menu" ? executeQtNativeMenu : operation === "read_full" ? executeQtNativeReadFull : operation === "result_details" ? executeQtNativeResultDetails : operation === "scroll_page" ? executeQtNativeScrollPage : operation === "tree_top" ? executeQtNativeTreeTop : operation === "tree_scroll" ? executeQtNativeTreeScroll : operation === "combo_options" ? executeQtNativeComboOptions : operation === "combo_select" ? executeQtNativeComboSelect : operation === "set_value" ? executeQtNativeSetValue : operation === "positions" ? executeQtNativePositions : operation === "ustva_read" ? executeQtNativeUstvaRead : operation === "receipt_manager_action" ? executeQtNativeReceiptManagerAction : operation === "receipt_manager_read" ? executeQtNativeReceiptManagerRead : operation === "receipt_manager_update" ? executeQtNativeReceiptManagerUpdate : operation === "receipt_manager_link" ? executeQtNativeReceiptManagerLink : operation === "receipt_manager_classification_options" ? executeQtNativeClassificationOptions : operation === "receipt_manager_classify" ? executeQtNativeClassify : operation === "receipt_manager_list" ? executeQtNativeReceiptManagerList : operation === "read_page" ? args.form === true ? executeQtNativeFormState : executeQtNativeReadPage : operation === "subpages" ? executeQtNativeSubpages : operation === "find" ? args.scope ? executeQtNativeCatalog : executeQtNativeFind : operation === "snapshot" ? executeQtNativeSnapshot : operation === "table_read" ? executeQtNativeTableRead : typeof args.rid === "string" && args.rid.startsWith("42.") ? executeQtSnapshotGetValue : executeQtNativeGetValue;
     return await execute(client, args, remaining, signal, profile);
   } catch (error62) {
     return {
@@ -43413,6 +43440,7 @@ var init_qt_native_executor = __esm({
       "receipt_manager_classify",
       "case_outline",
       "case_read",
+      "case_page_status",
       "case_checker",
       "case_changes",
       "case_note_set"

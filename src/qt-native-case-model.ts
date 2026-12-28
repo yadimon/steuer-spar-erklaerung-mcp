@@ -8,6 +8,7 @@ import { verifyQtCaseBinding } from "./qt-native-ustva-case.js";
 
 /** A reply above this size would not help a caller; fewer pages per call do. */
 const MAX_PAGES_BYTES = 512 * 1024;
+type PageInfo = "status";
 
 function check(valid: unknown): asserts valid {
   if (!valid) throw new QtNativeTransportError("Die Antwort des Fallmodells ist unvollständig.", "native-contract");
@@ -21,10 +22,12 @@ const locked = caseBranchLocked;
  * selected or scrolled, so the visible page stays where the person left it.
  */
 export async function readCaseModel(read: PageRead, args: Readonly<Record<string, unknown>>, paths: readonly string[],
-  { text, summary = false, notes = false }: { text?: string | undefined; summary?: boolean; notes?: boolean } = {}) {
+  { text, summary = false, notes = false, pageInfo }:
+  { text?: string | undefined; summary?: boolean; notes?: boolean; pageInfo?: PageInfo } = {}) {
   const { client, signal } = read;
   const offered = client.extensionsAvailable;
-  if (!offered.caseModel || (text !== undefined && !offered.caseText) || (summary && !offered.caseSummary) || (notes && !offered.caseNote)) {
+  if (!offered.caseModel || (text !== undefined && !offered.caseText) || (summary && !offered.caseSummary) || (notes && !offered.caseNote)
+    || (pageInfo === "status" && !offered.casePageStatus)) {
     throw new QtNativeTransportError("Die geladene Qt-Brücke liest das Fallmodell nicht.", "native-unsupported");
   }
   const context = await verifyQtCaseBinding(client, args, read.budget(), signal, read.profile);
@@ -42,7 +45,9 @@ export async function readCaseModel(read: PageRead, args: Readonly<Record<string
       && result.pid === pid && result.hwnd === hwnd && Array.isArray(result.pages) && result.pages.length === wanted.length);
     return result;
   };
-  const result = await ask(paths, { ...(text !== undefined && { text }), ...(summary && { summary }), ...(notes && { notes }) });
+  const result = await ask(paths, { ...(text !== undefined && { text }), ...(summary && { summary }), ...(notes && { notes }),
+    ...(pageInfo && { pageInfo }) });
+  check(pageInfo !== "status" || result.casePageStatusProtocol === 1);
   try {
     const outline = projectCaseOutline(result.outline);
     // The program's search and its notes name pages of the same outline, each once.
@@ -98,32 +103,29 @@ export const executeQtNativeCaseOutline = pageReader(async (read, args) => {
     pages };
 });
 
-export const executeQtNativeCaseRead = pageReader(async (read, args) => {
+async function selectedPages(read: PageRead, args: Readonly<Record<string, unknown>>, operation: string,
+  options: { notes: true } | { pageInfo: PageInfo },
+  project: (page: Record<string, unknown>, content: string, noted: boolean) => object) {
   const paths = args.paths;
   if (!Array.isArray(paths) || paths.length < 1 || paths.length > 20 || !paths.every(isCasePagePath)
     || new Set(paths).size !== paths.length) {
-    throw new QtNativeTransportError("case_read erwartet 1 bis 20 verschiedene Seitenpfade des Fallmodells.", "bad-args");
+    throw new QtNativeTransportError(operation + " erwartet 1 bis 20 verschiedene Seitenpfade des Fallmodells.", "bad-args");
   }
-  const model = await readCaseModel(read, args, paths, { notes: true });
+  const model = await readCaseModel(read, args, paths, options);
   const pages = paths.map((path, index) => {
     const known = model.outline.pages.find(page => page.path === path);
-    const raw = model.pages[index] as { path?: unknown; found?: unknown; content?: unknown; note?: unknown } | null;
-    check(raw && raw.path === path && typeof raw.found === "boolean" && raw.found === (raw.content !== undefined)
-      && (raw.note === undefined || (typeof raw.note === "string" && model.noted!.includes(path))));
-    const note = typeof raw.note === "string" ? { note: raw.note } : {};
-    const place = known && { path, navigationPath: known.navigationPath, kind: known.kind, ...(known.person && { person: known.person }) };
+    const raw = model.pages[index] as Record<string, unknown> | null;
+    check(raw && raw.path === path && typeof raw.found === "boolean");
+    if ("notes" in options) check(raw.found === (raw.content !== undefined));
     if (!known || !raw.found) {
       throw new QtNativeTransportError("Die Seite '" + path + "' ist im geöffneten Fall nicht verfügbar.", "not-found");
     }
     if (locked(known.navigationPath)) {
       throw new QtNativeTransportError("Die Seite '" + path + "' gehört zu einem Übermittlungsbereich und bleibt gesperrt.", "blocked");
     }
-    // A node that only groups other pages has a place in the case and nothing to show.
-    if (known.content === "none") return { ...place!, content: "none" as const, ...note };
+    const place = { path, navigationPath: known.navigationPath, kind: known.kind, ...(known.person && { person: known.person }) };
     try {
-      const content = projectCasePage(raw.content);
-      check(content.content === known.content);
-      return { ...place!, ...content, ...note };
+      return { ...place, ...project(raw, known.content, model.noted?.includes(path) === true) };
     } catch (error) {
       if (error instanceof CaseModelShapeError) throw new QtNativeTransportError(error.message, "native-contract");
       throw error;
@@ -133,4 +135,21 @@ export const executeQtNativeCaseRead = pageReader(async (read, args) => {
     throw new QtNativeTransportError("Die angeforderten Seiten sind zusammen zu groß; weniger Seiten je Aufruf anfordern.", "too-large");
   }
   return { ok: true, current: model.outline.current, count: pages.length, pages };
-});
+}
+
+export const executeQtNativeCaseRead = pageReader((read, args) =>
+  selectedPages(read, args, "case_read", { notes: true }, (raw, expected, noted) => {
+    check(raw.note === undefined || (typeof raw.note === "string" && noted));
+    const note = typeof raw.note === "string" ? { note: raw.note } : {};
+    // A grouping node has a place in the case and nothing to show.
+    if (expected === "none") return { content: "none", ...note };
+    const content = projectCasePage(raw.content);
+    check(content.content === expected);
+    return { ...content, ...note };
+  }));
+
+export const executeQtNativeCasePageStatus = pageReader((read, args) =>
+  selectedPages(read, args, "case_page_status", { pageInfo: "status" }, ({ visited, markedReady, markedUnready }) => {
+    check(typeof visited === "boolean" && typeof markedReady === "boolean" && typeof markedUnready === "boolean");
+    return { visited, markedReady, markedUnready };
+  }));

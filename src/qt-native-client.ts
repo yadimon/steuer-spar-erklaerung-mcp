@@ -33,9 +33,9 @@ interface PendingRequest {
 export class QtNativeClient {
   private extensions = Object.freeze({ checkerCard: false, menuTrigger: false, csvExport: false, exportFolder: false, saveAs: false,
     webLink: false, exportLink: false, caseModel: false, caseGoto: false, caseInsight: false, caseText: false, caseSummary: false,
-    caseNote: false } as { checkerCard: boolean; menuTrigger: boolean; csvExport: boolean; exportFolder: boolean; saveAs: boolean;
+    casePageStatus: false, caseNote: false } as { checkerCard: boolean; menuTrigger: boolean; csvExport: boolean; exportFolder: boolean; saveAs: boolean;
     webLink: boolean; exportLink: boolean; caseModel: boolean; caseGoto: boolean; caseInsight: boolean; caseText: boolean;
-    caseSummary: boolean; caseNote: boolean });
+    caseSummary: boolean; casePageStatus: boolean; caseNote: boolean });
   get extensionsAvailable() { return this.extensions; }
 
   private nextId = 0;
@@ -122,6 +122,7 @@ export class QtNativeClient {
         caseInsight: offered?.caseModelProtocol === 1 && offered?.caseInsightProtocol === 1,
         caseText: offered?.caseModelProtocol === 1 && offered?.caseTextProtocol === 2,
         caseSummary: offered?.caseModelProtocol === 1 && offered?.caseSummaryProtocol === 1,
+        casePageStatus: offered?.caseModelProtocol === 1 && offered?.casePageStatusProtocol === 1,
         caseNote: offered?.caseModelProtocol === 1 && offered?.caseNoteProtocol === 1 });
       return this;
     } catch (error) {

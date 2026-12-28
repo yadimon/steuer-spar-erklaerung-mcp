@@ -236,6 +236,22 @@ class CaseModel {
         return found;
     }
 
+    static bool flag(casemodel::Flag getter, const void *object) {
+        bool value = false;
+        if (!casemodel::guarded(getter, object, &value)) throw casemodel::Fault("The vendor model faulted while reading a flag");
+        return value;
+    }
+
+    // The two explicit marks are independent of whether the page was visited.
+    struct PageStatus {
+        casemodel::Flag visited, ready, unready;
+    };
+    PageStatus pageStatus() const {
+        return {method<casemodel::Flag>("?getSectionVisited@DMNavigationModelElement@DMNavigation@@QEBA_NXZ"),
+                method<casemodel::Flag>("?isMarkedAsReady@DMNavigationModelElement@DMNavigation@@QEBA_NXZ"),
+                method<casemodel::Flag>("?isMarkedAsUnready@DMNavigationModelElement@DMNavigation@@QEBA_NXZ")};
+    }
+
     // The note the user left on a page. Not every node can carry one.
     struct Note { bool possible = false, present = false; std::string text; };
     Note noteOf(const void *node, bool withText) const {
@@ -322,6 +338,9 @@ public:
         const void *top = root(navigation);
         if (!top) throw std::runtime_error("The navigation model has no root");
         const bool notes = request.value("notes", false);
+        const auto info = request.value("pageInfo", std::string{});
+        const auto status = info == "status" ? pageStatus() : PageStatus{};
+        if (info == "status") out["casePageStatusProtocol"] = 1;
         Json pages = Json::array();
         std::size_t bytes = 0;
         for (const auto &entry : request.at("paths")) {
@@ -329,6 +348,11 @@ public:
             const void *node = nullptr;
             if (!casemodel::guarded(find, navigation, top, &path, &node)) throw casemodel::Fault("The vendor model faulted while resolving a path");
             if (!node) { pages.push_back({{"path", path}, {"found", false}}); continue; }
+            if (info == "status") {
+                pages.push_back({{"path", path}, {"found", true}, {"visited", flag(status.visited, node)},
+                    {"markedReady", flag(status.ready, node)}, {"markedUnready", flag(status.unready, node)}});
+                continue;
+            }
             auto value = page(node);
             // A strict dump proves UTF-8 before the reply is framed and bounds its size.
             bytes += value.dump().size();
@@ -410,6 +434,9 @@ static Json caseModel(QWidget *root, const Json &request, CaseModelRequest kind)
     } else {
         const auto &paths = request.at("paths");
         if (!request.at("outline").is_boolean() || !paths.is_array() || paths.size() > 64) return refuse("bad-args", "Invalid case model request");
+        if (request.contains("pageInfo") && (request.at("pageInfo") != "status" || request.at("outline") != true
+            || paths.empty() || paths.size() > 20 || request.contains("summary") || request.contains("notes") || request.contains("text")))
+            return refuse("bad-args", "Invalid page information request");
         for (const auto &path : paths)
             if (!path.is_string() || !casemodel::validPath(path.get<std::string>())) return refuse("bad-args", "Invalid page path");
         for (const char *flag : {"summary", "notes"})
