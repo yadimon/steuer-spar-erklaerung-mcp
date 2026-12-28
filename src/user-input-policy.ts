@@ -1,3 +1,4 @@
+import { SSE_QT_ONLY_OPERATIONS } from "./operation-traits.js";
 import type { SseApiOperation } from "./api-contract.js";
 
 /**
@@ -29,7 +30,7 @@ export const SSE_INPUT_GUARDED_COMPOSED_OPERATIONS = [
 
 /** API-Operationen ohne eigene Worker-Klausel, die nur lesen oder gar keinen Worker brauchen. */
 export const SSE_INPUT_FREE_COMPOSED_OPERATIONS = [
-  "capabilities", "case_changes", "case_checker", "case_content_versions", "case_explanations", "case_file_status", "case_file_version", "case_filter_details", "case_note_set", "case_outline", "case_page_activation", "case_page_status", "case_page_topics", "case_read", "ustva_read", "workspace_file_list", "workspace_file_read_text",
+  "capabilities", ...SSE_QT_ONLY_OPERATIONS, "ustva_read", "workspace_file_list", "workspace_file_read_text",
   "workspace_file_write_text", "workspace_status",
 ] as const satisfies readonly SseApiOperation[];
 

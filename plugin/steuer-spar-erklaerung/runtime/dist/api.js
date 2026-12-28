@@ -23219,26 +23219,30 @@ function operationAnnotations(operation) {
     openWorldHint: false
   };
 }
-var SSE_READ_ONLY_OPERATIONS, SSE_DESTRUCTIVE_OPERATIONS, READ_ONLY_SET, DESTRUCTIVE_SET, SSE_STATEFUL_OPERATIONS, SSE_NON_DESTRUCTIVE_STATEFUL_OPERATIONS, SSE_CLEANUP_OPERATIONS, SSE_QT_ONLY_OPERATIONS, SSE_BUILD_DRIFT_BLOCKED_OPERATIONS;
+var QT_CASE_READS, SSE_READ_ONLY_OPERATIONS, SSE_DESTRUCTIVE_OPERATIONS, READ_ONLY_SET, DESTRUCTIVE_SET, SSE_STATEFUL_OPERATIONS, SSE_NON_DESTRUCTIVE_STATEFUL_OPERATIONS, SSE_CLEANUP_OPERATIONS, SSE_QT_ONLY_OPERATIONS, SSE_BUILD_DRIFT_BLOCKED_OPERATIONS;
 var init_operation_traits = __esm({
   "src/operation-traits.ts"() {
     "use strict";
     init_api_contract();
-    SSE_READ_ONLY_OPERATIONS = [
-      "accessibility_probe",
-      "capabilities",
+    QT_CASE_READS = [
       "case_changes",
       "case_checker",
+      "case_content_versions",
       "case_explanations",
       "case_file_status",
       "case_file_version",
       "case_filter_details",
-      "case_hash",
       "case_outline",
       "case_page_activation",
       "case_page_status",
       "case_page_topics",
-      "case_read",
+      "case_read"
+    ];
+    SSE_READ_ONLY_OPERATIONS = [
+      "accessibility_probe",
+      "capabilities",
+      ...QT_CASE_READS,
+      "case_hash",
       "center_cases",
       "checker_results",
       "dialog_list",
@@ -23276,7 +23280,6 @@ var init_operation_traits = __esm({
     SSE_DESTRUCTIVE_OPERATIONS = [
       "position_create",
       "archive_cases",
-      "case_content_versions",
       "case_create",
       "case_note_set",
       "click",
@@ -23326,7 +23329,7 @@ var init_operation_traits = __esm({
       "menu_close",
       "window_close"
     ];
-    SSE_QT_ONLY_OPERATIONS = ["case_changes", "case_checker", "case_content_versions", "case_explanations", "case_file_status", "case_file_version", "case_filter_details", "case_note_set", "case_outline", "case_page_activation", "case_page_status", "case_page_topics", "case_read"];
+    SSE_QT_ONLY_OPERATIONS = [...QT_CASE_READS, "case_note_set"];
     SSE_BUILD_DRIFT_BLOCKED_OPERATIONS = [
       "position_create",
       "case_create",
@@ -23469,10 +23472,11 @@ function userInputPolicy(operation) {
     return "hands-off-unless-focusless";
   return GUARDED.has(operation) ? "hands-off" : "free";
 }
-var SSE_INPUT_GUARDED_WORKER_OPERATIONS, SSE_INPUT_GUARDED_COMPOSED_OPERATIONS, GUARDED, SSE_USER_INPUT;
+var SSE_INPUT_GUARDED_WORKER_OPERATIONS, SSE_INPUT_GUARDED_COMPOSED_OPERATIONS, SSE_INPUT_FREE_COMPOSED_OPERATIONS, GUARDED, SSE_USER_INPUT;
 var init_user_input_policy = __esm({
   "src/user-input-policy.ts"() {
     "use strict";
+    init_operation_traits();
     SSE_INPUT_GUARDED_WORKER_OPERATIONS = [
       "bulk_action",
       "checker_detail",
@@ -23528,6 +23532,15 @@ var init_user_input_policy = __esm({
       "ustva_open_section",
       "ustva_select_period",
       "ustva_set_flag"
+    ];
+    SSE_INPUT_FREE_COMPOSED_OPERATIONS = [
+      "capabilities",
+      ...SSE_QT_ONLY_OPERATIONS,
+      "ustva_read",
+      "workspace_file_list",
+      "workspace_file_read_text",
+      "workspace_file_write_text",
+      "workspace_status"
     ];
     GUARDED = /* @__PURE__ */ new Set([
       ...SSE_INPUT_GUARDED_WORKER_OPERATIONS,
@@ -43504,6 +43517,7 @@ var QT_NATIVE_OPERATIONS;
 var init_qt_native_executor = __esm({
   "src/qt-native-executor.ts"() {
     "use strict";
+    init_operation_traits();
     init_api_contract();
     init_qt_native_client();
     init_qt_native_values();
@@ -43567,19 +43581,7 @@ var init_qt_native_executor = __esm({
       "goto",
       "receipt_manager_classification_options",
       "receipt_manager_classify",
-      "case_outline",
-      "case_read",
-      "case_file_version",
-      "case_filter_details",
-      "case_page_activation",
-      "case_page_topics",
-      "case_content_versions",
-      "case_file_status",
-      "case_explanations",
-      "case_page_status",
-      "case_checker",
-      "case_changes",
-      "case_note_set"
+      ...SSE_QT_ONLY_OPERATIONS
     ];
   }
 });

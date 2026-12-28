@@ -17,7 +17,7 @@ Operationsmerkmale in `src/operation-traits.ts`, das Abdeckungsledger
 - als MCP-Werkzeug veroeffentlicht: **116**
 - zusammengesetzte MCP-Werkzeuge: **1**
 - API-Lebenszykluswerkzeuge: **1**
-- nur lesend: **47**, destruktiv: **34**, Aufraeumen: **7**
+- nur lesend: **48**, destruktiv: **33**, Aufraeumen: **7**
 - nach einem Produktupdate gesperrt, bis der Build neu verifiziert ist: **37**
 
 ## HTTP-Oberflaeche
@@ -46,7 +46,7 @@ gesperrt sind, bis der neue Build live nachverifiziert wurde.
 | `capabilities` | `sse_capabilities` | lesend | – | live belegt |
 | `case_changes` | `sse_case_changes` | lesend | – | live belegt |
 | `case_checker` | `sse_case_checker` | lesend | – | live belegt |
-| `case_content_versions` | `sse_case_content_versions` | destruktiv | – | live belegt |
+| `case_content_versions` | `sse_case_content_versions` | lesend | – | live belegt |
 | `case_create` | `sse_case_create` | destruktiv | ja | live belegt |
 | `case_explanations` | `sse_case_explanations` | lesend | – | live belegt |
 | `case_file_status` | `sse_case_file_status` | lesend | – | live belegt |
@@ -223,7 +223,7 @@ Operation: `case_checker` (lesend).
 
 Liest die Versionsangaben fuer den Steuerinhalt (contentVersion) und die ERiC-Komponente (ericVersion) aus der offenen Sitzung.
 
-Operation: `case_content_versions` (destruktiv).
+Operation: `case_content_versions` (lesend).
 
 ### `sse_case_create`
 

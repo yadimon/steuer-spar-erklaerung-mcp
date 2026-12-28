@@ -1,3 +1,4 @@
+import { SSE_QT_ONLY_OPERATIONS } from "./operation-traits.js";
 import { performance } from "node:perf_hooks";
 import { DEFAULT_OPERATION_TIMEOUT_MS, type WorkerResult } from "./api-contract.js";
 import { QtNativeTransportError, type QtNativeClient } from "./qt-native-client.js";
@@ -39,7 +40,7 @@ export const QT_NATIVE_OPERATIONS = [
   "get_value", "table_read", "snapshot", "find", "read_page", "subpages", "known_page_state", "positions", "ustva_read",
   "receipt_manager_list", "receipt_manager_read", "receipt_manager_action", "receipt_manager_update", "receipt_manager_link",
   "page", "ui_state", "help", "read_table", "checker_results", "goto", "receipt_manager_classification_options", "receipt_manager_classify",
-  "case_outline", "case_read", "case_file_version", "case_filter_details", "case_page_activation", "case_page_topics", "case_content_versions", "case_file_status", "case_explanations", "case_page_status", "case_checker", "case_changes", "case_note_set",
+  ...SSE_QT_ONLY_OPERATIONS,
 ] as const;
 type QtNativeOperation = typeof QT_NATIVE_OPERATIONS[number];
 export function isQtNativeOperation(operation: string): operation is QtNativeOperation {

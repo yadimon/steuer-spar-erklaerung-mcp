@@ -26,6 +26,8 @@ import { SSE_LIVE_EVIDENCE } from "../dist/operation-live-evidence.js";
 import {
   SSE_BUILD_DRIFT_BLOCKED_OPERATIONS,
   SSE_CLEANUP_OPERATIONS,
+  SSE_QT_ONLY_OPERATIONS,
+  operationAnnotations,
   SSE_DESTRUCTIVE_OPERATIONS,
   SSE_NON_DESTRUCTIVE_STATEFUL_OPERATIONS,
   SSE_READ_ONLY_OPERATIONS,
@@ -163,6 +165,12 @@ assert.deepEqual(
   [...SSE_STATEFUL_OPERATIONS].sort(),
   "Nicht-destruktive und potenziell destruktive Operationen muessen den stateful-Katalog partitionieren.",
 );
+for (const operation of SSE_QT_ONLY_OPERATIONS) {
+  const reads = operation !== "case_note_set";
+  assert.deepEqual(operationAnnotations(operation), {
+    readOnlyHint: reads, idempotentHint: reads, destructiveHint: !reads, openWorldHint: false,
+  }, operation);
+}
 for (const operation of ["scenario_run", "dialog_answer", "file_dialog_select", "archive_cases"]) {
   assert(SSE_DESTRUCTIVE_OPERATIONS.includes(operation), `${operation} braucht einen konservativen destructiveHint.`);
 }

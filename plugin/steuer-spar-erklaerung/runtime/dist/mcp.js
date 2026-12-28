@@ -43524,26 +43524,30 @@ function operationAnnotations(operation) {
     openWorldHint: false
   };
 }
-var SSE_READ_ONLY_OPERATIONS, SSE_DESTRUCTIVE_OPERATIONS, READ_ONLY_SET, DESTRUCTIVE_SET, SSE_STATEFUL_OPERATIONS, SSE_NON_DESTRUCTIVE_STATEFUL_OPERATIONS;
+var QT_CASE_READS, SSE_READ_ONLY_OPERATIONS, SSE_DESTRUCTIVE_OPERATIONS, READ_ONLY_SET, DESTRUCTIVE_SET, SSE_STATEFUL_OPERATIONS, SSE_NON_DESTRUCTIVE_STATEFUL_OPERATIONS, SSE_QT_ONLY_OPERATIONS;
 var init_operation_traits = __esm({
   "src/operation-traits.ts"() {
     "use strict";
     init_api_contract();
-    SSE_READ_ONLY_OPERATIONS = [
-      "accessibility_probe",
-      "capabilities",
+    QT_CASE_READS = [
       "case_changes",
       "case_checker",
+      "case_content_versions",
       "case_explanations",
       "case_file_status",
       "case_file_version",
       "case_filter_details",
-      "case_hash",
       "case_outline",
       "case_page_activation",
       "case_page_status",
       "case_page_topics",
-      "case_read",
+      "case_read"
+    ];
+    SSE_READ_ONLY_OPERATIONS = [
+      "accessibility_probe",
+      "capabilities",
+      ...QT_CASE_READS,
+      "case_hash",
       "center_cases",
       "checker_results",
       "dialog_list",
@@ -43581,7 +43585,6 @@ var init_operation_traits = __esm({
     SSE_DESTRUCTIVE_OPERATIONS = [
       "position_create",
       "archive_cases",
-      "case_content_versions",
       "case_create",
       "case_note_set",
       "click",
@@ -43622,6 +43625,7 @@ var init_operation_traits = __esm({
     SSE_NON_DESTRUCTIVE_STATEFUL_OPERATIONS = Object.freeze(
       SSE_STATEFUL_OPERATIONS.filter((operation) => !DESTRUCTIVE_SET.has(operation))
     );
+    SSE_QT_ONLY_OPERATIONS = [...QT_CASE_READS, "case_note_set"];
   }
 });
 
@@ -43637,10 +43641,11 @@ function userInputDescriptionTag(operations) {
   if (policies.length > 1) return DESCRIPTION_TAGS["hands-off"];
   return policies[0] && DESCRIPTION_TAGS[policies[0]];
 }
-var SSE_INPUT_GUARDED_WORKER_OPERATIONS, SSE_INPUT_GUARDED_COMPOSED_OPERATIONS, GUARDED, DESCRIPTION_TAGS, SSE_USER_INPUT;
+var SSE_INPUT_GUARDED_WORKER_OPERATIONS, SSE_INPUT_GUARDED_COMPOSED_OPERATIONS, SSE_INPUT_FREE_COMPOSED_OPERATIONS, GUARDED, DESCRIPTION_TAGS, SSE_USER_INPUT;
 var init_user_input_policy = __esm({
   "src/user-input-policy.ts"() {
     "use strict";
+    init_operation_traits();
     SSE_INPUT_GUARDED_WORKER_OPERATIONS = [
       "bulk_action",
       "checker_detail",
@@ -43696,6 +43701,15 @@ var init_user_input_policy = __esm({
       "ustva_open_section",
       "ustva_select_period",
       "ustva_set_flag"
+    ];
+    SSE_INPUT_FREE_COMPOSED_OPERATIONS = [
+      "capabilities",
+      ...SSE_QT_ONLY_OPERATIONS,
+      "ustva_read",
+      "workspace_file_list",
+      "workspace_file_read_text",
+      "workspace_file_write_text",
+      "workspace_status"
     ];
     GUARDED = /* @__PURE__ */ new Set([
       ...SSE_INPUT_GUARDED_WORKER_OPERATIONS,
