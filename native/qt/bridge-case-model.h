@@ -16,6 +16,7 @@ using ByValue = void *(*)(const void *, void *);
 using Find = const void *(*)(const void *, const void *, const std::string *);
 using ByValueAs = void *(*)(const void *, void *, int);
 using Flag = bool (*)(const void *);
+using Getter = const void *(*)(const void *);
 using Has = bool (*)(const void *, const std::string *);
 using Trigger = bool (*)(void *, const void *, bool);
 using Release = void (*)(void *);
@@ -36,6 +37,10 @@ static bool guarded(Find call, const void *model, const void *root, const std::s
 }
 static bool guarded(ByValueAs call, const void *self, void *storage, int format) {
     __try { return call(self, storage, format) == storage; }
+    __except (faultOnly(GetExceptionCode())) { return false; }
+}
+static bool guarded(Getter call, const void *self, const void **value) {
+    __try { *value = call(self); return true; }
     __except (faultOnly(GetExceptionCode())) { return false; }
 }
 static bool guarded(Flag call, const void *self, bool *value) {
@@ -99,7 +104,7 @@ struct Target {
 }  // namespace casemodel
 
 class CaseModel {
-    using Getter = const void *(*)(const void *);
+    using Getter = casemodel::Getter;
     const HMODULE dm = GetModuleHandleW(L"Dm.dll");
 
     template <class T> T method(const char *symbol) const {
@@ -236,6 +241,13 @@ class CaseModel {
         return found;
     }
 
+    static const void *required(Getter getter, const void *object) {
+        const void *value = nullptr;
+        if (!casemodel::guarded(getter, object, &value)) throw casemodel::Fault("The vendor model faulted while reading a reference");
+        if (!value) throw std::runtime_error("A case model reference is missing");
+        return value;
+    }
+
     static bool flag(casemodel::Flag getter, const void *object) {
         bool value = false;
         if (!casemodel::guarded(getter, object, &value)) throw casemodel::Fault("The vendor model faulted while reading a flag");
@@ -298,10 +310,17 @@ public:
     // reads it: as it stands, without asking it to check again.
     Json insight(const QModelIndex &first, const Json &request) const {
         const auto contextOf = method<Getter>("?getSchemaContext@DMNavigationModel@DMNavigation@@QEBAAEAVDMSchemaContext@@XZ");
-        const void *navigation = model(element(first));
-        const void *context = navigation ? contextOf(navigation) : nullptr;
-        if (!context) throw std::runtime_error("The schema context is missing");
+        const void *navigation = required(model, element(first));
+        const void *context = required(contextOf, navigation);
         Json out = {{"ok", true}, {"caseInsightProtocol", 1}, {"pid", GetCurrentProcessId()}, {"hwnd", config.window}};
+        if (request.value("metadata", std::string{}) == "fileStatus") {
+            const auto fileOf = method<Getter>("?getDataFile@DMSchemaContext@@QEBAAEBVDataFile@@XZ");
+            const void *file = required(fileOf, context);
+            out["caseFileStatusProtocol"] = 1;
+            out["newFile"] = flag(method<casemodel::Flag>("?isNewFile@DataFile@@QEBA_NXZ"), file);
+            out["importedFile"] = flag(method<casemodel::Flag>("?isImportedFile@DataFile@@QEBA_NXZ"), file);
+            out["readOnly"] = flag(method<casemodel::Flag>("?isReadOnly@DataFile@@QEBA_NXZ"), file);
+        }
         if (request.at("checker").get<bool>()) {
             const auto sessionOf = method<Getter>("?getSession@DMSchemaContext@@QEBAAEAVDMSession@@XZ");
             const auto checkerOf = method<Getter>("?getTaxChecker@DMSession@@QEBAPEBVTaxCheckerModelInterface@TaxChecker@@XZ");
@@ -458,6 +477,8 @@ static Json caseModel(QWidget *root, const Json &request, CaseModelRequest kind)
             return refuse("window-obstructed", "The bound window is disabled or blocked");
     } else if (kind == CaseModelRequest::Insight) {
         if (!request.at("checker").is_boolean() || !request.at("changes").is_boolean()) return refuse("bad-args", "Invalid case insight request");
+        if (request.contains("metadata") && (request.at("metadata") != "fileStatus" || request.at("checker") == true || request.at("changes") == true))
+            return refuse("bad-args", "Invalid case metadata request");
     } else {
         const auto &paths = request.at("paths");
         if (!request.at("outline").is_boolean() || !paths.is_array() || paths.size() > 64) return refuse("bad-args", "Invalid case model request");

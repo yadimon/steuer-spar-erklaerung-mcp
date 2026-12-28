@@ -84,6 +84,7 @@ var init_api_contract = __esm({
       "case_changes",
       "case_checker",
       "case_explanations",
+      "case_file_status",
       "case_hash",
       "case_note_set",
       "case_outline",
@@ -21568,6 +21569,7 @@ var init_mcp_schemas_desktop = __esm({
       "sse_case_read": CASE_PAGES,
       "sse_case_page_status": CASE_PAGES,
       "sse_case_explanations": CASE_PAGES,
+      "sse_case_file_status": external_exports.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
       "sse_case_checker": external_exports.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
       "sse_case_changes": external_exports.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
       "sse_case_note_set": external_exports.object({
@@ -22961,6 +22963,7 @@ var init_operation_catalog = __esm({
       "sse_case_read": "case_read",
       "sse_case_page_status": "case_page_status",
       "sse_case_explanations": "case_explanations",
+      "sse_case_file_status": "case_file_status",
       "sse_case_checker": "case_checker",
       "sse_case_note_set": "case_note_set",
       "sse_case_changes": "case_changes",
@@ -23212,6 +23215,7 @@ var init_operation_traits = __esm({
       "case_changes",
       "case_checker",
       "case_explanations",
+      "case_file_status",
       "case_hash",
       "case_outline",
       "case_page_status",
@@ -23302,7 +23306,7 @@ var init_operation_traits = __esm({
       "menu_close",
       "window_close"
     ];
-    SSE_QT_ONLY_OPERATIONS = ["case_changes", "case_checker", "case_explanations", "case_note_set", "case_outline", "case_page_status", "case_read"];
+    SSE_QT_ONLY_OPERATIONS = ["case_changes", "case_checker", "case_explanations", "case_file_status", "case_note_set", "case_outline", "case_page_status", "case_read"];
     SSE_BUILD_DRIFT_BLOCKED_OPERATIONS = [
       "position_create",
       "case_create",
@@ -23553,7 +23557,7 @@ var init_capabilities = __esm({
       },
       {
         intent: "Ganzen Fall ueberblicken oder Seiten lesen, ohne sie zu oeffnen",
-        operations: ["case_outline", "case_read", "case_explanations", "case_page_status", "case_checker", "case_changes"],
+        operations: ["case_outline", "case_read", "case_file_status", "case_explanations", "case_page_status", "case_checker", "case_changes"],
         rule: "Gliederung, Seiteninhalt, Pruefhinweise und Rueckgaengig-Liste kommen aus dem Datenmodell des Programms; nichts wird angeklickt. Zum Aendern die Seite mit goto und casePath oeffnen."
       },
       {
@@ -29577,6 +29581,7 @@ function negotiatedExtensions(offered) {
     caseSummary: caseModel && offered?.caseSummaryProtocol === 1,
     casePageStatus: caseModel && offered?.casePageStatusProtocol === 1,
     caseExplanations: caseModel && offered?.caseExplanationsProtocol === 1,
+    caseFileStatus: caseModel && offered?.caseFileStatusProtocol === 1,
     caseNote: caseModel && offered?.caseNoteProtocol === 1
   });
 }
@@ -38734,15 +38739,26 @@ function check4(valid2) {
   if (!valid2) throw new QtNativeTransportError("Die Antwort des Fallmodells ist unvollständig.", "native-contract");
 }
 async function readCaseInsight(read, args, part) {
-  const { client, signal } = read;
-  if (!client.extensionsAvailable.caseInsight) {
+  if (!read.client.extensionsAvailable.caseInsight) {
     throw new QtNativeTransportError("Die geladene Qt-Brücke liest Prüfer und Rückgängig-Liste des Fallmodells nicht.", "native-unsupported");
   }
   const { outline, title } = await readCaseModel(read, args, []);
+  const result = await requestInsight(read, title, part);
+  return { outline, result };
+}
+async function requestInsight(read, title, part) {
+  const { client, signal } = read;
   const { pid: pid7, hwnd: hwnd4 } = client.binding;
   const { result, durationMs } = await client.request(
     "case_insight",
-    { expectedRootHwnd: hwnd4, expectedPid: pid7, title, checker: part === "checker", changes: part === "changes" },
+    {
+      expectedRootHwnd: hwnd4,
+      expectedPid: pid7,
+      title,
+      checker: part === "checker",
+      changes: part === "changes",
+      ...part === "fileStatus" && { metadata: part }
+    },
     read.budget(),
     signal
   );
@@ -38754,7 +38770,7 @@ async function readCaseInsight(read, args, part) {
     );
   }
   check4(result.controllerBound === true && result.mutationAttempted === false && result.caseInsightProtocol === 1 && result.pid === pid7 && result.hwnd === hwnd4);
-  return { outline, result };
+  return result;
 }
 function projected(project3) {
   try {
@@ -38764,7 +38780,7 @@ function projected(project3) {
     throw error62;
   }
 }
-var marked, executeQtNativeCaseChecker, executeQtNativeCaseChanges;
+var executeQtNativeCaseFileStatus, marked, executeQtNativeCaseChecker, executeQtNativeCaseChanges;
 var init_qt_native_case_insight = __esm({
   "src/qt-native-case-insight.ts"() {
     "use strict";
@@ -38773,6 +38789,19 @@ var init_qt_native_case_insight = __esm({
     init_qt_native_case_model();
     init_qt_native_client();
     init_qt_native_extra_common();
+    init_qt_native_ustva_case();
+    executeQtNativeCaseFileStatus = pageReader(async (read, args) => {
+      const { client, signal } = read;
+      const offered = client.extensionsAvailable;
+      if (!offered.caseInsight || !offered.caseFileStatus) {
+        throw new QtNativeTransportError("Die geladene Qt-Brücke liest den Dateistatus nicht.", "native-unsupported");
+      }
+      const context = await verifyQtCaseBinding(client, args, read.budget(), signal, read.profile);
+      read.nativeDurationMs += context.nativeDurationMs;
+      const { caseFileStatusProtocol, newFile, importedFile, readOnly } = await requestInsight(read, context.title, "fileStatus");
+      check4(caseFileStatusProtocol === 1 && typeof newFile === "boolean" && typeof importedFile === "boolean" && typeof readOnly === "boolean");
+      return { ok: true, newFile, importedFile, readOnly };
+    });
     marked = (entry2) => ({ ...entry2, ...entry2.navigationPath && caseBranchLocked(entry2.navigationPath) && { gesperrt: true } });
     executeQtNativeCaseChecker = pageReader(async (read, args) => {
       const { outline, result } = await readCaseInsight(read, args, "checker");
@@ -42550,6 +42579,11 @@ var init_result_utility_fields = __esm({
         count: OPTIONAL_NON_NEGATIVE_NUMBER,
         pages: OPTIONAL_ARRAY
       },
+      case_file_status: {
+        newFile: OPTIONAL_BOOLEAN,
+        importedFile: OPTIONAL_BOOLEAN,
+        readOnly: OPTIONAL_BOOLEAN
+      },
       case_checker: {
         modelVersion: OPTIONAL_STRING,
         state: OPTIONAL_STRING,
@@ -43364,7 +43398,7 @@ async function executeQtNativeOperation(operation, args, dependencies, timeoutMs
     const client = dependencies.qtNativeClient ?? await dependencies.qtNativeClientFor(args, timeoutMs, signal);
     const remaining = Math.floor(timeoutMs - (performance14.now() - started));
     if (remaining < 1) throw new QtNativeTransportError("Native operation deadline exceeded before dispatch.", "native-timeout");
-    const execute = operation === "goto" ? executeQtNativeGoto : operation === "known_page_state" ? executeQtNativeKnownPageState : operation === "page" ? internalUstvaPage ? executeQtNativeUstvaPage : executeQtNativePage : operation === "ui_state" ? executeQtNativeUiState : operation === "help" ? executeQtNativeHelp : operation === "case_outline" ? executeQtNativeCaseOutline : operation === "case_read" ? executeQtNativeCaseRead : operation === "case_page_status" ? executeQtNativeCasePageStatus : operation === "case_explanations" ? executeQtNativeCaseExplanations : operation === "case_checker" ? executeQtNativeCaseChecker : operation === "case_changes" ? executeQtNativeCaseChanges : operation === "case_note_set" ? executeQtNativeCaseNoteSet : operation === "read_table" ? executeQtNativeReadTable : operation === "checker_results" ? executeQtNativeCheckerResults : operation === "check" ? executeQtNativeCheck : operation === "checker_close" ? executeQtNativeCheckerClose : operation === "menu" ? executeQtNativeMenu : operation === "read_full" ? executeQtNativeReadFull : operation === "result_details" ? executeQtNativeResultDetails : operation === "scroll_page" ? executeQtNativeScrollPage : operation === "tree_top" ? executeQtNativeTreeTop : operation === "tree_scroll" ? executeQtNativeTreeScroll : operation === "combo_options" ? executeQtNativeComboOptions : operation === "combo_select" ? executeQtNativeComboSelect : operation === "set_value" ? executeQtNativeSetValue : operation === "positions" ? executeQtNativePositions : operation === "ustva_read" ? executeQtNativeUstvaRead : operation === "receipt_manager_action" ? executeQtNativeReceiptManagerAction : operation === "receipt_manager_read" ? executeQtNativeReceiptManagerRead : operation === "receipt_manager_update" ? executeQtNativeReceiptManagerUpdate : operation === "receipt_manager_link" ? executeQtNativeReceiptManagerLink : operation === "receipt_manager_classification_options" ? executeQtNativeClassificationOptions : operation === "receipt_manager_classify" ? executeQtNativeClassify : operation === "receipt_manager_list" ? executeQtNativeReceiptManagerList : operation === "read_page" ? args.form === true ? executeQtNativeFormState : executeQtNativeReadPage : operation === "subpages" ? executeQtNativeSubpages : operation === "find" ? args.scope ? executeQtNativeCatalog : executeQtNativeFind : operation === "snapshot" ? executeQtNativeSnapshot : operation === "table_read" ? executeQtNativeTableRead : typeof args.rid === "string" && args.rid.startsWith("42.") ? executeQtSnapshotGetValue : executeQtNativeGetValue;
+    const execute = operation === "goto" ? executeQtNativeGoto : operation === "known_page_state" ? executeQtNativeKnownPageState : operation === "page" ? internalUstvaPage ? executeQtNativeUstvaPage : executeQtNativePage : operation === "ui_state" ? executeQtNativeUiState : operation === "help" ? executeQtNativeHelp : operation === "case_outline" ? executeQtNativeCaseOutline : operation === "case_read" ? executeQtNativeCaseRead : operation === "case_page_status" ? executeQtNativeCasePageStatus : operation === "case_explanations" ? executeQtNativeCaseExplanations : operation === "case_file_status" ? executeQtNativeCaseFileStatus : operation === "case_checker" ? executeQtNativeCaseChecker : operation === "case_changes" ? executeQtNativeCaseChanges : operation === "case_note_set" ? executeQtNativeCaseNoteSet : operation === "read_table" ? executeQtNativeReadTable : operation === "checker_results" ? executeQtNativeCheckerResults : operation === "check" ? executeQtNativeCheck : operation === "checker_close" ? executeQtNativeCheckerClose : operation === "menu" ? executeQtNativeMenu : operation === "read_full" ? executeQtNativeReadFull : operation === "result_details" ? executeQtNativeResultDetails : operation === "scroll_page" ? executeQtNativeScrollPage : operation === "tree_top" ? executeQtNativeTreeTop : operation === "tree_scroll" ? executeQtNativeTreeScroll : operation === "combo_options" ? executeQtNativeComboOptions : operation === "combo_select" ? executeQtNativeComboSelect : operation === "set_value" ? executeQtNativeSetValue : operation === "positions" ? executeQtNativePositions : operation === "ustva_read" ? executeQtNativeUstvaRead : operation === "receipt_manager_action" ? executeQtNativeReceiptManagerAction : operation === "receipt_manager_read" ? executeQtNativeReceiptManagerRead : operation === "receipt_manager_update" ? executeQtNativeReceiptManagerUpdate : operation === "receipt_manager_link" ? executeQtNativeReceiptManagerLink : operation === "receipt_manager_classification_options" ? executeQtNativeClassificationOptions : operation === "receipt_manager_classify" ? executeQtNativeClassify : operation === "receipt_manager_list" ? executeQtNativeReceiptManagerList : operation === "read_page" ? args.form === true ? executeQtNativeFormState : executeQtNativeReadPage : operation === "subpages" ? executeQtNativeSubpages : operation === "find" ? args.scope ? executeQtNativeCatalog : executeQtNativeFind : operation === "snapshot" ? executeQtNativeSnapshot : operation === "table_read" ? executeQtNativeTableRead : typeof args.rid === "string" && args.rid.startsWith("42.") ? executeQtSnapshotGetValue : executeQtNativeGetValue;
     return await execute(client, args, remaining, signal, profile);
   } catch (error62) {
     return {
@@ -43445,6 +43479,7 @@ var init_qt_native_executor = __esm({
       "receipt_manager_classify",
       "case_outline",
       "case_read",
+      "case_file_status",
       "case_explanations",
       "case_page_status",
       "case_checker",

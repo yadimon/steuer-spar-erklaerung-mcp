@@ -149,6 +149,13 @@ export function registerDesktopTools(registry: McpRegistry): void {
       "Persoenliche Notizen liefert sse_case_read. Oeffnet keine Seite. Uebermittlungsbereiche bleiben gesperrt. Erfordert das Qt-Backend.",
   });
 
+  registerApiTool("sse_case_file_status", {
+    title: "Dateistatus des offenen Falls lesen",
+    description: "Fragt das Datenmodell, ob die aktuelle Datei neu (newFile), importiert (importedFile) oder schreibgeschuetzt " +
+      "(readOnly) ist. Eine Aenderung seit dem letzten Speichern zeigt sse_ui_state an. Diese Abfrage liefert weder Dateiname " +
+      "noch Inhalt und erteilt keine Schreibfreigabe. Erfordert das Qt-Backend.",
+  });
+
   registerApiTool("sse_case_checker", {
     title: "Pruefhinweise des Falls lesen",
     description: "Liest die Hinweise, die der Steuerpruefer des Programms fuer den geoeffneten Fall bereithaelt, direkt aus dem " +

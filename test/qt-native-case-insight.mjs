@@ -4,6 +4,7 @@ import { CaseModelShapeError } from "../dist/case-model-projection.js";
 import { parseApiOperationArgs } from "../dist/operation-catalog.js";
 import { loadProductProfile } from "../dist/product-profiles.js";
 import { executeQtNativeCaseChanges, executeQtNativeCaseChecker } from "../dist/qt-native-case-insight.js";
+import { testCaseFileStatus } from "./qt-native-case-file-status.mjs";
 
 // The projections and both executors run for real; only the Qt transport and the vendor model are synthetic.
 const profile = loadProductProfile("2025");
@@ -98,6 +99,8 @@ for (const broken of [null, [], { Undo: {} }, { Undo: [7] }, { Undo: [{ Descript
   { Redo: [{ AppCmd: { GotoRep: 7 }, Description: "x" }] }, { Undo: [{ AppCmd: { GotoRep: "/.tdlFirm" }, Description: "x" }] }]) {
   assert.throws(() => projectCaseChanges(broken, places), CaseModelShapeError);
 }
+
+await testCaseFileStatus(trial);
 
 // case_checker: the outline first, then the checker alone; transmission targets are marked.
 const read = await trial(executeQtNativeCaseChecker, {});

@@ -76,6 +76,7 @@ var init_api_contract = __esm({
       "case_changes",
       "case_checker",
       "case_explanations",
+      "case_file_status",
       "case_hash",
       "case_note_set",
       "case_outline",
@@ -21025,6 +21026,7 @@ var init_mcp_schemas_desktop = __esm({
       "sse_case_read": CASE_PAGES,
       "sse_case_page_status": CASE_PAGES,
       "sse_case_explanations": CASE_PAGES,
+      "sse_case_file_status": external_exports.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
       "sse_case_checker": external_exports.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
       "sse_case_changes": external_exports.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
       "sse_case_note_set": external_exports.object({
@@ -22413,6 +22415,7 @@ var init_operation_catalog = __esm({
       "sse_case_read": "case_read",
       "sse_case_page_status": "case_page_status",
       "sse_case_explanations": "case_explanations",
+      "sse_case_file_status": "case_file_status",
       "sse_case_checker": "case_checker",
       "sse_case_note_set": "case_note_set",
       "sse_case_changes": "case_changes",
@@ -23614,6 +23617,11 @@ var init_result_utility_fields = __esm({
         current: OPTIONAL_STRING,
         count: OPTIONAL_NON_NEGATIVE_NUMBER,
         pages: OPTIONAL_ARRAY
+      },
+      case_file_status: {
+        newFile: OPTIONAL_BOOLEAN,
+        importedFile: OPTIONAL_BOOLEAN,
+        readOnly: OPTIONAL_BOOLEAN
       },
       case_checker: {
         modelVersion: OPTIONAL_STRING,
@@ -43487,6 +43495,7 @@ var init_operation_traits = __esm({
       "case_changes",
       "case_checker",
       "case_explanations",
+      "case_file_status",
       "case_hash",
       "case_outline",
       "case_page_status",
@@ -44235,6 +44244,10 @@ function registerDesktopTools(registry2) {
   registerApiTool("sse_case_explanations", {
     title: "Erlaeuterungen einzelner Seiten lesen",
     description: "Liest zu 1 bis 20 verschiedenen Pfaden aus sse_case_outline, ob eine Erlaeuterung moeglich ist (explanationPossible), ob eine vorliegt (hasExplanation) und gegebenenfalls ihren Text (explanation). Persoenliche Notizen liefert sse_case_read. Oeffnet keine Seite. Uebermittlungsbereiche bleiben gesperrt. Erfordert das Qt-Backend."
+  });
+  registerApiTool("sse_case_file_status", {
+    title: "Dateistatus des offenen Falls lesen",
+    description: "Fragt das Datenmodell, ob die aktuelle Datei neu (newFile), importiert (importedFile) oder schreibgeschuetzt (readOnly) ist. Eine Aenderung seit dem letzten Speichern zeigt sse_ui_state an. Diese Abfrage liefert weder Dateiname noch Inhalt und erteilt keine Schreibfreigabe. Erfordert das Qt-Backend."
   });
   registerApiTool("sse_case_checker", {
     title: "Pruefhinweise des Falls lesen",

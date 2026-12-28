@@ -253,6 +253,11 @@ export const UTILITY_OPERATION_RESULT_FIELDS = {
     count: OPTIONAL_NON_NEGATIVE_NUMBER,
     pages: OPTIONAL_ARRAY,
   },
+  case_file_status: {
+    newFile: OPTIONAL_BOOLEAN,
+    importedFile: OPTIONAL_BOOLEAN,
+    readOnly: OPTIONAL_BOOLEAN,
+  },
   case_checker: {
     modelVersion: OPTIONAL_STRING,
     state: OPTIONAL_STRING,

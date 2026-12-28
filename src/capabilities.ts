@@ -58,7 +58,7 @@ const fallbackStages = [
   },
   {
     intent: "Ganzen Fall ueberblicken oder Seiten lesen, ohne sie zu oeffnen",
-    operations: ["case_outline", "case_read", "case_explanations", "case_page_status", "case_checker", "case_changes"],
+    operations: ["case_outline", "case_read", "case_file_status", "case_explanations", "case_page_status", "case_checker", "case_changes"],
     rule: "Gliederung, Seiteninhalt, Pruefhinweise und Rueckgaengig-Liste kommen aus dem Datenmodell des Programms; nichts wird angeklickt. " +
       "Zum Aendern die Seite mit goto und casePath oeffnen.",
   },

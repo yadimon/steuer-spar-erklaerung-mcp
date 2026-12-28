@@ -149,7 +149,7 @@ for (const entry of MEGA_OPERATION_CATALOG) {
   assert(!byOperation.has(entry.operation), `${entry.operation}: doppelte Katalogzeile.`);
   byOperation.set(entry.operation, entry);
 }
-assert.equal(MEGA_OPERATION_CATALOG.length, 110, "Der aktuelle API-Katalog umfasst 110 Operationen.");
+assert.equal(MEGA_OPERATION_CATALOG.length, 111, "Der aktuelle API-Katalog umfasst 111 Operationen.");
 assert.deepEqual([...byOperation.keys()].sort(), [...SSE_API_OPERATIONS].sort(),
   "Jede aktuelle API-Operation braucht genau eine Mega-Klassifikation.");
 assert(MEGA_OPERATION_CATALOG.some((entry) => entry.classification !== "covered"),
@@ -163,7 +163,7 @@ const incomePositionSource = readFileSync("test/live-income-positions.mjs", "utf
 assert.match(incomePositionSource, /call\("positions"/u);
 assert.match(incomePositionSource, /call\("position_create"/u);
 // The case model exists only with the Qt backend; the journey covers it and therefore demands the native runtime.
-for (const operation of ["case_outline", "case_read", "case_explanations", "case_page_status", "case_checker", "case_changes", "case_note_set"]) {
+for (const operation of ["case_outline", "case_read", "case_file_status", "case_explanations", "case_page_status", "case_checker", "case_changes", "case_note_set"]) {
   assert.equal(byOperation.get(operation).classification, "covered");
 }
 const megaJourneySource = readFileSync("test/live-api-mega-journey.mjs", "utf8");

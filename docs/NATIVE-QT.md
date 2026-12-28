@@ -801,6 +801,14 @@ dass jeder Abschnitt weiterkommt, dass Gliederung und offene Seite zwischen
 den Abschnitten gleich bleiben und dass keine Seite zweimal genannt wird.
 Zähler und Notizmarken liest nur der erste Aufruf.
 
+`case_file_status` verlangt `caseInsightProtocol: 1` und
+`caseFileStatusProtocol: 1`. Die Brücke liest über den Schemakontext die
+konstante Referenz der Datei und nur die Ergebnisse von `isNewFile`,
+`isImportedFile` und `isReadOnly`. Die Bindung an Prozess, Fenster und
+Falltitel wird geprüft. Die Abfrage braucht keine Gliederung und fordert
+weder Prüfer noch Rückgängig-Liste an. Die Qt-Reise vergleicht den Zustand
+vor und nach einer ungespeicherten Notiz.
+
 `case_checker` und `case_changes` lesen über dasselbe Modellelement zwei
 Objekte der Sitzung: das Prüfermodell und den Rückgängig-Stapel. Die Brücke
 erreicht beide über exportierte Zugriffsfunktionen und lässt sich ihren
@@ -881,7 +889,7 @@ synthetische Gegenfälle und eine Live-Reise.
 
 | Weg | Beobachtet | Offen |
 | --- | --- | --- |
-| Zustand der Falldatei | Das Modell nennt, ob die Datei neu, importiert oder schreibgeschützt ist, und ihren Datenstand. | Nutzen gegenüber `ui_state` und `case_hash` klären; Vertrag und Reise fehlen. |
+| Datenstand der Falldatei | Zusätzlich zu den Kennzeichen von `case_file_status` kennt die Datei einen Datenstand. | Eine belastbare Zuordnung der Zustände fehlt. |
 | Versionen des Inhalts | Das Modell nennt die Version des Steuerinhalts und der eingebundenen Übermittlungsbibliothek. | Abgrenzung zu `product_info`; nur lesend sinnvoll. |
 | Erläuterung schreiben | `case_explanations` liest die Erläuterungen des Falls. | Ein Schreibweg ist nicht untersucht. |
 | Altdaten je Seite | Die Gliederung liefert die Summe in `summary.withOldData`. | Die Bedeutung des Parameters für den einzelnen Knoten ist noch offen. |

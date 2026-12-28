@@ -217,6 +217,7 @@ Direktzugriff auf Steuerdaten.
 | Den ganzen Fall überblicken oder Seiten lesen, die nicht offen sind | `case_outline` und `case_read` lesen Gliederung und Seiteninhalt aus dem Datenmodell des Programms, ohne zu blättern. Nur mit Qt-Backend. |
 | Besuch und Bearbeitungsstand einzelner Seiten prüfen | `case_page_status` liest die drei Kennzeichen je Seite ohne Navigation. Nur mit Qt-Backend. |
 | Erläuterung einer Seite lesen | `case_explanations` liest, ob eine Erläuterung möglich ist, ob eine vorliegt und gegebenenfalls ihren Text. Nur mit Qt-Backend. |
+| Zustand der offenen Datei prüfen | `case_file_status` liest die drei Kennzeichen der Datei aus dem Modell. Nur mit Qt-Backend. |
 | Prüfhinweise des Falls lesen oder nachsehen, was in dieser Sitzung geändert wurde | `case_checker` und `case_changes` lesen die Hinweise des Steuerprüfers und die Rückgängig-Liste aus dem Datenmodell, ohne ein Fenster zu öffnen. Nur mit Qt-Backend. |
 | Eine Notiz an einer Seite hinterlassen, lesen oder entfernen | `case_outline` kennzeichnet Seiten mit Notiz, `case_read` liefert den Text, `case_note_set` schreibt oder entfernt die Notiz der offenen Seite ohne Tastatur und Maus. Nur mit Qt-Backend. |
 | Ein Feld kontrolliert ändern | `tracked_set_value`, über MCP `sse_change_field` oder kataloggebunden `sse_change_known_field`: Ziel und Seite binden, Vorwert lesen und prüfen, schreiben, Commit ausführen und zurücklesen. Je nach Auftrag kommen Summen- oder Ergebnisprüfungen hinzu. |
@@ -567,6 +568,18 @@ Das Programm wechselt die Seite genauso wie nach einem Klick in den
 Navigationsbaum. Der Seitenverlauf für „Zurück“ wird fortgeschrieben. Manche
 Seiten kennzeichnen den Fall schon beim Öffnen als geändert; das ist
 Programmverhalten und kein Schreibvorgang der API.
+
+### Zustand der offenen Datei lesen
+
+`case_file_status` (MCP `sse_case_file_status`) akzeptiert optional `hwnd`
+und liest mit dem Qt-Backend die Kennzeichen der gerade gebundenen Datei.
+`newFile` bedeutet neu, `importedFile` importiert und `readOnly`
+schreibgeschützt. Eine Kopie kann weiterhin als importiert gelten. Auch
+nach dem ersten Speichern durch den Assistenten kann `newFile` wahr sein. Der
+Dateiname und der Inhalt bleiben außerhalb der Antwort. Ob Änderungen noch
+ungespeichert sind, zeigt `ui_state.ungespeichert`. Für einen Schreibvorgang
+gelten weiterhin die Prüfungen der jeweiligen Operation, auch wenn
+`readOnly` falsch ist.
 
 ### Prüfhinweise und Rückgängig-Liste lesen
 
@@ -1370,9 +1383,9 @@ mehrdeutige Wahl gesperrt. API-stdio bleibt vollständig vom MCP-stdout getrennt
 - API-Fehlerfelder werden nicht durch eine Fehler-Allowlist abgeschnitten;
   MCP markiert sie mit `isError=true`.
 - Erfolgreiche Antworten bleiben als JSON-Text verfügbar. Einige Werkzeuge
-  erzeugen darin aus Kompatibilitätsgründen eine kompakte Projektion. Alle 112
+  erzeugen darin aus Kompatibilitätsgründen eine kompakte Projektion. Alle 113
   MCP-Werkzeuge veröffentlichen parallel ein vollständiges, redigiertes
-  `structuredContent` mit einem deklarierten `outputSchema`. Bei den 110
+  `structuredContent` mit einem deklarierten `outputSchema`. Bei den 111
   direkten Werkzeugen ist es das API-Ergebnis; `sse_preflight` besitzt einen
   eigenen PC-blinden Kompositionsvertrag. `sse_api_control` ergänzt den
   getrennten API-Lebenszyklusvertrag.
@@ -1389,7 +1402,7 @@ mehrdeutige Wahl gesperrt. API-stdio bleibt vollständig vom MCP-stdout getrennt
   `structuredContent`; die bereits als Bildinhalt übertragenen Base64-Bytes
   (`imageBase64`/`bildBase64`) werden dort nicht dupliziert.
 
-Alle 110 Operationen besitzen ein eigenes `Result_<operation>`-Schema der
+Alle 111 Operationen besitzen ein eigenes `Result_<operation>`-Schema der
 Ergebnisvertragsversion 1. Diese Schemata typisieren die stabile
 Transportfläche und ausgewählte fachliche Kernfelder, bleiben aber mit
 Zusatzfeldern vorwärtskompatibel. Sie sind deshalb ein versionierter

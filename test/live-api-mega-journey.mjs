@@ -679,6 +679,10 @@ try {
   const caseNote = { path: "", text: `Mega-Notiz ${process.pid}\n\tBeleg nachreichen – 12,50 €` };
   let tablePath;
   await phase("case-model", async () => {
+    await read("case_file_status", { hwnd: currentHwnd }, (result) => {
+      assert.deepEqual([result.backend, result.newFile, result.importedFile, result.readOnly], ["qt", false, true, false]);
+      assert.equal("path" in result || "fileName" in result, false);
+    });
     const outline = await read("case_outline", { hwnd: currentHwnd }, (result) => {
       assert.equal(result.backend, "qt");
       assert.deepEqual([result.count, result.pages.length], [result.total, result.total]);
@@ -1417,6 +1421,10 @@ try {
       { mutationTimeoutMs: 300_000 },
     );
     const binding = { pid: currentPid, hwnd: currentHwnd, expectedCaseRef: createdRef, expectedCaseHash: createdHash };
+    await read("case_file_status", { hwnd: currentHwnd }, (result) => {
+      // The wizard has already saved the file. The model still calls it new in this session.
+      assert.deepEqual([result.backend, result.newFile, result.importedFile, result.readOnly], ["qt", true, false, false]);
+    }, "case_file_status:created");
     await mutateAndRead(
       "created-backup",
       { sourceRef: createdRef, targetRef: createdBackupRef, expectedSourceHash: createdHash },
