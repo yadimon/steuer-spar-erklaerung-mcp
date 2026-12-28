@@ -1,24 +1,24 @@
 # Native-Abdeckung je API-Operation
 
-Von den **109 API-Operationen** können **66** im normalen Betrieb mindestens
-eine Variante über die Qt-DLL ausführen. Sechs davon, `case_outline`,
-`case_read`, `case_page_status`, `case_checker`, `case_changes` und `case_note_set`, gibt es nur
+Von den **110 API-Operationen** können **67** im normalen Betrieb mindestens
+eine Variante über die Qt-DLL ausführen. Sieben davon, `case_outline`,
+`case_read`, `case_explanations`, `case_page_status`, `case_checker`, `case_changes` und `case_note_set`, gibt es nur
 mit Qt. Neun weitere Qt-Pfade sind internen
 Belegtests vorbehalten. Für **11 weitere** Operationen gibt es externe
-Windows-Helfer. Das ergibt 86 verschiedene Operationen mit einem nativen Pfad,
-davon 77 im normalen Betrieb. Teilabdeckung zählt mit. Wie oft Aufrufe ohne
+Windows-Helfer. Das ergibt 87 verschiedene Operationen mit einem nativen Pfad,
+davon 78 im normalen Betrieb. Teilabdeckung zählt mit. Wie oft Aufrufe ohne
 Worker auskommen, lässt sich daraus nicht ableiten.
 
 | Kennzahl | Anzahl |
 | --- | ---: |
-| API-Operationen | 109 |
-| Mit Qt-DLL-Pfad, einschließlich 9 interner Testpfade und 6 Operationen nur mit Qt | 75 |
-| Davon im [Qt-Executor](../src/qt-native-executor.ts) registriert | 39 |
+| API-Operationen | 110 |
+| Mit Qt-DLL-Pfad, einschließlich 9 interner Testpfade und 7 Operationen nur mit Qt | 76 |
+| Davon im [Qt-Executor](../src/qt-native-executor.ts) registriert | 40 |
 | Davon weitere [profilierte Operationen und Kompositionen](../src/qt-native-routing.ts) | 36 |
 | Ohne Qt-DLL-Pfad | 34 |
 | Davon mit eigenem Windows-Pfad, teilweise mit UIA | 11 |
 | Davon ohne eigenen nativen Pfad | 23 |
-| Funktional live belegt, unabhängig vom Backend | 103 |
+| Funktional live belegt, unabhängig vom Backend | 104 |
 | Live nur auf dem Fehlerpfad belegt | 6 |
 | Live ungetestet | 0 |
 
@@ -89,6 +89,7 @@ und Transportquittungen sind gemeinsame Infrastruktur.
 | `case_changes` | Seite und Navigation | **Nur Qt** (Rückgängig-Liste der Sitzung aus dem Datenmodell des Programms) | funktional belegt (eigene Qt-Reise) |
 | `case_checker` | Seite und Navigation | **Nur Qt** (Prüfhinweise mit Zielen aus dem Datenmodell, ohne Prüferfenster) | funktional belegt (eigene Qt-Reise) |
 | `case_create` | Programm und Fenster | **Qt optional** (Assistentenschritte, Speicherdialog und neue Datei ohne Mausklick) | funktional belegt |
+| `case_explanations` | Seite und Navigation | **Nur Qt** (Möglichkeit, Vorhandensein und Text einer Erläuterung je Seite ohne Navigation) | funktional belegt (eigene Qt-Reise) |
 | `case_hash` | Dateien und API | Nicht umgestellt | funktional belegt |
 | `case_note_set` | Seite und Navigation | **Nur Qt** (Notiz der offenen Seite über das Notizfenster des Programms setzen, ändern oder entfernen, ohne Tastatur und Maus) | funktional belegt (eigene Qt-Reise) |
 | `case_outline` | Seite und Navigation | **Nur Qt** (Gliederung des Falls aus dem Datenmodell des Programms mit Fortschrittszählern und Notizmarken, auf Wunsch gefiltert über dessen Textsuche) | funktional belegt (eigene Qt-Reise) |

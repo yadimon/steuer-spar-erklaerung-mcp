@@ -252,6 +252,18 @@ class CaseModel {
                 method<casemodel::Flag>("?isMarkedAsUnready@DMNavigationModelElement@DMNavigation@@QEBA_NXZ")};
     }
 
+    // Explanations belong to the case. They are separate from personal notes.
+    struct Explanation {
+        casemodel::Flag possible, present;
+        casemodel::ByValue text;
+    };
+    Explanation explanation() const {
+        return {method<casemodel::Flag>("?isExplanationPossible@DMNavigationModelElement@DMNavigation@@QEBA_NXZ"),
+                method<casemodel::Flag>("?hasExplanation@DMNavigationModelElement@DMNavigation@@QEBA_NXZ"),
+                method<casemodel::ByValue>("?getExplanation@DMNavigationModelElement@DMNavigation@@QEBA"
+                    "?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@XZ")};
+    }
+
     // The note the user left on a page. Not every node can carry one.
     struct Note { bool possible = false, present = false; std::string text; };
     Note noteOf(const void *node, bool withText) const {
@@ -341,6 +353,8 @@ public:
         const auto info = request.value("pageInfo", std::string{});
         const auto status = info == "status" ? pageStatus() : PageStatus{};
         if (info == "status") out["casePageStatusProtocol"] = 1;
+        const auto explain = info == "explanations" ? explanation() : Explanation{};
+        if (info == "explanations") out["caseExplanationsProtocol"] = 1;
         Json pages = Json::array();
         std::size_t bytes = 0;
         for (const auto &entry : request.at("paths")) {
@@ -351,6 +365,19 @@ public:
             if (info == "status") {
                 pages.push_back({{"path", path}, {"found", true}, {"visited", flag(status.visited, node)},
                     {"markedReady", flag(status.ready, node)}, {"markedUnready", flag(status.unready, node)}});
+                continue;
+            }
+            if (info == "explanations") {
+                const bool present = flag(explain.present, node);
+                pages.push_back({{"path", path}, {"found", true}, {"explanationPossible", flag(explain.possible, node)},
+                    {"hasExplanation", present}});
+                if (present) {
+                    const auto value = owned(explain.text, node, "The vendor model faulted while reading an explanation");
+                    if (value.size() > 512u * 1024) throw std::runtime_error("The explanation exceeds the response bound");
+                    pages.back()["explanation"] = casemodel::readableText(value);
+                    bytes += pages.back().dump().size();
+                    if (bytes > 8u * 1024 * 1024) throw std::runtime_error("The explanations exceed the response bound");
+                }
                 continue;
             }
             auto value = page(node);
@@ -434,7 +461,8 @@ static Json caseModel(QWidget *root, const Json &request, CaseModelRequest kind)
     } else {
         const auto &paths = request.at("paths");
         if (!request.at("outline").is_boolean() || !paths.is_array() || paths.size() > 64) return refuse("bad-args", "Invalid case model request");
-        if (request.contains("pageInfo") && (request.at("pageInfo") != "status" || request.at("outline") != true
+        if (request.contains("pageInfo") && ((request.at("pageInfo") != "status" && request.at("pageInfo") != "explanations")
+            || request.at("outline") != true
             || paths.empty() || paths.size() > 20 || request.contains("summary") || request.contains("notes") || request.contains("text")))
             return refuse("bad-args", "Invalid page information request");
         for (const auto &path : paths)

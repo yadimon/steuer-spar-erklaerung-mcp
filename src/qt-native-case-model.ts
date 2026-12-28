@@ -8,7 +8,8 @@ import { verifyQtCaseBinding } from "./qt-native-ustva-case.js";
 
 /** A reply above this size would not help a caller; fewer pages per call do. */
 const MAX_PAGES_BYTES = 512 * 1024;
-type PageInfo = "status";
+const PAGE_EXTENSIONS = { status: "casePageStatus", explanations: "caseExplanations" } as const;
+type PageInfo = keyof typeof PAGE_EXTENSIONS;
 
 function check(valid: unknown): asserts valid {
   if (!valid) throw new QtNativeTransportError("Die Antwort des Fallmodells ist unvollständig.", "native-contract");
@@ -27,7 +28,7 @@ export async function readCaseModel(read: PageRead, args: Readonly<Record<string
   const { client, signal } = read;
   const offered = client.extensionsAvailable;
   if (!offered.caseModel || (text !== undefined && !offered.caseText) || (summary && !offered.caseSummary) || (notes && !offered.caseNote)
-    || (pageInfo === "status" && !offered.casePageStatus)) {
+    || (pageInfo && !offered[PAGE_EXTENSIONS[pageInfo]])) {
     throw new QtNativeTransportError("Die geladene Qt-Brücke liest das Fallmodell nicht.", "native-unsupported");
   }
   const context = await verifyQtCaseBinding(client, args, read.budget(), signal, read.profile);
@@ -47,7 +48,7 @@ export async function readCaseModel(read: PageRead, args: Readonly<Record<string
   };
   const result = await ask(paths, { ...(text !== undefined && { text }), ...(summary && { summary }), ...(notes && { notes }),
     ...(pageInfo && { pageInfo }) });
-  check(pageInfo !== "status" || result.casePageStatusProtocol === 1);
+  check(!pageInfo || result[PAGE_EXTENSIONS[pageInfo] + "Protocol"] === 1);
   try {
     const outline = projectCaseOutline(result.outline);
     // The program's search and its notes name pages of the same outline, each once.
@@ -152,4 +153,11 @@ export const executeQtNativeCasePageStatus = pageReader((read, args) =>
   selectedPages(read, args, "case_page_status", { pageInfo: "status" }, ({ visited, markedReady, markedUnready }) => {
     check(typeof visited === "boolean" && typeof markedReady === "boolean" && typeof markedUnready === "boolean");
     return { visited, markedReady, markedUnready };
+  }));
+
+export const executeQtNativeCaseExplanations = pageReader((read, args) =>
+  selectedPages(read, args, "case_explanations", { pageInfo: "explanations" }, ({ explanationPossible, hasExplanation, explanation }) => {
+    check(typeof explanationPossible === "boolean" && typeof hasExplanation === "boolean");
+    check(hasExplanation ? typeof explanation === "string" : explanation === undefined);
+    return { explanationPossible, hasExplanation, ...(hasExplanation && { explanation }) };
   }));

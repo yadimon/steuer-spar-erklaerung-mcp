@@ -75,6 +75,7 @@ var init_api_contract = __esm({
       "case_create",
       "case_changes",
       "case_checker",
+      "case_explanations",
       "case_hash",
       "case_note_set",
       "case_outline",
@@ -21023,6 +21024,7 @@ var init_mcp_schemas_desktop = __esm({
       }).strict(),
       "sse_case_read": CASE_PAGES,
       "sse_case_page_status": CASE_PAGES,
+      "sse_case_explanations": CASE_PAGES,
       "sse_case_checker": external_exports.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
       "sse_case_changes": external_exports.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
       "sse_case_note_set": external_exports.object({
@@ -22410,6 +22412,7 @@ var init_operation_catalog = __esm({
       "sse_case_outline": "case_outline",
       "sse_case_read": "case_read",
       "sse_case_page_status": "case_page_status",
+      "sse_case_explanations": "case_explanations",
       "sse_case_checker": "case_checker",
       "sse_case_note_set": "case_note_set",
       "sse_case_changes": "case_changes",
@@ -23603,6 +23606,11 @@ var init_result_utility_fields = __esm({
         pages: OPTIONAL_ARRAY
       },
       case_page_status: {
+        current: OPTIONAL_STRING,
+        count: OPTIONAL_NON_NEGATIVE_NUMBER,
+        pages: OPTIONAL_ARRAY
+      },
+      case_explanations: {
         current: OPTIONAL_STRING,
         count: OPTIONAL_NON_NEGATIVE_NUMBER,
         pages: OPTIONAL_ARRAY
@@ -43478,6 +43486,7 @@ var init_operation_traits = __esm({
       "capabilities",
       "case_changes",
       "case_checker",
+      "case_explanations",
       "case_hash",
       "case_outline",
       "case_page_status",
@@ -44222,6 +44231,10 @@ function registerDesktopTools(registry2) {
   registerApiTool("sse_case_page_status", {
     title: "Bearbeitungsstand einzelner Seiten lesen",
     description: "Liest zu 1 bis 20 verschiedenen Pfaden aus sse_case_outline, ob der Abschnitt besucht wurde (visited) und welche Markierungen das Programm fuehrt (markedReady, markedUnready). Beide Markierungen koennen fehlen. Oeffnet keine Seite und liefert keine Feldwerte. Uebermittlungsbereiche bleiben gesperrt. Erfordert das Qt-Backend."
+  });
+  registerApiTool("sse_case_explanations", {
+    title: "Erlaeuterungen einzelner Seiten lesen",
+    description: "Liest zu 1 bis 20 verschiedenen Pfaden aus sse_case_outline, ob eine Erlaeuterung moeglich ist (explanationPossible), ob eine vorliegt (hasExplanation) und gegebenenfalls ihren Text (explanation). Persoenliche Notizen liefert sse_case_read. Oeffnet keine Seite. Uebermittlungsbereiche bleiben gesperrt. Erfordert das Qt-Backend."
   });
   registerApiTool("sse_case_checker", {
     title: "Pruefhinweise des Falls lesen",

@@ -1581,6 +1581,16 @@
         "fields": {}
       }
     },
+    "case_explanations": {
+      "offline": {
+        "profiles": [],
+        "fields": {}
+      },
+      "live": {
+        "profiles": [],
+        "fields": {}
+      }
+    },
     "case_hash": {
       "offline": {
         "profiles": [],

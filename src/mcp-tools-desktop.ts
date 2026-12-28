@@ -142,6 +142,13 @@ export function registerDesktopTools(registry: McpRegistry): void {
       "Oeffnet keine Seite und liefert keine Feldwerte. Uebermittlungsbereiche bleiben gesperrt. Erfordert das Qt-Backend.",
   });
 
+  registerApiTool("sse_case_explanations", {
+    title: "Erlaeuterungen einzelner Seiten lesen",
+    description: "Liest zu 1 bis 20 verschiedenen Pfaden aus sse_case_outline, ob eine Erlaeuterung moeglich ist " +
+      "(explanationPossible), ob eine vorliegt (hasExplanation) und gegebenenfalls ihren Text (explanation). " +
+      "Persoenliche Notizen liefert sse_case_read. Oeffnet keine Seite. Uebermittlungsbereiche bleiben gesperrt. Erfordert das Qt-Backend.",
+  });
+
   registerApiTool("sse_case_checker", {
     title: "Pruefhinweise des Falls lesen",
     description: "Liest die Hinweise, die der Steuerpruefer des Programms fuer den geoeffneten Fall bereithaelt, direkt aus dem " +

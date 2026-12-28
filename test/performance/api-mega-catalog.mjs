@@ -14,7 +14,7 @@ const groups = [
     reason: "Called through the loopback HTTP API with a journey-specific assertion.",
     operations: [
       "accessibility_probe", "archive_cases", "backup_cases", "capabilities", "case_changes", "case_checker", "case_create",
-      "case_hash", "case_note_set", "case_outline", "case_read", "case_page_status", "check", "checker_close", "checker_detail", "checker_open",
+      "case_hash", "case_note_set", "case_outline", "case_read", "case_explanations", "case_page_status", "check", "checker_close", "checker_detail", "checker_open",
       "checker_reset", "checker_results", "checker_run", "click", "close", "collect",
       "combo_options", "combo_select", "desktop_start", "desktop_status", "desktop_stop", "dialog_answer", "dialog_list",
       "dismiss", "export_csv", "file_dialog_select",

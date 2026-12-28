@@ -743,6 +743,13 @@ drei Funktionen einmal je Anfrage auf. Weder Seiteninhalt noch Notizen oder
 Prüferzähler werden dabei angefordert. Die Qt-Reise vergleicht dieselben
 Seiten vor und nach einem Rundgang im Programm.
 
+`case_explanations` verlangt `caseExplanationsProtocol: 1`. Es liest
+`isExplanationPossible` und `hasExplanation` je Knoten. Nur für eine
+vorhandene Erläuterung fragt die Brücke mit `getExplanation` den Text ab
+und wandelt ihn aus Windows-1252 nach UTF-8. Die Qt-Reise prüft das Lesen
+vor und nach dem Setzen einer persönlichen Notiz. Ein eigener Vertragstest
+prüft auch mehrzeiligen Text und widersprüchliche Angaben zur Präsenz.
+
 Vor jedem Aufruf prüft die Brücke Fenster, Prozess und Fenstertitel, genau
 einen Navigationsbaum, dessen Modellklasse, den GUI-Thread und den Typ des
 Modellelements. Seitenpfade bestehen aus druckbaren ASCII-Zeichen und sind
@@ -876,7 +883,7 @@ synthetische Gegenfälle und eine Live-Reise.
 | --- | --- | --- |
 | Zustand der Falldatei | Das Modell nennt, ob die Datei neu, importiert oder schreibgeschützt ist, und ihren Datenstand. | Nutzen gegenüber `ui_state` und `case_hash` klären; Vertrag und Reise fehlen. |
 | Versionen des Inhalts | Das Modell nennt die Version des Steuerinhalts und der eingebundenen Übermittlungsbibliothek. | Abgrenzung zu `product_info`; nur lesend sinnvoll. |
-| Erläuterungen je Seite | Neben der Notiz führt das Modell je Seite eine Erläuterung mit eigenem Text. | Lesen wäre wie bei Notizen möglich; ein Schreibweg ist nicht untersucht. |
+| Erläuterung schreiben | `case_explanations` liest die Erläuterungen des Falls. | Ein Schreibweg ist nicht untersucht. |
 | Altdaten je Seite | Die Gliederung liefert die Summe in `summary.withOldData`. | Die Bedeutung des Parameters für den einzelnen Knoten ist noch offen. |
 | Seite als fertig oder unfertig markieren | Das Programm führt dafür eigene Befehle für die offene Seite. | Wirkung auf den Fall, Rücknahme und Nachweis über das Modell sind nicht belegt. |
 | Befehlseingang des Programms | Über ihn lassen sich benannte Programmbefehle auslösen und ihre Verfügbarkeit abfragen. `case_note_set` nutzt genau einen davon. | Nur einzeln freigegebene Befehle mit eigenem Vertrag; kein freies Durchreichen. Befehle für Übermittlung, Versand und Druck bleiben ausgeschlossen. |

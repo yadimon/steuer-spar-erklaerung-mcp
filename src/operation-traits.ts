@@ -5,6 +5,7 @@ export const SSE_READ_ONLY_OPERATIONS = [
   "capabilities",
   "case_changes",
   "case_checker",
+  "case_explanations",
   "case_hash",
   "case_outline",
   "case_page_status",
@@ -104,7 +105,7 @@ export const SSE_CLEANUP_OPERATIONS = [
 ] as const satisfies readonly SseApiOperation[];
 
 /** Operationen, die es nur mit dem Qt-Backend gibt; der Worker hat fuer sie keinen Weg. */
-export const SSE_QT_ONLY_OPERATIONS = ["case_changes", "case_checker", "case_note_set", "case_outline", "case_page_status", "case_read"] as const satisfies
+export const SSE_QT_ONLY_OPERATIONS = ["case_changes", "case_checker", "case_explanations", "case_note_set", "case_outline", "case_page_status", "case_read"] as const satisfies
   readonly SseApiOperation[];
 
 /** UI-/Steuerfallmutationen, die bei einem nicht erneut verifizierten SSE-Build fail-closed stoppen. */

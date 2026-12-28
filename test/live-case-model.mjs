@@ -21,6 +21,7 @@ import { loadProductProfile } from "../dist/product-profiles.js";
 import { formatCents, parseCents } from "./currency-cents.mjs";
 import { profiledTablePage } from "./profiled-table-page.mjs";
 import { pageStatus, verifyVisits } from "./live-case-page-status.mjs";
+import { verifyExplanations } from "./live-case-explanations.mjs";
 
 assert(process.env.SSE_API_URL && process.env.SSE_TEST_CASE_DIR && process.env.SSE_TEST_NATIVE_PACKAGE,
   "Das Fallmodell braucht die isolierte Test-API und die native Testlaufzeit (SSE_TEST_NATIVE_PACKAGE).");
@@ -150,6 +151,7 @@ try {
   // A page note: the program's own note window takes it without keyboard or mouse; the model shows it at once.
   const NOTE = `Beleg nachreichen ${token.slice(0, 8)}\n\tzweite Zeile – „geprüft“ 12,50 €`;
   const elsewhere = topLevel.find(page => page.path !== away.path);
+  const explanations = await verifyExplanations(call, refused, hwnd, outline);
   assert.deepEqual([outline.pages.filter(page => page.note), summary.notes], [[], 0], "Der Musterfall traegt keine Notizen.");
   // A note belongs to the open page; other pages, transmission areas and unknown pages are refused untouched.
   await refused("case_note_set", { hwnd, casePath: away.path, text: NOTE }, "precondition-failed");
@@ -167,6 +169,9 @@ try {
   assert.deepEqual([marked.total, marked.pages.map(page => [page.path, page.note]), marked.summary.notes], [outline.total, [[away.path, true]], 1]);
   assert.deepEqual((await call("case_outline", { hwnd })).pages.filter(page => page.note).map(page => page.path), [away.path]);
   const annotated = await call("case_read", { hwnd, paths: [away.path, elsewhere.path] });
+  const explained = await call("case_explanations", { hwnd, paths: [away.path, elsewhere.path] });
+  assert.deepEqual(explained.pages, [away, elsewhere].map(item => explanations.find(page => page.path === item.path)),
+    "Eine persoenliche Notiz aendert keine Erlaeuterung.");
   assert.deepEqual(annotated.pages.map(page => page.note), [NOTE, undefined]);
   assert.deepEqual(annotated.pages[0].fields, away.fields, "Die Notiz aendert die Felder der Seite nicht.");
   // The same text again changes nothing; another text names the one it replaces.

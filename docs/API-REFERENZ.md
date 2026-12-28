@@ -10,14 +10,14 @@ Operationsmerkmale in `src/operation-traits.ts`, das Abdeckungsledger
 
 ## Zahlen
 
-- Operationen insgesamt: **109**
-- davon live belegt: **103**
+- Operationen insgesamt: **110**
+- davon live belegt: **104**
 - davon nur auf dem Fehlerpfad belegt: **6**
 - davon live ungetestet: **0**
-- als MCP-Werkzeug veroeffentlicht: **109**
+- als MCP-Werkzeug veroeffentlicht: **110**
 - zusammengesetzte MCP-Werkzeuge: **1**
 - API-Lebenszykluswerkzeuge: **1**
-- nur lesend: **41**, destruktiv: **33**, Aufraeumen: **7**
+- nur lesend: **42**, destruktiv: **33**, Aufraeumen: **7**
 - nach einem Produktupdate gesperrt, bis der Build neu verifiziert ist: **37**
 
 ## HTTP-Oberflaeche
@@ -30,7 +30,7 @@ OpenAPI 3.1.0, Titel „Unoffizielle lokale SteuerSparErklaerung API“.
 | `/healthz` | GET | Lokale API-Erreichbarkeit und Version |
 | `/v1/operations` | GET | Vollstaendiger API-Katalog mit Schemas und Sicherheitsmerkmalen |
 | `/v1/openapi.json` | GET | Diese generierte OpenAPI-3.1-Beschreibung |
-| `/v1/operations/{operation}` | GET, POST | Schema und Sicherheitsmerkmale lesen beziehungsweise die Operation ausfuehren (218 Pfadeintraege fuer 109 Operationen) |
+| `/v1/operations/{operation}` | GET, POST | Schema und Sicherheitsmerkmale lesen beziehungsweise die Operation ausfuehren (220 Pfadeintraege fuer 110 Operationen) |
 
 ## Operationen
 
@@ -47,6 +47,7 @@ gesperrt sind, bis der neue Build live nachverifiziert wurde.
 | `case_changes` | `sse_case_changes` | lesend | – | live belegt |
 | `case_checker` | `sse_case_checker` | lesend | – | live belegt |
 | `case_create` | `sse_case_create` | destruktiv | ja | live belegt |
+| `case_explanations` | `sse_case_explanations` | lesend | – | live belegt |
 | `case_hash` | `sse_case_hash` | lesend | – | live belegt |
 | `case_note_set` | `sse_case_note_set` | destruktiv | ja | live belegt |
 | `case_outline` | `sse_case_outline` | lesend | – | live belegt |
@@ -152,7 +153,7 @@ gesperrt sind, bis der neue Build live nachverifiziert wurde.
 
 ## MCP-Werkzeuge
 
-Der Server meldet 111 Werkzeuge.
+Der Server meldet 112 Werkzeuge.
 
 ### `sse_accessibility_probe`
 
@@ -217,6 +218,14 @@ Operation: `case_checker` (lesend).
 Legt einen neuen, leeren Steuerfall an: startet die SteuerSparErklaerung ohne Datei auf dem SICHTBAREN Desktop, fuehrt den echten Startassistenten (Jetzt beginnen -> Navigator-Modus -> Weiter) bis zur ersten Stammdatenseite und speichert den Fall sofort ueber den Programmdialog 'Speichern unter' unter targetRef.
 
 Operation: `case_create` (destruktiv, drift-gesperrt).
+
+### `sse_case_explanations`
+
+**Erlaeuterungen einzelner Seiten lesen**
+
+Liest zu 1 bis 20 verschiedenen Pfaden aus sse_case_outline, ob eine Erlaeuterung moeglich ist (explanationPossible), ob eine vorliegt (hasExplanation) und gegebenenfalls ihren Text (explanation).
+
+Operation: `case_explanations` (lesend).
 
 ### `sse_case_hash`
 
