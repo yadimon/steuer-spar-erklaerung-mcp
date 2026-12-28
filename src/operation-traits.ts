@@ -11,6 +11,7 @@ const QT_CASE_READS = [
   "case_navigation_settings",
   "case_outline",
   "case_page_activation",
+  "case_page_notes",
   "case_page_status",
   "case_page_topics",
   "case_read",

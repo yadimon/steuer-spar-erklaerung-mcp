@@ -8,7 +8,7 @@ import { executeQtNativeSnapshot, executeQtSnapshotGetValue, qtSnapshotArguments
 import type { ProductProfile } from "./product-profiles.js";
 import { executeQtNativeKnownPageState, executeQtNativePositions, executeQtNativeReadPage, executeQtNativeSubpages } from "./qt-native-pages.js";
 import { executeQtNativeFormState } from "./qt-native-form-state.js";
-import { executeQtNativeCaseOutline, executeQtNativeCaseRead, executeQtNativeCasePageStatus, executeQtNativeCaseExplanations, executeQtNativeCasePageTopics, executeQtNativeCasePageActivation, executeQtNativeCaseFilterDetails } from "./qt-native-case-model.js";
+import { executeQtNativeCaseOutline, executeQtNativeCaseRead, executeQtNativeCasePageStatus, executeQtNativeCaseExplanations, executeQtNativeCasePageTopics, executeQtNativeCasePageActivation, executeQtNativeCaseFilterDetails, executeQtNativeCasePageNotes } from "./qt-native-case-model.js";
 import { executeQtNativeCaseChanges, executeQtNativeCaseChecker, executeQtNativeCaseFileStatus, executeQtNativeCaseContentVersions, executeQtNativeCaseFileVersion, executeQtNativeCaseNavigationSettings } from "./qt-native-case-insight.js";
 import { executeQtNativeCaseNoteSet } from "./qt-native-case-note.js";
 import { executeQtNativeCatalog } from "./qt-native-catalog.js";
@@ -87,6 +87,7 @@ export async function executeQtNativeOperation(
       : operation === "case_filter_details" ? executeQtNativeCaseFilterDetails
       : operation === "case_file_version" ? executeQtNativeCaseFileVersion
       : operation === "case_navigation_settings" ? executeQtNativeCaseNavigationSettings
+      : operation === "case_page_notes" ? executeQtNativeCasePageNotes
       : operation === "case_checker" ? executeQtNativeCaseChecker
       : operation === "case_changes" ? executeQtNativeCaseChanges
       : operation === "case_note_set" ? executeQtNativeCaseNoteSet

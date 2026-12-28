@@ -327,6 +327,7 @@ static Json execute(const Json &request) {
                 {"caseFileStatusProtocol", 1}, {"caseContentVersionsProtocol", 1},
                 {"caseFileVersionProtocol", 1},
                 {"caseNavigationSettingsProtocol", 1},
+                {"casePageNotesProtocol", 1},
                 {"tableFocusOnlyProtocol", 1}, {"tablePositionNumberProtocol", 1},
                 {"profiledRowMutationProtocol", 1}, {"profiledRowAddProtocol", 1}, {"tableTargetIdentityProtocol", 1}}},
             {"sessionGeneration", generation.load()}, {"ownerPid", config.ownerProcessId},

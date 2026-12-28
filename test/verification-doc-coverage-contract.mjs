@@ -30,7 +30,7 @@ assert.deepEqual(isoliert, [
 ], "Der externe Live-Nachweis muss auf BelegManager, instances und VaSt begrenzt bleiben.");
 
 const qtNativ = operations.filter(([, value]) => value.liveEvidence === "qt-nativ").map(([name]) => name).sort();
-assert.deepEqual(qtNativ, ["case_changes", "case_checker", "case_content_versions", "case_explanations", "case_file_status", "case_file_version", "case_filter_details", "case_navigation_settings", "case_note_set", "case_outline", "case_page_activation", "case_page_status", "case_page_topics", "case_read"],
+assert.deepEqual(qtNativ, ["case_changes", "case_checker", "case_content_versions", "case_explanations", "case_file_status", "case_file_version", "case_filter_details", "case_navigation_settings", "case_note_set", "case_outline", "case_page_activation", "case_page_notes", "case_page_status", "case_page_topics", "case_read"],
   "Der Qt-Nachweis muss auf die Operationen ohne Worker-Weg begrenzt bleiben.");
 for (const name of qtNativ) {
   assert(verification.includes(`\`${name}\``), `VERIFIKATION.md nennt die Qt-only-Operation '${name}' nicht.`);

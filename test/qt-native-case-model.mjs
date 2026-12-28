@@ -10,6 +10,7 @@ import { testCaseExplanations } from "./qt-native-case-explanations.mjs";
 import { testCasePageTopics } from "./qt-native-case-page-topics.mjs";
 import { testCasePageActivation } from "./qt-native-case-page-activation.mjs";
 import { testCaseFilterDetails } from "./qt-native-case-filter-details.mjs";
+import { testCasePageNotes } from "./qt-native-case-page-notes.mjs";
 
 // The projections and both executors run for real; only the Qt transport and the vendor model are synthetic.
 const profile = loadProductProfile("2025");
@@ -328,4 +329,5 @@ await testCaseExplanations(trial);
 await testCasePageTopics(trial);
 await testCasePageActivation(trial);
 await testCaseFilterDetails(trial);
+await testCasePageNotes(trial);
 console.log("qt-native-case-model: ok");

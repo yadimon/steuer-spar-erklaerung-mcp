@@ -951,6 +951,12 @@ try {
     await read("case_read", { paths: [caseNote.path], hwnd: currentHwnd }, (result) => {
       assert.equal(result.pages[0].note, caseNote.text);
     }, "case_read:persisted-note");
+    await read("case_page_notes", { paths: [caseNote.path], hwnd: currentHwnd }, result => {
+      assert.deepEqual([result.backend, result.count], ["qt", 1]);
+      const page = result.pages[0];
+      assert.deepEqual([page.path, page.notePossible, page.hasNote, page.note, "fields" in page],
+        [caseNote.path, true, true, caseNote.text, false]);
+    });
     await mutateAndRead(
       "case-note-goto",
       { casePath: caseNote.path, hwnd: currentHwnd },

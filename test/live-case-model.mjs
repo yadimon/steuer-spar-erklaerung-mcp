@@ -28,6 +28,7 @@ import { readCaseFileVersion } from "./live-case-file-version.mjs";
 import { navigationSettings } from "./live-case-navigation-settings.mjs";
 import { verifyActivation } from "./live-case-page-activation.mjs";
 import { verifyFilterDetails } from "./live-case-filter-details.mjs";
+import { verifyNoteRefusals, verifyPageNote } from "./live-case-page-notes.mjs";
 import { verifyPageTopics } from "./live-case-page-topics.mjs";
 
 assert(process.env.SSE_API_URL && process.env.SSE_TEST_CASE_DIR && process.env.SSE_TEST_NATIVE_PACKAGE,
@@ -181,6 +182,8 @@ await withSample("einur", async (hwnd, token) => {
   // A page note: the program's own note window takes it without keyboard or mouse; the model shows it at once.
   const NOTE = `Beleg nachreichen ${token.slice(0, 8)}\n\tzweite Zeile – „geprüft“ 12,50 €`;
   const elsewhere = topLevel.find(page => page.path !== away.path);
+  await verifyPageNote(call, hwnd, away.path, outline.current, undefined);
+  await verifyNoteRefusals(refused, hwnd, outline.pages.find(page => page.gesperrt), away.path);
   const explanations = await verifyExplanations(call, refused, hwnd, outline);
   assert.deepEqual([outline.pages.filter(page => page.note), summary.notes], [[], 0], "Der Musterfall traegt keine Notizen.");
   // A note belongs to the open page; other pages, transmission areas and unknown pages are refused untouched.
@@ -191,6 +194,7 @@ await withSample("einur", async (hwnd, token) => {
   await refused("case_note_set", { hwnd, casePath: "/.tdlNoSuchPageInAnyCase", text: NOTE }, "not-found");
   assert.equal((await call("case_outline", { hwnd, withNote: true })).count, 0, "Eine Ablehnung hinterlaesst keine Notiz.");
   const noted = await call("case_note_set", { hwnd, casePath: away.path, text: NOTE });
+  await verifyPageNote(call, hwnd, away.path, away.path, NOTE);
   assert.deepEqual([noted.backend, noted.path, noted.changed, noted.note, "previous" in noted, noted.physicalInputUsed],
     ["qt", away.path, true, NOTE, false, false]);
   const afterNote = await call("ui_state", { hwnd });
@@ -214,10 +218,12 @@ await withSample("einur", async (hwnd, token) => {
   assert.deepEqual([revised.changed, revised.note, revised.previous], [true, "Erledigt", NOTE]);
   // From another page the note is still read, and it does not follow the window there.
   await call("goto", { hwnd, casePath: elsewhere.path });
+  await verifyPageNote(call, hwnd, away.path, elsewhere.path, "Erledigt");
   assert.deepEqual((await call("case_read", { hwnd, paths: [away.path, elsewhere.path] })).pages.map(page => page.note), ["Erledigt", undefined]);
   // An empty text removes the note again.
   await call("goto", { hwnd, casePath: away.path });
   const cleared = await call("case_note_set", { hwnd, casePath: away.path, text: "" });
+  await verifyPageNote(call, hwnd, away.path, away.path, undefined);
   assert.deepEqual([cleared.changed, "note" in cleared, cleared.previous], [true, false, "Erledigt"]);
   const bare = await call("case_outline", { hwnd, withNote: true });
   assert.deepEqual([bare.count, bare.pages, bare.summary.notes], [0, [], 0]);

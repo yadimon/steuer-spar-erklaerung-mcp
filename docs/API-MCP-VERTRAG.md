@@ -221,6 +221,7 @@ Direktzugriff auf Steuerdaten.
 | Einstellungen für den Seitenwechsel lesen | `case_navigation_settings` liefert die Einstellungen des Navigationsmodells. Nur mit Qt-Backend. |
 | Frage zu einem Thema nachlesen | `case_filter_details` liefert Beschriftung, Beschreibung und Interviewfrage aus dem Themenfilter. Nur mit Qt-Backend. |
 | Erläuterung einer Seite lesen | `case_explanations` liest, ob eine Erläuterung möglich ist, ob eine vorliegt und gegebenenfalls ihren Text. Nur mit Qt-Backend. |
+| Vor dem Schreiben prüfen, ob eine Seite Notizen zulässt | `case_page_notes` liefert die Notizmöglichkeit, das Vorhandensein und den Text ohne Tabellen oder Eingabewerte. Nur mit Qt-Backend. |
 | Zustand der offenen Datei prüfen | `case_file_status` liest die drei Kennzeichen der Datei aus dem Modell. Nur mit Qt-Backend. |
 | Version im Dateikopf nachsehen | `case_file_version` liest die drei Versionsfelder im offenen Modell. Nur mit Qt-Backend. |
 | Versionen der offenen Sitzung feststellen | `case_content_versions` liefert die Versionsangaben für Steuerinhalt und ERiC. Nur mit Qt-Backend. |
@@ -551,6 +552,13 @@ Seitenpfade die Texte des Themenfilters. Jede Seite liefert `filterCaption`,
 Für die Zuordnung zu einem Filter zuerst dessen Seite mit `case_read` lesen
 und aus `items` die Pfade wählen, die auch in der Gliederung freigegeben
 sind. Das Interview wird dabei weder geöffnet noch beantwortet.
+
+`case_page_notes` (MCP `sse_case_page_notes`) nutzt dieselbe Auswahl wie
+`case_page_status`. `notePossible` zeigt, ob die Seite eine Notiz zulässt.
+`hasNote` zeigt, ob bereits eine vorliegt. Nur dann liefert `note` ihren
+Text. Die Antwort enthält keine Eingabefelder oder Tabellen. Zum Ändern
+muss die Seite geöffnet sein und `case_note_set` seine eigenen Prüfungen
+erfolgreich durchlaufen.
 
 `case_read` liest eine bis zwanzig Seiten über ihre Pfade. Jede Eingabeseite
 enthält:
@@ -1437,9 +1445,9 @@ mehrdeutige Wahl gesperrt. API-stdio bleibt vollständig vom MCP-stdout getrennt
 - API-Fehlerfelder werden nicht durch eine Fehler-Allowlist abgeschnitten;
   MCP markiert sie mit `isError=true`.
 - Erfolgreiche Antworten bleiben als JSON-Text verfügbar. Einige Werkzeuge
-  erzeugen darin aus Kompatibilitätsgründen eine kompakte Projektion. Alle 119
+  erzeugen darin aus Kompatibilitätsgründen eine kompakte Projektion. Alle 120
   MCP-Werkzeuge veröffentlichen parallel ein vollständiges, redigiertes
-  `structuredContent` mit einem deklarierten `outputSchema`. Bei den 117
+  `structuredContent` mit einem deklarierten `outputSchema`. Bei den 118
   direkten Werkzeugen ist es das API-Ergebnis; `sse_preflight` besitzt einen
   eigenen PC-blinden Kompositionsvertrag. `sse_api_control` ergänzt den
   getrennten API-Lebenszyklusvertrag.
@@ -1456,7 +1464,7 @@ mehrdeutige Wahl gesperrt. API-stdio bleibt vollständig vom MCP-stdout getrennt
   `structuredContent`; die bereits als Bildinhalt übertragenen Base64-Bytes
   (`imageBase64`/`bildBase64`) werden dort nicht dupliziert.
 
-Alle 117 Operationen besitzen ein eigenes `Result_<operation>`-Schema der
+Alle 118 Operationen besitzen ein eigenes `Result_<operation>`-Schema der
 Ergebnisvertragsversion 1. Diese Schemata typisieren die stabile
 Transportfläche und ausgewählte fachliche Kernfelder, bleiben aber mit
 Zusatzfeldern vorwärtskompatibel. Sie sind deshalb ein versionierter

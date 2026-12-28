@@ -824,6 +824,12 @@ gegen die Einträge der Filterseiten des Einkommensteuerfalls.
 `isAvailableFilterSet` und `isStoreCurrentNodeToFileActive`. Für diese
 Abfrage sind weder Gliederung noch Schemakontext nötig.
 
+`case_page_notes` verlangt `casePageNotesProtocol: 1`. Es liest
+`isNotePossible`, `hasNote` und bei vorhandener Notiz `getNote` an den
+angefragten Knoten. Die Brücke löst die Funktionen einmal je Anfrage auf.
+Für die Notizmarken der Gliederung fragt sie je Knoten nur `hasNote` ab.
+Das getrennte Protokoll des Notizfensters bleibt unverändert.
+
 `case_file_status` verlangt `caseInsightProtocol: 1` und
 `caseFileStatusProtocol: 1`. Die Brücke liest über den Schemakontext die
 konstante Referenz der Datei und nur die Ergebnisse von `isNewFile`,

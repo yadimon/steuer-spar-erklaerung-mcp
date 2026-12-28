@@ -85,6 +85,7 @@ var init_api_contract = __esm({
       "case_note_set",
       "case_outline",
       "case_page_activation",
+      "case_page_notes",
       "case_page_status",
       "case_page_topics",
       "case_read",
@@ -21039,6 +21040,7 @@ var init_mcp_schemas_desktop = __esm({
       "sse_case_filter_details": CASE_PAGES,
       "sse_case_file_version": external_exports.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
       "sse_case_navigation_settings": external_exports.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
+      "sse_case_page_notes": CASE_PAGES,
       "sse_case_checker": external_exports.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
       "sse_case_changes": external_exports.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
       "sse_case_note_set": external_exports.object({
@@ -22434,6 +22436,7 @@ var init_operation_catalog = __esm({
       "sse_case_filter_details": "case_filter_details",
       "sse_case_file_version": "case_file_version",
       "sse_case_navigation_settings": "case_navigation_settings",
+      "sse_case_page_notes": "case_page_notes",
       "sse_case_checker": "case_checker",
       "sse_case_note_set": "case_note_set",
       "sse_case_changes": "case_changes",
@@ -23671,6 +23674,11 @@ var init_result_utility_fields = __esm({
         filterItemActiveByDefault: OPTIONAL_BOOLEAN,
         availableFilterSet: OPTIONAL_BOOLEAN,
         storeCurrentNode: OPTIONAL_BOOLEAN
+      },
+      case_page_notes: {
+        current: OPTIONAL_STRING,
+        count: OPTIONAL_NON_NEGATIVE_NUMBER,
+        pages: OPTIONAL_ARRAY
       },
       case_checker: {
         modelVersion: OPTIONAL_STRING,
@@ -43549,6 +43557,7 @@ var init_operation_traits = __esm({
       "case_navigation_settings",
       "case_outline",
       "case_page_activation",
+      "case_page_notes",
       "case_page_status",
       "case_page_topics",
       "case_read"
@@ -44341,6 +44350,10 @@ function registerDesktopTools(registry2) {
   registerApiTool("sse_case_navigation_settings", {
     title: "Navigationseinstellungen des offenen Falls lesen",
     description: "Liest die Modelleinstellungen zur automatischen Aktivierung bei einem Seitenwechsel, zum Themenfilter und zum Merken der Seite in der Datei. Aendert keine Einstellung, wechselt keine Seite und speichert nicht. Erfordert das Qt-Backend."
+  });
+  registerApiTool("sse_case_page_notes", {
+    title: "Notizmoeglichkeit und Notizen einzelner Seiten lesen",
+    description: "Liest zu 1 bis 20 verschiedenen Pfaden aus sse_case_outline, ob eine Notiz moeglich ist (notePossible), ob eine vorliegt (hasNote) und gegebenenfalls ihren Text (note). Liefert keine Feldwerte oder Tabellen. Zum Schreiben die Seite mit sse_goto oeffnen und sse_case_note_set verwenden. Uebermittlungsbereiche bleiben gesperrt. Erfordert das Qt-Backend."
   });
   registerApiTool("sse_case_checker", {
     title: "Pruefhinweise des Falls lesen",

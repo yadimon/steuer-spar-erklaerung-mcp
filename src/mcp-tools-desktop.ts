@@ -198,6 +198,14 @@ export function registerDesktopTools(registry: McpRegistry): void {
       "Erfordert das Qt-Backend.",
   });
 
+  registerApiTool("sse_case_page_notes", {
+    title: "Notizmoeglichkeit und Notizen einzelner Seiten lesen",
+    description: "Liest zu 1 bis 20 verschiedenen Pfaden aus sse_case_outline, ob eine Notiz moeglich ist (notePossible), " +
+      "ob eine vorliegt (hasNote) und gegebenenfalls ihren Text (note). Liefert keine Feldwerte oder Tabellen. " +
+      "Zum Schreiben die Seite mit sse_goto oeffnen und sse_case_note_set verwenden. Uebermittlungsbereiche bleiben " +
+      "gesperrt. Erfordert das Qt-Backend.",
+  });
+
   registerApiTool("sse_case_checker", {
     title: "Pruefhinweise des Falls lesen",
     description: "Liest die Hinweise, die der Steuerpruefer des Programms fuer den geoeffneten Fall bereithaelt, direkt aus dem " +

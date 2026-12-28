@@ -289,6 +289,11 @@ export const UTILITY_OPERATION_RESULT_FIELDS = {
     availableFilterSet: OPTIONAL_BOOLEAN,
     storeCurrentNode: OPTIONAL_BOOLEAN,
   },
+  case_page_notes: {
+    current: OPTIONAL_STRING,
+    count: OPTIONAL_NON_NEGATIVE_NUMBER,
+    pages: OPTIONAL_ARRAY,
+  },
   case_checker: {
     modelVersion: OPTIONAL_STRING,
     state: OPTIONAL_STRING,

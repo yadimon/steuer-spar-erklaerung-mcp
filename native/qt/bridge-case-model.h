@@ -334,20 +334,33 @@ class CaseModel {
                     {"interviewQuestion", pageText(question, node)}};
             };
         }
+        if (info == "pageNotes") {
+            out["casePageNotesProtocol"] = 1;
+            return [getters = noteAccess()](const void *node) {
+                const auto note = noteOf(node, getters);
+                Json item = {{"notePossible", note.possible}, {"hasNote", note.present}};
+                if (note.present) item["note"] = note.text;
+                return item;
+            };
+        }
         throw std::runtime_error("Unknown page information request");
     }
 
     // The note the user left on a page. Not every node can carry one.
     struct Note { bool possible = false, present = false; std::string text; };
-    Note noteOf(const void *node, bool withText) const {
-        const auto possible = method<casemodel::Flag>("?isNotePossible@DMNavigationModelElement@DMNavigation@@QEBA_NXZ");
-        const auto has = method<casemodel::Flag>("?hasNote@DMNavigationModelElement@DMNavigation@@QEBA_NXZ");
-        const auto written = method<casemodel::ByValue>("?getNote@DMNavigationModelElement@DMNavigation@@QEBA"
-            "?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@XZ");
-        Note note;
-        if (!casemodel::guarded(possible, node, &note.possible) || !casemodel::guarded(has, node, &note.present))
-            throw casemodel::Fault("The vendor model faulted while asking for a note");
-        if (note.present && withText) note.text = casemodel::readableText(owned(written, node, "The vendor model faulted while reading a note"));
+    struct NoteAccess {
+        casemodel::Flag possible, present;
+        casemodel::ByValue written;
+    };
+    NoteAccess noteAccess() const {
+        return {method<casemodel::Flag>("?isNotePossible@DMNavigationModelElement@DMNavigation@@QEBA_NXZ"),
+                method<casemodel::Flag>("?hasNote@DMNavigationModelElement@DMNavigation@@QEBA_NXZ"),
+                method<casemodel::ByValue>("?getNote@DMNavigationModelElement@DMNavigation@@QEBA"
+                    "?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@XZ")};
+    }
+    static Note noteOf(const void *node, const NoteAccess &getters) {
+        Note note{flag(getters.possible, node), flag(getters.present, node), {}};
+        if (note.present) note.text = casemodel::readableText(owned(getters.written, node, "The vendor model faulted while reading a note"));
         return note;
     }
 
@@ -361,7 +374,7 @@ public:
         const void *node = nullptr;
         if (!casemodel::guarded(find, navigation, top, &path, &node)) throw casemodel::Fault("The vendor model faulted while resolving a path");
         if (!node) return out;
-        const auto note = noteOf(node, true);
+        const auto note = noteOf(node, noteAccess());
         out.update({{"found", true}, {"possible", note.possible}, {"present", note.present}, {"text", note.text}});
         return out;
     }
@@ -470,6 +483,7 @@ public:
         const void *top = root(navigation);
         if (!top) throw std::runtime_error("The navigation model has no root");
         const bool notes = request.value("notes", false);
+        const auto noteGetters = notes ? noteAccess() : NoteAccess{};
         const auto info = request.contains("pageInfo") ? pageInfo(request.at("pageInfo").get<std::string>(), out) : PageInfo{};
         Json pages = Json::array();
         std::size_t bytes = 0;
@@ -492,14 +506,14 @@ public:
             if (bytes > 8u * 1024 * 1024) throw std::runtime_error("The requested pages exceed the response bound");
             pages.push_back({{"path", path}, {"found", true}, {"content", std::move(value)}});
             if (!notes) continue;
-            const auto note = noteOf(node, true);
+            const auto note = noteOf(node, noteGetters);
             bytes += note.text.size();
             if (bytes > 8u * 1024 * 1024) throw std::runtime_error("The requested pages exceed the response bound");
             if (note.present) pages.back()["note"] = note.text;
         }
         out["pages"] = std::move(pages);
         if (notes && request.at("outline").get<bool>())
-            out["notes"] = pagesWhere(navigation, top, out.at("outline"), [&](const void *node) { return noteOf(node, false).present; });
+            out["notes"] = pagesWhere(navigation, top, out.at("outline"), [&](const void *node) { return flag(noteGetters.present, node); });
         if (request.contains("text")) {
             const auto from = request.value("searchFrom", std::size_t{0});
             auto next = from;
@@ -572,7 +586,8 @@ static Json caseModel(QWidget *root, const Json &request, CaseModelRequest kind)
         const auto &paths = request.at("paths");
         if (!request.at("outline").is_boolean() || !paths.is_array() || paths.size() > 64) return refuse("bad-args", "Invalid case model request");
         if (request.contains("pageInfo") && ((request.at("pageInfo") != "status" && request.at("pageInfo") != "explanations"
-            && request.at("pageInfo") != "topics" && request.at("pageInfo") != "activation" && request.at("pageInfo") != "filterDetails")
+            && request.at("pageInfo") != "topics" && request.at("pageInfo") != "activation"
+            && request.at("pageInfo") != "filterDetails" && request.at("pageInfo") != "pageNotes")
             || request.at("outline") != true
             || paths.empty() || paths.size() > 20 || request.contains("summary") || request.contains("notes") || request.contains("text")))
             return refuse("bad-args", "Invalid page information request");

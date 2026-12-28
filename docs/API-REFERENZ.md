@@ -10,14 +10,14 @@ Operationsmerkmale in `src/operation-traits.ts`, das Abdeckungsledger
 
 ## Zahlen
 
-- Operationen insgesamt: **117**
-- davon live belegt: **111**
+- Operationen insgesamt: **118**
+- davon live belegt: **112**
 - davon nur auf dem Fehlerpfad belegt: **6**
 - davon live ungetestet: **0**
-- als MCP-Werkzeug veroeffentlicht: **117**
+- als MCP-Werkzeug veroeffentlicht: **118**
 - zusammengesetzte MCP-Werkzeuge: **1**
 - API-Lebenszykluswerkzeuge: **1**
-- nur lesend: **49**, destruktiv: **33**, Aufraeumen: **7**
+- nur lesend: **50**, destruktiv: **33**, Aufraeumen: **7**
 - nach einem Produktupdate gesperrt, bis der Build neu verifiziert ist: **37**
 
 ## HTTP-Oberflaeche
@@ -30,7 +30,7 @@ OpenAPI 3.1.0, Titel „Unoffizielle lokale SteuerSparErklaerung API“.
 | `/healthz` | GET | Lokale API-Erreichbarkeit und Version |
 | `/v1/operations` | GET | Vollstaendiger API-Katalog mit Schemas und Sicherheitsmerkmalen |
 | `/v1/openapi.json` | GET | Diese generierte OpenAPI-3.1-Beschreibung |
-| `/v1/operations/{operation}` | GET, POST | Schema und Sicherheitsmerkmale lesen beziehungsweise die Operation ausfuehren (234 Pfadeintraege fuer 117 Operationen) |
+| `/v1/operations/{operation}` | GET, POST | Schema und Sicherheitsmerkmale lesen beziehungsweise die Operation ausfuehren (236 Pfadeintraege fuer 118 Operationen) |
 
 ## Operationen
 
@@ -57,6 +57,7 @@ gesperrt sind, bis der neue Build live nachverifiziert wurde.
 | `case_note_set` | `sse_case_note_set` | destruktiv | ja | live belegt |
 | `case_outline` | `sse_case_outline` | lesend | – | live belegt |
 | `case_page_activation` | `sse_case_page_activation` | lesend | – | live belegt |
+| `case_page_notes` | `sse_case_page_notes` | lesend | – | live belegt |
 | `case_page_status` | `sse_case_page_status` | lesend | – | live belegt |
 | `case_page_topics` | `sse_case_page_topics` | lesend | – | live belegt |
 | `case_read` | `sse_case_read` | lesend | – | live belegt |
@@ -160,7 +161,7 @@ gesperrt sind, bis der neue Build live nachverifiziert wurde.
 
 ## MCP-Werkzeuge
 
-Der Server meldet 119 Werkzeuge.
+Der Server meldet 120 Werkzeuge.
 
 ### `sse_accessibility_probe`
 
@@ -305,6 +306,14 @@ Operation: `case_outline` (lesend).
 Liest die Aktivierungsmerkmale zu 1 bis 20 verschiedenen Pfaden aus sse_case_outline.
 
 Operation: `case_page_activation` (lesend).
+
+### `sse_case_page_notes`
+
+**Notizmoeglichkeit und Notizen einzelner Seiten lesen**
+
+Liest zu 1 bis 20 verschiedenen Pfaden aus sse_case_outline, ob eine Notiz moeglich ist (notePossible), ob eine vorliegt (hasNote) und gegebenenfalls ihren Text (note).
+
+Operation: `case_page_notes` (lesend).
 
 ### `sse_case_page_status`
 

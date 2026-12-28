@@ -26,12 +26,12 @@ API-Abdeckung.
 
 ## 1. Stand in Zahlen
 
-117 Operationen sind katalogisiert. 111 davon sind funktional live belegt,
+118 Operationen sind katalogisiert. 112 davon sind funktional live belegt,
 sechs nur auf ihrem Fehlerpfad. Diese Bilanz ist historisch aggregiert; sie
 ersetzt keine aktuelle Abnahme pro Version und Backend. Die zusätzlichen
 Kriterien stehen in der [Stable-Abnahme](entwicklung/stable-freigabe.md).
-Dazu gibt es 117 direkte MCP-Werkzeugnamen, ein zusammengesetztes für den
-Einstieg und ein API-Lebenszykluswerkzeug, zusammen 119. Die direkten Werkzeuge decken 116 Operationen
+Dazu gibt es 118 direkte MCP-Werkzeugnamen, ein zusammengesetztes für den
+Einstieg und ein API-Lebenszykluswerkzeug, zusammen 120. Die direkten Werkzeuge decken 117 Operationen
 ab: `checker_detail` hat kein eigenes Werkzeug, und `tracked_set_value` traegt
 deren zwei (`sse_change_field`, `sse_change_known_field`).
 
