@@ -1,5 +1,6 @@
 #pragma once
 #include <cstring>
+#include <functional>
 #include <new>
 
 // The case as the vendor model describes it: the whole navigation outline and
@@ -16,6 +17,8 @@ using ByValue = void *(*)(const void *, void *);
 using Find = const void *(*)(const void *, const void *, const std::string *);
 using ByValueAs = void *(*)(const void *, void *, int);
 using Flag = bool (*)(const void *);
+using Getter = const void *(*)(const void *);
+using VersionPart = std::uint16_t (*)(const void *);
 using Has = bool (*)(const void *, const std::string *);
 using Trigger = bool (*)(void *, const void *, bool);
 using Release = void (*)(void *);
@@ -36,6 +39,14 @@ static bool guarded(Find call, const void *model, const void *root, const std::s
 }
 static bool guarded(ByValueAs call, const void *self, void *storage, int format) {
     __try { return call(self, storage, format) == storage; }
+    __except (faultOnly(GetExceptionCode())) { return false; }
+}
+static bool guarded(Getter call, const void *self, const void **value) {
+    __try { *value = call(self); return true; }
+    __except (faultOnly(GetExceptionCode())) { return false; }
+}
+static bool guarded(VersionPart call, const void *self, std::uint16_t *value) {
+    __try { *value = call(self); return true; }
     __except (faultOnly(GetExceptionCode())) { return false; }
 }
 static bool guarded(Flag call, const void *self, bool *value) {
@@ -99,7 +110,7 @@ struct Target {
 }  // namespace casemodel
 
 class CaseModel {
-    using Getter = const void *(*)(const void *);
+    using Getter = casemodel::Getter;
     const HMODULE dm = GetModuleHandleW(L"Dm.dll");
 
     template <class T> T method(const char *symbol) const {
@@ -236,17 +247,120 @@ class CaseModel {
         return found;
     }
 
+    static const void *required(Getter getter, const void *object) {
+        const void *value = nullptr;
+        if (!casemodel::guarded(getter, object, &value)) throw casemodel::Fault("The vendor model faulted while reading a reference");
+        if (!value) throw std::runtime_error("A case model reference is missing");
+        return value;
+    }
+
+    const void *dataFile(const void *context) const {
+        return required(method<Getter>("?getDataFile@DMSchemaContext@@QEBAAEBVDataFile@@XZ"), context);
+    }
+
+    static bool flag(casemodel::Flag getter, const void *object) {
+        bool value = false;
+        if (!casemodel::guarded(getter, object, &value)) throw casemodel::Fault("The vendor model faulted while reading a flag");
+        return value;
+    }
+
+    using PageInfo = std::function<Json(const void *)>;
+
+    static std::string pageText(casemodel::ByValue getter, const void *node) {
+        const auto value = owned(getter, node, "The vendor model faulted while reading a page text");
+        if (value.size() > 512u * 1024) throw std::runtime_error("The page text exceeds the response bound");
+        return casemodel::readableText(value);
+    }
+
+    // Resolve only the requested getters, once per batch. A reader never outlives the request.
+    PageInfo pageInfo(const std::string &info, Json &out) const {
+        if (info == "status") {
+            out["casePageStatusProtocol"] = 1;
+            const auto visited = method<casemodel::Flag>("?getSectionVisited@DMNavigationModelElement@DMNavigation@@QEBA_NXZ");
+            const auto ready = method<casemodel::Flag>("?isMarkedAsReady@DMNavigationModelElement@DMNavigation@@QEBA_NXZ");
+            const auto unready = method<casemodel::Flag>("?isMarkedAsUnready@DMNavigationModelElement@DMNavigation@@QEBA_NXZ");
+            return [=](const void *node) {
+                return Json{{"visited", flag(visited, node)}, {"markedReady", flag(ready, node)}, {"markedUnready", flag(unready, node)}};
+            };
+        }
+        if (info == "explanations") {
+            out["caseExplanationsProtocol"] = 1;
+            const auto possible = method<casemodel::Flag>("?isExplanationPossible@DMNavigationModelElement@DMNavigation@@QEBA_NXZ");
+            const auto has = method<casemodel::Flag>("?hasExplanation@DMNavigationModelElement@DMNavigation@@QEBA_NXZ");
+            const auto written = method<casemodel::ByValue>("?getExplanation@DMNavigationModelElement@DMNavigation@@QEBA"
+                "?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@XZ");
+            return [=](const void *node) {
+                const bool present = flag(has, node);
+                Json item = {{"explanationPossible", flag(possible, node)}, {"hasExplanation", present}};
+                if (present) item["explanation"] = pageText(written, node);
+                return item;
+            };
+        }
+        if (info == "topics") {
+            out["casePageTopicsProtocol"] = 1;
+            const auto help = method<casemodel::ByValue>("?getHelpTopicName@DMNavigationModelElement@DMNavigation@@QEBA"
+                "?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@XZ");
+            const auto guide = method<casemodel::ByValue>("?getRedThreadTopicName@DMNavigationModelElement@DMNavigation@@QEBA"
+                "?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@XZ");
+            const auto section = method<casemodel::ByValue>("?getSectionName@DMNavigationModelElement@DMNavigation@@QEBA"
+                "?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@XZ");
+            return [=](const void *node) {
+                return Json{{"helpTopic", pageText(help, node)}, {"guideTopic", pageText(guide, node)},
+                    {"sectionName", pageText(section, node)}};
+            };
+        }
+        if (info == "activation") {
+            out["casePageActivationProtocol"] = 1;
+            const auto active = method<casemodel::Flag>("?isActive@DMNavigationModelElement@DMNavigation@@QEBA_NXZ");
+            const auto pathActive = method<casemodel::Flag>("?isPathActive@DMNavigationModelElement@DMNavigation@@QEBA_NXZ");
+            const auto explicitFilterItem = method<casemodel::Flag>("?isExplicitlySetFilterItem@DMNavigationModelElement@DMNavigation@@QEBA_NXZ");
+            const auto deactivatable = method<casemodel::Flag>("?isDeactivatable@DMNavigationModelElement@DMNavigation@@QEBA_NXZ");
+            return [=](const void *node) {
+                return Json{{"active", flag(active, node)}, {"pathActive", flag(pathActive, node)},
+                    {"explicitFilterItem", flag(explicitFilterItem, node)},
+                    {"deactivatable", flag(deactivatable, node)}};
+            };
+        }
+        if (info == "filterDetails") {
+            out["caseFilterDetailsProtocol"] = 1;
+            const auto caption = method<casemodel::ByValue>("?getFilterItemCaption@DMNavigationModelElement@DMNavigation@@QEBA"
+                "?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@XZ");
+            const auto description = method<casemodel::ByValue>("?getFilterItemDescription@DMNavigationModelElement@DMNavigation@@QEBA"
+                "?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@XZ");
+            const auto question = method<casemodel::ByValue>("?getFilterItemInterviewQuestion@DMNavigationModelElement@DMNavigation@@QEBA"
+                "?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@XZ");
+            return [=](const void *node) {
+                return Json{{"filterCaption", pageText(caption, node)}, {"filterDescription", pageText(description, node)},
+                    {"interviewQuestion", pageText(question, node)}};
+            };
+        }
+        if (info == "pageNotes") {
+            out["casePageNotesProtocol"] = 1;
+            return [getters = noteAccess()](const void *node) {
+                const auto note = noteOf(node, getters);
+                Json item = {{"notePossible", note.possible}, {"hasNote", note.present}};
+                if (note.present) item["note"] = note.text;
+                return item;
+            };
+        }
+        throw std::runtime_error("Unknown page information request");
+    }
+
     // The note the user left on a page. Not every node can carry one.
     struct Note { bool possible = false, present = false; std::string text; };
-    Note noteOf(const void *node, bool withText) const {
-        const auto possible = method<casemodel::Flag>("?isNotePossible@DMNavigationModelElement@DMNavigation@@QEBA_NXZ");
-        const auto has = method<casemodel::Flag>("?hasNote@DMNavigationModelElement@DMNavigation@@QEBA_NXZ");
-        const auto written = method<casemodel::ByValue>("?getNote@DMNavigationModelElement@DMNavigation@@QEBA"
-            "?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@XZ");
-        Note note;
-        if (!casemodel::guarded(possible, node, &note.possible) || !casemodel::guarded(has, node, &note.present))
-            throw casemodel::Fault("The vendor model faulted while asking for a note");
-        if (note.present && withText) note.text = casemodel::readableText(owned(written, node, "The vendor model faulted while reading a note"));
+    struct NoteAccess {
+        casemodel::Flag possible, present;
+        casemodel::ByValue written;
+    };
+    NoteAccess noteAccess() const {
+        return {method<casemodel::Flag>("?isNotePossible@DMNavigationModelElement@DMNavigation@@QEBA_NXZ"),
+                method<casemodel::Flag>("?hasNote@DMNavigationModelElement@DMNavigation@@QEBA_NXZ"),
+                method<casemodel::ByValue>("?getNote@DMNavigationModelElement@DMNavigation@@QEBA"
+                    "?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@XZ")};
+    }
+    static Note noteOf(const void *node, const NoteAccess &getters) {
+        Note note{flag(getters.possible, node), flag(getters.present, node), {}};
+        if (note.present) note.text = casemodel::readableText(owned(getters.written, node, "The vendor model faulted while reading a note"));
         return note;
     }
 
@@ -260,7 +374,7 @@ public:
         const void *node = nullptr;
         if (!casemodel::guarded(find, navigation, top, &path, &node)) throw casemodel::Fault("The vendor model faulted while resolving a path");
         if (!node) return out;
-        const auto note = noteOf(node, true);
+        const auto note = noteOf(node, noteAccess());
         out.update({{"found", true}, {"possible", note.possible}, {"present", note.present}, {"text", note.text}});
         return out;
     }
@@ -270,10 +384,57 @@ public:
     // reads it: as it stands, without asking it to check again.
     Json insight(const QModelIndex &first, const Json &request) const {
         const auto contextOf = method<Getter>("?getSchemaContext@DMNavigationModel@DMNavigation@@QEBAAEAVDMSchemaContext@@XZ");
-        const void *navigation = model(element(first));
-        const void *context = navigation ? contextOf(navigation) : nullptr;
-        if (!context) throw std::runtime_error("The schema context is missing");
+        const void *navigation = required(model, element(first));
         Json out = {{"ok", true}, {"caseInsightProtocol", 1}, {"pid", GetCurrentProcessId()}, {"hwnd", config.window}};
+        const auto metadata = request.value("metadata", std::string{});
+        if (metadata == "navigationSettings") {
+            out["caseNavigationSettingsProtocol"] = 1;
+            out["autoActivateOnGoto"] = flag(method<casemodel::Flag>(
+                "?getAutoActivateFilterItemsOnGoto@DMNavigationModel@DMNavigation@@QEBA_NXZ"), navigation);
+            out["filterItemActiveByDefault"] = flag(method<casemodel::Flag>(
+                "?isFilterItemActiveByDefault@DMNavigationModel@DMNavigation@@QEBA_NXZ"), navigation);
+            out["availableFilterSet"] = flag(method<casemodel::Flag>(
+                "?isAvailableFilterSet@DMNavigationModel@DMNavigation@@QEBA_NXZ"), navigation);
+            out["storeCurrentNode"] = flag(method<casemodel::Flag>(
+                "?isStoreCurrentNodeToFileActive@DMNavigationModel@DMNavigation@@QEBA_NXZ"), navigation);
+            return out;
+        }
+        const void *context = required(contextOf, navigation);
+        if (metadata == "fileStatus") {
+            const void *file = dataFile(context);
+            out["caseFileStatusProtocol"] = 1;
+            out["newFile"] = flag(method<casemodel::Flag>("?isNewFile@DataFile@@QEBA_NXZ"), file);
+            out["importedFile"] = flag(method<casemodel::Flag>("?isImportedFile@DataFile@@QEBA_NXZ"), file);
+            out["readOnly"] = flag(method<casemodel::Flag>("?isReadOnly@DataFile@@QEBA_NXZ"), file);
+        }
+        if (metadata == "fileVersion") {
+            const auto headerOf = method<Getter>("?getFileHeader@DataFile@@QEBAAEBVDataFileHeader@@XZ");
+            const void *header = required(headerOf, dataFile(context));
+            const auto part = [&](const char *symbol) {
+                std::uint16_t value = 0;
+                if (!casemodel::guarded(method<casemodel::VersionPart>(symbol), header, &value))
+                    throw casemodel::Fault("The vendor model faulted while reading the file version");
+                return value;
+            };
+            out["caseFileVersionProtocol"] = 1;
+            out["majorVersion"] = part("?getMajorVersion@DataFileHeader@@QEBAGXZ");
+            out["minorVersion"] = part("?getMinorVersion@DataFileHeader@@QEBAGXZ");
+            out["techVersion"] = part("?getTechVersion@DataFileHeader@@QEBAGXZ");
+        }
+        if (metadata == "contentVersions") {
+            const auto sharedOf = method<Getter>("?getSharedSessionData@DMSchemaContext@@QEBAAEBVDMSharedSessionData@@XZ");
+            const void *shared = required(sharedOf, context);
+            const auto version = [&](const char *symbol) {
+                const auto value = owned(method<casemodel::ByValue>(symbol), shared, "The vendor model faulted while reading a version");
+                if (value.size() > 64) throw std::runtime_error("A version exceeds the response bound");
+                return casemodel::readableText(value);
+            };
+            out["caseContentVersionsProtocol"] = 1;
+            out["contentVersion"] = version("?getContentVersion@DMSharedSessionData@@QEBA"
+                "?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@XZ");
+            out["ericVersion"] = version("?getElsterEricVersion@DMSharedSessionData@@QEBA"
+                "?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@XZ");
+        }
         if (request.at("checker").get<bool>()) {
             const auto sessionOf = method<Getter>("?getSession@DMSchemaContext@@QEBAAEAVDMSession@@XZ");
             const auto checkerOf = method<Getter>("?getTaxChecker@DMSession@@QEBAPEBVTaxCheckerModelInterface@TaxChecker@@XZ");
@@ -322,6 +483,8 @@ public:
         const void *top = root(navigation);
         if (!top) throw std::runtime_error("The navigation model has no root");
         const bool notes = request.value("notes", false);
+        const auto noteGetters = notes ? noteAccess() : NoteAccess{};
+        const auto info = request.contains("pageInfo") ? pageInfo(request.at("pageInfo").get<std::string>(), out) : PageInfo{};
         Json pages = Json::array();
         std::size_t bytes = 0;
         for (const auto &entry : request.at("paths")) {
@@ -329,20 +492,28 @@ public:
             const void *node = nullptr;
             if (!casemodel::guarded(find, navigation, top, &path, &node)) throw casemodel::Fault("The vendor model faulted while resolving a path");
             if (!node) { pages.push_back({{"path", path}, {"found", false}}); continue; }
+            if (info) {
+                auto item = info(node);
+                item.update({{"path", path}, {"found", true}});
+                bytes += item.dump().size();
+                if (bytes > 8u * 1024 * 1024) throw std::runtime_error("The requested pages exceed the response bound");
+                pages.push_back(std::move(item));
+                continue;
+            }
             auto value = page(node);
             // A strict dump proves UTF-8 before the reply is framed and bounds its size.
             bytes += value.dump().size();
             if (bytes > 8u * 1024 * 1024) throw std::runtime_error("The requested pages exceed the response bound");
             pages.push_back({{"path", path}, {"found", true}, {"content", std::move(value)}});
             if (!notes) continue;
-            const auto note = noteOf(node, true);
+            const auto note = noteOf(node, noteGetters);
             bytes += note.text.size();
             if (bytes > 8u * 1024 * 1024) throw std::runtime_error("The requested pages exceed the response bound");
             if (note.present) pages.back()["note"] = note.text;
         }
         out["pages"] = std::move(pages);
         if (notes && request.at("outline").get<bool>())
-            out["notes"] = pagesWhere(navigation, top, out.at("outline"), [&](const void *node) { return noteOf(node, false).present; });
+            out["notes"] = pagesWhere(navigation, top, out.at("outline"), [&](const void *node) { return flag(noteGetters.present, node); });
         if (request.contains("text")) {
             const auto from = request.value("searchFrom", std::size_t{0});
             auto next = from;
@@ -407,9 +578,19 @@ static Json caseModel(QWidget *root, const Json &request, CaseModelRequest kind)
             return refuse("window-obstructed", "The bound window is disabled or blocked");
     } else if (kind == CaseModelRequest::Insight) {
         if (!request.at("checker").is_boolean() || !request.at("changes").is_boolean()) return refuse("bad-args", "Invalid case insight request");
+        if (request.contains("metadata") && ((request.at("metadata") != "fileStatus" && request.at("metadata") != "contentVersions"
+            && request.at("metadata") != "fileVersion" && request.at("metadata") != "navigationSettings")
+            || request.at("checker") == true || request.at("changes") == true))
+            return refuse("bad-args", "Invalid case metadata request");
     } else {
         const auto &paths = request.at("paths");
         if (!request.at("outline").is_boolean() || !paths.is_array() || paths.size() > 64) return refuse("bad-args", "Invalid case model request");
+        if (request.contains("pageInfo") && ((request.at("pageInfo") != "status" && request.at("pageInfo") != "explanations"
+            && request.at("pageInfo") != "topics" && request.at("pageInfo") != "activation"
+            && request.at("pageInfo") != "filterDetails" && request.at("pageInfo") != "pageNotes")
+            || request.at("outline") != true
+            || paths.empty() || paths.size() > 20 || request.contains("summary") || request.contains("notes") || request.contains("text")))
+            return refuse("bad-args", "Invalid page information request");
         for (const auto &path : paths)
             if (!path.is_string() || !casemodel::validPath(path.get<std::string>())) return refuse("bad-args", "Invalid page path");
         for (const char *flag : {"summary", "notes"})

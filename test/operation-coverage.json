@@ -34,6 +34,12 @@
       ],
       "live": "functional"
     },
+    "case_content_versions": {
+      "offline": "untested",
+      "offlineLabels": [],
+      "live": "functional",
+      "liveEvidence": "qt-nativ"
+    },
     "case_create": {
       "offline": "functional",
       "offlineLabels": [
@@ -53,6 +59,30 @@
       "live": "functional",
       "liveEvidence": "qt-nativ"
     },
+    "case_explanations": {
+      "offline": "untested",
+      "offlineLabels": [],
+      "live": "functional",
+      "liveEvidence": "qt-nativ"
+    },
+    "case_file_status": {
+      "offline": "untested",
+      "offlineLabels": [],
+      "live": "functional",
+      "liveEvidence": "qt-nativ"
+    },
+    "case_file_version": {
+      "offline": "untested",
+      "offlineLabels": [],
+      "live": "functional",
+      "liveEvidence": "qt-nativ"
+    },
+    "case_filter_details": {
+      "offline": "untested",
+      "offlineLabels": [],
+      "live": "functional",
+      "liveEvidence": "qt-nativ"
+    },
     "case_hash": {
       "offline": "functional",
       "offlineLabels": [
@@ -61,6 +91,12 @@
       ],
       "live": "functional"
     },
+    "case_navigation_settings": {
+      "offline": "untested",
+      "offlineLabels": [],
+      "live": "functional",
+      "liveEvidence": "qt-nativ"
+    },
     "case_note_set": {
       "offline": "untested",
       "offlineLabels": [],
@@ -68,6 +104,30 @@
       "liveEvidence": "qt-nativ"
     },
     "case_outline": {
+      "offline": "untested",
+      "offlineLabels": [],
+      "live": "functional",
+      "liveEvidence": "qt-nativ"
+    },
+    "case_page_activation": {
+      "offline": "untested",
+      "offlineLabels": [],
+      "live": "functional",
+      "liveEvidence": "qt-nativ"
+    },
+    "case_page_notes": {
+      "offline": "untested",
+      "offlineLabels": [],
+      "live": "functional",
+      "liveEvidence": "qt-nativ"
+    },
+    "case_page_status": {
+      "offline": "untested",
+      "offlineLabels": [],
+      "live": "functional",
+      "liveEvidence": "qt-nativ"
+    },
+    "case_page_topics": {
       "offline": "untested",
       "offlineLabels": [],
       "live": "functional",

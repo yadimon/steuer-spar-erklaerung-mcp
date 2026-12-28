@@ -15,6 +15,11 @@ import {
 } from "./operation-schema-primitives.js";
 
 
+const CASE_PAGES = z.object({
+  paths: z.array(CASE_PAGE_PATH).min(1).max(20).describe("1 bis 20 verschiedene Seitenpfade aus sse_case_outline"),
+  hwnd: WINDOW_HANDLE.optional(),
+}).strict();
+
 export const SSE_MCP_DESKTOP_SCHEMAS = {
   "sse_desktop_start": z.object({
     caseRef: CASE_REF().optional().describe("Falldatei innerhalb des lokal konfigurierten Fallbereichs"),
@@ -41,10 +46,17 @@ export const SSE_MCP_DESKTOP_SCHEMAS = {
     ),
     hwnd: WINDOW_HANDLE.optional(),
   }).strict(),
-  "sse_case_read": z.object({
-    paths: z.array(CASE_PAGE_PATH).min(1).max(20).describe("1 bis 20 verschiedene Seitenpfade aus sse_case_outline"),
-    hwnd: WINDOW_HANDLE.optional(),
-  }).strict(),
+  "sse_case_read": CASE_PAGES,
+  "sse_case_page_status": CASE_PAGES,
+  "sse_case_explanations": CASE_PAGES,
+  "sse_case_file_status": z.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
+  "sse_case_content_versions": z.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
+  "sse_case_page_topics": CASE_PAGES,
+  "sse_case_page_activation": CASE_PAGES,
+  "sse_case_filter_details": CASE_PAGES,
+  "sse_case_file_version": z.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
+  "sse_case_navigation_settings": z.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
+  "sse_case_page_notes": CASE_PAGES,
   "sse_case_checker": z.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
   "sse_case_changes": z.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
   "sse_case_note_set": z.object({

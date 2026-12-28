@@ -13,6 +13,7 @@ import {
 } from "./result-schema-types.js";
 
 const sectionCount = z.number().int().min(0).max(4096);
+const fileVersionPart = z.number().int().min(0).max(65535).optional();
 export const VALIDATION_FIELDS = z.object({
   available: z.boolean().describe("Formular gebunden"),
   dialogContentValid: z.boolean().nullable().describe("Prüfstatus des Dialogs, sonst null"),
@@ -242,6 +243,56 @@ export const UTILITY_OPERATION_RESULT_FIELDS = {
     current: OPTIONAL_STRING,
     count: OPTIONAL_NON_NEGATIVE_NUMBER,
     pages: OPTIONAL_ARRAY,
+  },
+  case_page_status: {
+    current: OPTIONAL_STRING,
+    count: OPTIONAL_NON_NEGATIVE_NUMBER,
+    pages: OPTIONAL_ARRAY.describe("Seiten mit den Kennzeichen visited, markedReady und markedUnready in der angefragten Reihenfolge"),
+  },
+  case_explanations: {
+    current: OPTIONAL_STRING,
+    count: OPTIONAL_NON_NEGATIVE_NUMBER,
+    pages: OPTIONAL_ARRAY.describe("Seiten mit explanationPossible, hasExplanation und gegebenenfalls explanation"),
+  },
+  case_file_status: {
+    newFile: OPTIONAL_BOOLEAN.describe("Die geöffnete Datei gilt in der Sitzung als neu"),
+    importedFile: OPTIONAL_BOOLEAN.describe("Das Modell führt die Datei als importiert"),
+    readOnly: OPTIONAL_BOOLEAN.describe("Das Modell führt die Datei als schreibgeschützt"),
+  },
+  case_content_versions: {
+    contentVersion: OPTIONAL_STRING.describe("Version des Steuerinhalts der offenen Sitzung"),
+    ericVersion: OPTIONAL_STRING.describe("ERiC-Version der offenen Sitzung"),
+  },
+  case_page_topics: {
+    current: OPTIONAL_STRING,
+    count: OPTIONAL_NON_NEGATIVE_NUMBER,
+    pages: OPTIONAL_ARRAY.describe("Seiten mit den Namen helpTopic, guideTopic und sectionName"),
+  },
+  case_page_activation: {
+    current: OPTIONAL_STRING,
+    count: OPTIONAL_NON_NEGATIVE_NUMBER,
+    pages: OPTIONAL_ARRAY.describe("Seiten mit active, pathActive, explicitFilterItem und deactivatable"),
+  },
+  case_filter_details: {
+    current: OPTIONAL_STRING,
+    count: OPTIONAL_NON_NEGATIVE_NUMBER,
+    pages: OPTIONAL_ARRAY.describe("Filtertexte filterCaption, filterDescription und interviewQuestion je Seite"),
+  },
+  case_file_version: {
+    majorVersion: fileVersionPart.describe("Hauptversion aus dem Dateikopf des offenen Falls"),
+    minorVersion: fileVersionPart.describe("Nebenversion aus dem Dateikopf des offenen Falls"),
+    techVersion: fileVersionPart.describe("Technische Version aus dem Dateikopf des offenen Falls"),
+  },
+  case_navigation_settings: {
+    autoActivateOnGoto: OPTIONAL_BOOLEAN.describe("Automatische Aktivierung von Filtereinträgen beim Seitenwechsel"),
+    filterItemActiveByDefault: OPTIONAL_BOOLEAN.describe("Filtereinträge sind standardmäßig aktiv"),
+    availableFilterSet: OPTIONAL_BOOLEAN.describe("Das Modell führt einen Verfügbarkeitsfilter"),
+    storeCurrentNode: OPTIONAL_BOOLEAN.describe("Das Modell soll die aktuelle Seite in der Datei merken"),
+  },
+  case_page_notes: {
+    current: OPTIONAL_STRING,
+    count: OPTIONAL_NON_NEGATIVE_NUMBER,
+    pages: OPTIONAL_ARRAY.describe("Seiten mit notePossible, hasNote und gegebenenfalls note"),
   },
   case_checker: {
     modelVersion: OPTIONAL_STRING,

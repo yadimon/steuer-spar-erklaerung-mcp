@@ -215,6 +215,16 @@ Direktzugriff auf Steuerdaten.
 | Einzelwert oder Element untersuchen | `get_value`, `find` und `snapshot` liefern den gebundenen Zustand; der Selektornamensraum bestimmt den Lesepfad. |
 | Eine Seite oder Tabelle lesen | Seitenleser und `table_read` liefern strukturierte Daten mit dem jeweiligen Vollständigkeitsvertrag. |
 | Den ganzen Fall überblicken oder Seiten lesen, die nicht offen sind | `case_outline` und `case_read` lesen Gliederung und Seiteninhalt aus dem Datenmodell des Programms, ohne zu blättern. Nur mit Qt-Backend. |
+| Besuch und Bearbeitungsstand einzelner Seiten prüfen | `case_page_status` liest die drei Kennzeichen je Seite ohne Navigation. Nur mit Qt-Backend. |
+| Abschnitt und zugehörige Hilfethemen ermitteln | `case_page_topics` nennt die Themen der ausgewählten Seiten, ohne die Hilfe zu öffnen. Nur mit Qt-Backend. |
+| Aktivierung von Themen prüfen | `case_page_activation` liest die Kennzeichen einer Seite und ihres Pfads im Fallmodell. Nur mit Qt-Backend. |
+| Einstellungen für den Seitenwechsel lesen | `case_navigation_settings` liefert die Einstellungen des Navigationsmodells. Nur mit Qt-Backend. |
+| Frage zu einem Thema nachlesen | `case_filter_details` liefert Beschriftung, Beschreibung und Interviewfrage aus dem Themenfilter. Nur mit Qt-Backend. |
+| Erläuterung einer Seite lesen | `case_explanations` liest, ob eine Erläuterung möglich ist, ob eine vorliegt und gegebenenfalls ihren Text. Nur mit Qt-Backend. |
+| Vor dem Schreiben prüfen, ob eine Seite Notizen zulässt | `case_page_notes` liefert die Notizmöglichkeit, das Vorhandensein und den Text ohne Tabellen oder Eingabewerte. Nur mit Qt-Backend. |
+| Zustand der offenen Datei prüfen | `case_file_status` liest die drei Kennzeichen der Datei aus dem Modell. Nur mit Qt-Backend. |
+| Version im Dateikopf nachsehen | `case_file_version` liest die drei Versionsfelder im offenen Modell. Nur mit Qt-Backend. |
+| Versionen der offenen Sitzung feststellen | `case_content_versions` liefert die Versionsangaben für Steuerinhalt und ERiC. Nur mit Qt-Backend. |
 | Prüfhinweise des Falls lesen oder nachsehen, was in dieser Sitzung geändert wurde | `case_checker` und `case_changes` lesen die Hinweise des Steuerprüfers und die Rückgängig-Liste aus dem Datenmodell, ohne ein Fenster zu öffnen. Nur mit Qt-Backend. |
 | Eine Notiz an einer Seite hinterlassen, lesen oder entfernen | `case_outline` kennzeichnet Seiten mit Notiz, `case_read` liefert den Text, `case_note_set` schreibt oder entfernt die Notiz der offenen Seite ohne Tastatur und Maus. Nur mit Qt-Backend. |
 | Ein Feld kontrolliert ändern | `tracked_set_value`, über MCP `sse_change_field` oder kataloggebunden `sse_change_known_field`: Ziel und Seite binden, Vorwert lesen und prüfen, schreiben, Commit ausführen und zurücklesen. Je nach Auftrag kommen Summen- oder Ergebnisprüfungen hinzu. |
@@ -492,6 +502,64 @@ als Treffer. Die Filter lassen sich kombinieren; ohne Treffer ist `count`
 gleich `0`. Die Suche durchläuft jede Seite des Falls und dauert deshalb
 länger als die reine Gliederung.
 
+`case_page_status` (MCP `sse_case_page_status`) erwartet in `paths` ein bis
+zwanzig verschiedene Pfade aus `case_outline` und optional `hwnd`. Die Antwort
+enthält `current`, `count` und `pages` in der angefragten Reihenfolge. Jede
+Seite nennt `path`, `navigationPath`, `kind`, gegebenenfalls `person` und
+drei Wahrheitswerte. `visited` zeigt den Besuch des Abschnitts an.
+`markedReady` und `markedUnready` geben die beiden ausdrücklichen Markierungen
+wieder. Ohne Markierung sind beide falsch. Aus dem Besuch allein folgt keine
+Aussage über die Vollständigkeit der Angaben. Die Abfrage öffnet keine Seite
+und liefert keine Feldwerte. Ein unbekannter Pfad (`not-found`) oder ein
+Übermittlungsbereich (`blocked`) lässt die gesamte Abfrage scheitern.
+
+`case_explanations` (MCP `sse_case_explanations`) verwendet dieselben
+Pfade, Grenzen und Seitenangaben wie `case_page_status`. Statt der
+Bearbeitungsmarken nennt die Seite `explanationPossible` und `hasExplanation`.
+Nur wenn eine Erläuterung vorliegt, enthält die Seite außerdem deren Text
+in `explanation`. Eine persönliche Notiz hat darauf keinen Einfluss. Ihr
+Text bleibt über `case_read` erreichbar. Die Antwort ist auf 512 KiB für
+die Seiten zusammen begrenzt.
+
+`case_page_topics` (MCP `sse_case_page_topics`) hat dieselbe Seitenauswahl
+wie `case_page_status`. Pro Seite nennt es `sectionName` für den Abschnitt,
+`helpTopic` für das Hilfethema und `guideTopic` für den Roten Faden. Die
+Namen stammen direkt aus dem Modell und können leer sein. Sie dienen zur
+Zuordnung. Zur Navigation eignet sich der Seitenpfad `path`. Die Abfrage
+öffnet keine Hilfe und gibt weder Hilfetexte noch Aufrufparameter zurück.
+
+`case_navigation_settings` (MCP `sse_case_navigation_settings`) liest
+mit optionalem `hwnd` vier Wahrheitswerte der offenen Sitzung. Das Modell
+nennt die automatische Aktivierung von Filtereinträgen beim Seitenwechsel
+(`autoActivateOnGoto`), ihre Voreinstellung (`filterItemActiveByDefault`),
+das Vorliegen eines Verfügbarkeitsfilters (`availableFilterSet`) und die
+Einstellung zum Merken der Seite in der Datei (`storeCurrentNode`). Die
+Abfrage ändert weder Filter noch Seite und speichert nichts. Über den
+Erfolg eines konkreten Seitenwechsels gibt die Antwort von `goto` Auskunft.
+
+`case_page_activation` (MCP `sse_case_page_activation`) verwendet die
+Seitenauswahl von `case_page_status`. `active` und `pathActive` geben
+die Aktivierung von Seite und Pfad im Modell an. `explicitFilterItem`
+kennzeichnet einen ausdrücklich gesetzten Filtereintrag. `deactivatable`
+zeigt, ob der Knoten deaktivierbar ist. Die Abfrage ändert keine Auswahl.
+Die gerade geöffnete Seite steht in `current`. Für Themen, die nur der
+Filter nennt und die im aktuellen Baum fehlen, bleibt die Liste `items`
+der Filterseite in `case_read` maßgeblich.
+
+`case_filter_details` (MCP `sse_case_filter_details`) liest für dieselben
+Seitenpfade die Texte des Themenfilters. Jede Seite liefert `filterCaption`,
+`filterDescription` und `interviewQuestion`. Die Texte können leer sein.
+Für die Zuordnung zu einem Filter zuerst dessen Seite mit `case_read` lesen
+und aus `items` die Pfade wählen, die auch in der Gliederung freigegeben
+sind. Das Interview wird dabei weder geöffnet noch beantwortet.
+
+`case_page_notes` (MCP `sse_case_page_notes`) nutzt dieselbe Auswahl wie
+`case_page_status`. `notePossible` zeigt, ob die Seite eine Notiz zulässt.
+`hasNote` zeigt, ob bereits eine vorliegt. Nur dann liefert `note` ihren
+Text. Die Antwort enthält keine Eingabefelder oder Tabellen. Zum Ändern
+muss die Seite geöffnet sein und `case_note_set` seine eigenen Prüfungen
+erfolgreich durchlaufen.
+
 `case_read` liest eine bis zwanzig Seiten über ihre Pfade. Jede Eingabeseite
 enthält:
 
@@ -546,6 +614,34 @@ Das Programm wechselt die Seite genauso wie nach einem Klick in den
 Navigationsbaum. Der Seitenverlauf für „Zurück“ wird fortgeschrieben. Manche
 Seiten kennzeichnen den Fall schon beim Öffnen als geändert; das ist
 Programmverhalten und kein Schreibvorgang der API.
+
+### Zustand der offenen Datei lesen
+
+`case_file_status` (MCP `sse_case_file_status`) akzeptiert optional `hwnd`
+und liest mit dem Qt-Backend die Kennzeichen der gerade gebundenen Datei.
+`newFile` bedeutet neu, `importedFile` importiert und `readOnly`
+schreibgeschützt. Eine Kopie kann weiterhin als importiert gelten. Auch
+nach dem ersten Speichern durch den Assistenten kann `newFile` wahr sein. Der
+Dateiname und der Inhalt bleiben außerhalb der Antwort. Ob Änderungen noch
+ungespeichert sind, zeigt `ui_state.ungespeichert`. Für einen Schreibvorgang
+gelten weiterhin die Prüfungen der jeweiligen Operation, auch wenn
+`readOnly` falsch ist.
+
+`case_file_version` (MCP `sse_case_file_version`) akzeptiert ebenfalls
+optional `hwnd` und benötigt das Qt-Backend. Das Modell liefert drei
+ganzzahlige Versionsfelder aus dem Dateikopf, `majorVersion`,
+`minorVersion` und `techVersion`. Sie liegen jeweils zwischen 0 und 65535.
+Weitere Kopfdaten werden nicht gelesen. Die Werte allein belegen keine
+Kompatibilität mit anderen Programmversionen.
+
+### Versionsangaben der Sitzung lesen
+
+`case_content_versions` (MCP `sse_case_content_versions`) akzeptiert optional
+`hwnd` und benötigt das Qt-Backend mit geöffnetem Fall. Die Antwort enthält
+die Versionsangaben für den Steuerinhalt (`contentVersion`) und für ERiC
+(`ericVersion`) als Zeichenketten. Sie stammen aus derselben Sitzung. Die
+Programmversion lässt sich mit `product_info` abfragen. Die Versionsabfrage
+löst weder eine Übermittlung noch eine Aktualisierung aus.
 
 ### Prüfhinweise und Rückgängig-Liste lesen
 
@@ -1349,9 +1445,9 @@ mehrdeutige Wahl gesperrt. API-stdio bleibt vollständig vom MCP-stdout getrennt
 - API-Fehlerfelder werden nicht durch eine Fehler-Allowlist abgeschnitten;
   MCP markiert sie mit `isError=true`.
 - Erfolgreiche Antworten bleiben als JSON-Text verfügbar. Einige Werkzeuge
-  erzeugen darin aus Kompatibilitätsgründen eine kompakte Projektion. Alle 110
+  erzeugen darin aus Kompatibilitätsgründen eine kompakte Projektion. Alle 120
   MCP-Werkzeuge veröffentlichen parallel ein vollständiges, redigiertes
-  `structuredContent` mit einem deklarierten `outputSchema`. Bei den 108
+  `structuredContent` mit einem deklarierten `outputSchema`. Bei den 118
   direkten Werkzeugen ist es das API-Ergebnis; `sse_preflight` besitzt einen
   eigenen PC-blinden Kompositionsvertrag. `sse_api_control` ergänzt den
   getrennten API-Lebenszyklusvertrag.
@@ -1368,7 +1464,7 @@ mehrdeutige Wahl gesperrt. API-stdio bleibt vollständig vom MCP-stdout getrennt
   `structuredContent`; die bereits als Bildinhalt übertragenen Base64-Bytes
   (`imageBase64`/`bildBase64`) werden dort nicht dupliziert.
 
-Alle 108 Operationen besitzen ein eigenes `Result_<operation>`-Schema der
+Alle 118 Operationen besitzen ein eigenes `Result_<operation>`-Schema der
 Ergebnisvertragsversion 1. Diese Schemata typisieren die stabile
 Transportfläche und ausgewählte fachliche Kernfelder, bleiben aber mit
 Zusatzfeldern vorwärtskompatibel. Sie sind deshalb ein versionierter

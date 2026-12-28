@@ -72,12 +72,22 @@ var init_api_contract = __esm({
       "accessibility_probe",
       "archive_cases",
       "backup_cases",
+      "case_content_versions",
       "case_create",
       "case_changes",
       "case_checker",
+      "case_explanations",
+      "case_file_status",
+      "case_file_version",
+      "case_filter_details",
       "case_hash",
+      "case_navigation_settings",
       "case_note_set",
       "case_outline",
+      "case_page_activation",
+      "case_page_notes",
+      "case_page_status",
+      "case_page_topics",
       "case_read",
       "center_cases",
       "center_refresh",
@@ -20985,12 +20995,16 @@ var init_mcp_schemas_analysis = __esm({
 });
 
 // src/mcp-schemas-desktop.ts
-var SSE_MCP_DESKTOP_SCHEMAS;
+var CASE_PAGES, SSE_MCP_DESKTOP_SCHEMAS;
 var init_mcp_schemas_desktop = __esm({
   "src/mcp-schemas-desktop.ts"() {
     "use strict";
     init_zod();
     init_operation_schema_primitives();
+    CASE_PAGES = external_exports.object({
+      paths: external_exports.array(CASE_PAGE_PATH).min(1).max(20).describe("1 bis 20 verschiedene Seitenpfade aus sse_case_outline"),
+      hwnd: WINDOW_HANDLE.optional()
+    }).strict();
     SSE_MCP_DESKTOP_SCHEMAS = {
       "sse_desktop_start": external_exports.object({
         caseRef: CASE_REF().optional().describe("Falldatei innerhalb des lokal konfigurierten Fallbereichs"),
@@ -21016,10 +21030,17 @@ var init_mcp_schemas_desktop = __esm({
         ),
         hwnd: WINDOW_HANDLE.optional()
       }).strict(),
-      "sse_case_read": external_exports.object({
-        paths: external_exports.array(CASE_PAGE_PATH).min(1).max(20).describe("1 bis 20 verschiedene Seitenpfade aus sse_case_outline"),
-        hwnd: WINDOW_HANDLE.optional()
-      }).strict(),
+      "sse_case_read": CASE_PAGES,
+      "sse_case_page_status": CASE_PAGES,
+      "sse_case_explanations": CASE_PAGES,
+      "sse_case_file_status": external_exports.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
+      "sse_case_content_versions": external_exports.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
+      "sse_case_page_topics": CASE_PAGES,
+      "sse_case_page_activation": CASE_PAGES,
+      "sse_case_filter_details": CASE_PAGES,
+      "sse_case_file_version": external_exports.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
+      "sse_case_navigation_settings": external_exports.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
+      "sse_case_page_notes": CASE_PAGES,
       "sse_case_checker": external_exports.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
       "sse_case_changes": external_exports.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
       "sse_case_note_set": external_exports.object({
@@ -22406,6 +22427,16 @@ var init_operation_catalog = __esm({
       "sse_case_create": "case_create",
       "sse_case_outline": "case_outline",
       "sse_case_read": "case_read",
+      "sse_case_page_status": "case_page_status",
+      "sse_case_explanations": "case_explanations",
+      "sse_case_file_status": "case_file_status",
+      "sse_case_content_versions": "case_content_versions",
+      "sse_case_page_topics": "case_page_topics",
+      "sse_case_page_activation": "case_page_activation",
+      "sse_case_filter_details": "case_filter_details",
+      "sse_case_file_version": "case_file_version",
+      "sse_case_navigation_settings": "case_navigation_settings",
+      "sse_case_page_notes": "case_page_notes",
       "sse_case_checker": "case_checker",
       "sse_case_note_set": "case_note_set",
       "sse_case_changes": "case_changes",
@@ -23377,7 +23408,7 @@ function localValidationState(fields, preview) {
   if (preview === "messages" || fields.dialogContentValid === false || fields.invalid.length > 0) return "issues";
   return preview === "none" && fields.dialogContentValid === true ? "clear" : "unknown";
 }
-var sectionCount, VALIDATION_FIELDS, VALIDATION_PREVIEW_REASON, validationMessages, validation, UTILITY_OPERATION_RESULT_FIELDS;
+var sectionCount, fileVersionPart, VALIDATION_FIELDS, VALIDATION_PREVIEW_REASON, validationMessages, validation, UTILITY_OPERATION_RESULT_FIELDS;
 var init_result_utility_fields = __esm({
   "src/result-utility-fields.ts"() {
     "use strict";
@@ -23385,6 +23416,7 @@ var init_result_utility_fields = __esm({
     init_result_form();
     init_result_schema_types();
     sectionCount = external_exports.number().int().min(0).max(4096);
+    fileVersionPart = external_exports.number().int().min(0).max(65535).optional();
     VALIDATION_FIELDS = external_exports.object({
       available: external_exports.boolean().describe("Formular gebunden"),
       dialogContentValid: external_exports.boolean().nullable().describe("Prüfstatus des Dialogs, sonst null"),
@@ -23597,6 +23629,56 @@ var init_result_utility_fields = __esm({
         current: OPTIONAL_STRING,
         count: OPTIONAL_NON_NEGATIVE_NUMBER,
         pages: OPTIONAL_ARRAY
+      },
+      case_page_status: {
+        current: OPTIONAL_STRING,
+        count: OPTIONAL_NON_NEGATIVE_NUMBER,
+        pages: OPTIONAL_ARRAY.describe("Seiten mit den Kennzeichen visited, markedReady und markedUnready in der angefragten Reihenfolge")
+      },
+      case_explanations: {
+        current: OPTIONAL_STRING,
+        count: OPTIONAL_NON_NEGATIVE_NUMBER,
+        pages: OPTIONAL_ARRAY.describe("Seiten mit explanationPossible, hasExplanation und gegebenenfalls explanation")
+      },
+      case_file_status: {
+        newFile: OPTIONAL_BOOLEAN.describe("Die geöffnete Datei gilt in der Sitzung als neu"),
+        importedFile: OPTIONAL_BOOLEAN.describe("Das Modell führt die Datei als importiert"),
+        readOnly: OPTIONAL_BOOLEAN.describe("Das Modell führt die Datei als schreibgeschützt")
+      },
+      case_content_versions: {
+        contentVersion: OPTIONAL_STRING.describe("Version des Steuerinhalts der offenen Sitzung"),
+        ericVersion: OPTIONAL_STRING.describe("ERiC-Version der offenen Sitzung")
+      },
+      case_page_topics: {
+        current: OPTIONAL_STRING,
+        count: OPTIONAL_NON_NEGATIVE_NUMBER,
+        pages: OPTIONAL_ARRAY.describe("Seiten mit den Namen helpTopic, guideTopic und sectionName")
+      },
+      case_page_activation: {
+        current: OPTIONAL_STRING,
+        count: OPTIONAL_NON_NEGATIVE_NUMBER,
+        pages: OPTIONAL_ARRAY.describe("Seiten mit active, pathActive, explicitFilterItem und deactivatable")
+      },
+      case_filter_details: {
+        current: OPTIONAL_STRING,
+        count: OPTIONAL_NON_NEGATIVE_NUMBER,
+        pages: OPTIONAL_ARRAY.describe("Filtertexte filterCaption, filterDescription und interviewQuestion je Seite")
+      },
+      case_file_version: {
+        majorVersion: fileVersionPart.describe("Hauptversion aus dem Dateikopf des offenen Falls"),
+        minorVersion: fileVersionPart.describe("Nebenversion aus dem Dateikopf des offenen Falls"),
+        techVersion: fileVersionPart.describe("Technische Version aus dem Dateikopf des offenen Falls")
+      },
+      case_navigation_settings: {
+        autoActivateOnGoto: OPTIONAL_BOOLEAN.describe("Automatische Aktivierung von Filtereinträgen beim Seitenwechsel"),
+        filterItemActiveByDefault: OPTIONAL_BOOLEAN.describe("Filtereinträge sind standardmäßig aktiv"),
+        availableFilterSet: OPTIONAL_BOOLEAN.describe("Das Modell führt einen Verfügbarkeitsfilter"),
+        storeCurrentNode: OPTIONAL_BOOLEAN.describe("Das Modell soll die aktuelle Seite in der Datei merken")
+      },
+      case_page_notes: {
+        current: OPTIONAL_STRING,
+        count: OPTIONAL_NON_NEGATIVE_NUMBER,
+        pages: OPTIONAL_ARRAY.describe("Seiten mit notePossible, hasNote und gegebenenfalls note")
       },
       case_checker: {
         modelVersion: OPTIONAL_STRING,
@@ -24350,7 +24432,7 @@ var init_version = __esm({
     SSE_PACKAGE_NAME = "steuer-spar-erklaerung-mcp";
     SSE_API_PACKAGE_NAME = "@yadimon/steuer-spar-erklaerung-api";
     SSE_PLUGIN_NAME = "steuer-spar-erklaerung";
-    SSE_PACKAGE_VERSION = "0.1.0-beta.67";
+    SSE_PACKAGE_VERSION = "0.1.0-beta.68";
   }
 });
 
@@ -43459,19 +43541,32 @@ function operationAnnotations(operation) {
     openWorldHint: false
   };
 }
-var SSE_READ_ONLY_OPERATIONS, SSE_DESTRUCTIVE_OPERATIONS, READ_ONLY_SET, DESTRUCTIVE_SET, SSE_STATEFUL_OPERATIONS, SSE_NON_DESTRUCTIVE_STATEFUL_OPERATIONS;
+var QT_CASE_READS, SSE_READ_ONLY_OPERATIONS, SSE_DESTRUCTIVE_OPERATIONS, READ_ONLY_SET, DESTRUCTIVE_SET, SSE_STATEFUL_OPERATIONS, SSE_NON_DESTRUCTIVE_STATEFUL_OPERATIONS, SSE_QT_ONLY_OPERATIONS;
 var init_operation_traits = __esm({
   "src/operation-traits.ts"() {
     "use strict";
     init_api_contract();
+    QT_CASE_READS = [
+      "case_changes",
+      "case_checker",
+      "case_content_versions",
+      "case_explanations",
+      "case_file_status",
+      "case_file_version",
+      "case_filter_details",
+      "case_navigation_settings",
+      "case_outline",
+      "case_page_activation",
+      "case_page_notes",
+      "case_page_status",
+      "case_page_topics",
+      "case_read"
+    ];
     SSE_READ_ONLY_OPERATIONS = [
       "accessibility_probe",
       "capabilities",
-      "case_changes",
-      "case_checker",
+      ...QT_CASE_READS,
       "case_hash",
-      "case_outline",
-      "case_read",
       "center_cases",
       "checker_results",
       "dialog_list",
@@ -43549,6 +43644,7 @@ var init_operation_traits = __esm({
     SSE_NON_DESTRUCTIVE_STATEFUL_OPERATIONS = Object.freeze(
       SSE_STATEFUL_OPERATIONS.filter((operation) => !DESTRUCTIVE_SET.has(operation))
     );
+    SSE_QT_ONLY_OPERATIONS = [...QT_CASE_READS, "case_note_set"];
   }
 });
 
@@ -43564,10 +43660,11 @@ function userInputDescriptionTag(operations) {
   if (policies.length > 1) return DESCRIPTION_TAGS["hands-off"];
   return policies[0] && DESCRIPTION_TAGS[policies[0]];
 }
-var SSE_INPUT_GUARDED_WORKER_OPERATIONS, SSE_INPUT_GUARDED_COMPOSED_OPERATIONS, GUARDED, DESCRIPTION_TAGS, SSE_USER_INPUT;
+var SSE_INPUT_GUARDED_WORKER_OPERATIONS, SSE_INPUT_GUARDED_COMPOSED_OPERATIONS, SSE_INPUT_FREE_COMPOSED_OPERATIONS, GUARDED, DESCRIPTION_TAGS, SSE_USER_INPUT;
 var init_user_input_policy = __esm({
   "src/user-input-policy.ts"() {
     "use strict";
+    init_operation_traits();
     SSE_INPUT_GUARDED_WORKER_OPERATIONS = [
       "bulk_action",
       "checker_detail",
@@ -43623,6 +43720,15 @@ var init_user_input_policy = __esm({
       "ustva_open_section",
       "ustva_select_period",
       "ustva_set_flag"
+    ];
+    SSE_INPUT_FREE_COMPOSED_OPERATIONS = [
+      "capabilities",
+      ...SSE_QT_ONLY_OPERATIONS,
+      "ustva_read",
+      "workspace_file_list",
+      "workspace_file_read_text",
+      "workspace_file_write_text",
+      "workspace_status"
     ];
     GUARDED = /* @__PURE__ */ new Set([
       ...SSE_INPUT_GUARDED_WORKER_OPERATIONS,
@@ -44208,6 +44314,46 @@ function registerDesktopTools(registry2) {
   registerApiTool("sse_case_read", {
     title: "Seiten des Falls ohne Navigation lesen",
     description: "Liest 1 bis 20 Seiten des geoeffneten Falls direkt aus dem Datenmodell des Programms, ohne sie zu oeffnen: Eingabefelder mit Beschriftung, Wert, Auswahlliste und Schreibbarkeit, Tabellen mit allen Zeilen, Verweise auf Unterseiten und Warnungen der Seite, dazu die Notiz der Seite (note). Die Pfade stammen aus sse_case_outline. Die sichtbare Seite und der Fall bleiben unveraendert. Nicht verfuegbare Seiten liefern not-found, Uebermittlungsbereiche blocked. Zum Aendern die Seite mit sse_goto und casePath oeffnen und die Schreibwerkzeuge verwenden. Erfordert das Qt-Backend."
+  });
+  registerApiTool("sse_case_page_status", {
+    title: "Bearbeitungsstand einzelner Seiten lesen",
+    description: "Liest zu 1 bis 20 verschiedenen Pfaden aus sse_case_outline, ob der Abschnitt besucht wurde (visited) und welche Markierungen das Programm fuehrt (markedReady, markedUnready). Beide Markierungen koennen fehlen. Oeffnet keine Seite und liefert keine Feldwerte. Uebermittlungsbereiche bleiben gesperrt. Erfordert das Qt-Backend."
+  });
+  registerApiTool("sse_case_explanations", {
+    title: "Erlaeuterungen einzelner Seiten lesen",
+    description: "Liest zu 1 bis 20 verschiedenen Pfaden aus sse_case_outline, ob eine Erlaeuterung moeglich ist (explanationPossible), ob eine vorliegt (hasExplanation) und gegebenenfalls ihren Text (explanation). Persoenliche Notizen liefert sse_case_read. Oeffnet keine Seite. Uebermittlungsbereiche bleiben gesperrt. Erfordert das Qt-Backend."
+  });
+  registerApiTool("sse_case_file_status", {
+    title: "Dateistatus des offenen Falls lesen",
+    description: "Fragt das Datenmodell, ob die aktuelle Datei neu (newFile), importiert (importedFile) oder schreibgeschuetzt (readOnly) ist. Eine Aenderung seit dem letzten Speichern zeigt sse_ui_state an. Diese Abfrage liefert weder Dateiname noch Inhalt und erteilt keine Schreibfreigabe. Erfordert das Qt-Backend."
+  });
+  registerApiTool("sse_case_content_versions", {
+    title: "Versionsstand des Steuerinhalts lesen",
+    description: "Liest die Versionsangaben fuer den Steuerinhalt (contentVersion) und die ERiC-Komponente (ericVersion) aus der offenen Sitzung. Startet keine Uebermittlung und keine Aktualisierung. Die Programmversion liefert sse_product_info. Erfordert das Qt-Backend."
+  });
+  registerApiTool("sse_case_page_topics", {
+    title: "Hilfethemen und Abschnitt einer Seite bestimmen",
+    description: "Liest zu 1 bis 20 verschiedenen Pfaden aus sse_case_outline die Namen des Hilfethemas (helpTopic), des Roten Fadens (guideTopic) und des Abschnitts (sectionName). Ein leerer Name ist im Modell nicht belegt. Oeffnet keine Hilfe und liefert keine Hilfetexte. Uebermittlungsbereiche bleiben gesperrt. Erfordert das Qt-Backend."
+  });
+  registerApiTool("sse_case_page_activation", {
+    title: "Aktivierung von Seiten im Fallmodell lesen",
+    description: "Liest die Aktivierungsmerkmale zu 1 bis 20 verschiedenen Pfaden aus sse_case_outline. Die Merkmale beziehen sich auf das Modell. Die aktuelle Seite zeigt current. Oeffnet und aktiviert keine Seite. Uebermittlungsbereiche bleiben gesperrt. Erfordert das Qt-Backend."
+  });
+  registerApiTool("sse_case_filter_details", {
+    title: "Texte des Themenfilters zu einzelnen Seiten lesen",
+    description: "Liest zu 1 bis 20 verschiedenen Pfaden aus sse_case_outline die Beschriftung, Beschreibung und Interviewfrage des Themenfilters. Die Texte koennen leer sein. Oeffnet und aktiviert keine Seite. Uebermittlungsbereiche bleiben gesperrt. Erfordert das Qt-Backend."
+  });
+  registerApiTool("sse_case_file_version", {
+    title: "Versionsfelder der offenen Falldatei lesen",
+    description: "Liest die drei Versionsfelder majorVersion, minorVersion und techVersion aus dem Dateikopf im offenen Fallmodell. Liefert keine Pfade, Namen oder weiteren Kopfdaten. Die Programmversion liefert sse_product_info, die Angaben der laufenden Sitzung liefert sse_case_content_versions. Erfordert das Qt-Backend."
+  });
+  registerApiTool("sse_case_navigation_settings", {
+    title: "Navigationseinstellungen des offenen Falls lesen",
+    description: "Liest die Modelleinstellungen zur automatischen Aktivierung bei einem Seitenwechsel, zum Themenfilter und zum Merken der Seite in der Datei. Aendert keine Einstellung, wechselt keine Seite und speichert nicht. Erfordert das Qt-Backend."
+  });
+  registerApiTool("sse_case_page_notes", {
+    title: "Notizmoeglichkeit und Notizen einzelner Seiten lesen",
+    description: "Liest zu 1 bis 20 verschiedenen Pfaden aus sse_case_outline, ob eine Notiz moeglich ist (notePossible), ob eine vorliegt (hasNote) und gegebenenfalls ihren Text (note). Liefert keine Feldwerte oder Tabellen. Zum Schreiben die Seite mit sse_goto oeffnen und sse_case_note_set verwenden. Uebermittlungsbereiche bleiben gesperrt. Erfordert das Qt-Backend."
   });
   registerApiTool("sse_case_checker", {
     title: "Pruefhinweise des Falls lesen",

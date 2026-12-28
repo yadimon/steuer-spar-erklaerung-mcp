@@ -135,6 +135,77 @@ export function registerDesktopTools(registry: McpRegistry): void {
       "casePath oeffnen und die Schreibwerkzeuge verwenden. Erfordert das Qt-Backend.",
   });
 
+  registerApiTool("sse_case_page_status", {
+    title: "Bearbeitungsstand einzelner Seiten lesen",
+    description: "Liest zu 1 bis 20 verschiedenen Pfaden aus sse_case_outline, ob der Abschnitt besucht wurde (visited) " +
+      "und welche Markierungen das Programm fuehrt (markedReady, markedUnready). Beide Markierungen koennen fehlen. " +
+      "Oeffnet keine Seite und liefert keine Feldwerte. Uebermittlungsbereiche bleiben gesperrt. Erfordert das Qt-Backend.",
+  });
+
+  registerApiTool("sse_case_explanations", {
+    title: "Erlaeuterungen einzelner Seiten lesen",
+    description: "Liest zu 1 bis 20 verschiedenen Pfaden aus sse_case_outline, ob eine Erlaeuterung moeglich ist " +
+      "(explanationPossible), ob eine vorliegt (hasExplanation) und gegebenenfalls ihren Text (explanation). " +
+      "Persoenliche Notizen liefert sse_case_read. Oeffnet keine Seite. Uebermittlungsbereiche bleiben gesperrt. Erfordert das Qt-Backend.",
+  });
+
+  registerApiTool("sse_case_file_status", {
+    title: "Dateistatus des offenen Falls lesen",
+    description: "Fragt das Datenmodell, ob die aktuelle Datei neu (newFile), importiert (importedFile) oder schreibgeschuetzt " +
+      "(readOnly) ist. Eine Aenderung seit dem letzten Speichern zeigt sse_ui_state an. Diese Abfrage liefert weder Dateiname " +
+      "noch Inhalt und erteilt keine Schreibfreigabe. Erfordert das Qt-Backend.",
+  });
+
+  registerApiTool("sse_case_content_versions", {
+    title: "Versionsstand des Steuerinhalts lesen",
+    description: "Liest die Versionsangaben fuer den Steuerinhalt (contentVersion) und die ERiC-Komponente (ericVersion) " +
+      "aus der offenen Sitzung. Startet keine Uebermittlung und keine Aktualisierung. Die Programmversion liefert " +
+      "sse_product_info. Erfordert das Qt-Backend.",
+  });
+
+  registerApiTool("sse_case_page_topics", {
+    title: "Hilfethemen und Abschnitt einer Seite bestimmen",
+    description: "Liest zu 1 bis 20 verschiedenen Pfaden aus sse_case_outline die Namen des Hilfethemas (helpTopic), des Roten Fadens " +
+      "(guideTopic) und des Abschnitts (sectionName). Ein leerer Name ist im Modell nicht belegt. Oeffnet keine Hilfe und " +
+      "liefert keine Hilfetexte. Uebermittlungsbereiche bleiben gesperrt. Erfordert das Qt-Backend.",
+  });
+
+  registerApiTool("sse_case_page_activation", {
+    title: "Aktivierung von Seiten im Fallmodell lesen",
+    description: "Liest die Aktivierungsmerkmale zu 1 bis 20 verschiedenen Pfaden aus sse_case_outline. " +
+      "Die Merkmale beziehen sich auf das Modell. Die aktuelle Seite zeigt current. Oeffnet und aktiviert keine Seite. " +
+      "Uebermittlungsbereiche bleiben gesperrt. Erfordert das Qt-Backend.",
+  });
+
+  registerApiTool("sse_case_filter_details", {
+    title: "Texte des Themenfilters zu einzelnen Seiten lesen",
+    description: "Liest zu 1 bis 20 verschiedenen Pfaden aus sse_case_outline die Beschriftung, Beschreibung und Interviewfrage " +
+      "des Themenfilters. Die Texte koennen leer sein. Oeffnet und aktiviert keine Seite. " +
+      "Uebermittlungsbereiche bleiben gesperrt. Erfordert das Qt-Backend.",
+  });
+
+  registerApiTool("sse_case_file_version", {
+    title: "Versionsfelder der offenen Falldatei lesen",
+    description: "Liest die drei Versionsfelder majorVersion, minorVersion und techVersion aus dem Dateikopf im offenen Fallmodell. " +
+      "Liefert keine Pfade, Namen oder weiteren Kopfdaten. Die Programmversion liefert sse_product_info, die Angaben der " +
+      "laufenden Sitzung liefert sse_case_content_versions. Erfordert das Qt-Backend.",
+  });
+
+  registerApiTool("sse_case_navigation_settings", {
+    title: "Navigationseinstellungen des offenen Falls lesen",
+    description: "Liest die Modelleinstellungen zur automatischen Aktivierung bei einem Seitenwechsel, zum Themenfilter " +
+      "und zum Merken der Seite in der Datei. Aendert keine Einstellung, wechselt keine Seite und speichert nicht. " +
+      "Erfordert das Qt-Backend.",
+  });
+
+  registerApiTool("sse_case_page_notes", {
+    title: "Notizmoeglichkeit und Notizen einzelner Seiten lesen",
+    description: "Liest zu 1 bis 20 verschiedenen Pfaden aus sse_case_outline, ob eine Notiz moeglich ist (notePossible), " +
+      "ob eine vorliegt (hasNote) und gegebenenfalls ihren Text (note). Liefert keine Feldwerte oder Tabellen. " +
+      "Zum Schreiben die Seite mit sse_goto oeffnen und sse_case_note_set verwenden. Uebermittlungsbereiche bleiben " +
+      "gesperrt. Erfordert das Qt-Backend.",
+  });
+
   registerApiTool("sse_case_checker", {
     title: "Pruefhinweise des Falls lesen",
     description: "Liest die Hinweise, die der Steuerpruefer des Programms fuer den geoeffneten Fall bereithaelt, direkt aus dem " +

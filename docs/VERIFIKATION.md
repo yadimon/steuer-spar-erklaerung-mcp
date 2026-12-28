@@ -526,7 +526,7 @@ dass ein unvollständiger Baum oder widersprüchliche Einträge keinen leeren
 Verlauf belegen können.
 
 Der maßgebliche Stand steht maschinenlesbar in `test/operation-coverage.json`;
-ein Vertragstest hält dieses Dokument dagegen. Dort stehen 102 der 108
+ein Vertragstest hält dieses Dokument dagegen. Dort stehen 112 der 118
 Operationen als live-funktional.
 
 Sechzehn Ledger-Einträge verwenden einen übernommenen separaten Nachweis statt
@@ -536,11 +536,24 @@ auf dem Fehlerpfad belegt. `receipt_manager_update` gehört dagegen zum regulär
 Live-Nachweis. Ein übernommener Eintrag beweist keinen erneuten Lauf auf dem
 aktuellen Quellstand.
 
-Fünf weitere Einträge tragen den Nachweis `qt-nativ`: `case_outline`,
-`case_read`, `case_checker`, `case_changes` und `case_note_set` gibt es nur
-mit dem Qt-Backend. Die Live-Trace-Prüfung zählt Läufe
+Fünfzehn weitere Einträge tragen den Nachweis `qt-nativ`. Sie setzen das
+Qt-Backend voraus.
+
+- Gliederung und Inhalte lesen `case_outline`, `case_read`,
+  `case_page_status`, `case_page_topics` und `case_explanations`.
+- `case_page_notes` liest Notizen, `case_note_set` ändert sie.
+- `case_navigation_settings`, `case_page_activation` und `case_filter_details`
+  beschreiben Navigation und Themenfilter.
+- `case_file_status`, `case_file_version` und `case_content_versions` lesen
+  Dateimerkmale und Versionsangaben.
+- `case_checker` und `case_changes` lesen Prüfhinweise und Rückgängig-Liste.
+
+Die Live-Trace-Prüfung zählt Läufe
 mit dem Worker und kann sie deshalb nicht führen. Ihr Nachweis ist die eigene
-Reise `npm run test:live-case-model` gegen die Qt-Brücke. Sie liest die
+Reise `npm run test:live-case-model` gegen die Qt-Brücke. Für beide
+Musterfälle werden eigene Arbeitskopien angelegt. Beim Einkommensteuerfall
+vergleicht die Reise die Seitenkennzeichen mit dem Themenfilter und liest
+vorhandene Erläuterungen gezielt nach. Bei der Gewinnermittlung liest sie die
 Gliederung des offiziellen Musterfalls, vergleicht Felder und Tabellenzeilen
 des Modells mit der geöffneten Seite und der sichtbaren Tabelle und liest
 dieselbe Tabelle danach von einer anderen Seite aus. Das Fenster bleibt dabei
@@ -574,7 +587,7 @@ weiterhin nur als Fehlerpfad. Die Einteilung stammt aus
 `test/operation-coverage-contract.mjs` und darf nicht als Erfolg jeder Mutation
 gelesen werden.
 
-Noch 6 der 108 Operationen sind nicht live-funktional belegt.
+Noch 6 der 118 Operationen sind nicht live-funktional belegt.
 Diese Bilanz bezieht sich auf den aggregierten Release-Snapshot und ersetzt
 keinen erneuten Nachweis pro Paketversion, Backend und API-/MCP-Zugang.
 
@@ -645,9 +658,9 @@ Mutationen. Ein fehlgeschlagener Lauf bleibt ein fehlgeschlagener Live-Nachweis.
 
 ## Native-Integration getrennt zählen
 
-Die [Native-Matrix](NATIVE-COVERAGE.md) führt die 108 Operationen getrennt
-vom historischen Live-Stand. 74 haben einen Qt-Pfad, davon 65 im normalen
-Betrieb und neun ausschließlich mit interner Testfreigabe. 38 sind im
+Die [Native-Matrix](NATIVE-COVERAGE.md) führt die 118 Operationen getrennt
+vom historischen Live-Stand. 84 haben einen Qt-Pfad, davon 75 im normalen
+Betrieb und neun ausschließlich mit interner Testfreigabe. 48 sind im
 Qt-Executor registriert, 36 weitere nutzen Qt für bestimmte Profile oder
 Abläufe. Elf zusätzliche Operationen unterstützen die Windows-Helfer.
 `dialog_list` zählt trotz mehrerer nativer Varianten nur bei Qt.
@@ -756,7 +769,7 @@ ersetzt bei manuellen Übersichtswerten nicht die Prüfung des live gelesenen
 Kennzeichens. Öffentliche `page`-Lesungen bleiben unverändert. Diese Gegenfälle
 ersetzen keine reale UStVA-Abnahme.
 
-Die 97 funktionalen Live-Nachweise im [Testledger](../test/operation-coverage.json)
+Die 112 funktionalen Live-Nachweise im [Testledger](../test/operation-coverage.json)
 zählen unabhängig vom verwendeten Backend.
 Zweck und schrittweise Abnahme der Umstellung stehen in der
 [Roadmap](ROADMAP.md); technische Bindung und Ausführung beschreibt

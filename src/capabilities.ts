@@ -57,16 +57,21 @@ const fallbackStages = [
       "keinen vollen Cursorlauf zur Schreibvorbereitung anfordern. Interne gebundene Positionierung bleibt Teil der Transaktion.",
   },
   {
-    intent: "Ganzen Fall ueberblicken oder Seiten lesen, ohne sie zu oeffnen",
-    operations: ["case_outline", "case_read", "case_checker", "case_changes"],
-    rule: "Gliederung, Seiteninhalt, Pruefhinweise und Rueckgaengig-Liste kommen aus dem Datenmodell des Programms; nichts wird angeklickt. " +
-      "Zum Aendern die Seite mit goto und casePath oeffnen.",
+    intent: "Fall, Seiten und Themen ohne Navigation lesen",
+    operations: ["case_outline", "case_read", "case_page_status", "case_explanations", "case_checker", "case_changes",
+      "case_navigation_settings", "case_page_activation", "case_filter_details", "case_page_topics"],
+    rule: "Je Seitenabfrage 1 bis 20 verschiedene freie Pfade aus case_outline verwenden.",
   },
   {
-    intent: "Notiz an einer Seite hinterlassen, lesen oder entfernen",
-    operations: ["case_outline", "case_read", "goto", "case_note_set"],
-    rule: "case_outline kennzeichnet Seiten mit Notiz (note, Filter withNote), case_read liefert den Text. Zum Schreiben die Seite mit goto und " +
-      "casePath oeffnen, dann case_note_set; ein leerer Text entfernt die Notiz. Die Aenderung gilt erst nach save als gespeichert.",
+    intent: "Datei und Versionen prüfen",
+    operations: ["case_file_status", "case_file_version", "case_content_versions", "ui_state", "product_info"],
+    rule: "Ungespeicherte Änderungen zeigt ui_state, die Programmversion liefert product_info.",
+  },
+  {
+    intent: "Seitennotiz",
+    operations: ["case_outline", "case_page_notes", "case_read", "goto", "case_note_set"],
+    rule: "Mit withNote filtern, mit case_page_notes prüfen. Zum Schreiben goto mit casePath, dann case_note_set. " +
+      "Leerer Text löscht die Notiz. Erst save speichert.",
   },
   {
     intent: "Unbekannte Controls entdecken",

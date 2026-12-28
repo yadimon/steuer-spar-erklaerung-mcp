@@ -19,9 +19,50 @@ function inheritSchemaDialect(schema: (typeof SSE_API_DISCOVERY.argumentSchemas)
   return contract;
 }
 
-const argumentComponents = Object.freeze(Object.fromEntries(
-  SSE_API_OPERATIONS.map((operation) => [schemaName(operation), inheritSchemaDialect(SSE_API_DISCOVERY.argumentSchemas[operation])]),
-));
+// Each operation keeps its own argument object and required keys. Share a field
+// only when its entire contract (including the description) occurs repeatedly.
+type ArgumentObject = {
+  properties?: Record<string, unknown>;
+  anyOf?: ArgumentObject[];
+  oneOf?: ArgumentObject[];
+  allOf?: ArgumentObject[];
+};
+function createArgumentComponents() {
+  const schemas = Object.fromEntries(SSE_API_OPERATIONS.map(operation =>
+    [schemaName(operation), structuredClone(inheritSchemaDialect(SSE_API_DISCOVERY.argumentSchemas[operation]))]));
+  type Use = { properties: Record<string, unknown>; key: string };
+  const uses = new Map<string, Use[]>();
+  function collect(contract: unknown) {
+    if (!contract || typeof contract !== "object") return;
+    const schema = contract as ArgumentObject;
+    const properties = schema.properties ?? {};
+    for (const key of Object.keys(properties)) {
+      const signature = JSON.stringify(properties[key]);
+      const matches = uses.get(signature) ?? [];
+      matches.push({ properties, key });
+      uses.set(signature, matches);
+    }
+    for (const variants of [schema.anyOf, schema.oneOf, schema.allOf]) variants?.forEach(collect);
+  }
+  Object.values(schemas).forEach(collect);
+  const fields: Record<string, unknown> = {};
+  for (const [signature, matches] of uses) {
+    if (matches.length < 2) continue;
+    const first = matches[0]!;
+    const base = "Input_" + first.key.replace(/[^A-Za-z0-9._-]/gu, "_");
+    let name = base;
+    for (let suffix = 2; Object.hasOwn(fields, name); suffix++) name = base + "_" + suffix;
+    const ref = "#/components/schemas/" + name;
+    const bytes = Buffer.byteLength(signature);
+    const saving = matches.length * (bytes - Buffer.byteLength(JSON.stringify({ $ref: ref })));
+    if (saving <= bytes + name.length + 5) continue;
+    fields[name] = first.properties[first.key];
+    for (const { properties, key } of matches) properties[key] = { $ref: ref };
+  }
+  return Object.freeze({ ...schemas, ...fields });
+}
+const argumentComponents = createArgumentComponents();
+const operationName = () => ({ $ref: "#/components/schemas/OperationName" });
 
 function resultProperty(operation: SseApiOperation, property: string): object {
   const schema = SSE_API_DISCOVERY.resultSchemas[operation] as { properties?: Record<string, object>; };
@@ -117,11 +158,7 @@ const operationPaths = Object.freeze(Object.fromEntries(
                   type: "object",
                   properties: {
                     args: { $ref: `#/components/schemas/${schemaName(operation)}` },
-                    timeoutMs: {
-                      type: "integer",
-                      minimum: 200,
-                      maximum: MAX_OPERATION_TIMEOUT_MS,
-                    },
+                    timeoutMs: { $ref: "#/components/schemas/TimeoutMs" },
                   },
                   additionalProperties: false,
                 },
@@ -137,7 +174,7 @@ const operationPaths = Object.freeze(Object.fromEntries(
                     allOf: [
                       { $ref: "#/components/schemas/OperationEnvelope" },
                       {
-                        type: "object",
+                        // OperationEnvelope already requires an object.
                         properties: {
                           operation: { const: operation },
                           result: { $ref: `#/components/schemas/${resultSchemaName(operation)}` },
@@ -318,13 +355,15 @@ export const SSE_OPENAPI_DOCUMENT = Object.freeze({
       ...resultValueComponents,
       OperationResultEnvelope: resultEnvelopeComponent,
       ...resultComponents,
+      OperationName: { type: "string", enum: SSE_API_OPERATIONS },
+      TimeoutMs: { type: "integer", minimum: 200, maximum: MAX_OPERATION_TIMEOUT_MS },
       OperationEnvelope: {
         type: "object",
         required: ["apiVersion", "requestId", "operation", "durationMs", "result"],
         properties: {
           apiVersion: { const: SSE_API_VERSION },
           requestId: { type: "string", format: "uuid" },
-          operation: { type: "string", enum: SSE_API_OPERATIONS },
+          operation: operationName(),
           durationMs: { type: "integer", minimum: 0 },
           result: {
             type: "object",
@@ -359,7 +398,7 @@ export const SSE_OPENAPI_DOCUMENT = Object.freeze({
         properties: {
           schemaVersion: { const: 1 },
           apiVersion: { const: SSE_API_VERSION },
-          operation: { type: "string", enum: SSE_API_OPERATIONS },
+          operation: operationName(),
           argumentSchema: { type: "object" },
           resultSchemaVersion: { const: SSE_API_DISCOVERY.resultSchemaVersion },
           resultSchema: { type: "object" },
@@ -385,7 +424,7 @@ export const SSE_OPENAPI_DOCUMENT = Object.freeze({
                 operations: {
                   type: "array",
                   minItems: 1,
-                  items: { type: "string", enum: SSE_API_OPERATIONS },
+                  items: operationName(),
                 },
                 rule: { type: "string", minLength: 1 },
               },

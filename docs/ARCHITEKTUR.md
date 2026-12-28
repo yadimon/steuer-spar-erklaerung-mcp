@@ -148,14 +148,15 @@ verbleibenden Grenzen stehen in [NATIVE-QT.md](NATIVE-QT.md).
   übertragen und verarbeiten muss.
 - `GET /v1/openapi.json` projiziert genau diese Laufzeitquelle zusätzlich auf
   OpenAPI 3.1. Neben den Operationspfaden stehen dort auch Healthcheck,
-  Gesamtkatalog und OpenAPI-Abruf selbst; es gibt keinen separat gepflegten
-  oder permissiveren API-Vertrag. Wiederkehrende Blattverträge wie optionaler
-  Text, Flag, SHA-256 und Guard-Objekt werden dort als gemeinsame Komponenten
-  referenziert. Auch der für alle 108 Operationen identische
-  `ok/kind/error/ms`-Umschlag liegt einmal als `OperationResultEnvelope` vor;
-  jedes `Result_<operation>` ergänzt per `allOf` seine eigenen Fachfelder. Das
-  hält die vollständiger gewordenen Result-Schemas unter dem Größenbudget,
-  ohne Discovery oder Laufzeitvalidierung abzuschwächen.
+  Gesamtkatalog und OpenAPI-Abruf selbst. Operationsnamen, Zeitlimits und
+  wiederkehrende Eingabefelder mit identischen Regeln und Beschreibungen
+  können über `$ref` auf gemeinsame Komponenten verweisen. Die Pflichtfelder
+  bleiben Teil des jeweiligen Argumentvertrags. Auch Ergebnisfelder wie
+  optionaler Text, Flag und SHA-256 nutzen gemeinsame Komponenten.
+  Jedes `Result_<operation>` kombiniert den gemeinsamen Transportvertrag
+  `OperationResultEnvelope` per `allOf` mit seinen eigenen Fachfeldern.
+  Die Vertragstests lösen die Verweise auf und vergleichen die Eingaben
+  jeder Operation mit dem Discovery-Katalog.
 - Der direkte CLI-Client akzeptiert komplexe Argumente nur aus einer begrenzten
   UTF-8-Datei oder aus begrenztem stdin, nie als Steuerwerte in Prozessargumenten.
   Mehrzeilige oder nicht-ASCII Nutzdaten verwenden immer die Datei: Eine
@@ -1046,7 +1047,7 @@ Gewinnaktualisierungsnotiz mit `OK` beschränkt; Recovery-Dateien werden nicht
 automatisch verworfen. Das Manifest trennt `status` von `operationAccess`:
 2025 trägt `full`, 2024 `verification-only`. Freigabe und voller Betriebsraum
 öffnen sich nur bei `supported` **und** `full`; eine reine Status-Promotion
-bleibt daher fail-closed. `capabilities.operationPolicy` klassifiziert alle 108
+bleibt daher fail-closed. `capabilities.operationPolicy` klassifiziert alle 118
 Operationen als Lesen, Navigation, bedingtes Focusless-Schreiben, Mutation,
 destruktiv oder Cleanup und nennt Opt-in- sowie Build-Drift-Gates. Ein zweiter
 MCP-Server pro Jahr ist nicht vorgesehen, solange sich nur Profildaten ändern.

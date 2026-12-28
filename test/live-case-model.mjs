@@ -20,6 +20,16 @@ import { callApiOperationEnvelope, readApiHealthz } from "../dist/api-client.js"
 import { loadProductProfile } from "../dist/product-profiles.js";
 import { formatCents, parseCents } from "./currency-cents.mjs";
 import { profiledTablePage } from "./profiled-table-page.mjs";
+import { pageStatus, verifyVisits } from "./live-case-page-status.mjs";
+import { verifyExplanations, verifyWrittenExplanations } from "./live-case-explanations.mjs";
+import { verifyCaseFileStatus } from "./live-case-file-status.mjs";
+import { readContentVersions } from "./live-case-content-versions.mjs";
+import { readCaseFileVersion } from "./live-case-file-version.mjs";
+import { navigationSettings } from "./live-case-navigation-settings.mjs";
+import { verifyActivation } from "./live-case-page-activation.mjs";
+import { verifyFilterDetails } from "./live-case-filter-details.mjs";
+import { verifyNoteRefusals, verifyPageNote } from "./live-case-page-notes.mjs";
+import { verifyPageTopics } from "./live-case-page-topics.mjs";
 
 assert(process.env.SSE_API_URL && process.env.SSE_TEST_CASE_DIR && process.env.SSE_TEST_NATIVE_PACKAGE,
   "Das Fallmodell braucht die isolierte Test-API und die native Testlaufzeit (SSE_TEST_NATIVE_PACKAGE).");
@@ -28,18 +38,8 @@ assert.equal(profile.status, "supported");
 assert.equal(profile.operationAccess, "full");
 const { heading: tableHeading, amountColumn, sumLabel, sumOccurrence } = profiledTablePage(profile.id);
 const expectations = JSON.parse(readFileSync(join(profile.profileDir, "tests", "expectations.json"), "utf8"));
-const definition = expectations.cases.find(entry => entry.mode === "einur");
-assert(definition, "Das Profil nennt keinen Gewinnermittlungs-Musterfall.");
 const sampleDirectory = process.env.SSE_MUSTER_DIR ?? join("C:\\Program Files\\Steuertipps\\SteuerSparErklaerung",
   profile.executable.installationFolderName, expectations.musterDirRelative);
-const original = join(sampleDirectory, definition.file);
-assert(existsSync(original), "Der offizielle Musterfall fehlt.");
-const hash = path => createHash("sha256").update(readFileSync(path)).digest("hex");
-const originalHash = hash(original), suffix = extname(original), token = randomUUID();
-const sourceName = `case-model-source-${token}${suffix}`, caseName = `case-model-${token}${suffix}`;
-const caseRef = `cases:${caseName}`, casePath = join(process.env.SSE_TEST_CASE_DIR, caseName);
-copyFileSync(original, join(process.env.SSE_TEST_CASE_DIR, sourceName));
-
 const client = { baseUrl: process.env.SSE_API_URL };
 client.expectedInstanceId = (await readApiHealthz(client)).instanceId;
 let calls = 0;
@@ -61,22 +61,55 @@ async function refused(operation, args, kind) {
 const ADDED_AMOUNT = "0,17";
 const textCells = row => row.filter(cell => typeof cell === "string");
 
-let cleanup = async () => {};
-let primaryFailure;
-const finalFailures = [];
-try {
-  assert.equal((await call("instances")).count, 0, "Die Reise startet nur ohne laufendes Programm.");
-  const copied = await call("make_working_copy", { sourceRef: `cases:${sourceName}`, targetRef: caseRef, expectedSourceHash: originalHash });
-  assert.equal(copied.verified, true);
-  const launched = await call("launch", { caseRef, mode: definition.mode }, 300_000);
-  assert.deepEqual([launched.ready, launched.blockedByDialog], [true, false]);
-  const instance = { pid: launched.pid, hwnd: launched.instance.hwnd };
-  cleanup = async () => assert.equal((await invoke("close", { ...instance, discardChanges: true, force: true }, 120_000)).ok, true);
-  const hwnd = instance.hwnd;
+async function withSample(mode, verify) {
+  const definition = expectations.cases.find(entry => entry.mode === mode);
+  assert(definition, "Dem Profil fehlt der Musterfall fuer " + mode + ".");
+  const original = join(sampleDirectory, definition.file);
+  assert(existsSync(original), "Der offizielle Musterfall fehlt.");
+  const hash = path => createHash("sha256").update(readFileSync(path)).digest("hex");
+  const originalHash = hash(original), suffix = extname(original), token = randomUUID();
+  const sourceName = `case-model-source-${token}${suffix}`, caseName = `case-model-${token}${suffix}`;
+  const caseRef = `cases:${caseName}`, casePath = join(process.env.SSE_TEST_CASE_DIR, caseName);
+  copyFileSync(original, join(process.env.SSE_TEST_CASE_DIR, sourceName));
+
+  let cleanup = async () => {};
+  let primaryFailure;
+  const finalFailures = [];
+  try {
+    assert.equal((await call("instances")).count, 0, "Die Reise startet nur ohne laufendes Programm.");
+    const copied = await call("make_working_copy", { sourceRef: `cases:${sourceName}`, targetRef: caseRef, expectedSourceHash: originalHash });
+    assert.equal(copied.verified, true);
+    const launched = await call("launch", { caseRef, mode: definition.mode }, 300_000);
+    assert.deepEqual([launched.ready, launched.blockedByDialog], [true, false]);
+    const instance = { pid: launched.pid, hwnd: launched.instance.hwnd };
+    cleanup = async () => assert.equal((await invoke("close", { ...instance, discardChanges: true, force: true }, 120_000)).ok, true);
+    await verify(instance.hwnd, token);
+    await call("close", { ...instance, discardChanges: true });
+    cleanup = async () => {};
+    assert.equal((await call("instances")).count, 0);
+  } catch (error) {
+    primaryFailure = error;
+  } finally {
+    try { await cleanup(); } catch (error) { finalFailures.push(error); }
+    for (const path of [original, casePath]) {
+      try { assert.equal(hash(path), originalHash, "Musterfall und Wegwerfkopie bleiben byteidentisch."); }
+      catch (error) { finalFailures.push(error); }
+    }
+  }
+  assert.deepEqual([primaryFailure, ...finalFailures].filter(Boolean).map(error => error.message), [],
+    "Die Reise durch das Fallmodell ist gescheitert.");
+}
+
+await withSample("einur", async (hwnd, token) => {
   const startHeading = (await call("ui_state", { hwnd })).heading;
+  await verifyCaseFileStatus(call, hwnd, false, startHeading);
+  const versions = await readContentVersions(call, hwnd);
+  const fileVersion = await readCaseFileVersion(call, hwnd);
+  assert.equal(fileVersion[0], profile.taxYear, "Der Dateikopf des Musterfalls nennt das Profiljahr.");
 
   // The whole case at once: every page the program offers, in its own order.
   const outline = await call("case_outline", { hwnd });
+  await verifyPageTopics(call, refused, hwnd, outline);
   assert.equal(outline.backend, "qt");
   assert.deepEqual([outline.count, outline.pages.length], [outline.total, outline.total]);
   assert(outline.total > 50, "Der Musterfall muss eine ganze Gliederung liefern.");
@@ -149,6 +182,9 @@ try {
   // A page note: the program's own note window takes it without keyboard or mouse; the model shows it at once.
   const NOTE = `Beleg nachreichen ${token.slice(0, 8)}\n\tzweite Zeile – „geprüft“ 12,50 €`;
   const elsewhere = topLevel.find(page => page.path !== away.path);
+  await verifyPageNote(call, hwnd, away.path, outline.current, undefined);
+  await verifyNoteRefusals(refused, hwnd, outline.pages.find(page => page.gesperrt), away.path);
+  const explanations = await verifyExplanations(call, refused, hwnd, outline);
   assert.deepEqual([outline.pages.filter(page => page.note), summary.notes], [[], 0], "Der Musterfall traegt keine Notizen.");
   // A note belongs to the open page; other pages, transmission areas and unknown pages are refused untouched.
   await refused("case_note_set", { hwnd, casePath: away.path, text: NOTE }, "precondition-failed");
@@ -158,14 +194,21 @@ try {
   await refused("case_note_set", { hwnd, casePath: "/.tdlNoSuchPageInAnyCase", text: NOTE }, "not-found");
   assert.equal((await call("case_outline", { hwnd, withNote: true })).count, 0, "Eine Ablehnung hinterlaesst keine Notiz.");
   const noted = await call("case_note_set", { hwnd, casePath: away.path, text: NOTE });
+  await verifyPageNote(call, hwnd, away.path, away.path, NOTE);
   assert.deepEqual([noted.backend, noted.path, noted.changed, noted.note, "previous" in noted, noted.physicalInputUsed],
     ["qt", away.path, true, NOTE, false, false]);
   const afterNote = await call("ui_state", { hwnd });
+  await verifyCaseFileStatus(call, hwnd, true, away.caption);
+  assert.deepEqual(await readCaseFileVersion(call, hwnd), fileVersion);
+  assert.deepEqual(await readContentVersions(call, hwnd), versions, "Ein Seitenwechsel und eine Notiz lassen die Versionen unveraendert.");
   assert.deepEqual([afterNote.heading, afterNote.ungespeichert], [away.caption, true], "Die Notiz aendert den Fall, nicht die Seite.");
   const marked = await call("case_outline", { hwnd, withNote: true });
   assert.deepEqual([marked.total, marked.pages.map(page => [page.path, page.note]), marked.summary.notes], [outline.total, [[away.path, true]], 1]);
   assert.deepEqual((await call("case_outline", { hwnd })).pages.filter(page => page.note).map(page => page.path), [away.path]);
   const annotated = await call("case_read", { hwnd, paths: [away.path, elsewhere.path] });
+  const explained = await call("case_explanations", { hwnd, paths: [away.path, elsewhere.path] });
+  assert.deepEqual(explained.pages, [away, elsewhere].map(item => explanations.find(page => page.path === item.path)),
+    "Eine persoenliche Notiz aendert keine Erlaeuterung.");
   assert.deepEqual(annotated.pages.map(page => page.note), [NOTE, undefined]);
   assert.deepEqual(annotated.pages[0].fields, away.fields, "Die Notiz aendert die Felder der Seite nicht.");
   // The same text again changes nothing; another text names the one it replaces.
@@ -175,10 +218,12 @@ try {
   assert.deepEqual([revised.changed, revised.note, revised.previous], [true, "Erledigt", NOTE]);
   // From another page the note is still read, and it does not follow the window there.
   await call("goto", { hwnd, casePath: elsewhere.path });
+  await verifyPageNote(call, hwnd, away.path, elsewhere.path, "Erledigt");
   assert.deepEqual((await call("case_read", { hwnd, paths: [away.path, elsewhere.path] })).pages.map(page => page.note), ["Erledigt", undefined]);
   // An empty text removes the note again.
   await call("goto", { hwnd, casePath: away.path });
   const cleared = await call("case_note_set", { hwnd, casePath: away.path, text: "" });
+  await verifyPageNote(call, hwnd, away.path, away.path, undefined);
   assert.deepEqual([cleared.changed, "note" in cleared, cleared.previous], [true, false, "Erledigt"]);
   const bare = await call("case_outline", { hwnd, withNote: true });
   assert.deepEqual([bare.count, bare.pages, bare.summary.notes], [0, [], 0]);
@@ -260,8 +305,11 @@ try {
   assert.equal((await call("ui_state", { hwnd })).heading, away.caption, "Die Liste wird gelesen, ohne zu blaettern.");
 
   // Every page the case offers opens by its own path: lists, entries and summaries included.
-  const offered = (await call("case_outline", { hwnd })).pages.filter(page => !page.gesperrt && page.content !== "none");
+  const beforeTour = await call("case_outline", { hwnd });
+  const settings = await navigationSettings(call, hwnd);
+  const offered = beforeTour.pages.filter(page => !page.gesperrt && page.content !== "none");
   assert(offered.length > 50, "Der Musterfall bietet viele freie Seiten.");
+  const beforeVisits = await pageStatus(call, hwnd, offered, beforeTour.current);
   const shown = new Map();
   for (let index = 0; index < offered.length; index += 20) {
     const batch = await call("case_read", { hwnd, paths: offered.slice(index, index + 20).map(page => page.path) });
@@ -276,7 +324,9 @@ try {
   assert.deepEqual(visits, offered.map((page, index) => [page.path, true, shown.get(page.path),
     Number(page.path !== [away.path, ...offered.map(entry => entry.path)][index]), false]));
   const toured = await call("case_outline", { hwnd, under: offered.at(-1).path });
+  assert.deepEqual(await navigationSettings(call, hwnd), settings, "Die Rundreise aendert keine Navigationseinstellungen.");
   assert.equal(toured.current, offered.at(-1).path);
+  await verifyVisits(call, refused, hwnd, offered, beforeVisits, toured, outline.pages.find(page => page.gesperrt));
   // The progress display counts the visit of every page.
   assert.deepEqual([toured.summary.sections, toured.summary.visitedSections >= summary.visitedSections,
     toured.summary.visitedSections <= summary.sections], [summary.sections, true, true]);
@@ -313,20 +363,22 @@ try {
   assert.deepEqual((await call("case_checker", { hwnd })).messages.map(message => message.id), before.messages.map(message => message.id),
     "Der Prueflauf im Fenster aendert die Hinweise des Modells nicht.");
   await call("checker_close", { hwnd });
+});
 
-  await call("close", { ...instance, discardChanges: true });
-  cleanup = async () => {};
-  assert.equal((await call("instances")).count, 0);
-} catch (error) {
-  primaryFailure = error;
-} finally {
-  try { await cleanup(); } catch (error) { finalFailures.push(error); }
-  for (const path of [original, casePath]) {
-    try { assert.equal(hash(path), originalHash, "Musterfall und Wegwerfkopie bleiben byteidentisch."); }
-    catch (error) { finalFailures.push(error); }
-  }
-}
-assert.deepEqual([primaryFailure, ...finalFailures].filter(Boolean).map(error => error.message), [],
-  "Die Reise durch das Fallmodell ist gescheitert.");
-process.stdout.write("Fallmodell: Gliederung, Lesen ohne Hinspringen, Seitennotiz, ungespeicherte Zeile, Textsuche, Rueckgaengig-Liste, Pruefhinweise und " +
+await withSample("normal", async hwnd => {
+  const start = await call("ui_state", { hwnd });
+  const settings = await navigationSettings(call, hwnd);
+  const fileVersion = await readCaseFileVersion(call, hwnd);
+  assert.equal(fileVersion[0], profile.taxYear, "Der Dateikopf des Musterfalls nennt das Profiljahr.");
+  const outline = await call("case_outline", { hwnd });
+  await verifyWrittenExplanations(call, refused, hwnd, outline);
+  const items = await verifyActivation(call, refused, hwnd, outline);
+  await verifyFilterDetails(call, refused, hwnd, outline, items);
+  assert.deepEqual(await navigationSettings(call, hwnd), settings);
+  assert.deepEqual(await readCaseFileVersion(call, hwnd), fileVersion);
+  const end = await call("ui_state", { hwnd });
+  assert.deepEqual([end.heading, end.ungespeichert], [start.heading, false]);
+});
+
+process.stdout.write("Fallmodell: Gliederung, Status, Versionen, Themen, Filter, Erlaeuterungen, Seitennotiz, ungespeicherte Zeile, Textsuche, Rueckgaengig-Liste, Pruefhinweise und " +
   `jede freie Seite ueber ihren Pfad bestanden (${calls} API-Aufrufe).\n`);

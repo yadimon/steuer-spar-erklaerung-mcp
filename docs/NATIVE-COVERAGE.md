@@ -1,24 +1,24 @@
 # Native-Abdeckung je API-Operation
 
-Von den **108 API-Operationen** können **65** im normalen Betrieb mindestens
-eine Variante über die Qt-DLL ausführen. Fünf davon, `case_outline`,
-`case_read`, `case_checker`, `case_changes` und `case_note_set`, gibt es nur
-mit Qt. Neun weitere Qt-Pfade sind internen
+Von den **118 API-Operationen** können **75** im normalen Betrieb mindestens
+eine Variante über die Qt-DLL ausführen. Fünfzehn Operationen des
+Fallmodells gibt es nur mit Qt. Die Tabelle kennzeichnet sie mit **Nur Qt**.
+Neun weitere Qt-Pfade sind internen
 Belegtests vorbehalten. Für **11 weitere** Operationen gibt es externe
-Windows-Helfer. Das ergibt 85 verschiedene Operationen mit einem nativen Pfad,
-davon 76 im normalen Betrieb. Teilabdeckung zählt mit. Wie oft Aufrufe ohne
+Windows-Helfer. Das ergibt 95 verschiedene Operationen mit einem nativen Pfad,
+davon 86 im normalen Betrieb. Teilabdeckung zählt mit. Wie oft Aufrufe ohne
 Worker auskommen, lässt sich daraus nicht ableiten.
 
 | Kennzahl | Anzahl |
 | --- | ---: |
-| API-Operationen | 108 |
-| Mit Qt-DLL-Pfad, einschließlich 9 interner Testpfade und 5 Operationen nur mit Qt | 74 |
-| Davon im [Qt-Executor](../src/qt-native-executor.ts) registriert | 38 |
+| API-Operationen | 118 |
+| Mit Qt-DLL-Pfad, einschließlich 9 interner Testpfade und 15 Operationen nur mit Qt | 84 |
+| Davon im [Qt-Executor](../src/qt-native-executor.ts) registriert | 48 |
 | Davon weitere [profilierte Operationen und Kompositionen](../src/qt-native-routing.ts) | 36 |
 | Ohne Qt-DLL-Pfad | 34 |
 | Davon mit eigenem Windows-Pfad, teilweise mit UIA | 11 |
 | Davon ohne eigenen nativen Pfad | 23 |
-| Funktional live belegt, unabhängig vom Backend | 102 |
+| Funktional live belegt, unabhängig vom Backend | 112 |
 | Live nur auf dem Fehlerpfad belegt | 6 |
 | Live ungetestet | 0 |
 
@@ -88,10 +88,20 @@ und Transportquittungen sind gemeinsame Infrastruktur.
 | `capabilities` | Dateien und API | Nicht umgestellt | funktional belegt |
 | `case_changes` | Seite und Navigation | **Nur Qt** (Rückgängig-Liste der Sitzung aus dem Datenmodell des Programms) | funktional belegt (eigene Qt-Reise) |
 | `case_checker` | Seite und Navigation | **Nur Qt** (Prüfhinweise mit Zielen aus dem Datenmodell, ohne Prüferfenster) | funktional belegt (eigene Qt-Reise) |
+| `case_content_versions` | Dateien und API | **Nur Qt** (Versionsangaben für Steuerinhalt und ERiC in der offenen Sitzung) | funktional belegt (eigene Qt-Reise) |
 | `case_create` | Programm und Fenster | **Qt optional** (Assistentenschritte, Speicherdialog und neue Datei ohne Mausklick) | funktional belegt |
+| `case_explanations` | Seite und Navigation | **Nur Qt** (Möglichkeit, Vorhandensein und Text einer Erläuterung je Seite ohne Navigation) | funktional belegt (eigene Qt-Reise) |
+| `case_file_status` | Dateien und API | **Nur Qt** (Kennzeichen neu, importiert und schreibgeschützt im offenen Fall) | funktional belegt (eigene Qt-Reise) |
+| `case_file_version` | Dateien und API | **Nur Qt** (Drei Versionsfelder des Dateikopfs im offenen Modell) | funktional belegt (eigene Qt-Reise) |
+| `case_filter_details` | Seite und Navigation | **Nur Qt** (Texte des Themenfilters zu einzelnen Seiten ohne Navigation) | funktional belegt (eigene Qt-Reise) |
 | `case_hash` | Dateien und API | Nicht umgestellt | funktional belegt |
+| `case_navigation_settings` | Seite und Navigation | **Nur Qt** (Einstellungen zu Themenfilter, Seitenwechsel und Merken der aktuellen Seite) | funktional belegt (eigene Qt-Reise) |
 | `case_note_set` | Seite und Navigation | **Nur Qt** (Notiz der offenen Seite über das Notizfenster des Programms setzen, ändern oder entfernen, ohne Tastatur und Maus) | funktional belegt (eigene Qt-Reise) |
 | `case_outline` | Seite und Navigation | **Nur Qt** (Gliederung des Falls aus dem Datenmodell des Programms mit Fortschrittszählern und Notizmarken, auf Wunsch gefiltert über dessen Textsuche) | funktional belegt (eigene Qt-Reise) |
+| `case_page_activation` | Seite und Navigation | **Nur Qt** (Aktivierung von Seiten und Pfaden im Fallmodell) | funktional belegt (eigene Qt-Reise) |
+| `case_page_notes` | Seite und Navigation | **Nur Qt** (Notizmöglichkeit, Vorhandensein und Text ohne Seiteninhalt oder Navigation) | funktional belegt (eigene Qt-Reise) |
+| `case_page_status` | Seite und Navigation | **Nur Qt** (Besuch und Bearbeitungsmarken benannter Seiten ohne Navigation) | funktional belegt (eigene Qt-Reise) |
+| `case_page_topics` | Seite und Navigation | **Nur Qt** (Abschnittsname und Themenbezeichner der Seite ohne Aufruf der Hilfe) | funktional belegt (eigene Qt-Reise) |
 | `case_read` | Seite und Navigation | **Nur Qt** (Felder, Tabellen, Verweise, Warnungen und Notiz benannter Seiten ohne Navigation) | funktional belegt (eigene Qt-Reise) |
 | `center_cases` | Programm und Fenster | Nicht umgestellt | funktional belegt |
 | `center_refresh` | Programm und Fenster | Nicht umgestellt | funktional belegt |

@@ -679,6 +679,27 @@ try {
   const caseNote = { path: "", text: `Mega-Notiz ${process.pid}\n\tBeleg nachreichen – 12,50 €` };
   let tablePath;
   await phase("case-model", async () => {
+    await read("case_navigation_settings", { hwnd: currentHwnd }, result => {
+      assert.equal(result.backend, "qt");
+      assert([result.autoActivateOnGoto, result.filterItemActiveByDefault, result.availableFilterSet, result.storeCurrentNode]
+        .every(value => typeof value === "boolean"));
+      assert.equal("pages" in result || "changes" in result, false);
+    });
+    await read("case_file_version", { hwnd: currentHwnd }, result => {
+      assert.equal(result.backend, "qt");
+      assert.equal(result.majorVersion, profile.taxYear);
+      assert([result.majorVersion, result.minorVersion, result.techVersion]
+        .every(part => Number.isInteger(part) && part >= 0 && part <= 65535));
+    });
+    await read("case_content_versions", { hwnd: currentHwnd }, (result) => {
+      assert.equal(result.backend, "qt");
+      assert.match(result.contentVersion, /^\d+(?:\.\d+)*$/u);
+      assert.match(result.ericVersion, /^\d+(?:\.\d+)+$/u);
+    });
+    await read("case_file_status", { hwnd: currentHwnd }, (result) => {
+      assert.deepEqual([result.backend, result.newFile, result.importedFile, result.readOnly], ["qt", false, true, false]);
+      assert.equal("path" in result || "fileName" in result, false);
+    });
     const outline = await read("case_outline", { hwnd: currentHwnd }, (result) => {
       assert.equal(result.backend, "qt");
       assert.deepEqual([result.count, result.pages.length], [result.total, result.total]);
@@ -704,6 +725,36 @@ try {
       assert.equal(result.current, outline.current, "Lesen aus dem Modell oeffnet keine Seite.");
       assert(result.pages[0].tables.some((table) => table.columns.some((column) => column.caption === tableProfile.amountColumn)));
       assert.deepEqual(result.pages.map((page) => "note" in page), [false, false]);
+    });
+    await read("case_page_status", { paths: [notePage.path, tablePage.path], hwnd: currentHwnd }, (result) => {
+      assert.deepEqual([result.current, result.count], [outline.current, 2]);
+      assert.deepEqual(result.pages.map(page => page.path), [notePage.path, tablePage.path]);
+      for (const page of result.pages) {
+        assert.deepEqual([typeof page.visited, typeof page.markedReady, typeof page.markedUnready],
+          ["boolean", "boolean", "boolean"]);
+      }
+      assert(result.pages.filter(page => page.markedUnready).length <= outline.summary.markedUnready);
+    });
+    await read("case_explanations", { paths: [tablePage.path, notePage.path], hwnd: currentHwnd }, (result) => {
+      assert.deepEqual([result.current, result.count], [outline.current, 2]);
+      assert.deepEqual(result.pages.map(page => page.path), [tablePage.path, notePage.path]);
+      for (const page of result.pages) {
+        assert.deepEqual([typeof page.explanationPossible, typeof page.hasExplanation, "explanation" in page, "note" in page],
+          ["boolean", "boolean", page.hasExplanation, false]);
+      }
+    });
+    await read("case_page_topics", { paths: [tablePage.path, notePage.path], hwnd: currentHwnd }, (result) => {
+      assert.deepEqual([result.current, result.count], [outline.current, 2]);
+      assert.deepEqual(result.pages.map(page => page.path), [tablePage.path, notePage.path]);
+      assert(result.pages.some(page => page.helpTopic || page.guideTopic || page.sectionName));
+      assert(result.pages.every(page => !("arguments" in page) && !("fields" in page)));
+    });
+    await read("case_page_activation", { paths: [tablePage.path, notePage.path], hwnd: currentHwnd }, (result) => {
+      assert.deepEqual([result.current, result.count], [outline.current, 2]);
+      assert.deepEqual(result.pages.map(page => page.path), [tablePage.path, notePage.path]);
+      for (const page of result.pages) {
+        assert.deepEqual([page.active, page.pathActive, page.explicitFilterItem, page.deactivatable], [true, true, false, false]);
+      }
     });
     await read("case_checker", { hwnd: currentHwnd }, (result) => {
       assert.equal(result.messages.length, result.count);
@@ -900,6 +951,12 @@ try {
     await read("case_read", { paths: [caseNote.path], hwnd: currentHwnd }, (result) => {
       assert.equal(result.pages[0].note, caseNote.text);
     }, "case_read:persisted-note");
+    await read("case_page_notes", { paths: [caseNote.path], hwnd: currentHwnd }, result => {
+      assert.deepEqual([result.backend, result.count], ["qt", 1]);
+      const page = result.pages[0];
+      assert.deepEqual([page.path, page.notePossible, page.hasNote, page.note, "fields" in page],
+        [caseNote.path, true, true, caseNote.text, false]);
+    });
     await mutateAndRead(
       "case-note-goto",
       { casePath: caseNote.path, hwnd: currentHwnd },
@@ -1400,6 +1457,10 @@ try {
       { mutationTimeoutMs: 300_000 },
     );
     const binding = { pid: currentPid, hwnd: currentHwnd, expectedCaseRef: createdRef, expectedCaseHash: createdHash };
+    await read("case_file_status", { hwnd: currentHwnd }, (result) => {
+      // The wizard has already saved the file. The model still calls it new in this session.
+      assert.deepEqual([result.backend, result.newFile, result.importedFile, result.readOnly], ["qt", true, false, false]);
+    }, "case_file_status:created");
     await mutateAndRead(
       "created-backup",
       { sourceRef: createdRef, targetRef: createdBackupRef, expectedSourceHash: createdHash },
@@ -1586,6 +1647,25 @@ try {
     );
     await maybeDismissStartupDialog("launch-est-startup-dialog", launchEstDialogs, fixtures.est.targetRef, fixtures.est.sourceHash);
     await assertBoundUiState("launch-est");
+    const taxOutline = await read("case_outline", { hwnd: currentHwnd }, result => {
+      assert.equal(result.backend, "qt");
+      assert(result.pages.some(page => !page.gesperrt && page.content === "filter"));
+    }, "case_outline:tax");
+    const openPaths = new Set(taxOutline.pages.filter(page => !page.gesperrt).map(page => page.path));
+    const filters = taxOutline.pages.filter(page => !page.gesperrt && page.content === "filter").map(page => page.path);
+    const filterPages = await read("case_read", { hwnd: currentHwnd, paths: filters }, result => {
+      assert.deepEqual(result.pages.map(page => page.path), filters);
+    }, "case_read:tax-filters");
+    const captions = new Map(filterPages.pages.flatMap(page => page.items).filter(item => openPaths.has(item.path))
+      .map(item => [item.path, item.caption]));
+    const filterPaths = [...captions.keys()].slice(0, 20);
+    assert(filterPaths.length > 0);
+    await read("case_filter_details", { hwnd: currentHwnd, paths: filterPaths }, result => {
+      assert.equal(result.current, taxOutline.current);
+      assert.deepEqual(result.pages.map(page => page.path), filterPaths);
+      assert.deepEqual(result.pages.map(page => page.filterCaption), filterPaths.map(path => captions.get(path)));
+      assert(result.pages.some(page => page.filterDescription.length > 0));
+    });
     const terminalHeading = fixtures.est.terminalCollect?.headingAtLaunch;
     assert.equal(typeof terminalHeading, "string", "ESt-Fixture braucht eine profilierte Collect-Endseite.");
     await read("page", { hwnd: currentHwnd }, (result) => assert.equal(result.ueberschrift, terminalHeading));

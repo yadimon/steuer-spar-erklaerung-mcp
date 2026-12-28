@@ -60,6 +60,28 @@ const objectPolicies = inputJsonSchema(z.object({
 assert.equal(objectPolicies.properties.plain.additionalProperties, false);
 assert.equal(objectPolicies.properties.strict.additionalProperties, false);
 assert.equal(objectPolicies.properties.loose.additionalProperties, true);
+// The compact representation must accept the identical values, including null.
+const nullable = z.object({
+  amount: z.number().nonnegative().nullable(),
+  tags: z.array(z.string().min(1)).max(2).nullable(),
+  code: z.string().regex(/^[A-Z]{2}$/u).nullable(),
+  choice: z.enum(["a", "b"]).nullable(),
+  fixed: z.literal("x").nullable(),
+  labels: z.record(z.string(), z.unknown()).nullable(),
+  byCode: z.record(z.string().regex(/^[A-Z]+$/u), z.number()),
+}).strict();
+const compact = inputJsonSchema(nullable);
+const original = z.toJSONSchema(nullable, { target: "draft-7", io: "input", reused: "inline" });
+assert(Buffer.byteLength(JSON.stringify(compact)) < Buffer.byteLength(JSON.stringify(original)));
+const validates = [original, compact].map(schema => jsonValidator.getValidator(schema));
+const valid = { amount: 0, tags: ["A"], code: "AB", choice: "a", fixed: "x", labels: { any: [true] }, byCode: { KEY: 1 } };
+for (const patch of [{}, { amount: null, tags: null, code: null, choice: null, fixed: null, labels: null },
+  { amount: -1 }, { amount: "1" }, { tags: [""] }, { tags: ["a", "b", "c"] }, { code: "x" }, { fixed: "b" },
+  { choice: "c" }, { labels: [] }, { byCode: { lower: 2 } }, { byCode: { KEY: "x" } }]) {
+  const sample = { ...valid, ...patch };
+  const expected = nullable.safeParse(sample).success;
+  assert.deepEqual(validates.map(validate => validate(sample).valid), [expected, expected]);
+}
 const validTraversal = { ok: true, treeWalks: 1, treeWalkMs: 3,
   treeWalkDetail: [{ knoten: 87, grenze: 4000, ms: 1.25 }] };
 const resultSamples = [
@@ -147,7 +169,7 @@ for (const operation of emptyObjectOperations) {
 
 const serialized = JSON.stringify(SSE_API_DISCOVERY);
 // Einschliesslich typisierter Tabellenzellen braucht die Discovery rund
-// 302 KiB. Die Reserve deckt kleinere Beschreibungen ab;
+// 297 KiB. Die Reserve deckt kleinere Beschreibungen ab.
 // zweistellige KiB-Zuwaechse durch duplizierte Schemas bleiben ein Fehler.
 assert(Buffer.byteLength(serialized, "utf8") < 305 * 1024, "Discovery-Antwort ist unnoetig gross.");
 assert(!serialized.includes("C:\\development"), "Discovery darf keine Build-PC-Pfade enthalten.");

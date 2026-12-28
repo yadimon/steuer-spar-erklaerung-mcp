@@ -1,9 +1,9 @@
 # Optionaler Qt-Pfad
 
-Die [Native-Matrix](NATIVE-COVERAGE.md) zählt 74 API-Operationen mit mindestens
-einem Qt-Pfad. 65 davon stehen im normalen Betrieb zur Verfügung, neun
+Die [Native-Matrix](NATIVE-COVERAGE.md) zählt 84 API-Operationen mit mindestens
+einem Qt-Pfad. 75 davon stehen im normalen Betrieb zur Verfügung, neun
 erfordern eine interne Testfreigabe. Der [Qt-Executor](../src/qt-native-executor.ts)
-registriert 38 Operationen. Die übrigen 36 nutzen Qt in bestimmten Profilen
+registriert 48 Operationen. Die übrigen 36 nutzen Qt in bestimmten Profilen
 oder zusammengesetzten Abläufen. Mehrere Varianten zählen einmal.
 
 Die Konfiguration `qtNativeRuntime` aktiviert das separat gebaute, kompatible
@@ -736,6 +736,20 @@ als JSON-Text, die Suche eines Knotens über seinen Pfad und den Inhalt eines
 Knotens als JSON. Dieselben Funktionen nutzt das Programm für seine eigene
 Darstellung. Es wird keine Seite geöffnet und keine Auswahl geändert.
 
+`case_page_status` verlangt `casePageStatusProtocol: 1`. Für die mit
+`pageInfo` angeforderten Zustände liest die Brücke am selben Knoten
+`getSectionVisited`, `isMarkedAsReady` und `isMarkedAsUnready`. Sie löst die
+drei Funktionen einmal je Anfrage auf. Weder Seiteninhalt noch Notizen oder
+Prüferzähler werden dabei angefordert. Die Qt-Reise vergleicht dieselben
+Seiten vor und nach einem Rundgang im Programm.
+
+`case_explanations` verlangt `caseExplanationsProtocol: 1`. Es liest
+`isExplanationPossible` und `hasExplanation` je Knoten. Nur für eine
+vorhandene Erläuterung fragt die Brücke mit `getExplanation` den Text ab
+und wandelt ihn aus Windows-1252 nach UTF-8. Die Qt-Reise prüft das Lesen
+vor und nach dem Setzen einer persönlichen Notiz. Ein eigener Vertragstest
+prüft auch mehrzeiligen Text und widersprüchliche Angaben zur Präsenz.
+
 Vor jedem Aufruf prüft die Brücke Fenster, Prozess und Fenstertitel, genau
 einen Navigationsbaum, dessen Modellklasse, den GUI-Thread und den Typ des
 Modellelements. Seitenpfade bestehen aus druckbaren ASCII-Zeichen und sind
@@ -786,6 +800,55 @@ Eintrag der Gliederung, an dem der nächste fortsetzt. Der Executor verlangt,
 dass jeder Abschnitt weiterkommt, dass Gliederung und offene Seite zwischen
 den Abschnitten gleich bleiben und dass keine Seite zweimal genannt wird.
 Zähler und Notizmarken liest nur der erste Aufruf.
+
+`case_page_topics` verlangt `casePageTopicsProtocol: 1`. Es liest am
+Modellknoten `getSectionName`, `getHelpTopicName` und
+`getRedThreadTopicName`. Die Ausgabe enthält nur Namen mit höchstens
+512 Zeichen. Steuerzeichen und Pfadtrenner führen zur Ablehnung. Die
+Schnittstelle wertet keine Argumente oder Hilfedokumente aus.
+
+`case_page_activation` verlangt `casePageActivationProtocol: 1`. Es liest
+`isActive`, `isPathActive`, `isExplicitlySetFilterItem` und `isDeactivatable`
+am Knoten der aktuellen Gliederung. Die Modellreise vergleicht Aktivierung
+und Deaktivierbarkeit mit den entsprechenden Einträgen der Themenfilter.
+
+`case_filter_details` verlangt `caseFilterDetailsProtocol: 1`. Es liest
+`getFilterItemCaption`, `getFilterItemDescription` und
+`getFilterItemInterviewQuestion`. Alle drei Texte stammen vom Knoten
+der angefragten Seite. Die Modellreise und API Mega prüfen die Beschriftung
+gegen die Einträge der Filterseiten des Einkommensteuerfalls.
+
+`case_navigation_settings` verlangt `caseInsightProtocol: 1` und
+`caseNavigationSettingsProtocol: 1`. Es liest am Navigationsmodell
+`getAutoActivateFilterItemsOnGoto`, `isFilterItemActiveByDefault`,
+`isAvailableFilterSet` und `isStoreCurrentNodeToFileActive`. Für diese
+Abfrage sind weder Gliederung noch Schemakontext nötig.
+
+`case_page_notes` verlangt `casePageNotesProtocol: 1`. Es liest
+`isNotePossible`, `hasNote` und bei vorhandener Notiz `getNote` an den
+angefragten Knoten. Die Brücke löst die Funktionen einmal je Anfrage auf.
+Für die Notizmarken der Gliederung fragt sie je Knoten nur `hasNote` ab.
+Das getrennte Protokoll des Notizfensters bleibt unverändert.
+
+`case_file_status` verlangt `caseInsightProtocol: 1` und
+`caseFileStatusProtocol: 1`. Die Brücke liest über den Schemakontext die
+konstante Referenz der Datei und nur die Ergebnisse von `isNewFile`,
+`isImportedFile` und `isReadOnly`. Die Bindung an Prozess, Fenster und
+Falltitel wird geprüft. Die Abfrage braucht keine Gliederung und fordert
+weder Prüfer noch Rückgängig-Liste an. Die Qt-Reise vergleicht den Zustand
+vor und nach einer ungespeicherten Notiz.
+
+`case_file_version` verlangt `caseInsightProtocol: 1` und
+`caseFileVersionProtocol: 1`. Es liest über `getFileHeader` ausschließlich
+die drei vorzeichenlosen 16-Bit-Werte aus `getMajorVersion`,
+`getMinorVersion` und `getTechVersion`. Die Brücke öffnet keine Datei.
+
+`case_content_versions` verlangt `caseInsightProtocol: 1` und
+`caseContentVersionsProtocol: 1`. Über die konstante Referenz von
+`getSharedSessionData` liest die Brücke ausschließlich `getContentVersion`
+und `getElsterEricVersion`. Jeder Wert ist auf 64 Zeichen begrenzt. Die
+Antwort lässt ausschließlich Versionsziffern mit Punkttrennung zu. Bei
+fehlenden oder ungültigen Werten scheitert die gesamte Abfrage.
 
 `case_checker` und `case_changes` lesen über dasselbe Modellelement zwei
 Objekte der Sitzung: das Prüfermodell und den Rückgängig-Stapel. Die Brücke
@@ -867,10 +930,9 @@ synthetische Gegenfälle und eine Live-Reise.
 
 | Weg | Beobachtet | Offen |
 | --- | --- | --- |
-| Zustand der Falldatei | Das Modell nennt, ob die Datei neu, importiert oder schreibgeschützt ist, und ihren Datenstand. | Nutzen gegenüber `ui_state` und `case_hash` klären; Vertrag und Reise fehlen. |
-| Versionen des Inhalts | Das Modell nennt die Version des Steuerinhalts und der eingebundenen Übermittlungsbibliothek. | Abgrenzung zu `product_info`; nur lesend sinnvoll. |
-| Erläuterungen je Seite | Neben der Notiz führt das Modell je Seite eine Erläuterung mit eigenem Text. | Lesen wäre wie bei Notizen möglich; ein Schreibweg ist nicht untersucht. |
-| Zustände je Seite | Besucht, als fertig oder unfertig markiert, Altdaten vorhanden. Die Gliederung liefert bisher nur die Summen in `summary`. | Projektion je Seite; die Suche im Navigationsbaum liest einen Teil davon schon über die Baumzeilen. |
+| Datenstand der Falldatei | Zusätzlich zu den Kennzeichen von `case_file_status` kennt die Datei einen Datenstand. | Eine belastbare Zuordnung der Zustände fehlt. |
+| Erläuterung schreiben | `case_explanations` liest die Erläuterungen des Falls. | Ein Schreibweg ist nicht untersucht. |
+| Altdaten je Seite | Die Gliederung liefert die Summe in `summary.withOldData`. | Die Bedeutung des Parameters für den einzelnen Knoten ist noch offen. |
 | Seite als fertig oder unfertig markieren | Das Programm führt dafür eigene Befehle für die offene Seite. | Wirkung auf den Fall, Rücknahme und Nachweis über das Modell sind nicht belegt. |
 | Befehlseingang des Programms | Über ihn lassen sich benannte Programmbefehle auslösen und ihre Verfügbarkeit abfragen. `case_note_set` nutzt genau einen davon. | Nur einzeln freigegebene Befehle mit eigenem Vertrag; kein freies Durchreichen. Befehle für Übermittlung, Versand und Druck bleiben ausgeschlossen. |
 | Prüfung nach einer Änderung | Die Prüfhinweise von `case_checker` sind der Stand, den das Programm gerade führt. | Ob und wann das Programm sie nach einer regelrelevanten Änderung selbst erneuert, ist nicht belegt. |

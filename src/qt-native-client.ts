@@ -17,6 +17,34 @@ export function rejectQtNativePing(result: QtNativeReply): void {
   throw new QtNativeTransportError(`Native readiness rejected: ${kind}.`, kind, result.outcomeUnknown !== false);
 }
 
+function negotiatedExtensions(offered?: Record<string, unknown>) {
+  const caseModel = offered?.caseModelProtocol === 1;
+  const caseInsight = caseModel && offered?.caseInsightProtocol === 1;
+  return Object.freeze({
+    checkerCard: offered?.checkerCardProtocol === 1, menuTrigger: offered?.menuTriggerProtocol === 1,
+    csvExport: offered?.menuTriggerProtocol === 1 && offered?.csvExportTriggerProtocol === 1,
+    exportFolder: offered?.exportFolderProtocol === 1,
+    saveAs: offered?.menuTriggerProtocol === 1 && offered?.saveAsProtocol === 1, webLink: offered?.webLinkProtocol === 1,
+    exportLink: offered?.webLinkProtocol === 1 && offered?.exportLinkProtocol === 1,
+    caseModel,
+    caseGoto: caseModel && offered?.caseGotoProtocol === 1,
+    caseInsight,
+    caseText: caseModel && offered?.caseTextProtocol === 2,
+    caseSummary: caseModel && offered?.caseSummaryProtocol === 1,
+    casePageStatus: caseModel && offered?.casePageStatusProtocol === 1,
+    caseExplanations: caseModel && offered?.caseExplanationsProtocol === 1,
+    caseFileStatus: caseInsight && offered?.caseFileStatusProtocol === 1,
+    caseContentVersions: caseInsight && offered?.caseContentVersionsProtocol === 1,
+    casePageTopics: caseModel && offered?.casePageTopicsProtocol === 1,
+    casePageActivation: caseModel && offered?.casePageActivationProtocol === 1,
+    caseFilterDetails: caseModel && offered?.caseFilterDetailsProtocol === 1,
+    caseFileVersion: caseInsight && offered?.caseFileVersionProtocol === 1,
+    caseNavigationSettings: caseInsight && offered?.caseNavigationSettingsProtocol === 1,
+    casePageNotes: caseModel && offered?.casePageNotesProtocol === 1,
+    caseNote: caseModel && offered?.caseNoteProtocol === 1
+  });
+}
+
 interface PendingRequest {
   resolve(value: QtNativeMeasurement): void;
   reject(error: Error): void;
@@ -31,11 +59,7 @@ interface PendingRequest {
  * Callers must establish the binding with the verified native loader first.
  */
 export class QtNativeClient {
-  private extensions = Object.freeze({ checkerCard: false, menuTrigger: false, csvExport: false, exportFolder: false, saveAs: false,
-    webLink: false, exportLink: false, caseModel: false, caseGoto: false, caseInsight: false, caseText: false, caseSummary: false,
-    caseNote: false } as { checkerCard: boolean; menuTrigger: boolean; csvExport: boolean; exportFolder: boolean; saveAs: boolean;
-    webLink: boolean; exportLink: boolean; caseModel: boolean; caseGoto: boolean; caseInsight: boolean; caseText: boolean;
-    caseSummary: boolean; caseNote: boolean });
+  private extensions = negotiatedExtensions();
   get extensionsAvailable() { return this.extensions; }
 
   private nextId = 0;
@@ -112,17 +136,7 @@ export class QtNativeClient {
       }
       // Only a verified handshake opts a bridge into new mutations.
       const offered = result.capabilities as Record<string, unknown> | undefined;
-      this.extensions = Object.freeze({ checkerCard: offered?.checkerCardProtocol === 1, menuTrigger: offered?.menuTriggerProtocol === 1,
-        csvExport: offered?.menuTriggerProtocol === 1 && offered?.csvExportTriggerProtocol === 1,
-        exportFolder: offered?.exportFolderProtocol === 1,
-        saveAs: offered?.menuTriggerProtocol === 1 && offered?.saveAsProtocol === 1, webLink: offered?.webLinkProtocol === 1,
-        exportLink: offered?.webLinkProtocol === 1 && offered?.exportLinkProtocol === 1,
-        caseModel: offered?.caseModelProtocol === 1,
-        caseGoto: offered?.caseModelProtocol === 1 && offered?.caseGotoProtocol === 1,
-        caseInsight: offered?.caseModelProtocol === 1 && offered?.caseInsightProtocol === 1,
-        caseText: offered?.caseModelProtocol === 1 && offered?.caseTextProtocol === 2,
-        caseSummary: offered?.caseModelProtocol === 1 && offered?.caseSummaryProtocol === 1,
-        caseNote: offered?.caseModelProtocol === 1 && offered?.caseNoteProtocol === 1 });
+      this.extensions = negotiatedExtensions(offered);
       return this;
     } catch (error) {
       this.close();

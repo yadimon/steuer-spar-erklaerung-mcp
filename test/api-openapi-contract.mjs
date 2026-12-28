@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
-import { SSE_API_OPERATIONS, SSE_API_VERSION } from "../dist/api-contract.js";
+import { MAX_OPERATION_TIMEOUT_MS, SSE_API_OPERATIONS, SSE_API_VERSION } from "../dist/api-contract.js";
 import { SSE_API_DISCOVERY } from "../dist/api-discovery.js";
 import { SSE_OPENAPI_DOCUMENT } from "../dist/api-openapi.js";
 
@@ -54,6 +54,18 @@ assert.equal(
 assert.equal(operationIds.length, SSE_API_OPERATIONS.length * 2 + 4,
   "Je Operation genau ein POST und ein describe-GET, plus vier Infrastrukturpfade.");
 
+// Expand only the shared input fields. Any sibling of a reference would
+// silently disappear in Draft 7 and must fail the exact contract comparison.
+function expandInputs(value) {
+  if (Array.isArray(value)) return value.map(expandInputs);
+  if (!value || typeof value !== "object") return value;
+  if (value.$ref?.startsWith("#/components/schemas/Input_")) {
+    assert.deepEqual(Object.keys(value), ["$ref"]);
+    return resolvePointer(value.$ref);
+  }
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, expandInputs(item)]));
+}
+assert.equal(SSE_OPENAPI_DOCUMENT.components.schemas.OperationEnvelope.type, "object");
 for (const operation of SSE_API_OPERATIONS) {
   const path = `/${SSE_API_VERSION}/operations/${operation}`;
   const post = SSE_OPENAPI_DOCUMENT.paths[path]?.post;
@@ -72,8 +84,10 @@ for (const operation of SSE_API_OPERATIONS) {
   );
   const component = SSE_OPENAPI_DOCUMENT.components.schemas[`Args_${operation}`];
   assert.equal(component.$schema, undefined);
-  assert.deepEqual({ $schema: SSE_OPENAPI_DOCUMENT.jsonSchemaDialect, ...component },
-    SSE_API_DISCOVERY.argumentSchemas[operation], `${operation}: Dialektvererbung aendert den Argumentvertrag.`);
+  assert.deepEqual({ $schema: SSE_OPENAPI_DOCUMENT.jsonSchemaDialect, ...expandInputs(component) },
+    SSE_API_DISCOVERY.argumentSchemas[operation], `${operation}: Gemeinsame Komponenten aendern den Argumentvertrag.`);
+  const timeout = post.requestBody.content["application/json"].schema.properties.timeoutMs;
+  assert.deepEqual(resolvePointer(timeout.$ref), { type: "integer", minimum: 200, maximum: MAX_OPERATION_TIMEOUT_MS });
   assert.equal(
     SSE_OPENAPI_DOCUMENT.components.schemas[`Result_${operation}`].description,
     SSE_API_DISCOVERY.resultSchemas[operation].description,
@@ -142,10 +156,13 @@ assert.equal(
   SSE_OPENAPI_DOCUMENT.components.schemas.OperationDiscoveryDocument.properties.planning.$ref,
   "#/components/schemas/PlanningContract",
 );
-assert.deepEqual(
-  SSE_OPENAPI_DOCUMENT.components.schemas.PlanningContract.properties.fallbackStages.items.properties.operations.items.enum,
-  SSE_API_OPERATIONS,
-);
+for (const name of [
+  SSE_OPENAPI_DOCUMENT.components.schemas.PlanningContract.properties.fallbackStages.items.properties.operations.items,
+  SSE_OPENAPI_DOCUMENT.components.schemas.OperationEnvelope.properties.operation,
+  SSE_OPENAPI_DOCUMENT.components.schemas.OperationDiscoveryDocument.properties.operation,
+]) {
+  assert.deepEqual(resolvePointer(name.$ref), { type: "string", enum: SSE_API_OPERATIONS });
+}
 assert.deepEqual(
   SSE_OPENAPI_DOCUMENT.components.schemas.PlanningContract.properties.dialogs.properties.allowedButtons.items.enum,
   SSE_API_DISCOVERY.planning.dialogs.allowedButtons,
@@ -157,7 +174,7 @@ for (const name of commonResultComponentNames) {
     `Gemeinsame OpenAPI-Komponente '${name}' wird von keinem Result-Schema referenziert.`);
 }
 // Die operationsspezifischen Result-Schemas einschliesslich Positions- und
-// Mehrzeilenanlage sowie der Fallmodell-Leseoperationen brauchen rund 367 KiB. Die Grenze soll versehentlich verdoppelte
+// Mehrzeilenanlage sowie der Fallmodell-Leseoperationen brauchen rund 368 KiB. Die Grenze soll versehentlich verdoppelte
 // Schemas fangen - das kostet zweistellige KiB - und nicht schon bei einem
 // zusaetzlichen Beschreibungssatz zuschlagen.
 assert(Buffer.byteLength(serialized, "utf8") < 370 * 1024, "OpenAPI-Dokument ist unnoetig gross.");

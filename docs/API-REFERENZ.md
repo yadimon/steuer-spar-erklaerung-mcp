@@ -10,14 +10,14 @@ Operationsmerkmale in `src/operation-traits.ts`, das Abdeckungsledger
 
 ## Zahlen
 
-- Operationen insgesamt: **108**
-- davon live belegt: **102**
+- Operationen insgesamt: **118**
+- davon live belegt: **112**
 - davon nur auf dem Fehlerpfad belegt: **6**
 - davon live ungetestet: **0**
-- als MCP-Werkzeug veroeffentlicht: **108**
+- als MCP-Werkzeug veroeffentlicht: **118**
 - zusammengesetzte MCP-Werkzeuge: **1**
 - API-Lebenszykluswerkzeuge: **1**
-- nur lesend: **40**, destruktiv: **33**, Aufraeumen: **7**
+- nur lesend: **50**, destruktiv: **33**, Aufraeumen: **7**
 - nach einem Produktupdate gesperrt, bis der Build neu verifiziert ist: **37**
 
 ## HTTP-Oberflaeche
@@ -30,7 +30,7 @@ OpenAPI 3.1.0, Titel „Unoffizielle lokale SteuerSparErklaerung API“.
 | `/healthz` | GET | Lokale API-Erreichbarkeit und Version |
 | `/v1/operations` | GET | Vollstaendiger API-Katalog mit Schemas und Sicherheitsmerkmalen |
 | `/v1/openapi.json` | GET | Diese generierte OpenAPI-3.1-Beschreibung |
-| `/v1/operations/{operation}` | GET, POST | Schema und Sicherheitsmerkmale lesen beziehungsweise die Operation ausfuehren (216 Pfadeintraege fuer 108 Operationen) |
+| `/v1/operations/{operation}` | GET, POST | Schema und Sicherheitsmerkmale lesen beziehungsweise die Operation ausfuehren (236 Pfadeintraege fuer 118 Operationen) |
 
 ## Operationen
 
@@ -46,10 +46,20 @@ gesperrt sind, bis der neue Build live nachverifiziert wurde.
 | `capabilities` | `sse_capabilities` | lesend | – | live belegt |
 | `case_changes` | `sse_case_changes` | lesend | – | live belegt |
 | `case_checker` | `sse_case_checker` | lesend | – | live belegt |
+| `case_content_versions` | `sse_case_content_versions` | lesend | – | live belegt |
 | `case_create` | `sse_case_create` | destruktiv | ja | live belegt |
+| `case_explanations` | `sse_case_explanations` | lesend | – | live belegt |
+| `case_file_status` | `sse_case_file_status` | lesend | – | live belegt |
+| `case_file_version` | `sse_case_file_version` | lesend | – | live belegt |
+| `case_filter_details` | `sse_case_filter_details` | lesend | – | live belegt |
 | `case_hash` | `sse_case_hash` | lesend | – | live belegt |
+| `case_navigation_settings` | `sse_case_navigation_settings` | lesend | – | live belegt |
 | `case_note_set` | `sse_case_note_set` | destruktiv | ja | live belegt |
 | `case_outline` | `sse_case_outline` | lesend | – | live belegt |
+| `case_page_activation` | `sse_case_page_activation` | lesend | – | live belegt |
+| `case_page_notes` | `sse_case_page_notes` | lesend | – | live belegt |
+| `case_page_status` | `sse_case_page_status` | lesend | – | live belegt |
+| `case_page_topics` | `sse_case_page_topics` | lesend | – | live belegt |
 | `case_read` | `sse_case_read` | lesend | – | live belegt |
 | `center_cases` | `sse_center_cases` | lesend | – | live belegt |
 | `center_refresh` | `sse_center_refresh` | zustandsaendernd | – | live belegt |
@@ -151,7 +161,7 @@ gesperrt sind, bis der neue Build live nachverifiziert wurde.
 
 ## MCP-Werkzeuge
 
-Der Server meldet 110 Werkzeuge.
+Der Server meldet 120 Werkzeuge.
 
 ### `sse_accessibility_probe`
 
@@ -209,6 +219,14 @@ Liest die Hinweise, die der Steuerpruefer des Programms fuer den geoeffneten Fal
 
 Operation: `case_checker` (lesend).
 
+### `sse_case_content_versions`
+
+**Versionsstand des Steuerinhalts lesen**
+
+Liest die Versionsangaben fuer den Steuerinhalt (contentVersion) und die ERiC-Komponente (ericVersion) aus der offenen Sitzung.
+
+Operation: `case_content_versions` (lesend).
+
 ### `sse_case_create`
 
 **Neuen Steuerfall anlegen**
@@ -217,6 +235,38 @@ Legt einen neuen, leeren Steuerfall an: startet die SteuerSparErklaerung ohne Da
 
 Operation: `case_create` (destruktiv, drift-gesperrt).
 
+### `sse_case_explanations`
+
+**Erlaeuterungen einzelner Seiten lesen**
+
+Liest zu 1 bis 20 verschiedenen Pfaden aus sse_case_outline, ob eine Erlaeuterung moeglich ist (explanationPossible), ob eine vorliegt (hasExplanation) und gegebenenfalls ihren Text (explanation).
+
+Operation: `case_explanations` (lesend).
+
+### `sse_case_file_status`
+
+**Dateistatus des offenen Falls lesen**
+
+Fragt das Datenmodell, ob die aktuelle Datei neu (newFile), importiert (importedFile) oder schreibgeschuetzt (readOnly) ist.
+
+Operation: `case_file_status` (lesend).
+
+### `sse_case_file_version`
+
+**Versionsfelder der offenen Falldatei lesen**
+
+Liest die drei Versionsfelder majorVersion, minorVersion und techVersion aus dem Dateikopf im offenen Fallmodell.
+
+Operation: `case_file_version` (lesend).
+
+### `sse_case_filter_details`
+
+**Texte des Themenfilters zu einzelnen Seiten lesen**
+
+Liest zu 1 bis 20 verschiedenen Pfaden aus sse_case_outline die Beschriftung, Beschreibung und Interviewfrage des Themenfilters.
+
+Operation: `case_filter_details` (lesend).
+
 ### `sse_case_hash`
 
 **Steuerfall pruefen und hashen**
@@ -224,6 +274,14 @@ Operation: `case_create` (destruktiv, drift-gesperrt).
 Liest eine Falldatei ohne die SteuerSparErklaerung zu oeffnen.
 
 Operation: `case_hash` (lesend).
+
+### `sse_case_navigation_settings`
+
+**Navigationseinstellungen des offenen Falls lesen**
+
+Liest die Modelleinstellungen zur automatischen Aktivierung bei einem Seitenwechsel, zum Themenfilter und zum Merken der Seite in der Datei.
+
+Operation: `case_navigation_settings` (lesend).
 
 ### `sse_case_note_set`
 
@@ -240,6 +298,38 @@ Operation: `case_note_set` (destruktiv, drift-gesperrt).
 Liest die vollstaendige Gliederung des geoeffneten Falls aus dem Datenmodell des Programms: jede verfuegbare Seite mit Pfad (fuer sse_case_read und als casePath fuer sse_goto), Titel, navigationPath, Art (page, list, entry, summary), Inhaltstyp, ob sie Daten enthaelt und ob sie eine Notiz traegt (note, Filter withNote).
 
 Operation: `case_outline` (lesend).
+
+### `sse_case_page_activation`
+
+**Aktivierung von Seiten im Fallmodell lesen**
+
+Liest die Aktivierungsmerkmale zu 1 bis 20 verschiedenen Pfaden aus sse_case_outline.
+
+Operation: `case_page_activation` (lesend).
+
+### `sse_case_page_notes`
+
+**Notizmoeglichkeit und Notizen einzelner Seiten lesen**
+
+Liest zu 1 bis 20 verschiedenen Pfaden aus sse_case_outline, ob eine Notiz moeglich ist (notePossible), ob eine vorliegt (hasNote) und gegebenenfalls ihren Text (note).
+
+Operation: `case_page_notes` (lesend).
+
+### `sse_case_page_status`
+
+**Bearbeitungsstand einzelner Seiten lesen**
+
+Liest zu 1 bis 20 verschiedenen Pfaden aus sse_case_outline, ob der Abschnitt besucht wurde (visited) und welche Markierungen das Programm fuehrt (markedReady, markedUnready).
+
+Operation: `case_page_status` (lesend).
+
+### `sse_case_page_topics`
+
+**Hilfethemen und Abschnitt einer Seite bestimmen**
+
+Liest zu 1 bis 20 verschiedenen Pfaden aus sse_case_outline die Namen des Hilfethemas (helpTopic), des Roten Fadens (guideTopic) und des Abschnitts (sectionName).
+
+Operation: `case_page_topics` (lesend).
 
 ### `sse_case_read`
 
