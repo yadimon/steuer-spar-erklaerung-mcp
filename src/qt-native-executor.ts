@@ -7,7 +7,7 @@ import { executeQtNativeSnapshot, executeQtSnapshotGetValue, qtSnapshotArguments
 import type { ProductProfile } from "./product-profiles.js";
 import { executeQtNativeKnownPageState, executeQtNativePositions, executeQtNativeReadPage, executeQtNativeSubpages } from "./qt-native-pages.js";
 import { executeQtNativeFormState } from "./qt-native-form-state.js";
-import { executeQtNativeCaseOutline, executeQtNativeCaseRead, executeQtNativeCasePageStatus, executeQtNativeCaseExplanations } from "./qt-native-case-model.js";
+import { executeQtNativeCaseOutline, executeQtNativeCaseRead, executeQtNativeCasePageStatus, executeQtNativeCaseExplanations, executeQtNativeCasePageTopics } from "./qt-native-case-model.js";
 import { executeQtNativeCaseChanges, executeQtNativeCaseChecker, executeQtNativeCaseFileStatus, executeQtNativeCaseContentVersions } from "./qt-native-case-insight.js";
 import { executeQtNativeCaseNoteSet } from "./qt-native-case-note.js";
 import { executeQtNativeCatalog } from "./qt-native-catalog.js";
@@ -39,7 +39,7 @@ export const QT_NATIVE_OPERATIONS = [
   "get_value", "table_read", "snapshot", "find", "read_page", "subpages", "known_page_state", "positions", "ustva_read",
   "receipt_manager_list", "receipt_manager_read", "receipt_manager_action", "receipt_manager_update", "receipt_manager_link",
   "page", "ui_state", "help", "read_table", "checker_results", "goto", "receipt_manager_classification_options", "receipt_manager_classify",
-  "case_outline", "case_read", "case_content_versions", "case_file_status", "case_explanations", "case_page_status", "case_checker", "case_changes", "case_note_set",
+  "case_outline", "case_read", "case_page_topics", "case_content_versions", "case_file_status", "case_explanations", "case_page_status", "case_checker", "case_changes", "case_note_set",
 ] as const;
 type QtNativeOperation = typeof QT_NATIVE_OPERATIONS[number];
 export function isQtNativeOperation(operation: string): operation is QtNativeOperation {
@@ -81,6 +81,7 @@ export async function executeQtNativeOperation(
       : operation === "case_explanations" ? executeQtNativeCaseExplanations
       : operation === "case_file_status" ? executeQtNativeCaseFileStatus
       : operation === "case_content_versions" ? executeQtNativeCaseContentVersions
+      : operation === "case_page_topics" ? executeQtNativeCasePageTopics
       : operation === "case_checker" ? executeQtNativeCaseChecker
       : operation === "case_changes" ? executeQtNativeCaseChanges
       : operation === "case_note_set" ? executeQtNativeCaseNoteSet

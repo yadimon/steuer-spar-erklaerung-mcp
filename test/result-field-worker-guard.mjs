@@ -88,6 +88,7 @@ const API_INTERNAL_OPERATIONS = [
   "case_create",
   "case_outline",
   "case_page_status",
+  "case_page_topics",
   "case_read",
   "checker_open",
   "fill_fields",

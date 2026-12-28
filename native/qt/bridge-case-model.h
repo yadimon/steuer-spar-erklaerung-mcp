@@ -1,5 +1,6 @@
 #pragma once
 #include <cstring>
+#include <functional>
 #include <new>
 
 // The case as the vendor model describes it: the whole navigation outline and
@@ -254,26 +255,52 @@ class CaseModel {
         return value;
     }
 
-    // The two explicit marks are independent of whether the page was visited.
-    struct PageStatus {
-        casemodel::Flag visited, ready, unready;
-    };
-    PageStatus pageStatus() const {
-        return {method<casemodel::Flag>("?getSectionVisited@DMNavigationModelElement@DMNavigation@@QEBA_NXZ"),
-                method<casemodel::Flag>("?isMarkedAsReady@DMNavigationModelElement@DMNavigation@@QEBA_NXZ"),
-                method<casemodel::Flag>("?isMarkedAsUnready@DMNavigationModelElement@DMNavigation@@QEBA_NXZ")};
+    using PageInfo = std::function<Json(const void *)>;
+
+    static std::string pageText(casemodel::ByValue getter, const void *node) {
+        const auto value = owned(getter, node, "The vendor model faulted while reading a page text");
+        if (value.size() > 512u * 1024) throw std::runtime_error("The page text exceeds the response bound");
+        return casemodel::readableText(value);
     }
 
-    // Explanations belong to the case. They are separate from personal notes.
-    struct Explanation {
-        casemodel::Flag possible, present;
-        casemodel::ByValue text;
-    };
-    Explanation explanation() const {
-        return {method<casemodel::Flag>("?isExplanationPossible@DMNavigationModelElement@DMNavigation@@QEBA_NXZ"),
-                method<casemodel::Flag>("?hasExplanation@DMNavigationModelElement@DMNavigation@@QEBA_NXZ"),
-                method<casemodel::ByValue>("?getExplanation@DMNavigationModelElement@DMNavigation@@QEBA"
-                    "?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@XZ")};
+    // Resolve only the requested getters, once per batch. A reader never outlives the request.
+    PageInfo pageInfo(const std::string &info, Json &out) const {
+        if (info == "status") {
+            out["casePageStatusProtocol"] = 1;
+            const auto visited = method<casemodel::Flag>("?getSectionVisited@DMNavigationModelElement@DMNavigation@@QEBA_NXZ");
+            const auto ready = method<casemodel::Flag>("?isMarkedAsReady@DMNavigationModelElement@DMNavigation@@QEBA_NXZ");
+            const auto unready = method<casemodel::Flag>("?isMarkedAsUnready@DMNavigationModelElement@DMNavigation@@QEBA_NXZ");
+            return [=](const void *node) {
+                return Json{{"visited", flag(visited, node)}, {"markedReady", flag(ready, node)}, {"markedUnready", flag(unready, node)}};
+            };
+        }
+        if (info == "explanations") {
+            out["caseExplanationsProtocol"] = 1;
+            const auto possible = method<casemodel::Flag>("?isExplanationPossible@DMNavigationModelElement@DMNavigation@@QEBA_NXZ");
+            const auto has = method<casemodel::Flag>("?hasExplanation@DMNavigationModelElement@DMNavigation@@QEBA_NXZ");
+            const auto written = method<casemodel::ByValue>("?getExplanation@DMNavigationModelElement@DMNavigation@@QEBA"
+                "?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@XZ");
+            return [=](const void *node) {
+                const bool present = flag(has, node);
+                Json item = {{"explanationPossible", flag(possible, node)}, {"hasExplanation", present}};
+                if (present) item["explanation"] = pageText(written, node);
+                return item;
+            };
+        }
+        if (info == "topics") {
+            out["casePageTopicsProtocol"] = 1;
+            const auto help = method<casemodel::ByValue>("?getHelpTopicName@DMNavigationModelElement@DMNavigation@@QEBA"
+                "?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@XZ");
+            const auto guide = method<casemodel::ByValue>("?getRedThreadTopicName@DMNavigationModelElement@DMNavigation@@QEBA"
+                "?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@XZ");
+            const auto section = method<casemodel::ByValue>("?getSectionName@DMNavigationModelElement@DMNavigation@@QEBA"
+                "?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@XZ");
+            return [=](const void *node) {
+                return Json{{"helpTopic", pageText(help, node)}, {"guideTopic", pageText(guide, node)},
+                    {"sectionName", pageText(section, node)}};
+            };
+        }
+        throw std::runtime_error("Unknown page information request");
     }
 
     // The note the user left on a page. Not every node can carry one.
@@ -384,11 +411,7 @@ public:
         const void *top = root(navigation);
         if (!top) throw std::runtime_error("The navigation model has no root");
         const bool notes = request.value("notes", false);
-        const auto info = request.value("pageInfo", std::string{});
-        const auto status = info == "status" ? pageStatus() : PageStatus{};
-        if (info == "status") out["casePageStatusProtocol"] = 1;
-        const auto explain = info == "explanations" ? explanation() : Explanation{};
-        if (info == "explanations") out["caseExplanationsProtocol"] = 1;
+        const auto info = request.contains("pageInfo") ? pageInfo(request.at("pageInfo").get<std::string>(), out) : PageInfo{};
         Json pages = Json::array();
         std::size_t bytes = 0;
         for (const auto &entry : request.at("paths")) {
@@ -396,22 +419,12 @@ public:
             const void *node = nullptr;
             if (!casemodel::guarded(find, navigation, top, &path, &node)) throw casemodel::Fault("The vendor model faulted while resolving a path");
             if (!node) { pages.push_back({{"path", path}, {"found", false}}); continue; }
-            if (info == "status") {
-                pages.push_back({{"path", path}, {"found", true}, {"visited", flag(status.visited, node)},
-                    {"markedReady", flag(status.ready, node)}, {"markedUnready", flag(status.unready, node)}});
-                continue;
-            }
-            if (info == "explanations") {
-                const bool present = flag(explain.present, node);
-                pages.push_back({{"path", path}, {"found", true}, {"explanationPossible", flag(explain.possible, node)},
-                    {"hasExplanation", present}});
-                if (present) {
-                    const auto value = owned(explain.text, node, "The vendor model faulted while reading an explanation");
-                    if (value.size() > 512u * 1024) throw std::runtime_error("The explanation exceeds the response bound");
-                    pages.back()["explanation"] = casemodel::readableText(value);
-                    bytes += pages.back().dump().size();
-                    if (bytes > 8u * 1024 * 1024) throw std::runtime_error("The explanations exceed the response bound");
-                }
+            if (info) {
+                auto item = info(node);
+                item.update({{"path", path}, {"found", true}});
+                bytes += item.dump().size();
+                if (bytes > 8u * 1024 * 1024) throw std::runtime_error("The requested pages exceed the response bound");
+                pages.push_back(std::move(item));
                 continue;
             }
             auto value = page(node);
@@ -498,7 +511,8 @@ static Json caseModel(QWidget *root, const Json &request, CaseModelRequest kind)
     } else {
         const auto &paths = request.at("paths");
         if (!request.at("outline").is_boolean() || !paths.is_array() || paths.size() > 64) return refuse("bad-args", "Invalid case model request");
-        if (request.contains("pageInfo") && ((request.at("pageInfo") != "status" && request.at("pageInfo") != "explanations")
+        if (request.contains("pageInfo") && ((request.at("pageInfo") != "status" && request.at("pageInfo") != "explanations"
+            && request.at("pageInfo") != "topics")
             || request.at("outline") != true
             || paths.empty() || paths.size() > 20 || request.contains("summary") || request.contains("notes") || request.contains("text")))
             return refuse("bad-args", "Invalid page information request");

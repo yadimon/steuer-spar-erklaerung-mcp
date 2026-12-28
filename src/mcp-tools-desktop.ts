@@ -163,6 +163,13 @@ export function registerDesktopTools(registry: McpRegistry): void {
       "sse_product_info. Erfordert das Qt-Backend.",
   });
 
+  registerApiTool("sse_case_page_topics", {
+    title: "Hilfethemen und Abschnitt einer Seite bestimmen",
+    description: "Liest zu 1 bis 20 verschiedenen Pfaden aus sse_case_outline die Namen des Hilfethemas (helpTopic), des Roten Fadens " +
+      "(guideTopic) und des Abschnitts (sectionName). Ein leerer Name ist im Modell nicht belegt. Oeffnet keine Hilfe und " +
+      "liefert keine Hilfetexte. Uebermittlungsbereiche bleiben gesperrt. Erfordert das Qt-Backend.",
+  });
+
   registerApiTool("sse_case_checker", {
     title: "Pruefhinweise des Falls lesen",
     description: "Liest die Hinweise, die der Steuerpruefer des Programms fuer den geoeffneten Fall bereithaelt, direkt aus dem " +

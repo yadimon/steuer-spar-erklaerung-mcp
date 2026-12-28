@@ -262,6 +262,11 @@ export const UTILITY_OPERATION_RESULT_FIELDS = {
     contentVersion: OPTIONAL_STRING,
     ericVersion: OPTIONAL_STRING,
   },
+  case_page_topics: {
+    current: OPTIONAL_STRING,
+    count: OPTIONAL_NON_NEGATIVE_NUMBER,
+    pages: OPTIONAL_ARRAY,
+  },
   case_checker: {
     modelVersion: OPTIONAL_STRING,
     state: OPTIONAL_STRING,

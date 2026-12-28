@@ -82,6 +82,7 @@ var init_api_contract = __esm({
       "case_note_set",
       "case_outline",
       "case_page_status",
+      "case_page_topics",
       "case_read",
       "center_cases",
       "center_refresh",
@@ -21029,6 +21030,7 @@ var init_mcp_schemas_desktop = __esm({
       "sse_case_explanations": CASE_PAGES,
       "sse_case_file_status": external_exports.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
       "sse_case_content_versions": external_exports.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
+      "sse_case_page_topics": CASE_PAGES,
       "sse_case_checker": external_exports.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
       "sse_case_changes": external_exports.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
       "sse_case_note_set": external_exports.object({
@@ -22419,6 +22421,7 @@ var init_operation_catalog = __esm({
       "sse_case_explanations": "case_explanations",
       "sse_case_file_status": "case_file_status",
       "sse_case_content_versions": "case_content_versions",
+      "sse_case_page_topics": "case_page_topics",
       "sse_case_checker": "case_checker",
       "sse_case_note_set": "case_note_set",
       "sse_case_changes": "case_changes",
@@ -23629,6 +23632,11 @@ var init_result_utility_fields = __esm({
       case_content_versions: {
         contentVersion: OPTIONAL_STRING,
         ericVersion: OPTIONAL_STRING
+      },
+      case_page_topics: {
+        current: OPTIONAL_STRING,
+        count: OPTIONAL_NON_NEGATIVE_NUMBER,
+        pages: OPTIONAL_ARRAY
       },
       case_checker: {
         modelVersion: OPTIONAL_STRING,
@@ -43506,6 +43514,7 @@ var init_operation_traits = __esm({
       "case_hash",
       "case_outline",
       "case_page_status",
+      "case_page_topics",
       "case_read",
       "center_cases",
       "checker_results",
@@ -44260,6 +44269,10 @@ function registerDesktopTools(registry2) {
   registerApiTool("sse_case_content_versions", {
     title: "Versionsstand des Steuerinhalts lesen",
     description: "Liest die Versionsangaben fuer den Steuerinhalt (contentVersion) und die ERiC-Komponente (ericVersion) aus der offenen Sitzung. Startet keine Uebermittlung und keine Aktualisierung. Die Programmversion liefert sse_product_info. Erfordert das Qt-Backend."
+  });
+  registerApiTool("sse_case_page_topics", {
+    title: "Hilfethemen und Abschnitt einer Seite bestimmen",
+    description: "Liest zu 1 bis 20 verschiedenen Pfaden aus sse_case_outline die Namen des Hilfethemas (helpTopic), des Roten Fadens (guideTopic) und des Abschnitts (sectionName). Ein leerer Name ist im Modell nicht belegt. Oeffnet keine Hilfe und liefert keine Hilfetexte. Uebermittlungsbereiche bleiben gesperrt. Erfordert das Qt-Backend."
   });
   registerApiTool("sse_case_checker", {
     title: "Pruefhinweise des Falls lesen",

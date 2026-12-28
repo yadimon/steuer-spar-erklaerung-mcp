@@ -24,6 +24,7 @@ import { pageStatus, verifyVisits } from "./live-case-page-status.mjs";
 import { verifyExplanations } from "./live-case-explanations.mjs";
 import { verifyCaseFileStatus } from "./live-case-file-status.mjs";
 import { readContentVersions } from "./live-case-content-versions.mjs";
+import { verifyPageTopics } from "./live-case-page-topics.mjs";
 
 assert(process.env.SSE_API_URL && process.env.SSE_TEST_CASE_DIR && process.env.SSE_TEST_NATIVE_PACKAGE,
   "Das Fallmodell braucht die isolierte Test-API und die native Testlaufzeit (SSE_TEST_NATIVE_PACKAGE).");
@@ -83,6 +84,7 @@ try {
 
   // The whole case at once: every page the program offers, in its own order.
   const outline = await call("case_outline", { hwnd });
+  await verifyPageTopics(call, refused, hwnd, outline);
   assert.equal(outline.backend, "qt");
   assert.deepEqual([outline.count, outline.pages.length], [outline.total, outline.total]);
   assert(outline.total > 50, "Der Musterfall muss eine ganze Gliederung liefern.");

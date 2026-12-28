@@ -801,6 +801,12 @@ dass jeder Abschnitt weiterkommt, dass Gliederung und offene Seite zwischen
 den Abschnitten gleich bleiben und dass keine Seite zweimal genannt wird.
 Zähler und Notizmarken liest nur der erste Aufruf.
 
+`case_page_topics` verlangt `casePageTopicsProtocol: 1`. Es liest am
+Modellknoten `getSectionName`, `getHelpTopicName` und
+`getRedThreadTopicName`. Die Ausgabe enthält nur Namen mit höchstens
+512 Zeichen. Steuerzeichen und Pfadtrenner führen zur Ablehnung. Die
+Schnittstelle wertet keine Argumente oder Hilfedokumente aus.
+
 `case_file_status` verlangt `caseInsightProtocol: 1` und
 `caseFileStatusProtocol: 1`. Die Brücke liest über den Schemakontext die
 konstante Referenz der Datei und nur die Ergebnisse von `isNewFile`,

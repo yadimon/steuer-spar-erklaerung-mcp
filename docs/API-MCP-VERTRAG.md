@@ -216,6 +216,7 @@ Direktzugriff auf Steuerdaten.
 | Eine Seite oder Tabelle lesen | Seitenleser und `table_read` liefern strukturierte Daten mit dem jeweiligen Vollständigkeitsvertrag. |
 | Den ganzen Fall überblicken oder Seiten lesen, die nicht offen sind | `case_outline` und `case_read` lesen Gliederung und Seiteninhalt aus dem Datenmodell des Programms, ohne zu blättern. Nur mit Qt-Backend. |
 | Besuch und Bearbeitungsstand einzelner Seiten prüfen | `case_page_status` liest die drei Kennzeichen je Seite ohne Navigation. Nur mit Qt-Backend. |
+| Abschnitt und zugehörige Hilfethemen ermitteln | `case_page_topics` nennt die Themen der ausgewählten Seiten, ohne die Hilfe zu öffnen. Nur mit Qt-Backend. |
 | Erläuterung einer Seite lesen | `case_explanations` liest, ob eine Erläuterung möglich ist, ob eine vorliegt und gegebenenfalls ihren Text. Nur mit Qt-Backend. |
 | Zustand der offenen Datei prüfen | `case_file_status` liest die drei Kennzeichen der Datei aus dem Modell. Nur mit Qt-Backend. |
 | Versionen der offenen Sitzung feststellen | `case_content_versions` liefert die Versionsangaben für Steuerinhalt und ERiC. Nur mit Qt-Backend. |
@@ -514,6 +515,13 @@ Nur wenn eine Erläuterung vorliegt, enthält die Seite außerdem deren Text
 in `explanation`. Eine persönliche Notiz hat darauf keinen Einfluss. Ihr
 Text bleibt über `case_read` erreichbar. Die Antwort ist auf 512 KiB für
 die Seiten zusammen begrenzt.
+
+`case_page_topics` (MCP `sse_case_page_topics`) hat dieselbe Seitenauswahl
+wie `case_page_status`. Pro Seite nennt es `sectionName` für den Abschnitt,
+`helpTopic` für das Hilfethema und `guideTopic` für den Roten Faden. Die
+Namen stammen direkt aus dem Modell und können leer sein. Sie dienen zur
+Zuordnung. Zur Navigation eignet sich der Seitenpfad `path`. Die Abfrage
+öffnet keine Hilfe und gibt weder Hilfetexte noch Aufrufparameter zurück.
 
 `case_read` liest eine bis zwanzig Seiten über ihre Pfade. Jede Eingabeseite
 enthält:
@@ -1393,9 +1401,9 @@ mehrdeutige Wahl gesperrt. API-stdio bleibt vollständig vom MCP-stdout getrennt
 - API-Fehlerfelder werden nicht durch eine Fehler-Allowlist abgeschnitten;
   MCP markiert sie mit `isError=true`.
 - Erfolgreiche Antworten bleiben als JSON-Text verfügbar. Einige Werkzeuge
-  erzeugen darin aus Kompatibilitätsgründen eine kompakte Projektion. Alle 114
+  erzeugen darin aus Kompatibilitätsgründen eine kompakte Projektion. Alle 115
   MCP-Werkzeuge veröffentlichen parallel ein vollständiges, redigiertes
-  `structuredContent` mit einem deklarierten `outputSchema`. Bei den 112
+  `structuredContent` mit einem deklarierten `outputSchema`. Bei den 113
   direkten Werkzeugen ist es das API-Ergebnis; `sse_preflight` besitzt einen
   eigenen PC-blinden Kompositionsvertrag. `sse_api_control` ergänzt den
   getrennten API-Lebenszyklusvertrag.
@@ -1412,7 +1420,7 @@ mehrdeutige Wahl gesperrt. API-stdio bleibt vollständig vom MCP-stdout getrennt
   `structuredContent`; die bereits als Bildinhalt übertragenen Base64-Bytes
   (`imageBase64`/`bildBase64`) werden dort nicht dupliziert.
 
-Alle 112 Operationen besitzen ein eigenes `Result_<operation>`-Schema der
+Alle 113 Operationen besitzen ein eigenes `Result_<operation>`-Schema der
 Ergebnisvertragsversion 1. Diese Schemata typisieren die stabile
 Transportfläche und ausgewählte fachliche Kernfelder, bleiben aber mit
 Zusatzfeldern vorwärtskompatibel. Sie sind deshalb ein versionierter

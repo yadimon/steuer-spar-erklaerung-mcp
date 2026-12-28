@@ -8,7 +8,7 @@ import { verifyQtCaseBinding } from "./qt-native-ustva-case.js";
 
 /** A reply above this size would not help a caller; fewer pages per call do. */
 const MAX_PAGES_BYTES = 512 * 1024;
-const PAGE_EXTENSIONS = { status: "casePageStatus", explanations: "caseExplanations" } as const;
+const PAGE_EXTENSIONS = { status: "casePageStatus", explanations: "caseExplanations", topics: "casePageTopics" } as const;
 type PageInfo = keyof typeof PAGE_EXTENSIONS;
 
 function check(valid: unknown): asserts valid {
@@ -160,4 +160,13 @@ export const executeQtNativeCaseExplanations = pageReader((read, args) =>
     check(typeof explanationPossible === "boolean" && typeof hasExplanation === "boolean");
     check(hasExplanation ? typeof explanation === "string" : explanation === undefined);
     return { explanationPossible, hasExplanation, ...(hasExplanation && { explanation }) };
+  }));
+
+const isTopic = (value: unknown): value is string =>
+  typeof value === "string" && value.length <= 512 && !/[\p{Cc}\\/]/u.test(value);
+
+export const executeQtNativeCasePageTopics = pageReader((read, args) =>
+  selectedPages(read, args, "case_page_topics", { pageInfo: "topics" }, ({ helpTopic, guideTopic, sectionName }) => {
+    check(isTopic(helpTopic) && isTopic(guideTopic) && isTopic(sectionName));
+    return { helpTopic, guideTopic, sectionName };
   }));

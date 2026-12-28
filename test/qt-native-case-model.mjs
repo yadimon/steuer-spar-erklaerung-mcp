@@ -7,6 +7,7 @@ import { loadProductProfile } from "../dist/product-profiles.js";
 import { executeQtNativeCaseOutline, executeQtNativeCaseRead } from "../dist/qt-native-case-model.js";
 import { testCasePageStatus } from "./qt-native-case-page-status.mjs";
 import { testCaseExplanations } from "./qt-native-case-explanations.mjs";
+import { testCasePageTopics } from "./qt-native-case-page-topics.mjs";
 
 // The projections and both executors run for real; only the Qt transport and the vendor model are synthetic.
 const profile = loadProductProfile("2025");
@@ -322,4 +323,5 @@ assert.deepEqual(await refusedRead({ paths: ["/.tdlFirm"] }, { pages: { "/.tdlFi
 
 await testCasePageStatus(trial);
 await testCaseExplanations(trial);
+await testCasePageTopics(trial);
 console.log("qt-native-case-model: ok");
