@@ -23597,24 +23597,30 @@ var init_capabilities = __esm({
         rule: "Passendes Spezialwerkzeug mit frischem Vorwert und Readback verwenden. Native Tabellenmutationen positionieren ihr Ziel selbst; keinen vollen Cursorlauf zur Schreibvorbereitung anfordern. Interne gebundene Positionierung bleibt Teil der Transaktion."
       },
       {
-        intent: "Ganzen Fall ueberblicken oder Seiten lesen, ohne sie zu oeffnen",
-        operations: ["case_outline", "case_read", "case_page_status", "case_explanations", "case_checker", "case_changes"],
-        rule: "Pfade aus case_outline verwenden. case_read liefert Inhalte, case_page_status die Bearbeitungsmarken und case_explanations die Erlaeuterungen. Fuer Seitenabfragen bis zu 20 verschiedene freie Pfade zusammen anfordern."
+        intent: "Fall, Seiten und Themen ohne Navigation lesen",
+        operations: [
+          "case_outline",
+          "case_read",
+          "case_page_status",
+          "case_explanations",
+          "case_checker",
+          "case_changes",
+          "case_navigation_settings",
+          "case_page_activation",
+          "case_filter_details",
+          "case_page_topics"
+        ],
+        rule: "Je Seitenabfrage 1 bis 20 verschiedene freie Pfade aus case_outline verwenden."
       },
       {
-        intent: "Themenfilter und Navigation nachvollziehen",
-        operations: ["case_navigation_settings", "case_page_activation", "case_filter_details", "case_page_topics"],
-        rule: "Einstellungen der Sitzung und Aktivierung einzelner Seiten getrennt lesen. Die Filtertexte und Hilfethemen lassen sich ohne Seitenwechsel abfragen. Nur Pfade aus der offenen Gliederung verwenden."
-      },
-      {
-        intent: "Dateizustand und Versionen des offenen Falls unterscheiden",
+        intent: "Datei und Versionen prüfen",
         operations: ["case_file_status", "case_file_version", "case_content_versions", "ui_state", "product_info"],
-        rule: "Dateimerkmale, Versionsfelder im Dateikopf und Versionsangaben der Sitzung getrennt abfragen. Ungespeicherte Aenderungen zeigt ui_state, die Programmversion liefert product_info."
+        rule: "Ungespeicherte Änderungen zeigt ui_state, die Programmversion liefert product_info."
       },
       {
-        intent: "Notiz an einer Seite hinterlassen, lesen oder entfernen",
+        intent: "Seitennotiz",
         operations: ["case_outline", "case_page_notes", "case_read", "goto", "case_note_set"],
-        rule: "case_outline filtert mit withNote, case_page_notes liefert Notizmoeglichkeit und Text. Zum Schreiben die Seite mit goto und casePath oeffnen, dann case_note_set; ein leerer Text entfernt die Notiz. Die Aenderung gilt erst nach save als gespeichert."
+        rule: "Mit withNote filtern, mit case_page_notes prüfen. Zum Schreiben goto mit casePath, dann case_note_set. Leerer Text löscht die Notiz. Erst save speichert."
       },
       {
         intent: "Unbekannte Controls entdecken",
@@ -42689,52 +42695,52 @@ var init_result_utility_fields = __esm({
       case_page_status: {
         current: OPTIONAL_STRING,
         count: OPTIONAL_NON_NEGATIVE_NUMBER,
-        pages: OPTIONAL_ARRAY
+        pages: OPTIONAL_ARRAY.describe("Seiten mit den Kennzeichen visited, markedReady und markedUnready in der angefragten Reihenfolge")
       },
       case_explanations: {
         current: OPTIONAL_STRING,
         count: OPTIONAL_NON_NEGATIVE_NUMBER,
-        pages: OPTIONAL_ARRAY
+        pages: OPTIONAL_ARRAY.describe("Seiten mit explanationPossible, hasExplanation und gegebenenfalls explanation")
       },
       case_file_status: {
-        newFile: OPTIONAL_BOOLEAN,
-        importedFile: OPTIONAL_BOOLEAN,
-        readOnly: OPTIONAL_BOOLEAN
+        newFile: OPTIONAL_BOOLEAN.describe("Die geöffnete Datei gilt in der Sitzung als neu"),
+        importedFile: OPTIONAL_BOOLEAN.describe("Das Modell führt die Datei als importiert"),
+        readOnly: OPTIONAL_BOOLEAN.describe("Das Modell führt die Datei als schreibgeschützt")
       },
       case_content_versions: {
-        contentVersion: OPTIONAL_STRING,
-        ericVersion: OPTIONAL_STRING
+        contentVersion: OPTIONAL_STRING.describe("Version des Steuerinhalts der offenen Sitzung"),
+        ericVersion: OPTIONAL_STRING.describe("ERiC-Version der offenen Sitzung")
       },
       case_page_topics: {
         current: OPTIONAL_STRING,
         count: OPTIONAL_NON_NEGATIVE_NUMBER,
-        pages: OPTIONAL_ARRAY
+        pages: OPTIONAL_ARRAY.describe("Seiten mit den Namen helpTopic, guideTopic und sectionName")
       },
       case_page_activation: {
         current: OPTIONAL_STRING,
         count: OPTIONAL_NON_NEGATIVE_NUMBER,
-        pages: OPTIONAL_ARRAY
+        pages: OPTIONAL_ARRAY.describe("Seiten mit active, pathActive, explicitFilterItem und deactivatable")
       },
       case_filter_details: {
         current: OPTIONAL_STRING,
         count: OPTIONAL_NON_NEGATIVE_NUMBER,
-        pages: OPTIONAL_ARRAY
+        pages: OPTIONAL_ARRAY.describe("Filtertexte filterCaption, filterDescription und interviewQuestion je Seite")
       },
       case_file_version: {
-        majorVersion: fileVersionPart,
-        minorVersion: fileVersionPart,
-        techVersion: fileVersionPart
+        majorVersion: fileVersionPart.describe("Hauptversion aus dem Dateikopf des offenen Falls"),
+        minorVersion: fileVersionPart.describe("Nebenversion aus dem Dateikopf des offenen Falls"),
+        techVersion: fileVersionPart.describe("Technische Version aus dem Dateikopf des offenen Falls")
       },
       case_navigation_settings: {
-        autoActivateOnGoto: OPTIONAL_BOOLEAN,
-        filterItemActiveByDefault: OPTIONAL_BOOLEAN,
-        availableFilterSet: OPTIONAL_BOOLEAN,
-        storeCurrentNode: OPTIONAL_BOOLEAN
+        autoActivateOnGoto: OPTIONAL_BOOLEAN.describe("Automatische Aktivierung von Filtereinträgen beim Seitenwechsel"),
+        filterItemActiveByDefault: OPTIONAL_BOOLEAN.describe("Filtereinträge sind standardmäßig aktiv"),
+        availableFilterSet: OPTIONAL_BOOLEAN.describe("Das Modell führt einen Verfügbarkeitsfilter"),
+        storeCurrentNode: OPTIONAL_BOOLEAN.describe("Das Modell soll die aktuelle Seite in der Datei merken")
       },
       case_page_notes: {
         current: OPTIONAL_STRING,
         count: OPTIONAL_NON_NEGATIVE_NUMBER,
-        pages: OPTIONAL_ARRAY
+        pages: OPTIONAL_ARRAY.describe("Seiten mit notePossible, hasNote und gegebenenfalls note")
       },
       case_checker: {
         modelVersion: OPTIONAL_STRING,
@@ -48908,6 +48914,18 @@ var init_api_control_contract = __esm({
 });
 
 // src/api-discovery.ts
+function compactInputSchema(schema) {
+  if (schema.type === "object" && JSON.stringify(schema.propertyNames) === '{"type":"string"}') {
+    delete schema.propertyNames;
+    if (JSON.stringify(schema.additionalProperties) === "{}") delete schema.additionalProperties;
+  }
+  const branches = schema.anyOf;
+  if (!Array.isArray(branches) || branches.length !== 2 || JSON.stringify(branches[1]) !== '{"type":"null"}') return;
+  const value = branches[0];
+  if (typeof value?.type !== "string" || value.type === "null" || !Object.keys(value).every((key) => NULLABLE_KEYWORDS.has(key) && !(key in schema))) return;
+  delete schema.anyOf;
+  Object.assign(schema, value, { type: [value.type, "null"] });
+}
 function inputJsonSchema(schema) {
   return external_exports.toJSONSchema(schema, {
     target: "draft-7",
@@ -48915,6 +48933,7 @@ function inputJsonSchema(schema) {
     reused: "inline",
     override: ({ zodSchema, jsonSchema }) => {
       const definition = zodSchema._zod.def;
+      compactInputSchema(jsonSchema);
       if (definition.type !== "object") return;
       const catchall = definition.catchall;
       if (!catchall) jsonSchema.additionalProperties ??= false;
@@ -48971,7 +48990,7 @@ function apiOperationDiscovery(operation) {
     liveEvidence: SSE_API_DISCOVERY.liveEvidence
   });
 }
-var inlineResultSchemas, commonResultEnvelope, commonFields, resultDefinitions, SSE_API_DISCOVERY;
+var NULLABLE_KEYWORDS, inlineResultSchemas, commonResultEnvelope, commonFields, resultDefinitions, SSE_API_DISCOVERY;
 var init_api_discovery = __esm({
   "src/api-discovery.ts"() {
     "use strict";
@@ -48982,6 +49001,7 @@ var init_api_discovery = __esm({
     init_operation_traits();
     init_result_contract();
     init_api_control_contract();
+    NULLABLE_KEYWORDS = /* @__PURE__ */ new Set(["type", "minimum", "maximum", "minLength", "maxLength", "pattern", "items", "maxItems", "minItems"]);
     inlineResultSchemas = Object.fromEntries(SSE_API_OPERATIONS.map((operation) => [
       operation,
       inputJsonSchema(SSE_API_RESULT_OUTPUT_SCHEMAS[operation])
@@ -49031,6 +49051,38 @@ function inheritSchemaDialect(schema) {
   if ($schema !== JSON_SCHEMA_DIALECT) throw new Error("OpenAPI-Komponente verwendet einen anderen Schema-Dialekt.");
   return contract;
 }
+function createArgumentComponents() {
+  const schemas = Object.fromEntries(SSE_API_OPERATIONS.map((operation) => [schemaName(operation), structuredClone(inheritSchemaDialect(SSE_API_DISCOVERY.argumentSchemas[operation]))]));
+  const uses = /* @__PURE__ */ new Map();
+  function collect(contract) {
+    if (!contract || typeof contract !== "object") return;
+    const schema = contract;
+    const properties = schema.properties ?? {};
+    for (const key of Object.keys(properties)) {
+      const signature = JSON.stringify(properties[key]);
+      const matches = uses.get(signature) ?? [];
+      matches.push({ properties, key });
+      uses.set(signature, matches);
+    }
+    for (const variants of [schema.anyOf, schema.oneOf, schema.allOf]) variants?.forEach(collect);
+  }
+  Object.values(schemas).forEach(collect);
+  const fields2 = {};
+  for (const [signature, matches] of uses) {
+    if (matches.length < 2) continue;
+    const first = matches[0];
+    const base = "Input_" + first.key.replace(/[^A-Za-z0-9._-]/gu, "_");
+    let name2 = base;
+    for (let suffix = 2; Object.hasOwn(fields2, name2); suffix++) name2 = base + "_" + suffix;
+    const ref = "#/components/schemas/" + name2;
+    const bytes = Buffer.byteLength(signature);
+    const saving = matches.length * (bytes - Buffer.byteLength(JSON.stringify({ $ref: ref })));
+    if (saving <= bytes + name2.length + 5) continue;
+    fields2[name2] = first.properties[first.key];
+    for (const { properties, key } of matches) properties[key] = { $ref: ref };
+  }
+  return Object.freeze({ ...schemas, ...fields2 });
+}
 function resultProperty(operation, property) {
   const schema = SSE_API_DISCOVERY.resultSchemas[operation];
   const envelope = SSE_API_DISCOVERY.definitions.OperationResultEnvelope;
@@ -49052,7 +49104,7 @@ function compactResultSchema(schema) {
     description: typed.description
   };
 }
-var schemaName, resultSchemaName, JSON_SCHEMA_DIALECT, argumentComponents, resultValueComponents, resultValueReferences, commonResultEnvelope2, RESULT_TRANSPORT_PROPERTIES, resultEnvelopeComponent, resultComponents, operationPaths, SSE_OPENAPI_DOCUMENT;
+var schemaName, resultSchemaName, JSON_SCHEMA_DIALECT, argumentComponents, operationName, resultValueComponents, resultValueReferences, commonResultEnvelope2, RESULT_TRANSPORT_PROPERTIES, resultEnvelopeComponent, resultComponents, operationPaths, SSE_OPENAPI_DOCUMENT;
 var init_api_openapi = __esm({
   "src/api-openapi.ts"() {
     "use strict";
@@ -49063,9 +49115,8 @@ var init_api_openapi = __esm({
     schemaName = (operation) => `Args_${operation}`;
     resultSchemaName = (operation) => `Result_${operation}`;
     JSON_SCHEMA_DIALECT = "http://json-schema.org/draft-07/schema#";
-    argumentComponents = Object.freeze(Object.fromEntries(
-      SSE_API_OPERATIONS.map((operation) => [schemaName(operation), inheritSchemaDialect(SSE_API_DISCOVERY.argumentSchemas[operation])])
-    ));
+    argumentComponents = createArgumentComponents();
+    operationName = () => ({ $ref: "#/components/schemas/OperationName" });
     resultValueComponents = Object.freeze({
       ResultOk: resultProperty("health", "ok"),
       ResultKind: resultProperty("health", "kind"),
@@ -49128,11 +49179,7 @@ var init_api_openapi = __esm({
                       type: "object",
                       properties: {
                         args: { $ref: `#/components/schemas/${schemaName(operation)}` },
-                        timeoutMs: {
-                          type: "integer",
-                          minimum: 200,
-                          maximum: MAX_OPERATION_TIMEOUT_MS
-                        }
+                        timeoutMs: { $ref: "#/components/schemas/TimeoutMs" }
                       },
                       additionalProperties: false
                     }
@@ -49148,7 +49195,7 @@ var init_api_openapi = __esm({
                         allOf: [
                           { $ref: "#/components/schemas/OperationEnvelope" },
                           {
-                            type: "object",
+                            // OperationEnvelope already requires an object.
                             properties: {
                               operation: { const: operation },
                               result: { $ref: `#/components/schemas/${resultSchemaName(operation)}` }
@@ -49328,13 +49375,15 @@ var init_api_openapi = __esm({
           ...resultValueComponents,
           OperationResultEnvelope: resultEnvelopeComponent,
           ...resultComponents,
+          OperationName: { type: "string", enum: SSE_API_OPERATIONS },
+          TimeoutMs: { type: "integer", minimum: 200, maximum: MAX_OPERATION_TIMEOUT_MS },
           OperationEnvelope: {
             type: "object",
             required: ["apiVersion", "requestId", "operation", "durationMs", "result"],
             properties: {
               apiVersion: { const: SSE_API_VERSION },
               requestId: { type: "string", format: "uuid" },
-              operation: { type: "string", enum: SSE_API_OPERATIONS },
+              operation: operationName(),
               durationMs: { type: "integer", minimum: 0 },
               result: {
                 type: "object",
@@ -49377,7 +49426,7 @@ var init_api_openapi = __esm({
             properties: {
               schemaVersion: { const: 1 },
               apiVersion: { const: SSE_API_VERSION },
-              operation: { type: "string", enum: SSE_API_OPERATIONS },
+              operation: operationName(),
               argumentSchema: { type: "object" },
               resultSchemaVersion: { const: SSE_API_DISCOVERY.resultSchemaVersion },
               resultSchema: { type: "object" },
@@ -49403,7 +49452,7 @@ var init_api_openapi = __esm({
                     operations: {
                       type: "array",
                       minItems: 1,
-                      items: { type: "string", enum: SSE_API_OPERATIONS }
+                      items: operationName()
                     },
                     rule: { type: "string", minLength: 1 }
                   },
@@ -49709,13 +49758,13 @@ function createSseApiServer(options) {
       sendJson(response, 404, apiError(requestId, "not-found", "API-Endpunkt nicht gefunden."));
       return;
     }
-    const operationName = match[1];
-    if (!isSseApiOperation(operationName)) {
+    const operationName2 = match[1];
+    if (!isSseApiOperation(operationName2)) {
       sendJson(response, 404, apiError(requestId, "operation-not-allowed", "Operation ist nicht freigegeben."));
       return;
     }
     if (request.method === "GET") {
-      sendJson(response, 200, apiOperationDiscovery(operationName));
+      sendJson(response, 200, apiOperationDiscovery(operationName2));
       return;
     }
     if (request.method !== "POST") {
@@ -49762,10 +49811,10 @@ function createSseApiServer(options) {
       const body = parseOperationRequest(decoded);
       let args;
       try {
-        args = parseApiOperationArgs(operationName, body.args ?? {});
+        args = parseApiOperationArgs(operationName2, body.args ?? {});
       } catch (error62) {
         if (error62 instanceof ZodError) {
-          throw new ApiRequestError(formatOperationArgumentError(error62, operationName), 400, "bad-args");
+          throw new ApiRequestError(formatOperationArgumentError(error62, operationName2), 400, "bad-args");
         }
         throw error62;
       }
@@ -49784,16 +49833,16 @@ function createSseApiServer(options) {
         });
         return;
       }
-      inFlight = { operation: operationName, requestId, startedAt: Date.now(), startedMonotonic: performance19.now() };
+      inFlight = { operation: operationName2, requestId, startedAt: Date.now(), startedMonotonic: performance19.now() };
       let rawResult;
       try {
-        rawResult = await execute(operationName, args, body.timeoutMs, controller.signal);
+        rawResult = await execute(operationName2, args, body.timeoutMs, controller.signal);
       } finally {
         inFlight = null;
       }
       let result;
       try {
-        result = parseApiOperationResult(operationName, rawResult);
+        result = parseApiOperationResult(operationName2, rawResult);
       } catch (error62) {
         if (error62 instanceof ZodError) {
           const issueSummary = error62.issues.slice(0, 4).map((issue2) => {
@@ -49802,7 +49851,7 @@ function createSseApiServer(options) {
             return `${path3}:${issue2.code}${received}`;
           }).join(", ");
           throw new ApiRequestError(
-            `SSE-Arbeitsprozess lieferte kein gueltiges Result_${operationName}-Ergebnis${issueSummary ? ` (${issueSummary})` : ""}.`,
+            `SSE-Arbeitsprozess lieferte kein gueltiges Result_${operationName2}-Ergebnis${issueSummary ? ` (${issueSummary})` : ""}.`,
             502,
             "invalid-operation-result"
           );
@@ -49812,14 +49861,14 @@ function createSseApiServer(options) {
       const envelope = {
         apiVersion: SSE_API_VERSION,
         requestId,
-        operation: operationName,
+        operation: operationName2,
         durationMs: Math.round(performance19.now() - started),
         result
       };
       const operationLog = {
         event: "operation",
         requestId,
-        operation: operationName,
+        operation: operationName2,
         durationMs: envelope.durationMs,
         ok: result.ok,
         ...result.kind ? { kind: result.kind } : {}
@@ -49831,7 +49880,7 @@ function createSseApiServer(options) {
         safeLog({
           event: "operation-error",
           requestId,
-          operation: operationName,
+          operation: operationName2,
           durationMs: envelope.durationMs,
           code: "response-too-large"
         });
@@ -49853,7 +49902,7 @@ function createSseApiServer(options) {
       safeLog({
         event: "operation-error",
         requestId,
-        operation: operationName,
+        operation: operationName2,
         durationMs: Math.round(performance19.now() - started),
         code,
         errorName: error62 instanceof Error ? error62.name : "Error"

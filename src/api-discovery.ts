@@ -10,12 +10,32 @@ import {
 } from "./result-contract.js";
 import { API_SHUTDOWN_REQUEST_SCHEMA, SSE_API_SHUTDOWN_PATH } from "./api-control-contract.js";
 
+// In Draft 7 these assertions apply only to their own instance type. Unlike
+// enum, const or a reference they cannot reject the other branch (null).
+const NULLABLE_KEYWORDS = new Set(["type", "minimum", "maximum", "minLength", "maxLength", "pattern", "items", "maxItems", "minItems"]);
+
+function compactInputSchema(schema: Record<string, unknown>): void {
+  // JSON object keys are strings. An empty value schema already allows every value.
+  if (schema.type === "object" && JSON.stringify(schema.propertyNames) === '{"type":"string"}') {
+    delete schema.propertyNames;
+    if (JSON.stringify(schema.additionalProperties) === "{}") delete schema.additionalProperties;
+  }
+  const branches = schema.anyOf;
+  if (!Array.isArray(branches) || branches.length !== 2 || JSON.stringify(branches[1]) !== '{"type":"null"}') return;
+  const value = branches[0] as Record<string, unknown>;
+  if (typeof value?.type !== "string" || value.type === "null" ||
+    !Object.keys(value).every(key => NULLABLE_KEYWORDS.has(key) && !(key in schema))) return;
+  delete schema.anyOf;
+  Object.assign(schema, value, { type: [value.type, "null"] });
+}
+
 /** Publish input contracts, including defaults and the input side of transforms. */
 export function inputJsonSchema(schema: z.ZodType): JsonSchema7Type {
   return z.toJSONSchema(schema, {
     target: "draft-7", io: "input", reused: "inline",
     override: ({ zodSchema, jsonSchema }) => {
       const definition = zodSchema._zod.def;
+      compactInputSchema(jsonSchema);
       if (definition.type !== "object") return;
       const catchall = (definition as z.core.$ZodObjectDef).catchall;
       if (!catchall) jsonSchema.additionalProperties ??= false;
