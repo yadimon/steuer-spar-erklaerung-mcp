@@ -1,6 +1,7 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { SSE_DIALOG_BUTTONS } from "./operation-schema-primitives.js";
 import { readProcessWindowInventory, textSha256 } from "./qt-native-projections.js";
+import { retryReceiptRead } from "./qt-native-receipt-run.js";
 import { readQtNativeSnapshot, type QtSnapshotNode } from "./qt-native-snapshot.js";
 import type { QtNativeClient } from "./qt-native-client.js";
 import { ReceiptLinkError, type LinkSnapshot, type ReceiptLinkPolicy } from "./qt-native-receipt-link-projection.js";
@@ -30,14 +31,17 @@ export async function cancelKnownReceiptLinkTransfer(
   const transfer = policy.linkValueTransferDialog;
   const deadline = performance.now() + Math.min(waitMs, 1500, budget());
   let observed: Awaited<ReturnType<typeof readProcessWindowInventory>>["windows"][number] | undefined;
-  do {
+  let attempts = 0;
+  for (;;) {
     const inventory = await readProcessWindowInventory(client, budget(), signal); measured(inventory.durationMs);
     const candidates = inventory.windows.filter(window => window.pid === client.binding.pid && window.title === transfer.title);
     if (candidates.length > 1) throw new ReceiptLinkError("The receipt value-transfer dialog is ambiguous.", "ambiguous", true);
     if (candidates.length === 1) { observed = candidates[0]!; break; }
     if (performance.now() >= deadline) break;
-    await delay(Math.min(25, Math.max(1, deadline - performance.now())), undefined, { signal });
-  } while (performance.now() < deadline);
+    // This optional modal remains until answered. Back off while absent, then
+    // sample once more at the boundary before concluding that it never opened.
+    await retryReceiptRead(deadline, ++attempts, signal);
+  }
   if (!observed) return { transferDialogObserved: false, valueTransferCancelled: false };
   if (!new RegExp(transfer.classPattern, "u").test(observed.class) || observed.minimized || observed.hung)
     throw new ReceiptLinkError("The receipt value-transfer window differs from its catalogue.", "stale-window", true);

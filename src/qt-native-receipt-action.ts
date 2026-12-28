@@ -1,4 +1,4 @@
-import { setTimeout as delay } from "node:timers/promises";
+import { retryReceiptRead, waitForReceiptTransition } from "./qt-native-receipt-run.js";
 import type { WorkerResult } from "./api-contract.js";
 import type { ProductProfile } from "./product-profiles.js";
 import {
@@ -108,6 +108,8 @@ export async function executeQtNativeReceiptManagerAction(
       };
     }
     const postconditionDeadline = Math.min(started + timeoutMs, performance.now() + waitMs);
+    await waitForReceiptTransition(postconditionDeadline, signal);
+    let attempts = 0, readbackMs = 0;
     do {
       if (signal?.aborted) {
         throw new QtNativeTransportError(
@@ -116,11 +118,11 @@ export async function executeQtNativeReceiptManagerAction(
           true,
         );
       }
-      await delay(Math.min(100, Math.max(1, postconditionDeadline - performance.now())));
       after = await receiptToolSnapshot(client, parsedPolicy.data, budget(), signal, false);
+      readbackMs += after.nativeDurationMs;
       stateAfter = receiptState(after.nodes, after.hwnd, parsedPolicy.data);
-      if (!stateAfter.error && stateAfter.state === action.toState) break;
-    } while (performance.now() < postconditionDeadline && remaining() > 0);
+      if (!stateAfter.error && stateAfter.state === action.toState && !after.stats.truncated) break;
+    } while (await retryReceiptRead(postconditionDeadline, ++attempts, signal));
     const dirtyAfter = await receiptDirtyState(client, args.hwnd, parsedPolicy.data.title, budget(), signal);
     if (dirtyAfter.error) {
       throw new QtNativeTransportError(
@@ -178,7 +180,7 @@ export async function executeQtNativeReceiptManagerAction(
       nativeDurationMs: before.nativeDurationMs
         + dirtyBefore.durationMs!
         + windowSetBefore.durationMs!
-        + (after?.nativeDurationMs ?? 0)
+        + readbackMs
         + dirtyAfter.durationMs!
         + windowSetAfter.durationMs!
         + actionReply.durationMs,
@@ -196,7 +198,7 @@ export async function executeQtNativeReceiptManagerAction(
     return {
       ok: false,
       backend: "qt",
-      kind: error instanceof QtNativeTransportError ? error.kind : "postcondition-failed",
+      kind: signal?.aborted ? "aborted" : error instanceof QtNativeTransportError ? error.kind : "postcondition-failed",
       error: `The acknowledged native receipt-manager action could not complete its postcondition checks: ${error instanceof Error ? error.message : String(error)} Do not replay.`,
       outcomeUnknown: true,
       mutationStarted: true,

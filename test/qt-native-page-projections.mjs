@@ -919,7 +919,8 @@ export async function testNativePageProjections() {
     { ...receiptNodes[2], i: 2, aid: "receipt.btn_mehrereBelegeAnlegen", name: "Mehrere Belege anlegen", rid: "42.84.4.51" },
     { ...receiptNodes[3], i: 3, aid: "receipt.btn_alleBelegeAnzeigen", name: "Alle Belege anzeigen", rid: "42.84.4.52" },
   ];
-  let actionState = "start";
+  const actionPages = [startNodes, startNodes, startNodes, receiptNodes];
+  let actionPresses = 0;
   const actionClient = { binding: { hwnd: 42, pid: 99 },
     request: async (operation, args) => {
       if (operation === "window_inventory") {
@@ -929,7 +930,7 @@ export async function testNativePageProjections() {
       }
       assert.equal(operation, "accessibility_snapshot");
       const tool = args.toolTitle === "BelegManager";
-      const selectedNodes = tool ? (actionState === "start" ? startNodes : receiptNodes) : mainNodes;
+      const selectedNodes = tool ? actionPages.shift() : mainNodes;
       assert.equal(args.tableProof, undefined, "Receipt control actions must not read the full model");
       return { durationMs: 2, result: { ok: true, controllerBound: true, scope: "qt-accessibility-content",
         hwnd: tool ? 84 : 42, windowRect: { x: 0, y: 0, w: 1000, h: 600 }, windowEnabled: true,
@@ -941,7 +942,7 @@ export async function testNativePageProjections() {
       assert.equal(args.toolTitle, "BelegManager");
       assert.equal(args.aid, "receipt.btn_alleBelegeAnzeigen");
       assert.equal(args.expectedName, "Alle Belege anzeigen");
-      actionState = "list";
+      actionPresses++;
       return { durationMs: 3, mutationAckMs: 1, receiptAcknowledged: true,
         result: { ok: true, mutationAttempted: true } };
     },
@@ -949,6 +950,9 @@ export async function testNativePageProjections() {
   const action = await executeQtNativeOperation("receipt_manager_action", { actionId: "showAllReceipts" },
     { qtNativeClient: actionClient }, 5000, undefined, loadProductProfile("2025"));
   assert.equal(action.ok, true, JSON.stringify(action));
+  assert.equal(actionPresses, 1);
+  assert.equal(actionPages.length, 0);
+  assert.equal(action.nativeDurationMs, 17);
   assert.equal(action.backend, "qt");
   assert.equal(action.stateBefore, "start");
   assert.equal(action.stateAfter, "list");
@@ -1087,13 +1091,20 @@ export async function testNativePageProjections() {
   assert.equal(detailRead.closeBinding.method, "qt-accessibility-press");
   assert.deepEqual(detailActions, ["activate-table-cell", "press"]);
 
-  async function readTransition({ narrowPolls = 0, neverRestored = false, panelStaysOpen = false, foreignCell = false } = {}) {
+  async function readTransition({ openingPolls = 0, narrowPolls = 0, neverRestored = false, panelStaysOpen = false,
+    foreignCell = false, truncated = false } = {}) {
     detailState = "list"; detailActions.length = 0;
     let remaining = narrowPolls;
     const client = { ...detailClient,
       request: async (operation, args) => {
         const measurement = await detailClient.request(operation, args);
-        if (operation !== "accessibility_snapshot" || args.toolTitle !== "BelegManager" || !detailActions.includes("press")) return measurement;
+        if (operation !== "accessibility_snapshot" || args.toolTitle !== "BelegManager") return measurement;
+        if (detailActions.length === 1 && openingPolls > 0) {
+          openingPolls--;
+          return { ...measurement, result: { ...measurement.result, nodes: receiptNodes,
+            tableProof: receiptGridFixture(receiptNodes), stats: { ...stats, n: receiptNodes.length } } };
+        }
+        if (!detailActions.includes("press")) return measurement;
         const narrow = neverRestored || remaining-- > 0;
         const selectedNodes = measurement.result.nodes.map(node => {
           if (!node.aid.endsWith(".tableWidget_mainTabel")) return node;
@@ -1101,7 +1112,8 @@ export async function testNativePageProjections() {
           if (foreignCell && node.type === "DataItem" && node.x === 320) return { ...node, name: "Foreign value" };
           return node;
         });
-        return { ...measurement, result: { ...measurement.result, nodes: selectedNodes } };
+        return { ...measurement, result: { ...measurement.result, nodes: selectedNodes,
+          stats: { ...measurement.result.stats, truncated } } };
       },
       requestAcknowledged: async (operation, args) => {
         const reply = await detailClient.requestAcknowledged(operation, args);
@@ -1111,12 +1123,12 @@ export async function testNativePageProjections() {
     };
     const result = await executeQtNativeOperation("receipt_manager_read", {
       rowRid: receipts.rows[0].rowRid, rowFingerprint: receipts.rows[0].rowFingerprint,
-      expectedListFingerprint: receipts.listFingerprint, waitMs: neverRestored || panelStaysOpen || foreignCell ? 100 : 1000,
+      expectedListFingerprint: receipts.listFingerprint, waitMs: neverRestored || panelStaysOpen || foreignCell || truncated ? 100 : 1000,
     }, { qtNativeClient: client }, 5000, undefined, loadProductProfile("2025"));
     assert.deepEqual(detailActions, ["activate-table-cell", "press"], "A restore read cannot repeat the close or selection");
     return result;
   }
-  const delayedReceiptRead = await readTransition({ narrowPolls: 2 });
+  const delayedReceiptRead = await readTransition({ openingPolls: 2, narrowPolls: 2 });
   assert.equal(delayedReceiptRead.ok, true);
   assert.equal(delayedReceiptRead.listFingerprint, receipts.listFingerprint);
   assert.equal(delayedReceiptRead.row.cells.length, 9);
@@ -1127,4 +1139,5 @@ export async function testNativePageProjections() {
   assert.equal(unclosedReceiptRead.ok, false);
   assert.equal(unclosedReceiptRead.dialogFreeAfter, false);
   assert.equal((await readTransition({ foreignCell: true })).ok, false);
+  assert.equal((await readTransition({ truncated: true })).ok, false);
 }

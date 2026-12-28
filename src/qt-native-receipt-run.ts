@@ -22,6 +22,21 @@ export const single = (nodes: QtSnapshotNode[], suffix: string) => {
   return matches.length === 1 ? matches[0]! : undefined;
 };
 
+/** Navigation and detail close update on a later UI tick. Opening a row can finish synchronously. */
+export const RECEIPT_TRANSITION_MS = 100;
+export async function waitForReceiptTransition(deadline: number, signal?: AbortSignal) {
+  const left = deadline - performance.now();
+  if (left > 0) await delay(Math.min(left, RECEIPT_TRANSITION_MS), undefined, { signal });
+}
+
+/** Once a passive read misses a transition, check again promptly, then back off. */
+export async function retryReceiptRead(deadline: number, attempt: number, signal?: AbortSignal) {
+  const left = deadline - performance.now();
+  if (left <= 0) return false;
+  await delay(Math.min(left, 25 * Math.min(attempt, 4)), undefined, { signal });
+  return performance.now() < deadline;
+}
+
 export class ReceiptRun<Policy extends ReceiptPolicy = ReceiptPolicy> {
   private readonly started = performance.now();
   mutationStarted = false;

@@ -202,13 +202,23 @@ const activated = [...runPage.with(4, { ...command, checked: true }), node(5, "T
   node(6, "TreeItem", "1 Tipp oder Zusatzinformation", { p: 5, d: 1 }),
   node(7, "TreeItem", "Beispiel", { p: 5, d: 1, y: 80 })];
 const commandStart = [...businessRead, snapshot(runPage, protocol)];
-const activatedResult = await execute(runChecker, { hwnd: 42 }, [...commandStart,
-  ["accessibility_action", commandRequest, commandReceipt, true], snapshot(activated, protocol), inventory(business)]);
+const startWith = (...trees) => execute(runChecker, { hwnd: 42 }, [...commandStart,
+  ["accessibility_action", commandRequest, commandReceipt, true], ...trees.map(tree => snapshot(tree, protocol)), inventory(business)]);
+const activatedResult = await startWith(activated, activated);
 assert.equal(activatedResult.gestartet, true);
 assert.equal(activatedResult.konsistent, true);
 assert.equal(activatedResult.gesamt, 1);
 assert.equal(activatedResult.tippsZusatzinfos[0].text, "Beispiel");
 assert.equal(activatedResult.ungespeichertEingefuehrt, false);
+const transitional = activated.with(7, { ...activated[7], name: "Vorläufig" });
+assert.equal((await startWith(activated, transitional, activated)).tippsZusatzinfos[0].text, "Beispiel");
+assert.equal((await startWith(activated.slice(0, 7), activated)).gesamt, 1);
+const emptyTree = activated.slice(0, 6);
+const startedAt = performance.now();
+assert.equal((await startWith(emptyTree, emptyTree)).gesamt, 0);
+assert.ok(performance.now() - startedAt >= 700);
+const switched = activated.with(4, command);
+assert.equal((await startWith(activated, switched)).outcomeUnknown, true);
 const nextYear = { ...business, title: "Test - C:\\synthetic\\sample.GewErfass2026" };
 const activeResult = await execute(runChecker, {}, [caseContext(nextYear), inventory(nextYear), snapshot(activated, protocol)]);
 assert.equal(activeResult.gestartet, false);

@@ -1,4 +1,4 @@
-import { setTimeout as delay } from "node:timers/promises";
+import { retryReceiptRead, waitForReceiptTransition } from "./qt-native-receipt-run.js";
 import type { WorkerResult } from "./api-contract.js";
 import type { ProductProfile } from "./product-profiles.js";
 import { QtNativeAcknowledgmentError, QtNativeTransportError, type QtNativeClient } from "./qt-native-client.js";
@@ -127,15 +127,15 @@ export async function executeQtNativeReceiptManagerRead(
         physicalInputUsed: false, foregroundLeaseUsed: false, clickBinding, nativeDurationMs };
     }
     const openDeadline = Math.min(started + timeoutMs, performance.now() + waitMs);
+    let attempts = 0;
     do {
-      await delay(Math.min(100, Math.max(1, openDeadline - performance.now())));
       detail = await receiptDetailSnapshot(client, policy, budget(), signal);
       nativeDurationMs += detail.nativeDurationMs;
       fields = receiptDetailFields(detail.nodes);
       editable = receiptEditableValues(detail.nodes, policy);
       identityMatches = editable.complete && detailIdentityMatches(editable.values, rowBefore, policy);
       if (fields.length && identityMatches && exactDetailClose(detail.nodes, policy).length === 1) break;
-    } while (performance.now() < openDeadline && remaining() > 0);
+    } while (await retryReceiptRead(openDeadline, ++attempts, signal));
   }
 
   const detailFingerprint = editable.complete ? detailBindingFingerprint(editable.values) : null;
@@ -149,16 +149,15 @@ export async function executeQtNativeReceiptManagerRead(
     closeBinding = closed.binding;
     if (closed.reply.result.ok === true) {
       const restoreDeadline = Math.min(started + timeoutMs, performance.now() + waitMs);
+      await waitForReceiptTransition(restoreDeadline, signal);
+      let attempts = 0;
       do {
-        await delay(Math.min(100, Math.max(1, restoreDeadline - performance.now())));
         restored = await receiptDetailSnapshot(client, policy, budget(), signal);
         nativeDurationMs += restored.nativeDurationMs;
         const candidate = receiptList(restored.nodes, policy, restored.tableProof);
-        if (!("error" in candidate)) {
-          listAfter = candidate;
-          if (listRestored(candidate) && receiptDetailFields(restored.nodes).length === 0) break;
-        }
-      } while (performance.now() < restoreDeadline && remaining() > 0);
+        listAfter = "error" in candidate || restored.stats.truncated ? null : candidate;
+        if (listAfter && listRestored(listAfter) && receiptDetailFields(restored.nodes).length === 0) break;
+      } while (await retryReceiptRead(restoreDeadline, ++attempts, signal));
     }
   }
 
@@ -236,7 +235,7 @@ export async function executeQtNativeReceiptManagerRead(
     offeneBedingungen: openConditions, ...common };
   } catch (error) {
     if (!mutationDispatched) throw error;
-    const kind = error instanceof QtNativeTransportError ? error.kind : "postcondition-failed";
+    const kind = signal?.aborted ? "aborted" : error instanceof QtNativeTransportError ? error.kind : "postcondition-failed";
     return {
       ok: false,
       backend: "qt",

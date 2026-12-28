@@ -56,6 +56,9 @@ function fixture(options = {}) {
   let staged = [...persisted], managerHwnd = options.alreadyOpen ? 84 : null;
   let opens = 0, state = "start", dirty = false, edited = false, applied = false, transfer = false;
   let footerLag = false, readCount = 0, listReads = 0;
+  let transferLag = options.transferLag ?? 0;
+  let openingLag = options.openingLag ?? 0;
+  const inventoryTimes = [];
   const timestamps = rows.map(() => options.initialFutureTimestamp ? new Date(Date.now() + 60_000).toISOString()
     : options.initialTimestamp ?? "2025-01-01T00:00:00.000Z"), pendingTimestamps = new Map();
   let timestampUpdates = 0;
@@ -133,11 +136,12 @@ function fixture(options = {}) {
         receiptManager: { ...activeProfile.pageObjectsCatalog.windows.receiptManager, list } } } };
   }
   const inventory = () => {
+    inventoryTimes.push(performance.now());
     const descriptor = (hwnd, title) => ({ hwnd, title, pid: 99, class: "Qt692QWindow", order: hwnd,
       x: 0, y: 0, w: 1000, h: 600, minimized: false, hung: false });
     const windows = [descriptor(42, dirty ? "Synthetic case *" : "Synthetic case")];
-    if (managerHwnd !== null) windows.push(descriptor(managerHwnd, policy.title));
-    if (transfer) windows.push(descriptor(120, policy.linkValueTransferDialog.title));
+    if (managerHwnd !== null && openingLag-- <= 0) windows.push(descriptor(managerHwnd, policy.title));
+    if (transfer && transferLag-- <= 0) windows.push(descriptor(120, policy.linkValueTransferDialog.title));
     if (options.windowDrift && applied) windows.push(descriptor(130, "Foreign window"));
     return { ok: true, windows, visibleWindowCount: windows.length, productWindowCount: windows.length, untitledWindows: [] };
   };
@@ -210,7 +214,7 @@ function fixture(options = {}) {
   };
   const args = { hwnd: 42, expectedTargetPage: heading, expectedLinkTarget: target, acknowledgeLinkChange: true, waitMs: 100,
     items: [{ expectedReceiptTitle: rows[0].title, expectedDocumentNumber: rows[0].document, linked: !rows[0].linked }] };
-  return { actions, persisted, args, get managerHwnd() { return managerHwnd; }, get readCount() { return readCount; },
+  return { actions, persisted, args, inventoryTimes, get managerHwnd() { return managerHwnd; }, get readCount() { return readCount; },
     get timestampUpdates() { return timestampUpdates; },
     list: () => { const previous = state; state = "list"; const list = receiptList(toolNodes(), policy, receiptGridFixture(toolNodes())); state = previous; return list; },
     run: overrides => {
@@ -223,6 +227,22 @@ assert(isQtNativeOperation("receipt_manager_link"));
 // Successful queued-callback cases use the normal provider wait budget, not
 // a scheduler-speed assertion. Rejection/deadline cases retain 100 ms below.
 const positiveCallbackWaitMs = 4000;
+const deferred = fixture({ openingLag: 2, transfer: "known" });
+const eventuallyOpen = await deferred.run({ waitMs: positiveCallbackWaitMs });
+assert.equal(eventuallyOpen.verified, true);
+assert.equal(deferred.actions.filter(action => action.aid.endsWith(link.mainToolbarAutomationIdSuffix)).length, 2);
+assert.equal(deferred.actions.filter(action => action.aid.endsWith(link.applyAutomationIdSuffix)).length, 1);
+const absent = fixture();
+const noPrompt = await absent.run({ waitMs: positiveCallbackWaitMs });
+assert.equal(noPrompt.ok, true);
+assert.equal(noPrompt.applyClick.transferDialogObserved, false);
+assert.ok(absent.inventoryTimes.at(-1) - absent.inventoryTimes[0] >= 1500);
+assert.ok(absent.inventoryTimes.length <= 30, "An absent transfer prompt must not trigger continuous window scans");
+const late = fixture({ transfer: "known", transferLag: 5 });
+const appeared = await late.run({ waitMs: positiveCallbackWaitMs });
+assert.equal(appeared.ok, true);
+assert.equal(appeared.applyClick.valueTransferCancelled, true);
+assert.equal(late.actions.filter(action => action.toolTitle === policy.linkValueTransferDialog.title).length, 1);
 for (const options of [{}, { footerLag: true }, { rows: [
   { title: "Synthetic receipt", document: "DOC-1", linked: true },
   { title: "Other receipt", document: "OTHER-1", linked: false },

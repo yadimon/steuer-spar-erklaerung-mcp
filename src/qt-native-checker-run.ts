@@ -70,6 +70,24 @@ function report(after: Observation, before: boolean, started: boolean): WorkerRe
   };
 }
 
+/** Only two matching, populated trees can establish readiness before the normal observation interval. */
+async function observeStart(read: PageRead) {
+  const readyAt = performance.now() + 700;
+  const pause = (ms: number) => delay(Math.min(ms, read.budget()), undefined, { signal: read.signal });
+  await pause(100);
+  const first = await observe(read);
+  if (first.complete && first.result.gesamt > 0) {
+    await pause(100);
+    const second = await observe(read);
+    if (second.complete && first.dirty === second.dirty && JSON.stringify(first.result) === JSON.stringify(second.result)) {
+      return second;
+    }
+  }
+  // Empty, incomplete or changing trees need the full population interval and a fresh observation.
+  while (performance.now() < readyAt) await pause(Math.ceil(readyAt - performance.now()));
+  return observe(read);
+}
+
 async function run(read: PageRead, title: string, inputTick: number) {
   const { main } = await read.windows();
   requireProof(main.title === title && !main.hung, "stale-window", "Das Fallfenster hat sich vor dem Prüferstart geändert.");
@@ -92,18 +110,20 @@ async function run(read: PageRead, title: string, inputTick: number) {
     && receipt.name === button.name && receipt.checkerWasOff === true,
   "native-contract", "Die Quittung belegt den ausgeschalteten Prüferbefehl nicht.");
 
-  // Allow the result tree to populate before accepting an empty result. Only passive reads may repeat.
+  // Only passive reads may repeat. Never reissue the toolbar command.
   const deadline = performance.now() + Math.min(read.budget(), 25_000);
-  do {
+  let after = await observeStart(read);
+  while (!after.result.aktiv) {
+    if (performance.now() >= deadline) {
+      throw new QtNativeTransportError("Prüferstart ohne Ergebnisbaum innerhalb des Zeitbudgets. Nicht wiederholen.", "timeout", true);
+    }
     await delay(Math.min(700, read.budget()), undefined, { signal: read.signal });
-    const after = await observe(read);
-    if (!after.result.aktiv) continue;
-    const end = await read.windows();
-    requireProof(end.main.title === title && !end.main.hung && toolbarCommand(after).checked === true,
-      "postcondition-failed", "Die aktive Prüferleiste gehört nicht eindeutig zum gebundenen Fall.");
-    return report(after, before.dirty, true);
-  } while (performance.now() < deadline);
-  throw new QtNativeTransportError("Prüferstart ohne Ergebnisbaum innerhalb des Zeitbudgets. Nicht wiederholen.", "timeout", true);
+    after = await observe(read);
+  }
+  const end = await read.windows();
+  requireProof(end.main.title === title && !end.main.hung && toolbarCommand(after).checked === true,
+    "postcondition-failed", "Die aktive Prüferleiste gehört nicht eindeutig zum gebundenen Fall.");
+  return report(after, before.dirty, true);
 }
 
 /** Keep the open plan on its original session, budget and initial input epoch. */

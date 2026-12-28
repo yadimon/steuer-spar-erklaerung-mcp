@@ -23425,7 +23425,7 @@ var init_version = __esm({
     "use strict";
     SSE_PACKAGE_NAME = "steuer-spar-erklaerung-mcp";
     SSE_API_PACKAGE_NAME = "@yadimon/steuer-spar-erklaerung-api";
-    SSE_PACKAGE_VERSION = "0.1.0-beta.66";
+    SSE_PACKAGE_VERSION = "0.1.0-beta.67";
   }
 });
 
@@ -31584,6 +31584,141 @@ var init_qt_native_receipts = __esm({
   }
 });
 
+// src/qt-native-receipt-run.ts
+import { setTimeout as delay3 } from "node:timers/promises";
+async function waitForReceiptTransition(deadline, signal) {
+  const left = deadline - performance.now();
+  if (left > 0) await delay3(Math.min(left, RECEIPT_TRANSITION_MS), void 0, { signal });
+}
+async function retryReceiptRead(deadline, attempt, signal) {
+  const left = deadline - performance.now();
+  if (left <= 0) return false;
+  await delay3(Math.min(left, 25 * Math.min(attempt, 4)), void 0, { signal });
+  return performance.now() < deadline;
+}
+var SHA2563, TRANSITIONAL, BUSY, visible, single, RECEIPT_TRANSITION_MS, ReceiptRun;
+var init_qt_native_receipt_run = __esm({
+  "src/qt-native-receipt-run.ts"() {
+    "use strict";
+    init_qt_native_client();
+    init_qt_native_projections();
+    init_qt_native_receipts();
+    SHA2563 = /^[A-F0-9]{64}$/u;
+    TRANSITIONAL = /* @__PURE__ */ new Set(["state-unknown", "profile-contract", "native-incomplete", "window-obstructed", "precondition-failed"]);
+    BUSY = /* @__PURE__ */ new Set(["GUI_QUEUE_TIMEOUT", "GUI_PREPARATION_CANCELLED"]);
+    visible = (node2) => node2.w > 0 && node2.h > 0;
+    single = (nodes2, suffix) => {
+      const matches = nodes2.filter((node2) => visible(node2) && node2.aid.endsWith(suffix));
+      return matches.length === 1 ? matches[0] : void 0;
+    };
+    RECEIPT_TRANSITION_MS = 100;
+    ReceiptRun = class {
+      constructor(client, policy3, timeoutMs, signal) {
+        this.client = client;
+        this.policy = policy3;
+        this.timeoutMs = timeoutMs;
+        this.signal = signal;
+      }
+      client;
+      policy;
+      timeoutMs;
+      signal;
+      started = performance.now();
+      mutationStarted = false;
+      nativeDurationMs = 0;
+      transitionalError;
+      budget() {
+        const value = Math.floor(this.timeoutMs - (performance.now() - this.started));
+        if (value < 1) throw new QtNativeTransportError("Native receipt deadline expired.", "native-timeout", this.mutationStarted);
+        return value;
+      }
+      async detail() {
+        const snapshot2 = await receiptDetailSnapshot(this.client, this.policy, this.budget(), this.signal);
+        this.nativeDurationMs += snapshot2.nativeDurationMs;
+        if (!snapshot2.windowEnabled || snapshot2.modalBlocked || snapshot2.stats.truncated)
+          throw new QtNativeTransportError("The receipt manager is unavailable, obstructed or not completely readable.", "window-obstructed", this.mutationStarted);
+        const state = receiptState(snapshot2.nodes, snapshot2.hwnd, this.policy);
+        if (state.error) throw new QtNativeTransportError(String(state.error.error), String(state.error.kind), this.mutationStarted);
+        const list = receiptList(snapshot2.nodes, this.policy, snapshot2.tableProof);
+        if ("error" in list) throw new QtNativeTransportError(String(list.error.error), String(list.error.kind), this.mutationStarted);
+        return { snapshot: snapshot2, list, state: state.state };
+      }
+      async inventory() {
+        const measured = await this.client.request("window_inventory", {}, this.budget(), this.signal);
+        this.nativeDurationMs += measured.durationMs;
+        const parsed = processWindowInventorySchema.safeParse(measured.result);
+        if (!parsed.success) throw new QtNativeTransportError("The process window inventory is invalid.", "native-contract", this.mutationStarted);
+        return parsed.data.windows;
+      }
+      async dirty(hwnd4) {
+        const read = await receiptDirtyState(this.client, hwnd4, this.policy.title, this.budget(), this.signal);
+        if (read.error) throw new QtNativeTransportError(String(read.error.error), String(read.error.kind), this.mutationStarted);
+        this.nativeDurationMs += read.durationMs;
+        return read.dirty;
+      }
+      async windowSet() {
+        const read = await receiptWindowSet(this.client, this.budget(), this.signal);
+        if (read.error) throw new QtNativeTransportError(String(read.error.error), String(read.error.kind), this.mutationStarted);
+        this.nativeDurationMs += read.durationMs;
+        return read.fingerprint;
+      }
+      /** Every dispatch is acknowledged; a lost acknowledgement makes the outcome unknown, never retried. */
+      async change(operation, args) {
+        try {
+          const reply = await this.client.requestAcknowledged(operation, args, this.budget(), this.signal);
+          this.nativeDurationMs += reply.durationMs;
+          if (reply.result.mutationAttempted === true) this.mutationStarted = true;
+          if (reply.result.ok !== true) {
+            throw new QtNativeTransportError(
+              String(reply.result.error ?? `${operation} was refused.`),
+              String(reply.result.code ?? "native-action"),
+              reply.result.mutationAttempted === true
+            );
+          }
+          return reply;
+        } catch (error62) {
+          if (error62 instanceof QtNativeAcknowledgmentError && error62.mutationResult.mutationAttempted === true) this.mutationStarted = true;
+          throw error62;
+        }
+      }
+      /** expectedRootHwnd binds the press to the exact window the node was read from. */
+      async press(node2, expectedRootHwnd, toolTitle = this.policy.title) {
+        const reply = await this.change("accessibility_action", {
+          toolTitle,
+          expectedRootHwnd,
+          action: "press",
+          rid: node2.rid,
+          aid: node2.aid,
+          expectedName: node2.name
+        });
+        return {
+          method: "qt-accessibility-press",
+          rid: node2.rid,
+          aid: node2.aid,
+          name: node2.name,
+          receiptAcknowledged: reply.receiptAcknowledged,
+          mutationAckMs: reply.mutationAckMs
+        };
+      }
+      /** Transitional UI states may fail a read; only the deadline turns them into a failure. */
+      async until(waitMs, probe2) {
+        const deadline = performance.now() + waitMs;
+        for (; ; ) {
+          let value;
+          try {
+            value = await probe2();
+          } catch (error62) {
+            if (!(error62 instanceof QtNativeTransportError) || !(TRANSITIONAL.has(error62.kind) || BUSY.has(error62.kind) && !error62.outcomeUnknown)) throw error62;
+            this.transitionalError = error62.message;
+          }
+          if (value !== void 0 || performance.now() >= deadline) return value;
+          await delay3(Math.min(100, Math.max(1, deadline - performance.now())), void 0, { signal: this.signal });
+        }
+      }
+    };
+  }
+});
+
 // src/qt-native-receipt-link-projection.ts
 function exactLinkControl(nodes2, suffix, name2) {
   const matches = nodes2.filter((node2) => node2.aid.endsWith(suffix) && node2.w > 0 && node2.h > 0 && node2.on && (name2 === void 0 || node2.name === name2));
@@ -31725,7 +31860,7 @@ var init_qt_native_receipt_link_projection = __esm({
 });
 
 // src/qt-native-receipt-link-dialog.ts
-import { setTimeout as delay3 } from "node:timers/promises";
+import { setTimeout as delay4 } from "node:timers/promises";
 function receiptLinkDialogFingerprint(title, nodes2) {
   const observed = [...new Set(nodes2.filter((node2) => ["Button", "Pane"].includes(node2.type) && node2.name).map((node2) => normalized2(node2.name)))];
   const canonical4 = (name2) => SSE_DIALOG_BUTTONS.find((button) => button.toLowerCase() === name2.toLowerCase());
@@ -31738,7 +31873,8 @@ async function cancelKnownReceiptLinkTransfer(client, policy3, waitMs, budget, p
   const transfer = policy3.linkValueTransferDialog;
   const deadline = performance.now() + Math.min(waitMs, 1500, budget());
   let observed;
-  do {
+  let attempts = 0;
+  for (; ; ) {
     const inventory2 = await readProcessWindowInventory(client, budget(), signal);
     measured(inventory2.durationMs);
     const candidates = inventory2.windows.filter((window) => window.pid === client.binding.pid && window.title === transfer.title);
@@ -31748,8 +31884,8 @@ async function cancelKnownReceiptLinkTransfer(client, policy3, waitMs, budget, p
       break;
     }
     if (performance.now() >= deadline) break;
-    await delay3(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal });
-  } while (performance.now() < deadline);
+    await retryReceiptRead(deadline, ++attempts, signal);
+  }
   if (!observed) return { transferDialogObserved: false, valueTransferCancelled: false };
   if (!new RegExp(transfer.classPattern, "u").test(observed.class) || observed.minimized || observed.hung)
     throw new ReceiptLinkError("The receipt value-transfer window differs from its catalogue.", "stale-window", true);
@@ -31769,7 +31905,7 @@ async function cancelKnownReceiptLinkTransfer(client, policy3, waitMs, budget, p
     measured(inventory2.durationMs);
     if (!inventory2.windows.some((window) => window.hwnd === observed.hwnd) && !inventory2.windows.some((window) => window.pid === client.binding.pid && window.title === transfer.title))
       return { transferDialogObserved: true, valueTransferCancelled: true, transferDialogFingerprint: fingerprint, transferCancelClick: cancelBinding };
-    await delay3(Math.min(25, Math.max(1, closeDeadline - performance.now())), void 0, { signal });
+    await delay4(Math.min(25, Math.max(1, closeDeadline - performance.now())), void 0, { signal });
   } while (performance.now() < closeDeadline);
   throw new ReceiptLinkError("The exact receipt value-transfer dialog remained open after cancellation; do not replay.", "postcondition-failed", true);
 }
@@ -31779,6 +31915,7 @@ var init_qt_native_receipt_link_dialog = __esm({
     "use strict";
     init_operation_schema_primitives();
     init_qt_native_projections();
+    init_qt_native_receipt_run();
     init_qt_native_snapshot();
     init_qt_native_receipt_link_projection();
     normalized2 = (text7) => text7.replace(/[\s\u0085]+/gu, " ").trim();
@@ -31913,7 +32050,7 @@ var init_qt_native_warning = __esm({
 });
 
 // src/qt-native-menu-session.ts
-import { setTimeout as delay4 } from "node:timers/promises";
+import { setTimeout as delay5 } from "node:timers/promises";
 function requireMenu(value, kind, message) {
   if (!value) throw new QtNativeTransportError(message, kind);
 }
@@ -32025,7 +32162,7 @@ var init_qt_native_menu_session = __esm({
           } catch (error62) {
             if (!(error62 instanceof QtNativeTransportError && error62.kind === "menu-transition" && !error62.outcomeUnknown) || performance.now() >= end2) throw error62;
           }
-          await delay4(Math.min(25, this.read.budget()), void 0, { signal: this.read.signal });
+          await delay5(Math.min(25, this.read.budget()), void 0, { signal: this.read.signal });
         } while (true);
       }
       async opened(target3, all) {
@@ -32044,7 +32181,7 @@ var init_qt_native_menu_session = __esm({
           } catch (error62) {
             if (!(error62 instanceof QtNativeTransportError && error62.kind === "menu-transition")) throw error62;
           }
-          await delay4(Math.min(25, this.read.budget()), void 0, { signal: this.read.signal });
+          await delay5(Math.min(25, this.read.budget()), void 0, { signal: this.read.signal });
         } while (performance.now() < end2);
         throw new QtNativeTransportError("Das Menü wurde nicht als geöffnet bestätigt.", "postcondition-failed");
       }
@@ -32147,7 +32284,7 @@ var init_qt_native_ustva_case = __esm({
 
 // src/qt-native-csv-export.ts
 import { existsSync as existsSync10, readdirSync as readdirSync3 } from "node:fs";
-import { setTimeout as delay5 } from "node:timers/promises";
+import { setTimeout as delay6 } from "node:timers/promises";
 function psInt(value) {
   const floor = Math.floor(value), fraction = value - floor;
   return fraction > 0.5 || fraction === 0.5 && floor % 2 !== 0 ? floor + 1 : floor;
@@ -32263,7 +32400,7 @@ async function tryQtNativeCsvExport(args, dependencies, budget, signal, profile)
         if (dialog2) break;
       }
       if (performance.now() >= until) break;
-      await delay5(Math.min(40, Math.max(1, until - performance.now())), void 0, { signal });
+      await delay6(Math.min(40, Math.max(1, until - performance.now())), void 0, { signal });
     }
     session.cleanupRequired = !popupClosed;
     if (!dialog2) {
@@ -32551,7 +32688,7 @@ var init_native_uia_reader = __esm({
 // src/qt-native-export-folder.ts
 import { readdirSync as readdirSync4, statSync as statSync5 } from "node:fs";
 import { win32 as win324 } from "node:path";
-import { setTimeout as delay6 } from "node:timers/promises";
+import { setTimeout as delay7 } from "node:timers/promises";
 function emptyFolder(path3) {
   try {
     return statSync5(path3).isDirectory() && readdirSync4(path3).length === 0;
@@ -32625,7 +32762,7 @@ async function tryQtNativeExportFolder(args, dependencies, budget, signal, profi
           retryable: false
         };
       }
-      await delay6(Math.min(50, Math.max(1, deadline - performance.now())), void 0, { signal });
+      await delay7(Math.min(50, Math.max(1, deadline - performance.now())), void 0, { signal });
     }
     return {
       ok: true,
@@ -32874,7 +33011,7 @@ var init_position_inventory = __esm({
 
 // src/qt-native-pages.ts
 import { createHash as createHash15 } from "node:crypto";
-import { setTimeout as delay7 } from "node:timers/promises";
+import { setTimeout as delay8 } from "node:timers/promises";
 function roundEven(value) {
   const floor = Math.floor(value);
   return value - floor === 0.5 ? floor + Math.abs(floor) % 2 : Math.round(value);
@@ -33135,7 +33272,7 @@ async function executeQtNativePositions(client, args, timeoutMs, signal, profile
     if (attempt === POSITION_OVERVIEW_READS || result.stats.truncated || !POSITION_OVERVIEW_HEADINGS.some((value) => value === currentHeading) || timeoutMs - (performance.now() - started) < MIN_READ_RETRY_BUDGET_MS + 75) return incomplete;
     if (signal?.aborted) throw new QtNativeTransportError("Position inventory read cancelled.", "aborted");
     try {
-      await delay7(25, void 0, { signal });
+      await delay8(25, void 0, { signal });
     } catch (error62) {
       if (signal?.aborted) throw new QtNativeTransportError("Position inventory read cancelled.", "aborted");
       throw error62;
@@ -33531,7 +33668,7 @@ var init_ustva = __esm({
 });
 
 // src/qt-native-navigation-buttons.ts
-import { setTimeout as delay8 } from "node:timers/promises";
+import { setTimeout as delay9 } from "node:timers/promises";
 function route(args, profile) {
   const { expectedPageBefore: from, expectedPageAfter: to } = args;
   if (profile.id !== "2025" || typeof from !== "string" || !from || args.rid || args.contains || args.acknowledgeDestructive || args.pattern && args.pattern !== "invoke" || args.type && args.type !== "Button" || transmissionName(from)) return;
@@ -33621,7 +33758,7 @@ async function tryQtNativePageButton(args, dependencies, budget, signal, profile
     const deadline = performance.now() + Math.min(read.budget(), Number(args.waitMs ?? 1200));
     let after = await observe2(read, title);
     while (after.heading === link2.from && after.peers === before.peers && after.dirty === before.dirty && performance.now() + 25 < deadline) {
-      await delay8(25, void 0, { signal });
+      await delay9(25, void 0, { signal });
       after = await observe2(read, title);
     }
     const end2 = await verifyQtCaseBinding(client, args, read.budget(), signal, profile);
@@ -33700,7 +33837,7 @@ var init_qt_native_navigation_buttons = __esm({
 });
 
 // src/qt-native-guide-link.ts
-import { setTimeout as delay9 } from "node:timers/promises";
+import { setTimeout as delay10 } from "node:timers/promises";
 function route2(args, profile) {
   const { name: name2, expectedPageBefore: from, expectedPageAfter: to } = args;
   if (profile.id !== "2025" || typeof name2 !== "string" || !name2.trim() || name2.length > 400 || typeof from !== "string" || typeof to !== "string" || !from || !to || from === to || args.aid || args.rid || args.contains || args.acknowledgeDestructive || args.pattern && args.pattern !== "invoke" || args.type && args.type !== "Hyperlink" || ["Weiter", "Zurück"].includes(name2) || [name2, from, to].some(transmissionName) || destructiveAction(name2)) return void 0;
@@ -33728,7 +33865,7 @@ async function activateGuideLink(page2, text7, title, inputTick, dialog2) {
     requireProof(reply.result.ok === true && typeof reply.result.done === "boolean", "native-contract", "Linkergebnis ist unlesbar.");
     if (reply.result.done) return reply.result.outcome;
     requireProof(performance.now() < answerBy, "postcondition-failed", "Die Seite hat den Linkklick nicht bestätigt.");
-    await delay9(10, void 0, { signal: page2.signal });
+    await delay10(10, void 0, { signal: page2.signal });
   }
 }
 async function tryQtNativeGuideLink(args, dependencies, budget, signal, profile) {
@@ -33760,7 +33897,7 @@ async function tryQtNativeGuideLink(args, dependencies, budget, signal, profile)
     const deadline = performance.now() + Math.min(page2.budget(), waitMs);
     let after = await observe2(page2, title);
     while (after.heading === link2.from && after.peers === before.peers && performance.now() + 25 < deadline) {
-      await delay9(25, void 0, { signal });
+      await delay10(25, void 0, { signal });
       after = await observe2(page2, title);
     }
     const end2 = await verifyQtCaseBinding(client, args, page2.budget(), signal, profile);
@@ -33833,7 +33970,7 @@ var init_qt_native_guide_link = __esm({
 });
 
 // src/qt-native-csv-export-answer.ts
-import { setTimeout as delay10 } from "node:timers/promises";
+import { setTimeout as delay11 } from "node:timers/promises";
 function pressTarget(dialog2, nodes2, button, fingerprint) {
   const probe2 = csvExportProbe(dialog2, nodes2);
   if (probe2?.dialog.fingerprint === fingerprint) {
@@ -33944,7 +34081,7 @@ async function tryQtNativeCsvExportAnswer(args, dependencies, budget, signal, pr
         fresh2 = seen.windows.filter((window) => !known.has(window.hwnd) && !isSystemOverlay(window));
         untitled = seen.untitledWindows.filter((window) => !known.has(window.hwnd) && !isSystemOverlay(window)).length;
         if (fresh2.length || untitled || !seen.windows.some((window) => window.hwnd === dialog2.hwnd) || performance.now() >= folderBy) break;
-        await delay10(Math.min(50, Math.max(1, folderBy - performance.now())), void 0, { signal });
+        await delay11(Math.min(50, Math.max(1, folderBy - performance.now())), void 0, { signal });
       }
       const folder2 = fresh2[0];
       if (fresh2.length !== 1 || untitled || !folder2 || folder2.title !== EXPORT_FOLDER_TITLE || folder2.class !== "#32770" || folder2.pid !== binding.pid || folder2.hung || !seen.windows.some((window) => window.hwnd === dialog2.hwnd)) {
@@ -34030,12 +34167,12 @@ async function tryQtNativeCsvExportAnswer(args, dependencies, budget, signal, pr
       after = await inventory2();
       closed = settled(after, binding.pid) && !after.windows.some((window) => window.hwnd === dialog2.hwnd);
       if (closed) {
-        await delay10(200, void 0, { signal });
+        await delay11(200, void 0, { signal });
         after = await inventory2();
         break;
       }
       if (performance.now() >= deadline) break;
-      await delay10(Math.min(50, Math.max(1, deadline - performance.now())), void 0, { signal });
+      await delay11(Math.min(50, Math.max(1, deadline - performance.now())), void 0, { signal });
     }
     const fresh = listed(after).filter((window) => !known.has(window.hwnd) && !isSystemOverlay(window));
     const remaining = after.windows.find((window) => isCsvExportTitle(window.title));
@@ -34164,7 +34301,7 @@ var init_qt_native_dialog_answer = __esm({
 });
 
 // src/qt-native-checker-run.ts
-import { setTimeout as delay11 } from "node:timers/promises";
+import { setTimeout as delay12 } from "node:timers/promises";
 function requireProof2(condition, kind, message) {
   if (!condition) throw new QtNativeTransportError(message, kind);
 }
@@ -34231,6 +34368,21 @@ function report(after, before, started) {
     hinweis: started ? "Dies ist nur die Softwarepruefung. Kein Abschluss und keine Uebermittlung wurden ausgeloest." : "Der globale Steuerpruefer war bereits aktiv und wurde nicht erneut umgeschaltet."
   };
 }
+async function observeStart(read) {
+  const readyAt = performance.now() + 700;
+  const pause = (ms) => delay12(Math.min(ms, read.budget()), void 0, { signal: read.signal });
+  await pause(100);
+  const first = await observe3(read);
+  if (first.complete && first.result.gesamt > 0) {
+    await pause(100);
+    const second = await observe3(read);
+    if (second.complete && first.dirty === second.dirty && JSON.stringify(first.result) === JSON.stringify(second.result)) {
+      return second;
+    }
+  }
+  while (performance.now() < readyAt) await pause(Math.ceil(readyAt - performance.now()));
+  return observe3(read);
+}
 async function run(read, title, inputTick) {
   const { main: main2 } = await read.windows();
   requireProof2(main2.title === title && !main2.hung, "stale-window", "Das Fallfenster hat sich vor dem Prüferstart geändert.");
@@ -34263,19 +34415,21 @@ async function run(read, title, inputTick) {
     "Die Quittung belegt den ausgeschalteten Prüferbefehl nicht."
   );
   const deadline = performance.now() + Math.min(read.budget(), 25e3);
-  do {
-    await delay11(Math.min(700, read.budget()), void 0, { signal: read.signal });
-    const after = await observe3(read);
-    if (!after.result.aktiv) continue;
-    const end2 = await read.windows();
-    requireProof2(
-      end2.main.title === title && !end2.main.hung && toolbarCommand(after).checked === true,
-      "postcondition-failed",
-      "Die aktive Prüferleiste gehört nicht eindeutig zum gebundenen Fall."
-    );
-    return report(after, before.dirty, true);
-  } while (performance.now() < deadline);
-  throw new QtNativeTransportError("Prüferstart ohne Ergebnisbaum innerhalb des Zeitbudgets. Nicht wiederholen.", "timeout", true);
+  let after = await observeStart(read);
+  while (!after.result.aktiv) {
+    if (performance.now() >= deadline) {
+      throw new QtNativeTransportError("Prüferstart ohne Ergebnisbaum innerhalb des Zeitbudgets. Nicht wiederholen.", "timeout", true);
+    }
+    await delay12(Math.min(700, read.budget()), void 0, { signal: read.signal });
+    after = await observe3(read);
+  }
+  const end2 = await read.windows();
+  requireProof2(
+    end2.main.title === title && !end2.main.hung && toolbarCommand(after).checked === true,
+    "postcondition-failed",
+    "Die aktive Prüferleiste gehört nicht eindeutig zum gebundenen Fall."
+  );
+  return report(after, before.dirty, true);
 }
 async function startCheckerForOpen(read, title, inputTick) {
   if (!businessCase(title, read.profile)) return void 0;
@@ -34325,7 +34479,7 @@ var init_qt_native_checker_run = __esm({
 });
 
 // src/qt-native-checker-session.ts
-import { setTimeout as delay12 } from "node:timers/promises";
+import { setTimeout as delay13 } from "node:timers/promises";
 function requireChecker(ok, kind, message) {
   if (!ok) throw new QtNativeTransportError(message, kind);
 }
@@ -34423,7 +34577,7 @@ async function changeCard(read, page2, proof2) {
   const deadline = performance.now() + Math.min(read.budget(), 1200);
   const changed = opening ? [...page2.result.aufgeklappt, params.expectedName] : page2.result.aufgeklappt.filter((n) => n !== params.expectedName);
   do {
-    await delay12(45, void 0, { signal: read.signal });
+    await delay13(45, void 0, { signal: read.signal });
     const after = await checkerPage(read);
     requireChecker(
       after.peers === page2.peers && after.heading === page2.heading && after.dirty === page2.dirty && after.tree?.rid === page2.tree?.rid && after.tree?.aid === page2.tree?.aid,
@@ -35522,7 +35676,7 @@ var init_qt_native_collect_session = __esm({
 });
 
 // src/qt-native-collect.ts
-import { setTimeout as delay13 } from "node:timers/promises";
+import { setTimeout as delay14 } from "node:timers/promises";
 function timestamp(now) {
   return new Date(now.getTime() - now.getTimezoneOffset() * 6e4).toISOString().slice(0, 19);
 }
@@ -35566,7 +35720,7 @@ async function segment(read, args, limit) {
       navigating = false;
       submitted = true;
       currentHeadingAfter = null;
-      await delay13(950, void 0, { signal: read.signal });
+      await delay14(950, void 0, { signal: read.signal });
       const after = await read.observe(`nach Weiter auf '${head}'`, false, args);
       if (after.truncated) throw stop("snapshot-truncated", "Unvollständiger Baum nach Weiter. Folgeseite nicht bestätigt.");
       currentHeadingAfter = after.heading || null;
@@ -35759,7 +35913,7 @@ var init_qt_native_checker_reset = __esm({
 });
 
 // src/qt-native-menu-trigger.ts
-import { setTimeout as delay14 } from "node:timers/promises";
+import { setTimeout as delay15 } from "node:timers/promises";
 async function observe6(session, { popupHwnd, popupCount }) {
   const { read } = session;
   const { binding } = read.client;
@@ -35828,7 +35982,7 @@ async function activateExtra(session, before, name2, waitMs) {
       }
     } catch (error62) {
       if (name2 !== receipts || !(error62 instanceof QtNativeTransportError) || error62.outcomeUnknown || !retryKinds.has(error62.kind) || performance.now() >= until) throw error62;
-      await delay14(Math.min(40, session.read.budget()), void 0, { signal: session.read.signal });
+      await delay15(Math.min(40, session.read.budget()), void 0, { signal: session.read.signal });
       continue;
     }
     requireMenu(
@@ -35851,7 +36005,7 @@ async function activateExtra(session, before, name2, waitMs) {
         outcomeUnknown: false
       };
     requireMenu(performance.now() < until, "postcondition-failed", "Das Menüwerkzeug wurde nicht bestätigt.");
-    await delay14(Math.min(40, session.read.budget()), void 0, { signal: session.read.signal });
+    await delay15(Math.min(40, session.read.budget()), void 0, { signal: session.read.signal });
   }
 }
 var checker, values2, receipts, retryKinds, supportedExtra;
@@ -35991,7 +36145,7 @@ var init_qt_native_menus = __esm({
 
 // src/qt-native-position-create.ts
 import { win32 as win325 } from "node:path";
-import { setTimeout as delay15 } from "node:timers/promises";
+import { setTimeout as delay16 } from "node:timers/promises";
 function expectedRows(value) {
   if (!Array.isArray(value) || value.length > 50) return void 0;
   const rows2 = value.map((item3) => ({ name: item3?.name, net: item3?.net }));
@@ -36031,7 +36185,7 @@ async function tryQtNativePositionCreate(args, dependencies, budget, signal, pro
         const accepted = accept(state);
         if (accepted !== void 0) return { state, accepted };
         requireProof(performance.now() < deadline, "postcondition-failed", message);
-        await delay15(30, void 0, { signal });
+        await delay16(30, void 0, { signal });
       }
     };
     const overview = (state) => {
@@ -36149,7 +36303,7 @@ var init_qt_native_position_create = __esm({
 // src/qt-native-save-dialog.ts
 import { existsSync as existsSync11, statSync as statSync6 } from "node:fs";
 import { win32 as win326 } from "node:path";
-import { setTimeout as delay16 } from "node:timers/promises";
+import { setTimeout as delay17 } from "node:timers/promises";
 async function openSaveAsDialog(session, menu2, dirty, pid7, inventory2, signal, triggering) {
   const { after, entries } = await session.entries(menu2, false);
   session.cleanupRequired = true;
@@ -36176,7 +36330,7 @@ async function openSaveAsDialog(session, menu2, dirty, pid7, inventory2, signal,
       break;
     }
     if (performance.now() >= opened) break;
-    await delay16(Math.min(40, Math.max(1, opened - performance.now())), void 0, { signal });
+    await delay17(Math.min(40, Math.max(1, opened - performance.now())), void 0, { signal });
   }
   session.cleanupRequired = !popupClosed;
   if (!dialog2) throw new QtNativeTransportError("Nach dem Menüweg wurde kein Speichern-unter-Dialog bestätigt.", "dialog-not-found", true);
@@ -36316,7 +36470,7 @@ async function tryQtNativeSaveNewDialog(args, dependencies, budget, signal, prof
       }
       previous = sample3;
       if (performance.now() >= deadline) break;
-      await delay16(Math.min(100, Math.max(1, deadline - performance.now())), void 0, { signal });
+      await delay17(Math.min(100, Math.max(1, deadline - performance.now())), void 0, { signal });
     }
     return {
       ok: false,
@@ -36382,7 +36536,7 @@ var init_qt_native_save_dialog = __esm({
 // src/qt-native-save-as.ts
 import { existsSync as existsSync12 } from "node:fs";
 import { win32 as win327 } from "node:path";
-import { setTimeout as delay17 } from "node:timers/promises";
+import { setTimeout as delay18 } from "node:timers/promises";
 function sameCase(before, after) {
   const header = (file2, key) => file2.header[key];
   return before.transmitted === after.transmitted && !!String(header(before, "FileType") ?? "").trim() && !!String(header(before, "VJahr") ?? "").trim() && ["FileType", "VJahr", "Steuernummer", "MitElsterVersendetText"].every((key) => key in before.header && key in after.header && typeof header(before, key) === typeof header(after, key) && header(before, key) === header(after, key)) && (before.transmitted ? !missingTransfer(before) && before.header.ElsterTransferTime === after.header.ElsterTransferTime : missingTransfer(before) && missingTransfer(after));
@@ -36455,7 +36609,7 @@ async function tryQtNativeSaveAs(args, dependencies, budget, signal, profile) {
           const windows = await inventory2();
           if (!windows.windows.some((window) => window.hwnd === dialog2.hwnd)) stage = "cancelled";
           else if (performance.now() >= closing) break;
-          else await delay17(40, void 0, { signal });
+          else await delay18(40, void 0, { signal });
         }
       }
       throw new QtNativeTransportError(
@@ -36489,7 +36643,7 @@ async function tryQtNativeSaveAs(args, dependencies, budget, signal, profile) {
       }
       previous = sample3;
       if (performance.now() >= deadline) break;
-      await delay17(Math.min(100, Math.max(1, deadline - performance.now())), void 0, { signal });
+      await delay18(Math.min(100, Math.max(1, deadline - performance.now())), void 0, { signal });
     }
     const facts = { backend: "qt", physicalInputUsed: false, sourcePath, targetPath, mutationAttempted: true, mutationStarted: true };
     if (remaining.length) return {
@@ -36577,7 +36731,7 @@ var init_qt_native_save_as = __esm({
 });
 
 // src/qt-native-auxiliary.ts
-import { setTimeout as delay18 } from "node:timers/promises";
+import { setTimeout as delay19 } from "node:timers/promises";
 function inspect(inventory2, client) {
   const { windows, untitledWindows, visibleWindowCount } = inventory2;
   const all = [...windows, ...untitledWindows];
@@ -36648,7 +36802,7 @@ async function run2(read, exact, args, previous) {
   const deadline = performance.now() + waitMs;
   while ((await probe(read, hwnd4, { probeOnly: true })).exists) {
     if (performance.now() >= deadline) throw new QtNativeTransportError("Das Nebenfenster besteht noch.", "postcondition-failed", true);
-    await delay18(Math.min(25, read.budget()), void 0, { signal: read.signal });
+    await delay19(Math.min(25, read.budget()), void 0, { signal: read.signal });
   }
   const after = await inventory(read);
   const end2 = inspect(after, read.client);
@@ -36790,7 +36944,7 @@ var init_qt_native_public_profile = __esm({
 });
 
 // src/qt-native-public-step.ts
-import { setTimeout as delay19 } from "node:timers/promises";
+import { setTimeout as delay20 } from "node:timers/promises";
 function otherFields(observation2, spec) {
   const fields2 = observation2.state?.fields;
   ensure(Array.isArray(fields2), "native-incomplete", "Der Katalogzustand ist unvollständig.");
@@ -36865,11 +37019,12 @@ function evidence(spec, before, after, wanted, expected, pid7, tracked) {
 async function apply(read, spec, before, wanted, restoring) {
   const change2 = before.value !== wanted;
   if (change2) await read.dispatch(spec, before, wanted);
-  const deadline = performance.now() + Math.min(read.budget(), 500);
+  const started = performance.now();
+  const deadline = started + Math.min(read.budget(), 500);
   let after = await read.observe(spec, change2);
   read.immediateReadbacks++;
   while (change2 && !restoring && after.value === wanted && !after.dirty && performance.now() < deadline && read.budget() > 50) {
-    await delay19(25, void 0, { signal: read.signal });
+    await delay20(25, void 0, { signal: read.signal });
     after = await read.observe(spec, true);
   }
   ensure(after.value === wanted, "interference", "Der bestätigte Feldwert ist nicht mehr aktuell.");
@@ -36877,7 +37032,7 @@ async function apply(read, spec, before, wanted, restoring) {
     ensure(otherFields(before, spec) === otherFields(after, spec), "interference", "Weitere Katalogfelder haben sich geändert.");
   }
   ensure(change2 || before.dirty === after.dirty, "interference", "Unerwartete Änderung des Speicherzustands.");
-  return after;
+  return { after, committedAt: change2 ? started : null };
 }
 async function executeFieldStep(read, spec, reverse = false) {
   const { args } = spec;
@@ -36903,9 +37058,9 @@ async function executeFieldStep(read, spec, reverse = false) {
       resultingState: "unchanged"
     };
   }
-  const after = await apply(read, spec, before, wanted, reverse);
-  const change2 = before.value !== wanted;
-  const tracked = read.tracking && !reverse ? await read.tracking.after(change2) : void 0;
+  const { after, committedAt } = await apply(read, spec, before, wanted, reverse);
+  const change2 = committedAt !== null;
+  const tracked = read.tracking && !reverse ? await read.tracking.after(committedAt) : void 0;
   const proof2 = evidence(spec, before, after, wanted, expected, read.client.binding.pid, tracked);
   if (after.value === wanted && after.value === expected && (reverse || !change2 || after.dirty) && (tracked?.complete ?? true)) {
     return { ...proof2, ok: true, verified: true };
@@ -36915,7 +37070,7 @@ async function executeFieldStep(read, spec, reverse = false) {
   if (attempt) {
     const current2 = await read.observe(spec);
     ensure(current2.value === wanted, "interference", "Eigener Wert vor der Rücknahme nicht mehr bestätigt.");
-    restored = await apply(read, spec, current2, before.value, true);
+    restored = (await apply(read, spec, current2, before.value, true)).after;
   }
   const ok = restored.value === before.value;
   const rollback = spec.type === "CheckBox" ? { versucht: attempt, erfolgreich: ok, ist: restored.value, erwartet: before.value } : {
@@ -37093,7 +37248,7 @@ var init_qt_native_public_bulk = __esm({
 });
 
 // src/qt-native-extra-result.ts
-import { setTimeout as delay20 } from "node:timers/promises";
+import { setTimeout as delay21 } from "node:timers/promises";
 function modelRows(snapshot2) {
   const table3 = findContainerNode(snapshot2.nodes, TABLE, "Table");
   const proof2 = snapshot2.tableProof;
@@ -37202,7 +37357,7 @@ var init_qt_native_extra_result = __esm({
           details = resultDetailsFromGrid(snapshot2);
           if (!geoeffnet || details.vollstaendig || details.vergleichsInvariantFehler.length) break;
         }
-        await delay20(Math.min(50, read.budget()), void 0, { signal: read.signal });
+        await delay21(Math.min(50, read.budget()), void 0, { signal: read.signal });
       } while (performance.now() < deadline);
       if (!window || !snapshot2 || !details || geoeffnet && !details.verfuegbar) {
         throw new QtNativeTransportError("Die Werte-Info wurde nicht mit einer gebundenen Vergleichstabelle geöffnet.", "postcondition-failed");
@@ -37251,7 +37406,7 @@ var init_qt_native_extra_result = __esm({
 });
 
 // src/qt-native-public-results.ts
-import { setTimeout as delay21 } from "node:timers/promises";
+import { setTimeout as delay22 } from "node:timers/promises";
 async function readRows(read, window, stable) {
   const deadline = performance.now() + Math.min(read.budget() - CLOSE_RESERVE_MS, READ_MS);
   let previous;
@@ -37262,7 +37417,7 @@ async function readRows(read, window, stable) {
     if (details.vollstaendig && (!stable || details.fingerprint === previous)) return details.zeilen;
     previous = details.vollstaendig ? details.fingerprint : void 0;
     if (performance.now() >= deadline) return void 0;
-    await delay21(Math.min(details.vollstaendig ? 100 : 400, read.budget()), void 0, { signal: read.signal });
+    await delay22(Math.min(details.vollstaendig ? 100 : 400, read.budget()), void 0, { signal: read.signal });
   }
 }
 function tableNumber(value) {
@@ -37332,7 +37487,7 @@ var init_qt_native_public_results = __esm({
             if (performance.now() >= deadline) {
               throw new QtNativeTransportError("Die Werte-Info ist nach dem Öffnen nicht erschienen.", "postcondition-failed", true);
             }
-            await delay21(Math.min(50, read.budget()), void 0, { signal: read.signal });
+            await delay22(Math.min(50, read.budget()), void 0, { signal: read.signal });
           }
           const rows2 = await readRows(read, window, true);
           if (!rows2) throw new QtNativeTransportError("Der Ergebnisstand vor der Änderung war nicht vollständig lesbar.", "precondition-failed");
@@ -37350,10 +37505,13 @@ var init_qt_native_public_results = __esm({
         }
       }
       /** Read once after a confirmed forward commit; the new rows become the next step's baseline. */
-      async after(changed) {
+      async after(committedAt) {
         const before = this.rows;
-        if (!changed) return { complete: true, diff: [], rowsBefore: before.length, rowsAfter: before.length };
-        await delay21(SETTLE_MS, void 0, { signal: this.read.signal });
+        if (committedAt === null) return { complete: true, diff: [], rowsBefore: before.length, rowsAfter: before.length };
+        const readyAt = committedAt + SETTLE_MS;
+        for (let remaining = readyAt - performance.now(); remaining > 0; remaining = readyAt - performance.now()) {
+          await delay22(Math.ceil(remaining), void 0, { signal: this.read.signal });
+        }
         const rows2 = await readRows(this.read, this.window, false);
         if (rows2) this.rows = rows2;
         return { complete: !!rows2, diff: rows2 ? diffResultRows(before, rows2) : [], rowsBefore: before.length, rowsAfter: rows2?.length ?? 0 };
@@ -38625,7 +38783,7 @@ var init_qt_native_case_insight = __esm({
 });
 
 // src/qt-native-case-note.ts
-import { setTimeout as delay22 } from "node:timers/promises";
+import { setTimeout as delay23 } from "node:timers/promises";
 async function noteState(read, target3) {
   const { result, durationMs } = await read.client.request("case_note_state", target3, read.budget(), read.signal);
   read.nativeDurationMs += durationMs;
@@ -38695,7 +38853,7 @@ var init_qt_native_case_note = __esm({
         while (!state.window || state.shown !== before.text || state.text !== before.text || state.current !== casePath) {
           const remaining = deadline - performance.now();
           if (remaining > 0) {
-            await delay22(Math.min(25, remaining), void 0, { signal: read.signal }).catch(() => {
+            await delay23(Math.min(25, remaining), void 0, { signal: read.signal }).catch(() => {
               throw new QtNativeTransportError("Der Auftrag wurde abgebrochen, während das Notizfenster geöffnet wurde.", "aborted", true);
             });
           }
@@ -39014,7 +39172,6 @@ var init_qt_native_ustva = __esm({
 });
 
 // src/qt-native-receipt-read.ts
-import { setTimeout as delay23 } from "node:timers/promises";
 async function executeQtNativeReceiptManagerRead(client, args, timeoutMs, signal, profile) {
   const parsedPolicy = receiptPolicySchema.safeParse(profile?.pageObjectsCatalog.windows.receiptManager);
   if (!parsedPolicy.success) return fail5("invalid-catalog", "The active profile has no complete receipt-manager detail policy.");
@@ -39124,15 +39281,15 @@ async function executeQtNativeReceiptManagerRead(client, args, timeoutMs, signal
         };
       }
       const openDeadline = Math.min(started + timeoutMs, performance.now() + waitMs);
+      let attempts = 0;
       do {
-        await delay23(Math.min(100, Math.max(1, openDeadline - performance.now())));
         detail2 = await receiptDetailSnapshot(client, policy3, budget(), signal);
         nativeDurationMs += detail2.nativeDurationMs;
         fields2 = receiptDetailFields(detail2.nodes);
         editable = receiptEditableValues(detail2.nodes, policy3);
         identityMatches2 = editable.complete && detailIdentityMatches(editable.values, rowBefore, policy3);
         if (fields2.length && identityMatches2 && exactDetailClose(detail2.nodes, policy3).length === 1) break;
-      } while (performance.now() < openDeadline && remaining() > 0);
+      } while (await retryReceiptRead(openDeadline, ++attempts, signal));
     }
     const detailFingerprint = editable.complete ? detailBindingFingerprint(editable.values) : null;
     const closeTargets = exactDetailClose(detail2.nodes, policy3);
@@ -39144,16 +39301,15 @@ async function executeQtNativeReceiptManagerRead(client, args, timeoutMs, signal
       closeBinding = closed.binding;
       if (closed.reply.result.ok === true) {
         const restoreDeadline = Math.min(started + timeoutMs, performance.now() + waitMs);
+        await waitForReceiptTransition(restoreDeadline, signal);
+        let attempts = 0;
         do {
-          await delay23(Math.min(100, Math.max(1, restoreDeadline - performance.now())));
           restored = await receiptDetailSnapshot(client, policy3, budget(), signal);
           nativeDurationMs += restored.nativeDurationMs;
           const candidate = receiptList(restored.nodes, policy3, restored.tableProof);
-          if (!("error" in candidate)) {
-            listAfter = candidate;
-            if (listRestored(candidate) && receiptDetailFields(restored.nodes).length === 0) break;
-          }
-        } while (performance.now() < restoreDeadline && remaining() > 0);
+          listAfter = "error" in candidate || restored.stats.truncated ? null : candidate;
+          if (listAfter && listRestored(listAfter) && receiptDetailFields(restored.nodes).length === 0) break;
+        } while (await retryReceiptRead(restoreDeadline, ++attempts, signal));
       }
     }
     const dirtyAfter = await receiptDirtyState(client, args.hwnd, policy3.title, budget(), signal);
@@ -39235,7 +39391,7 @@ async function executeQtNativeReceiptManagerRead(client, args, timeoutMs, signal
     };
   } catch (error62) {
     if (!mutationDispatched) throw error62;
-    const kind = error62 instanceof QtNativeTransportError ? error62.kind : "postcondition-failed";
+    const kind = signal?.aborted ? "aborted" : error62 instanceof QtNativeTransportError ? error62.kind : "postcondition-failed";
     return {
       ok: false,
       backend: "qt",
@@ -39265,6 +39421,7 @@ async function executeQtNativeReceiptManagerRead(client, args, timeoutMs, signal
 var init_qt_native_receipt_read = __esm({
   "src/qt-native-receipt-read.ts"() {
     "use strict";
+    init_qt_native_receipt_run();
     init_qt_native_client();
     init_qt_native_receipts();
   }
@@ -39853,8 +40010,11 @@ async function executeQtNativeReceiptManagerLink(client, input2, timeoutMs, sign
     if (node2.type !== "Button") throw new ReceiptLinkError("The exact link action is not a button.", "profile-contract");
     return dispatch(snapshot2, node2, "press", toolTitle, {}, persistent);
   };
-  const poll = async (read, message, unknownOnFailure = false) => {
+  const poll = async (read, message, phase) => {
+    const unknownOnFailure = phase === "edit";
     const deadline = performance.now() + Math.min(waitMs, budget());
+    const retryMs = 25;
+    let first = true;
     do {
       let value;
       try {
@@ -39869,8 +40029,12 @@ async function executeQtNativeReceiptManagerLink(client, input2, timeoutMs, sign
         throw error62;
       }
       if (value !== null) return value;
-      if (performance.now() >= deadline) break;
-      await delay25(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal });
+      const left = deadline - performance.now();
+      if (left <= 0) break;
+      if (first && phase === "navigation" && left > RECEIPT_TRANSITION_MS + retryMs) {
+        await waitForReceiptTransition(deadline, signal);
+      } else await delay25(Math.min(retryMs, Math.max(1, left)), void 0, { signal });
+      first = false;
     } while (performance.now() < deadline);
     throw new ReceiptLinkError(message, "postcondition-failed", unknownOnFailure);
   };
@@ -39891,7 +40055,7 @@ async function executeQtNativeReceiptManagerLink(client, input2, timeoutMs, sign
       const candidates = (await inventory2()).windows.filter((candidate) => candidate.pid === client.binding.pid && candidate.title === policy3.title);
       if (candidates.length > 1) throw new ReceiptLinkError("The newly opened receipt link manager is ambiguous.", "ambiguous", true);
       return candidates[0] ?? null;
-    }, "The receipt link manager did not open within its bound.");
+    }, "The receipt link manager did not open within its bound.", "navigation");
     if (!new RegExp(policy3.classPattern, "u").test(window.class) || window.minimized || window.hung)
       throw new ReceiptLinkError("The receipt link manager differs from its catalogue.", "stale-window", true);
     managerHwnd = window.hwnd;
@@ -39899,14 +40063,14 @@ async function executeQtNativeReceiptManagerLink(client, input2, timeoutMs, sign
       const snapshot2 = await toolRead();
       const state = receiptState(snapshot2.nodes, snapshot2.hwnd, policy3);
       return !state.error && state.state === "start" ? snapshot2 : null;
-    }, "The receipt link manager did not reach its catalogue start state.");
+    }, "The receipt link manager did not reach its catalogue start state.", "content");
     const target3 = exactLinkControl(start.nodes, link2.startTargetAutomationIdSuffix);
     if (target3.name !== `Belege mit "${args.expectedLinkTarget}" verknüpfen`)
       throw new ReceiptLinkError("The exact receipt link start target differs from the acknowledged target.", "stale");
     const show = policy3.actions.showAllReceipts;
     const shown = await press(start, exactLinkControl(start.nodes, show.automationIdSuffix, show.expectedName), policy3.title);
     showClick ??= shown;
-    return poll(readMode, "The receipt link manager did not expose a complete, counted link list.");
+    return poll(readMode, "The receipt link manager did not expose a complete, counted link list.", "navigation");
   };
   const closeMode = async (kind) => {
     const snapshot2 = await toolRead(), boundHwnd = snapshot2.hwnd;
@@ -39922,7 +40086,7 @@ async function executeQtNativeReceiptManagerLink(client, input2, timeoutMs, sign
     await poll(async () => {
       const windows = (await inventory2()).windows;
       return !windows.some((window) => window.hwnd === boundHwnd) && !windows.some((window) => window.pid === client.binding.pid && window.title === policy3.title) ? true : null;
-    }, "The exact receipt link manager did not close after its acknowledged button; do not replay.");
+    }, "The exact receipt link manager did not close after its acknowledged button; do not replay.", "navigation");
     managerHwnd = null;
     lastMode = null;
     managerCloseAcknowledged = false;
@@ -40048,7 +40212,7 @@ async function executeQtNativeReceiptManagerLink(client, input2, timeoutMs, sign
         if (candidate.footerCount === expectedCount && linkStatesEqual(candidate, expectedStates)) return null;
         if (candidate.footerCount === previousCount && linkStatesEqual(candidate, previousStates)) return null;
         throw new ReceiptLinkError("Other receipt link states changed during the exact checkbox commit; no further action dispatched.", "stale", true);
-      }, "The exact receipt checkbox, modification timestamp and footer did not reach the requested staged state; do not replay.", true);
+      }, "The exact receipt checkbox, modification timestamp and footer did not reach the requested staged state; do not replay.", "edit");
     }
     const mainBeforeApply = await mainRead();
     if (mainBeforeApply.dirty !== dirtyBefore)
@@ -40131,12 +40295,12 @@ var init_qt_native_receipt_link = __esm({
     init_qt_native_snapshot();
     init_qt_native_receipts();
     init_qt_native_receipt_link_dialog();
+    init_qt_native_receipt_run();
     init_qt_native_receipt_link_projection();
   }
 });
 
 // src/qt-native-receipt-action.ts
-import { setTimeout as delay26 } from "node:timers/promises";
 async function executeQtNativeReceiptManagerAction(client, args, timeoutMs, signal, profile) {
   const parsedPolicy = receiptPolicySchema.safeParse(profile?.pageObjectsCatalog.windows.receiptManager);
   if (!parsedPolicy.success) return fail5("invalid-catalog", "The active profile has no complete receipt-manager action policy.");
@@ -40223,6 +40387,8 @@ async function executeQtNativeReceiptManagerAction(client, args, timeoutMs, sign
       };
     }
     const postconditionDeadline = Math.min(started + timeoutMs, performance.now() + waitMs);
+    await waitForReceiptTransition(postconditionDeadline, signal);
+    let attempts = 0, readbackMs = 0;
     do {
       if (signal?.aborted) {
         throw new QtNativeTransportError(
@@ -40231,11 +40397,11 @@ async function executeQtNativeReceiptManagerAction(client, args, timeoutMs, sign
           true
         );
       }
-      await delay26(Math.min(100, Math.max(1, postconditionDeadline - performance.now())));
       after = await receiptToolSnapshot(client, parsedPolicy.data, budget(), signal, false);
+      readbackMs += after.nativeDurationMs;
       stateAfter = receiptState(after.nodes, after.hwnd, parsedPolicy.data);
-      if (!stateAfter.error && stateAfter.state === action.toState) break;
-    } while (performance.now() < postconditionDeadline && remaining() > 0);
+      if (!stateAfter.error && stateAfter.state === action.toState && !after.stats.truncated) break;
+    } while (await retryReceiptRead(postconditionDeadline, ++attempts, signal));
     const dirtyAfter = await receiptDirtyState(client, args.hwnd, parsedPolicy.data.title, budget(), signal);
     if (dirtyAfter.error) {
       throw new QtNativeTransportError(
@@ -40281,7 +40447,7 @@ async function executeQtNativeReceiptManagerAction(client, args, timeoutMs, sign
         receiptAcknowledged: actionReply.receiptAcknowledged,
         mutationAckMs: actionReply.mutationAckMs
       },
-      nativeDurationMs: before.nativeDurationMs + dirtyBefore.durationMs + windowSetBefore.durationMs + (after?.nativeDurationMs ?? 0) + dirtyAfter.durationMs + windowSetAfter.durationMs + actionReply.durationMs
+      nativeDurationMs: before.nativeDurationMs + dirtyBefore.durationMs + windowSetBefore.durationMs + readbackMs + dirtyAfter.durationMs + windowSetAfter.durationMs + actionReply.durationMs
     };
     return verified ? { ok: true, ...common2 } : {
       ok: false,
@@ -40294,7 +40460,7 @@ async function executeQtNativeReceiptManagerAction(client, args, timeoutMs, sign
     return {
       ok: false,
       backend: "qt",
-      kind: error62 instanceof QtNativeTransportError ? error62.kind : "postcondition-failed",
+      kind: signal?.aborted ? "aborted" : error62 instanceof QtNativeTransportError ? error62.kind : "postcondition-failed",
       error: `The acknowledged native receipt-manager action could not complete its postcondition checks: ${error62 instanceof Error ? error62.message : String(error62)} Do not replay.`,
       outcomeUnknown: true,
       mutationStarted: true,
@@ -40321,6 +40487,7 @@ async function executeQtNativeReceiptManagerAction(client, args, timeoutMs, sign
 var init_qt_native_receipt_action = __esm({
   "src/qt-native-receipt-action.ts"() {
     "use strict";
+    init_qt_native_receipt_run();
     init_qt_native_client();
     init_qt_native_receipts();
   }
@@ -40769,13 +40936,13 @@ var init_qt_native_checker = __esm({
 });
 
 // src/qt-native-case-goto.ts
-import { setTimeout as delay27 } from "node:timers/promises";
+import { setTimeout as delay26 } from "node:timers/promises";
 async function validationWarnings(read) {
   const inventory2 = await readProcessWindowInventory(read.client, read.budget(), read.signal);
   read.nativeDurationMs += inventory2.durationMs;
   return inventory2.windows.filter((window) => window.pid === read.client.binding.pid && window.title.startsWith("Die Prüfung hat ergeben")).map(({ hwnd: hwnd4, pid: pid7, title }) => ({ hwnd: hwnd4, pid: pid7, title }));
 }
-var SETTLE_MS2, visible, executeQtNativeCaseGoto;
+var SETTLE_MS2, visible2, executeQtNativeCaseGoto;
 var init_qt_native_case_goto = __esm({
   "src/qt-native-case-goto.ts"() {
     "use strict";
@@ -40786,7 +40953,7 @@ var init_qt_native_case_goto = __esm({
     init_qt_native_pages();
     init_qt_native_projections();
     SETTLE_MS2 = 4e3;
-    visible = (text7) => text7.replace(/\s+/gu, " ").trim();
+    visible2 = (text7) => text7.replace(/\s+/gu, " ").trim();
     executeQtNativeCaseGoto = pageReader(async (read, args) => {
       const { casePath, hwnd: hwnd4, ...other } = args;
       if (!isCasePagePath(casePath) || Object.values(other).some((value) => value !== void 0)) {
@@ -40811,7 +40978,7 @@ var init_qt_native_case_goto = __esm({
         if (model.outline.current !== casePath || raw?.found !== true || heading2 === null) return { heading: heading2, reached: false };
         const content = projectCasePage(raw.content);
         const caption = content.caption ?? "";
-        return { heading: heading2, reached: visible(heading2) === visible(caption || page2.caption) };
+        return { heading: heading2, reached: visible2(heading2) === visible2(caption || page2.caption) };
       };
       const done = (heading2, steps) => ({
         ok: true,
@@ -40845,7 +41012,7 @@ var init_qt_native_case_goto = __esm({
           if (state.reached) return done(state.heading, 1);
           last = state.heading;
           if (performance.now() >= deadline) break;
-          await delay27(25, void 0, { signal: read.signal });
+          await delay26(25, void 0, { signal: read.signal });
         }
         throw new QtNativeTransportError(receipt5.accepted === true ? "Die Seite wurde nicht bestätigt; zuletzt sichtbar: '" + (last ?? "") + "'. Kein zweiter Versuch." : "Das Programm hat den Seitenwechsel abgelehnt. Kein zweiter Versuch.", "navigation-blocked", true);
       } catch (error62) {
@@ -41060,7 +41227,7 @@ var init_qt_native_goto_projection = __esm({
 });
 
 // src/qt-native-goto.ts
-import { setTimeout as delay28 } from "node:timers/promises";
+import { setTimeout as delay27 } from "node:timers/promises";
 async function executeQtNativeGoto(client, input2, timeoutMs, signal, profile) {
   if (input2.casePath !== void 0) return executeQtNativeCaseGoto(client, input2, timeoutMs, signal, profile);
   const parsed = SSE_API_GOTO_SCHEMA.safeParse(input2);
@@ -41090,7 +41257,7 @@ async function executeQtNativeGoto(client, input2, timeoutMs, signal, profile) {
     return remaining;
   };
   const wait = async (deadline) => {
-    await delay28(Math.max(1, Math.min(25, deadline - performance.now(), budget())), void 0, { signal });
+    await delay27(Math.max(1, Math.min(25, deadline - performance.now(), budget())), void 0, { signal });
   };
   const read = async () => {
     const snapshot2 = await readQtNativeSnapshot(client, { hwnd: args.hwnd, maxNodes: 5e3 }, budget(), signal);
@@ -41595,7 +41762,7 @@ var init_qt_native_classification_projection = __esm({
 });
 
 // src/qt-native-classification-session.ts
-import { setTimeout as delay29 } from "node:timers/promises";
+import { setTimeout as delay28 } from "node:timers/promises";
 var ReceiptClassificationSession;
 var init_qt_native_classification_session = __esm({
   "src/qt-native-classification-session.ts"() {
@@ -41751,7 +41918,7 @@ var init_qt_native_classification_session = __esm({
           do {
             detail2 = await this.detailRead();
             if (this.boundDetail(detail2)) break;
-            await delay29(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal: this.signal });
+            await delay28(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal: this.signal });
           } while (performance.now() < deadline);
         }
         const selected = receiptList(detail2.nodes, this.policy, detail2.tableProof);
@@ -41772,7 +41939,7 @@ var init_qt_native_classification_session = __esm({
             return window;
           }
           if (!wanted && !window && !inventory2.windows.some((window2) => window2.hwnd === hwnd4)) return null;
-          await delay29(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal: this.signal });
+          await delay28(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal: this.signal });
         } while (performance.now() < deadline);
         this.error("The classification window did not reach its required presence state.", "postcondition-failed", this.modal?.closeStarted === true);
       }
@@ -41883,7 +42050,7 @@ var init_qt_native_classification_session = __esm({
             break;
           }
           if (!save || performance.now() >= deadline) this.error("The exact dialog completion button did not become enabled.", "button-not-ready");
-          await delay29(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal: this.signal });
+          await delay28(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal: this.signal });
         }
         modal.closeStarted = true;
         await this.action(snapshot2.hwnd, policy3.title, button, "press");
@@ -41899,7 +42066,7 @@ var init_qt_native_classification_session = __esm({
         do {
           detail2 = await this.detailRead();
           if (exactDetailClose(detail2.nodes, this.policy).length === 0) break;
-          await delay29(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal: this.signal });
+          await delay28(Math.min(25, Math.max(1, deadline - performance.now())), void 0, { signal: this.signal });
         } while (performance.now() < deadline);
         const list = receiptList(detail2.nodes, this.policy, detail2.tableProof);
         const windows = await receiptWindowSet(this.client, this.budget(), this.signal);
@@ -42794,7 +42961,7 @@ var init_qt_native_extra_scroll = __esm({
 });
 
 // src/qt-native-extra.ts
-import { setTimeout as delay30 } from "node:timers/promises";
+import { setTimeout as delay29 } from "node:timers/promises";
 async function checkerBar(read) {
   const { own: own2 } = splitWindowScope((await read.snapshot()).nodes);
   const trees = own2.filter((node2) => node2.type === "Tree" && node2.aid.endsWith(CHECKER_TREE_SUFFIX));
@@ -42880,7 +43047,7 @@ var init_qt_native_extra = __esm({
       const deadline = performance.now() + (wait || 900);
       let after;
       do {
-        await delay30(Math.min(wait || 50, read.budget()), void 0, { signal: read.signal });
+        await delay29(Math.min(wait || 50, read.budget()), void 0, { signal: read.signal });
         after = await checkerBar(read);
       } while (!wait && (after.tree || after.title) && after.heading === headingBefore && after.dirty === dirtyBefore && performance.now() < deadline);
       const { heading: headingAfter, dirty: dirtyAfter } = after;
@@ -43254,7 +43421,7 @@ var init_qt_native_executor = __esm({
 });
 
 // src/qt-native-save.ts
-import { setTimeout as delay31 } from "node:timers/promises";
+import { setTimeout as delay30 } from "node:timers/promises";
 function ensure2(condition, message, kind = "precondition-failed") {
   if (!condition) throw new QtNativeTransportError(message, kind);
 }
@@ -43373,7 +43540,7 @@ async function tryQtNativeSave(args, dependencies, timeoutMs, signal, profile) {
       if (observed.button.on) disabledAt = void 0;
       else if (disabledAt === void 0) disabledAt = now;
       else if (now - disabledAt >= 150) break;
-      await delay31(Math.min(disabledAt === void 0 ? 50 : 150, deadline - now, budget()), void 0, { signal });
+      await delay30(Math.min(disabledAt === void 0 ? 50 : 150, deadline - now, budget()), void 0, { signal });
     }
     const after = await disk();
     ensure2(
@@ -43428,130 +43595,6 @@ var init_qt_native_save = __esm({
   }
 });
 
-// src/qt-native-receipt-run.ts
-import { setTimeout as delay32 } from "node:timers/promises";
-var SHA2563, TRANSITIONAL, BUSY, visible2, single, ReceiptRun;
-var init_qt_native_receipt_run = __esm({
-  "src/qt-native-receipt-run.ts"() {
-    "use strict";
-    init_qt_native_client();
-    init_qt_native_projections();
-    init_qt_native_receipts();
-    SHA2563 = /^[A-F0-9]{64}$/u;
-    TRANSITIONAL = /* @__PURE__ */ new Set(["state-unknown", "profile-contract", "native-incomplete", "window-obstructed", "precondition-failed"]);
-    BUSY = /* @__PURE__ */ new Set(["GUI_QUEUE_TIMEOUT", "GUI_PREPARATION_CANCELLED"]);
-    visible2 = (node2) => node2.w > 0 && node2.h > 0;
-    single = (nodes2, suffix) => {
-      const matches = nodes2.filter((node2) => visible2(node2) && node2.aid.endsWith(suffix));
-      return matches.length === 1 ? matches[0] : void 0;
-    };
-    ReceiptRun = class {
-      constructor(client, policy3, timeoutMs, signal) {
-        this.client = client;
-        this.policy = policy3;
-        this.timeoutMs = timeoutMs;
-        this.signal = signal;
-      }
-      client;
-      policy;
-      timeoutMs;
-      signal;
-      started = performance.now();
-      mutationStarted = false;
-      nativeDurationMs = 0;
-      transitionalError;
-      budget() {
-        const value = Math.floor(this.timeoutMs - (performance.now() - this.started));
-        if (value < 1) throw new QtNativeTransportError("Native receipt deadline expired.", "native-timeout", this.mutationStarted);
-        return value;
-      }
-      async detail() {
-        const snapshot2 = await receiptDetailSnapshot(this.client, this.policy, this.budget(), this.signal);
-        this.nativeDurationMs += snapshot2.nativeDurationMs;
-        if (!snapshot2.windowEnabled || snapshot2.modalBlocked || snapshot2.stats.truncated)
-          throw new QtNativeTransportError("The receipt manager is unavailable, obstructed or not completely readable.", "window-obstructed", this.mutationStarted);
-        const state = receiptState(snapshot2.nodes, snapshot2.hwnd, this.policy);
-        if (state.error) throw new QtNativeTransportError(String(state.error.error), String(state.error.kind), this.mutationStarted);
-        const list = receiptList(snapshot2.nodes, this.policy, snapshot2.tableProof);
-        if ("error" in list) throw new QtNativeTransportError(String(list.error.error), String(list.error.kind), this.mutationStarted);
-        return { snapshot: snapshot2, list, state: state.state };
-      }
-      async inventory() {
-        const measured = await this.client.request("window_inventory", {}, this.budget(), this.signal);
-        this.nativeDurationMs += measured.durationMs;
-        const parsed = processWindowInventorySchema.safeParse(measured.result);
-        if (!parsed.success) throw new QtNativeTransportError("The process window inventory is invalid.", "native-contract", this.mutationStarted);
-        return parsed.data.windows;
-      }
-      async dirty(hwnd4) {
-        const read = await receiptDirtyState(this.client, hwnd4, this.policy.title, this.budget(), this.signal);
-        if (read.error) throw new QtNativeTransportError(String(read.error.error), String(read.error.kind), this.mutationStarted);
-        this.nativeDurationMs += read.durationMs;
-        return read.dirty;
-      }
-      async windowSet() {
-        const read = await receiptWindowSet(this.client, this.budget(), this.signal);
-        if (read.error) throw new QtNativeTransportError(String(read.error.error), String(read.error.kind), this.mutationStarted);
-        this.nativeDurationMs += read.durationMs;
-        return read.fingerprint;
-      }
-      /** Every dispatch is acknowledged; a lost acknowledgement makes the outcome unknown, never retried. */
-      async change(operation, args) {
-        try {
-          const reply = await this.client.requestAcknowledged(operation, args, this.budget(), this.signal);
-          this.nativeDurationMs += reply.durationMs;
-          if (reply.result.mutationAttempted === true) this.mutationStarted = true;
-          if (reply.result.ok !== true) {
-            throw new QtNativeTransportError(
-              String(reply.result.error ?? `${operation} was refused.`),
-              String(reply.result.code ?? "native-action"),
-              reply.result.mutationAttempted === true
-            );
-          }
-          return reply;
-        } catch (error62) {
-          if (error62 instanceof QtNativeAcknowledgmentError && error62.mutationResult.mutationAttempted === true) this.mutationStarted = true;
-          throw error62;
-        }
-      }
-      /** expectedRootHwnd binds the press to the exact window the node was read from. */
-      async press(node2, expectedRootHwnd, toolTitle = this.policy.title) {
-        const reply = await this.change("accessibility_action", {
-          toolTitle,
-          expectedRootHwnd,
-          action: "press",
-          rid: node2.rid,
-          aid: node2.aid,
-          expectedName: node2.name
-        });
-        return {
-          method: "qt-accessibility-press",
-          rid: node2.rid,
-          aid: node2.aid,
-          name: node2.name,
-          receiptAcknowledged: reply.receiptAcknowledged,
-          mutationAckMs: reply.mutationAckMs
-        };
-      }
-      /** Transitional UI states may fail a read; only the deadline turns them into a failure. */
-      async until(waitMs, probe2) {
-        const deadline = performance.now() + waitMs;
-        for (; ; ) {
-          let value;
-          try {
-            value = await probe2();
-          } catch (error62) {
-            if (!(error62 instanceof QtNativeTransportError) || !(TRANSITIONAL.has(error62.kind) || BUSY.has(error62.kind) && !error62.outcomeUnknown)) throw error62;
-            this.transitionalError = error62.message;
-          }
-          if (value !== void 0 || performance.now() >= deadline) return value;
-          await delay32(Math.min(100, Math.max(1, deadline - performance.now())), void 0, { signal: this.signal });
-        }
-      }
-    };
-  }
-});
-
 // src/qt-native-receipt-import.ts
 import { createHash as createHash17 } from "node:crypto";
 import { existsSync as existsSync13, openSync as openSync3, readSync as readSync3, closeSync as closeSync3, readFileSync as readFileSync2, statSync as statSync7 } from "node:fs";
@@ -43567,7 +43610,7 @@ function pdfHeader(path3) {
 }
 function previewProjection(nodes2, policy3) {
   const preview = policy3.controls.assetPreview;
-  const area = nodes2.filter((node2) => visible2(node2) && node2.aid.includes(preview.automationIdSuffix)).map((node2) => ({ aid: node2.aid.slice(node2.aid.lastIndexOf(preview.automationIdSuffix)), type: node2.type, name: node2.name, on: node2.on })).sort((left, right) => left.aid.localeCompare(right.aid));
+  const area = nodes2.filter((node2) => visible(node2) && node2.aid.includes(preview.automationIdSuffix)).map((node2) => ({ aid: node2.aid.slice(node2.aid.lastIndexOf(preview.automationIdSuffix)), type: node2.type, name: node2.name, on: node2.on })).sort((left, right) => left.aid.localeCompare(right.aid));
   const selecting = !!single(nodes2, preview.selectPageAutomationIdSuffix);
   const image2 = single(nodes2, preview.previewImageAutomationIdSuffix);
   return {
@@ -43838,7 +43881,7 @@ async function deleteButton(run3) {
     aidSuffixes: [control2.automationIdSuffix]
   }, run3.budget(), run3.signal);
   run3.nativeDurationMs += snapshot2.nativeDurationMs;
-  const matches = snapshot2.nodes.filter((node2) => node2.aid.endsWith(control2.automationIdSuffix) && node2.type === "Button" && visible2(node2));
+  const matches = snapshot2.nodes.filter((node2) => node2.aid.endsWith(control2.automationIdSuffix) && node2.type === "Button" && visible(node2));
   return matches.length === 1 && matches[0].name === control2.expectedName && matches[0].on ? matches[0] : void 0;
 }
 async function confirmation(run3) {
@@ -43853,8 +43896,8 @@ async function confirmation(run3) {
     run3.signal
   );
   run3.nativeDurationMs += snapshot2.nativeDurationMs;
-  const texts = snapshot2.nodes.filter((node2) => node2.type === "Text" && visible2(node2));
-  const buttons = snapshot2.nodes.filter((node2) => node2.type === "Button" && visible2(node2));
+  const texts = snapshot2.nodes.filter((node2) => node2.type === "Text" && visible(node2));
+  const buttons = snapshot2.nodes.filter((node2) => node2.type === "Button" && visible(node2));
   const button = (name2) => buttons.filter((node2) => node2.name === name2 && node2.on);
   const exact = texts.length === 1 && texts[0].name === expected.text && buttons.length === 2 && button(expected.confirmButton).length === 1 && button(expected.cancelButton).length === 1;
   return { hwnd: matches[0].hwnd, exact, confirm: button(expected.confirmButton)[0], cancel: button(expected.cancelButton)[0] };
@@ -44076,7 +44119,7 @@ var init_qt_native_receipt_delete = __esm({
 });
 
 // src/qt-native-ustva-direct.ts
-import { setTimeout as delay33 } from "node:timers/promises";
+import { setTimeout as delay31 } from "node:timers/promises";
 function requireProof3(value, message, kind = "precondition-failed") {
   if (!value) throw new QtNativeTransportError(message, kind);
 }
@@ -44229,7 +44272,7 @@ async function executeQtNativeUstvaStep(step, args, dependencies, timeoutMs, sig
     const deadline = performance.now() + Math.min(navigation2 ? 3e3 : 500, read.budget());
     let after = await observe7(read, identity5.title);
     while (change2 && after.fingerprint === before.fingerprint && after.heading === request.page && (navigation2 || !after.dirty) && performance.now() < deadline && read.budget() > 50) {
-      await delay33(20, void 0, { signal });
+      await delay31(20, void 0, { signal });
       after = await observe7(read, identity5.title);
     }
     const current2 = await verifyQtCaseBinding(client, args, read.budget(), signal, profile);
@@ -44570,7 +44613,7 @@ var init_table_write_budget = __esm({
 });
 
 // src/table-profiled-row.ts
-import { setTimeout as delay34 } from "node:timers/promises";
+import { setTimeout as delay32 } from "node:timers/promises";
 function singleEdit(values3) {
   if (!Array.isArray(values3) || values3.length > headers.length || values3.filter((value) => value !== null).length !== 1) return;
   const description = values3[2], amount2 = values3[3];
@@ -44695,7 +44738,7 @@ async function tryProfiledRowMutation(operation, args, catalog, dependencies, re
       for (const wait of [15, 30, 55, 90, 150, 250, 400, 600, 800]) {
         if (after.rows !== before.rows || after.cursorFocusBinding?.modelFingerprint !== binding.modelFingerprint || after.cursorFocusBinding?.modelId !== binding.modelId || after.summary !== before.summary) break;
         if (remaining() <= wait) break;
-        await delay34(wait, void 0, { signal });
+        await delay32(wait, void 0, { signal });
         after = await readQtNativeCompleteTable(client, nativeArgs, remaining(), signal);
       }
     }
