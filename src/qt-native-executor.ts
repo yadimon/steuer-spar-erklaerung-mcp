@@ -1,6 +1,6 @@
-import { SSE_QT_ONLY_OPERATIONS } from "./operation-traits.js";
 import { performance } from "node:perf_hooks";
 import { DEFAULT_OPERATION_TIMEOUT_MS, type WorkerResult } from "./api-contract.js";
+import { SSE_QT_ONLY_OPERATIONS } from "./operation-traits.js";
 import { QtNativeTransportError, type QtNativeClient } from "./qt-native-client.js";
 import { executeQtNativeGetValue } from "./qt-native-values.js";
 import { executeQtNativeTableRead } from "./qt-native-tables.js";
@@ -8,8 +8,15 @@ import { executeQtNativeSnapshot, executeQtSnapshotGetValue, qtSnapshotArguments
 import type { ProductProfile } from "./product-profiles.js";
 import { executeQtNativeKnownPageState, executeQtNativePositions, executeQtNativeReadPage, executeQtNativeSubpages } from "./qt-native-pages.js";
 import { executeQtNativeFormState } from "./qt-native-form-state.js";
-import { executeQtNativeCaseOutline, executeQtNativeCaseRead, executeQtNativeCasePageStatus, executeQtNativeCaseExplanations, executeQtNativeCasePageTopics, executeQtNativeCasePageActivation, executeQtNativeCaseFilterDetails, executeQtNativeCasePageNotes } from "./qt-native-case-model.js";
-import { executeQtNativeCaseChanges, executeQtNativeCaseChecker, executeQtNativeCaseFileStatus, executeQtNativeCaseContentVersions, executeQtNativeCaseFileVersion, executeQtNativeCaseNavigationSettings } from "./qt-native-case-insight.js";
+import {
+  executeQtNativeCaseExplanations, executeQtNativeCaseFilterDetails, executeQtNativeCaseOutline,
+  executeQtNativeCasePageActivation, executeQtNativeCasePageNotes, executeQtNativeCasePageStatus,
+  executeQtNativeCasePageTopics, executeQtNativeCaseRead,
+} from "./qt-native-case-model.js";
+import {
+  executeQtNativeCaseChanges, executeQtNativeCaseChecker, executeQtNativeCaseContentVersions,
+  executeQtNativeCaseFileStatus, executeQtNativeCaseFileVersion, executeQtNativeCaseNavigationSettings,
+} from "./qt-native-case-insight.js";
 import { executeQtNativeCaseNoteSet } from "./qt-native-case-note.js";
 import { executeQtNativeCatalog } from "./qt-native-catalog.js";
 import { executeQtNativeFind } from "./qt-native-find.js";
@@ -33,6 +40,26 @@ import {
   executeQtNativeReadFull, executeQtNativeResultDetails, executeQtNativeScrollPage,
 } from "./qt-native-extra.js";
 import { executeQtNativeComboOptions, executeQtNativeComboSelect, executeQtNativeSetValue } from "./qt-native-fields.js";
+
+type CaseOperation = typeof SSE_QT_ONLY_OPERATIONS[number];
+const CASE_EXECUTORS = {
+  case_changes: executeQtNativeCaseChanges,
+  case_checker: executeQtNativeCaseChecker,
+  case_content_versions: executeQtNativeCaseContentVersions,
+  case_explanations: executeQtNativeCaseExplanations,
+  case_file_status: executeQtNativeCaseFileStatus,
+  case_file_version: executeQtNativeCaseFileVersion,
+  case_filter_details: executeQtNativeCaseFilterDetails,
+  case_navigation_settings: executeQtNativeCaseNavigationSettings,
+  case_note_set: executeQtNativeCaseNoteSet,
+  case_outline: executeQtNativeCaseOutline,
+  case_page_activation: executeQtNativeCasePageActivation,
+  case_page_notes: executeQtNativeCasePageNotes,
+  case_page_status: executeQtNativeCasePageStatus,
+  case_page_topics: executeQtNativeCasePageTopics,
+  case_read: executeQtNativeCaseRead,
+} satisfies Record<CaseOperation, typeof executeQtNativeCaseRead>;
+const isCaseOperation = (operation: string): operation is CaseOperation => Object.hasOwn(CASE_EXECUTORS, operation);
 
 export const QT_NATIVE_OPERATIONS = [
   "tree_top", "tree_scroll",
@@ -72,25 +99,11 @@ export async function executeQtNativeOperation(
     const client = dependencies.qtNativeClient ?? await dependencies.qtNativeClientFor!(args, timeoutMs, signal);
     const remaining = Math.floor(timeoutMs - (performance.now() - started));
     if (remaining < 1) throw new QtNativeTransportError("Native operation deadline exceeded before dispatch.", "native-timeout");
-    const execute = operation === "goto" ? executeQtNativeGoto : operation === "known_page_state" ? executeQtNativeKnownPageState
+    const execute = isCaseOperation(operation) ? CASE_EXECUTORS[operation]
+      : operation === "goto" ? executeQtNativeGoto : operation === "known_page_state" ? executeQtNativeKnownPageState
       : operation === "page" ? (internalUstvaPage ? executeQtNativeUstvaPage : executeQtNativePage)
       : operation === "ui_state" ? executeQtNativeUiState
       : operation === "help" ? executeQtNativeHelp
-      : operation === "case_outline" ? executeQtNativeCaseOutline
-      : operation === "case_read" ? executeQtNativeCaseRead
-      : operation === "case_page_status" ? executeQtNativeCasePageStatus
-      : operation === "case_explanations" ? executeQtNativeCaseExplanations
-      : operation === "case_file_status" ? executeQtNativeCaseFileStatus
-      : operation === "case_content_versions" ? executeQtNativeCaseContentVersions
-      : operation === "case_page_topics" ? executeQtNativeCasePageTopics
-      : operation === "case_page_activation" ? executeQtNativeCasePageActivation
-      : operation === "case_filter_details" ? executeQtNativeCaseFilterDetails
-      : operation === "case_file_version" ? executeQtNativeCaseFileVersion
-      : operation === "case_navigation_settings" ? executeQtNativeCaseNavigationSettings
-      : operation === "case_page_notes" ? executeQtNativeCasePageNotes
-      : operation === "case_checker" ? executeQtNativeCaseChecker
-      : operation === "case_changes" ? executeQtNativeCaseChanges
-      : operation === "case_note_set" ? executeQtNativeCaseNoteSet
       : operation === "read_table" ? executeQtNativeReadTable
       : operation === "checker_results" ? executeQtNativeCheckerResults
       : operation === "check" ? executeQtNativeCheck

@@ -659,8 +659,8 @@ Mutationen. Ein fehlgeschlagener Lauf bleibt ein fehlgeschlagener Live-Nachweis.
 ## Native-Integration getrennt zählen
 
 Die [Native-Matrix](NATIVE-COVERAGE.md) führt die 118 Operationen getrennt
-vom historischen Live-Stand. 74 haben einen Qt-Pfad, davon 65 im normalen
-Betrieb und neun ausschließlich mit interner Testfreigabe. 38 sind im
+vom historischen Live-Stand. 84 haben einen Qt-Pfad, davon 75 im normalen
+Betrieb und neun ausschließlich mit interner Testfreigabe. 48 sind im
 Qt-Executor registriert, 36 weitere nutzen Qt für bestimmte Profile oder
 Abläufe. Elf zusätzliche Operationen unterstützen die Windows-Helfer.
 `dialog_list` zählt trotz mehrerer nativer Varianten nur bei Qt.

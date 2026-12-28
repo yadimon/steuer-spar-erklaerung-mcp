@@ -74,6 +74,26 @@ async function withPeer(handler, action, handshake = {}) {
   }
 }
 
+// A bridge has to advertise each case reader explicitly. Older note support is independent.
+const readers = ["caseContentVersions", "caseExplanations", "caseFileStatus", "caseFileVersion", "caseFilterDetails",
+  "caseNavigationSettings", "casePageActivation", "casePageNotes", "casePageStatus", "casePageTopics"];
+const offered = Object.fromEntries(readers.map(name => [name + "Protocol", 1]));
+for (const [capabilities, expected] of [
+  [{ caseModelProtocol: 1, caseNoteProtocol: 1 }, []],
+  [{ ...offered, caseModelProtocol: 2, caseInsightProtocol: 1 }, []],
+  [{ ...offered, caseModelProtocol: 1 }, ["caseExplanations", "caseFilterDetails", "casePageActivation", "casePageNotes",
+    "casePageStatus", "casePageTopics"]],
+  [{ ...offered, caseModelProtocol: 1, caseInsightProtocol: 1, casePageNotesProtocol: 2 }, readers.filter(name => name !== "casePageNotes")],
+  [{ ...offered, caseModelProtocol: 1, caseInsightProtocol: 1 }, readers],
+]) {
+  await withPeer(() => assert.fail("Negotiating readers must not access the case."), async (binding, requests) => {
+    const client = await QtNativeClient.connect(binding);
+    assert.deepEqual(readers.filter(name => client.extensionsAvailable[name]), expected);
+    assert.deepEqual(requests.map(request => request.op), ["ping"]);
+    client.close();
+  }, { capabilities });
+}
+
 await withPeer(async (socket, request) => {
   const reply = frame({ ok: true, id: request.id, value: "Büro – проверка", rowCount: 500 });
   for (let offset = 0; offset < reply.length; offset += 5) {

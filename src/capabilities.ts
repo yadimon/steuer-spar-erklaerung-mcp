@@ -58,14 +58,26 @@ const fallbackStages = [
   },
   {
     intent: "Ganzen Fall ueberblicken oder Seiten lesen, ohne sie zu oeffnen",
-    operations: ["case_outline", "case_read", "case_page_notes", "case_navigation_settings", "case_file_version", "case_filter_details", "case_page_activation", "case_page_topics", "case_content_versions", "case_file_status", "case_explanations", "case_page_status", "case_checker", "case_changes"],
-    rule: "Gliederung, Seiteninhalt, Pruefhinweise und Rueckgaengig-Liste kommen aus dem Datenmodell des Programms; nichts wird angeklickt. " +
-      "Zum Aendern die Seite mit goto und casePath oeffnen.",
+    operations: ["case_outline", "case_read", "case_page_status", "case_explanations", "case_checker", "case_changes"],
+    rule: "Pfade aus case_outline verwenden. case_read liefert Inhalte, case_page_status die Bearbeitungsmarken und " +
+      "case_explanations die Erlaeuterungen. Fuer Seitenabfragen bis zu 20 verschiedene freie Pfade zusammen anfordern.",
+  },
+  {
+    intent: "Themenfilter und Navigation nachvollziehen",
+    operations: ["case_navigation_settings", "case_page_activation", "case_filter_details", "case_page_topics"],
+    rule: "Einstellungen der Sitzung und Aktivierung einzelner Seiten getrennt lesen. Die Filtertexte und Hilfethemen " +
+      "lassen sich ohne Seitenwechsel abfragen. Nur Pfade aus der offenen Gliederung verwenden.",
+  },
+  {
+    intent: "Dateizustand und Versionen des offenen Falls unterscheiden",
+    operations: ["case_file_status", "case_file_version", "case_content_versions", "ui_state", "product_info"],
+    rule: "Dateimerkmale, Versionsfelder im Dateikopf und Versionsangaben der Sitzung getrennt abfragen. " +
+      "Ungespeicherte Aenderungen zeigt ui_state, die Programmversion liefert product_info.",
   },
   {
     intent: "Notiz an einer Seite hinterlassen, lesen oder entfernen",
-    operations: ["case_outline", "case_read", "goto", "case_note_set"],
-    rule: "case_outline kennzeichnet Seiten mit Notiz (note, Filter withNote), case_read liefert den Text. Zum Schreiben die Seite mit goto und " +
+    operations: ["case_outline", "case_page_notes", "case_read", "goto", "case_note_set"],
+    rule: "case_outline filtert mit withNote, case_page_notes liefert Notizmoeglichkeit und Text. Zum Schreiben die Seite mit goto und " +
       "casePath oeffnen, dann case_note_set; ein leerer Text entfernt die Notiz. Die Aenderung gilt erst nach save als gespeichert.",
   },
   {

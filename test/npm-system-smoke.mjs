@@ -98,6 +98,14 @@ export async function runInstalledSystemSmoke({ installRoot, temporary, expected
     const catalog = (await client.listTools()).tools;
     const names = new Set(catalog.map(tool => tool.name));
     assert.equal(names.size, catalog.length);
+    for (const suffix of ["content_versions", "explanations", "file_status", "file_version", "filter_details",
+      "navigation_settings", "page_activation", "page_notes", "page_status", "page_topics"]) {
+      const name = "sse_case_" + suffix;
+      const tool = catalog.find(entry => entry.name === name);
+      assert(tool, `Required case reader is missing: ${name}`);
+      const annotations = tool.annotations;
+      assert.deepEqual([annotations.readOnlyHint, annotations.destructiveHint, annotations.idempotentHint], [true, false, true], name);
+    }
     for (const tool of catalog) {
       assert(tool.name.startsWith("sse_") && tool.description && tool.inputSchema && tool.outputSchema,
         "Every installed tool must expose its complete metadata.");

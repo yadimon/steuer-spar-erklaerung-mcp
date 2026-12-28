@@ -1,9 +1,9 @@
 # Optionaler Qt-Pfad
 
-Die [Native-Matrix](NATIVE-COVERAGE.md) zählt 74 API-Operationen mit mindestens
-einem Qt-Pfad. 65 davon stehen im normalen Betrieb zur Verfügung, neun
+Die [Native-Matrix](NATIVE-COVERAGE.md) zählt 84 API-Operationen mit mindestens
+einem Qt-Pfad. 75 davon stehen im normalen Betrieb zur Verfügung, neun
 erfordern eine interne Testfreigabe. Der [Qt-Executor](../src/qt-native-executor.ts)
-registriert 38 Operationen. Die übrigen 36 nutzen Qt in bestimmten Profilen
+registriert 48 Operationen. Die übrigen 36 nutzen Qt in bestimmten Profilen
 oder zusammengesetzten Abläufen. Mehrere Varianten zählen einmal.
 
 Die Konfiguration `qtNativeRuntime` aktiviert das separat gebaute, kompatible

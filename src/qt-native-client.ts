@@ -19,6 +19,7 @@ export function rejectQtNativePing(result: QtNativeReply): void {
 
 function negotiatedExtensions(offered?: Record<string, unknown>) {
   const caseModel = offered?.caseModelProtocol === 1;
+  const caseInsight = caseModel && offered?.caseInsightProtocol === 1;
   return Object.freeze({
     checkerCard: offered?.checkerCardProtocol === 1, menuTrigger: offered?.menuTriggerProtocol === 1,
     csvExport: offered?.menuTriggerProtocol === 1 && offered?.csvExportTriggerProtocol === 1,
@@ -27,18 +28,18 @@ function negotiatedExtensions(offered?: Record<string, unknown>) {
     exportLink: offered?.webLinkProtocol === 1 && offered?.exportLinkProtocol === 1,
     caseModel,
     caseGoto: caseModel && offered?.caseGotoProtocol === 1,
-    caseInsight: caseModel && offered?.caseInsightProtocol === 1,
+    caseInsight,
     caseText: caseModel && offered?.caseTextProtocol === 2,
     caseSummary: caseModel && offered?.caseSummaryProtocol === 1,
     casePageStatus: caseModel && offered?.casePageStatusProtocol === 1,
     caseExplanations: caseModel && offered?.caseExplanationsProtocol === 1,
-    caseFileStatus: caseModel && offered?.caseFileStatusProtocol === 1,
-    caseContentVersions: caseModel && offered?.caseContentVersionsProtocol === 1,
+    caseFileStatus: caseInsight && offered?.caseFileStatusProtocol === 1,
+    caseContentVersions: caseInsight && offered?.caseContentVersionsProtocol === 1,
     casePageTopics: caseModel && offered?.casePageTopicsProtocol === 1,
     casePageActivation: caseModel && offered?.casePageActivationProtocol === 1,
     caseFilterDetails: caseModel && offered?.caseFilterDetailsProtocol === 1,
-    caseFileVersion: caseModel && offered?.caseFileVersionProtocol === 1,
-    caseNavigationSettings: caseModel && offered?.caseNavigationSettingsProtocol === 1,
+    caseFileVersion: caseInsight && offered?.caseFileVersionProtocol === 1,
+    caseNavigationSettings: caseInsight && offered?.caseNavigationSettingsProtocol === 1,
     casePageNotes: caseModel && offered?.casePageNotesProtocol === 1,
     caseNote: caseModel && offered?.caseNoteProtocol === 1
   });
