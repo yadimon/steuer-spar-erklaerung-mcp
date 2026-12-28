@@ -91,6 +91,12 @@
       ],
       "live": "functional"
     },
+    "case_navigation_settings": {
+      "offline": "untested",
+      "offlineLabels": [],
+      "live": "functional",
+      "liveEvidence": "qt-nativ"
+    },
     "case_note_set": {
       "offline": "untested",
       "offlineLabels": [],

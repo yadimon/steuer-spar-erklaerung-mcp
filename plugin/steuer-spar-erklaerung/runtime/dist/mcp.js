@@ -81,6 +81,7 @@ var init_api_contract = __esm({
       "case_file_version",
       "case_filter_details",
       "case_hash",
+      "case_navigation_settings",
       "case_note_set",
       "case_outline",
       "case_page_activation",
@@ -21037,6 +21038,7 @@ var init_mcp_schemas_desktop = __esm({
       "sse_case_page_activation": CASE_PAGES,
       "sse_case_filter_details": CASE_PAGES,
       "sse_case_file_version": external_exports.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
+      "sse_case_navigation_settings": external_exports.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
       "sse_case_checker": external_exports.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
       "sse_case_changes": external_exports.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
       "sse_case_note_set": external_exports.object({
@@ -22431,6 +22433,7 @@ var init_operation_catalog = __esm({
       "sse_case_page_activation": "case_page_activation",
       "sse_case_filter_details": "case_filter_details",
       "sse_case_file_version": "case_file_version",
+      "sse_case_navigation_settings": "case_navigation_settings",
       "sse_case_checker": "case_checker",
       "sse_case_note_set": "case_note_set",
       "sse_case_changes": "case_changes",
@@ -23662,6 +23665,12 @@ var init_result_utility_fields = __esm({
         majorVersion: fileVersionPart,
         minorVersion: fileVersionPart,
         techVersion: fileVersionPart
+      },
+      case_navigation_settings: {
+        autoActivateOnGoto: OPTIONAL_BOOLEAN,
+        filterItemActiveByDefault: OPTIONAL_BOOLEAN,
+        availableFilterSet: OPTIONAL_BOOLEAN,
+        storeCurrentNode: OPTIONAL_BOOLEAN
       },
       case_checker: {
         modelVersion: OPTIONAL_STRING,
@@ -43537,6 +43546,7 @@ var init_operation_traits = __esm({
       "case_file_status",
       "case_file_version",
       "case_filter_details",
+      "case_navigation_settings",
       "case_outline",
       "case_page_activation",
       "case_page_status",
@@ -44327,6 +44337,10 @@ function registerDesktopTools(registry2) {
   registerApiTool("sse_case_file_version", {
     title: "Versionsfelder der offenen Falldatei lesen",
     description: "Liest die drei Versionsfelder majorVersion, minorVersion und techVersion aus dem Dateikopf im offenen Fallmodell. Liefert keine Pfade, Namen oder weiteren Kopfdaten. Die Programmversion liefert sse_product_info, die Angaben der laufenden Sitzung liefert sse_case_content_versions. Erfordert das Qt-Backend."
+  });
+  registerApiTool("sse_case_navigation_settings", {
+    title: "Navigationseinstellungen des offenen Falls lesen",
+    description: "Liest die Modelleinstellungen zur automatischen Aktivierung bei einem Seitenwechsel, zum Themenfilter und zum Merken der Seite in der Datei. Aendert keine Einstellung, wechselt keine Seite und speichert nicht. Erfordert das Qt-Backend."
   });
   registerApiTool("sse_case_checker", {
     title: "Pruefhinweise des Falls lesen",

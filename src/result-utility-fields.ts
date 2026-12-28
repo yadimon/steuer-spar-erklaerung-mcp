@@ -283,6 +283,12 @@ export const UTILITY_OPERATION_RESULT_FIELDS = {
     minorVersion: fileVersionPart,
     techVersion: fileVersionPart,
   },
+  case_navigation_settings: {
+    autoActivateOnGoto: OPTIONAL_BOOLEAN,
+    filterItemActiveByDefault: OPTIONAL_BOOLEAN,
+    availableFilterSet: OPTIONAL_BOOLEAN,
+    storeCurrentNode: OPTIONAL_BOOLEAN,
+  },
   case_checker: {
     modelVersion: OPTIONAL_STRING,
     state: OPTIONAL_STRING,

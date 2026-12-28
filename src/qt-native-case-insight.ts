@@ -23,7 +23,10 @@ async function readCaseInsight(read: PageRead, args: Readonly<Record<string, unk
   return { outline, result };
 }
 
-const METADATA = { fileStatus: "caseFileStatus", contentVersions: "caseContentVersions", fileVersion: "caseFileVersion" } as const;
+const METADATA = {
+  fileStatus: "caseFileStatus", contentVersions: "caseContentVersions", fileVersion: "caseFileVersion",
+  navigationSettings: "caseNavigationSettings",
+} as const;
 type Metadata = keyof typeof METADATA;
 
 async function requestInsight(read: PageRead, title: string, part: "checker" | "changes" | Metadata) {
@@ -55,6 +58,14 @@ async function readMetadata(read: PageRead, args: Readonly<Record<string, unknow
   check(result[METADATA[part] + "Protocol"] === 1);
   return result;
 }
+
+export const executeQtNativeCaseNavigationSettings = pageReader(async (read, args) => {
+  const { autoActivateOnGoto, filterItemActiveByDefault, availableFilterSet, storeCurrentNode } =
+    await readMetadata(read, args, "navigationSettings");
+  const settings = { autoActivateOnGoto, filterItemActiveByDefault, availableFilterSet, storeCurrentNode };
+  check(Object.values(settings).every(value => typeof value === "boolean"));
+  return { ok: true, ...settings };
+});
 
 export const executeQtNativeCaseFileStatus = pageReader(async (read, args) => {
   const { newFile, importedFile, readOnly } = await readMetadata(read, args, "fileStatus");

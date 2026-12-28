@@ -818,6 +818,12 @@ und Deaktivierbarkeit mit den entsprechenden Einträgen der Themenfilter.
 der angefragten Seite. Die Modellreise und API Mega prüfen die Beschriftung
 gegen die Einträge der Filterseiten des Einkommensteuerfalls.
 
+`case_navigation_settings` verlangt `caseInsightProtocol: 1` und
+`caseNavigationSettingsProtocol: 1`. Es liest am Navigationsmodell
+`getAutoActivateFilterItemsOnGoto`, `isFilterItemActiveByDefault`,
+`isAvailableFilterSet` und `isStoreCurrentNodeToFileActive`. Für diese
+Abfrage sind weder Gliederung noch Schemakontext nötig.
+
 `case_file_status` verlangt `caseInsightProtocol: 1` und
 `caseFileStatusProtocol: 1`. Die Brücke liest über den Schemakontext die
 konstante Referenz der Datei und nur die Ergebnisse von `isNewFile`,

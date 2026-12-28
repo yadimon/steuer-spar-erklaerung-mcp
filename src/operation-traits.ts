@@ -8,6 +8,7 @@ const QT_CASE_READS = [
   "case_file_status",
   "case_file_version",
   "case_filter_details",
+  "case_navigation_settings",
   "case_outline",
   "case_page_activation",
   "case_page_status",

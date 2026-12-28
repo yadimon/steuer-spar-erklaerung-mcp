@@ -679,6 +679,12 @@ try {
   const caseNote = { path: "", text: `Mega-Notiz ${process.pid}\n\tBeleg nachreichen – 12,50 €` };
   let tablePath;
   await phase("case-model", async () => {
+    await read("case_navigation_settings", { hwnd: currentHwnd }, result => {
+      assert.equal(result.backend, "qt");
+      assert([result.autoActivateOnGoto, result.filterItemActiveByDefault, result.availableFilterSet, result.storeCurrentNode]
+        .every(value => typeof value === "boolean"));
+      assert.equal("pages" in result || "changes" in result, false);
+    });
     await read("case_file_version", { hwnd: currentHwnd }, result => {
       assert.equal(result.backend, "qt");
       assert.equal(result.majorVersion, profile.taxYear);

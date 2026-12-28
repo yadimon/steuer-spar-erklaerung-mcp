@@ -28,9 +28,9 @@ Operationen, nicht alle noch fehlenden Produktfähigkeiten.
 | Seiten (`.dialog`-Dateien) | 672 | generische Lese-/Schreibmechanismen, kein Vollnachweis für alle Seiten; 22 katalogisiert – siehe unten |
 | Menueeintraege | 64 | 11 fertig, 9 teils, 4 zu |
 | Formularvorlagen (`.frb`) | 994 | 0 |
-| Operationen | – | 116: 110 funktional live belegt, 6 nur Fehlerpfad, 0 live ungetestet; historisch aggregiert |
+| Operationen | – | 117: 111 funktional live belegt, 6 nur Fehlerpfad, 0 live ungetestet; historisch aggregiert |
 | Direkte Qt-DLL-Handler | – | Ausführungsweg und Grenzen je Operation in der [Native-Matrix](../NATIVE-COVERAGE.md) |
-| MCP-Werkzeuge | – | 118: 116 direkte, 1 Komposition, 1 API-Lebenszykluswerkzeug |
+| MCP-Werkzeuge | – | 119: 117 direkte, 1 Komposition, 1 API-Lebenszykluswerkzeug |
 
 Die Qt-Brücke unterstützt ausgewählte Lese- und Navigationswege, Prüferkarten,
 Feld- und Tabellenänderungen sowie Speichern mit Pfad- und Hashnachweis.
@@ -43,7 +43,7 @@ Fensterprüfungen sowie den Prozesslebenszyklus. Das separate Paket erfordert
 Diese Zahl wird leicht falsch gelesen. Der Seitenkatalog ist **keine
 Zugangsschranke**, sondern eine Bequemlichkeits- und Sicherheitsschicht.
 
-Von den 116 Operationen brauchen genau **zwei** einen Katalogeintrag:
+Von den 117 Operationen brauchen genau **zwei** einen Katalogeintrag:
 
 | Operation | warum |
 | --- | --- |

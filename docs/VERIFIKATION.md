@@ -92,7 +92,7 @@ Die opt-in API-Prüfung `npm run perf:api-mega` misst den Weg über HTTP.
 `table-native-mutation-contract.mjs` prüft die zusätzliche passive
 Runtime-ID-Zuordnung bei gleichen Zeilentexten vor jeder Fokus- oder
 Positionsaktion: ein Zuordnungsaufruf, weiterhin beide vollständigen
-Zeilennachweise und höchstens ein Schreibaufruf. Dreizehn passende Modellzellen
+Zeilennachweise und höchstens ein Schreibaufruf. Vierzehn passende Modellzellen
 benötigen keine wiederholten Worker-Versuche. Gegenfälle umfassen fehlende,
 leere und falsche IDs, unzulässige Koordinaten, geänderte Modelle,
 Abbruch, vollständig gleiche sichtbare Zeilen und private Ergebnisfelder.
@@ -526,7 +526,7 @@ dass ein unvollständiger Baum oder widersprüchliche Einträge keinen leeren
 Verlauf belegen können.
 
 Der maßgebliche Stand steht maschinenlesbar in `test/operation-coverage.json`;
-ein Vertragstest hält dieses Dokument dagegen. Dort stehen 110 der 116
+ein Vertragstest hält dieses Dokument dagegen. Dort stehen 111 der 117
 Operationen als live-funktional.
 
 Sechzehn Ledger-Einträge verwenden einen übernommenen separaten Nachweis statt
@@ -537,7 +537,7 @@ Live-Nachweis. Ein übernommener Eintrag beweist keinen erneuten Lauf auf dem
 aktuellen Quellstand.
 
 Zehn weitere Einträge tragen den Nachweis `qt-nativ`: `case_outline`,
-`case_read`, `case_file_version`, `case_filter_details`, `case_page_activation`, `case_page_topics`, `case_content_versions`, `case_file_status`, `case_explanations`, `case_page_status`, `case_checker`, `case_changes` und `case_note_set` gibt es nur
+`case_read`, `case_navigation_settings`, `case_file_version`, `case_filter_details`, `case_page_activation`, `case_page_topics`, `case_content_versions`, `case_file_status`, `case_explanations`, `case_page_status`, `case_checker`, `case_changes` und `case_note_set` gibt es nur
 mit dem Qt-Backend. Die Live-Trace-Prüfung zählt Läufe
 mit dem Worker und kann sie deshalb nicht führen. Ihr Nachweis ist die eigene
 Reise `npm run test:live-case-model` gegen die Qt-Brücke. Für beide
@@ -577,7 +577,7 @@ weiterhin nur als Fehlerpfad. Die Einteilung stammt aus
 `test/operation-coverage-contract.mjs` und darf nicht als Erfolg jeder Mutation
 gelesen werden.
 
-Noch 6 der 116 Operationen sind nicht live-funktional belegt.
+Noch 6 der 117 Operationen sind nicht live-funktional belegt.
 Diese Bilanz bezieht sich auf den aggregierten Release-Snapshot und ersetzt
 keinen erneuten Nachweis pro Paketversion, Backend und API-/MCP-Zugang.
 
@@ -648,7 +648,7 @@ Mutationen. Ein fehlgeschlagener Lauf bleibt ein fehlgeschlagener Live-Nachweis.
 
 ## Native-Integration getrennt zählen
 
-Die [Native-Matrix](NATIVE-COVERAGE.md) führt die 116 Operationen getrennt
+Die [Native-Matrix](NATIVE-COVERAGE.md) führt die 117 Operationen getrennt
 vom historischen Live-Stand. 74 haben einen Qt-Pfad, davon 65 im normalen
 Betrieb und neun ausschließlich mit interner Testfreigabe. 38 sind im
 Qt-Executor registriert, 36 weitere nutzen Qt für bestimmte Profile oder
@@ -759,7 +759,7 @@ ersetzt bei manuellen Übersichtswerten nicht die Prüfung des live gelesenen
 Kennzeichens. Öffentliche `page`-Lesungen bleiben unverändert. Diese Gegenfälle
 ersetzen keine reale UStVA-Abnahme.
 
-Die 110 funktionalen Live-Nachweise im [Testledger](../test/operation-coverage.json)
+Die 111 funktionalen Live-Nachweise im [Testledger](../test/operation-coverage.json)
 zählen unabhängig vom verwendeten Backend.
 Zweck und schrittweise Abnahme der Umstellung stehen in der
 [Roadmap](ROADMAP.md); technische Bindung und Ausführung beschreibt

@@ -55,6 +55,7 @@ export const SSE_MCP_DESKTOP_SCHEMAS = {
   "sse_case_page_activation": CASE_PAGES,
   "sse_case_filter_details": CASE_PAGES,
   "sse_case_file_version": z.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
+  "sse_case_navigation_settings": z.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
   "sse_case_checker": z.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
   "sse_case_changes": z.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
   "sse_case_note_set": z.object({

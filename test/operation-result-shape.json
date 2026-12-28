@@ -1880,6 +1880,16 @@
         }
       }
     },
+    "case_navigation_settings": {
+      "offline": {
+        "profiles": [],
+        "fields": {}
+      },
+      "live": {
+        "profiles": [],
+        "fields": {}
+      }
+    },
     "case_note_set": {
       "offline": {
         "profiles": [],

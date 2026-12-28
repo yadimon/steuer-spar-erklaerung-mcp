@@ -372,9 +372,21 @@ public:
     Json insight(const QModelIndex &first, const Json &request) const {
         const auto contextOf = method<Getter>("?getSchemaContext@DMNavigationModel@DMNavigation@@QEBAAEAVDMSchemaContext@@XZ");
         const void *navigation = required(model, element(first));
-        const void *context = required(contextOf, navigation);
         Json out = {{"ok", true}, {"caseInsightProtocol", 1}, {"pid", GetCurrentProcessId()}, {"hwnd", config.window}};
         const auto metadata = request.value("metadata", std::string{});
+        if (metadata == "navigationSettings") {
+            out["caseNavigationSettingsProtocol"] = 1;
+            out["autoActivateOnGoto"] = flag(method<casemodel::Flag>(
+                "?getAutoActivateFilterItemsOnGoto@DMNavigationModel@DMNavigation@@QEBA_NXZ"), navigation);
+            out["filterItemActiveByDefault"] = flag(method<casemodel::Flag>(
+                "?isFilterItemActiveByDefault@DMNavigationModel@DMNavigation@@QEBA_NXZ"), navigation);
+            out["availableFilterSet"] = flag(method<casemodel::Flag>(
+                "?isAvailableFilterSet@DMNavigationModel@DMNavigation@@QEBA_NXZ"), navigation);
+            out["storeCurrentNode"] = flag(method<casemodel::Flag>(
+                "?isStoreCurrentNodeToFileActive@DMNavigationModel@DMNavigation@@QEBA_NXZ"), navigation);
+            return out;
+        }
+        const void *context = required(contextOf, navigation);
         if (metadata == "fileStatus") {
             const void *file = dataFile(context);
             out["caseFileStatusProtocol"] = 1;
@@ -553,7 +565,7 @@ static Json caseModel(QWidget *root, const Json &request, CaseModelRequest kind)
     } else if (kind == CaseModelRequest::Insight) {
         if (!request.at("checker").is_boolean() || !request.at("changes").is_boolean()) return refuse("bad-args", "Invalid case insight request");
         if (request.contains("metadata") && ((request.at("metadata") != "fileStatus" && request.at("metadata") != "contentVersions"
-            && request.at("metadata") != "fileVersion")
+            && request.at("metadata") != "fileVersion" && request.at("metadata") != "navigationSettings")
             || request.at("checker") == true || request.at("changes") == true))
             return refuse("bad-args", "Invalid case metadata request");
     } else {

@@ -41,6 +41,7 @@ export const SSE_API_OPERATIONS = [
   "case_file_version",
   "case_filter_details",
   "case_hash",
+  "case_navigation_settings",
   "case_note_set",
   "case_outline",
   "case_page_activation",

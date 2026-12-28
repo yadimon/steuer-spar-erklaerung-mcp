@@ -85,6 +85,7 @@ const API_INTERNAL_OPERATIONS = [
   "case_file_status",
   "case_file_version",
   "case_filter_details",
+  "case_navigation_settings",
   "case_note_set",
   "case_content_versions",
   "case_create",

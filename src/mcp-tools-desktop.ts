@@ -191,6 +191,13 @@ export function registerDesktopTools(registry: McpRegistry): void {
       "laufenden Sitzung liefert sse_case_content_versions. Erfordert das Qt-Backend.",
   });
 
+  registerApiTool("sse_case_navigation_settings", {
+    title: "Navigationseinstellungen des offenen Falls lesen",
+    description: "Liest die Modelleinstellungen zur automatischen Aktivierung bei einem Seitenwechsel, zum Themenfilter " +
+      "und zum Merken der Seite in der Datei. Aendert keine Einstellung, wechselt keine Seite und speichert nicht. " +
+      "Erfordert das Qt-Backend.",
+  });
+
   registerApiTool("sse_case_checker", {
     title: "Pruefhinweise des Falls lesen",
     description: "Liest die Hinweise, die der Steuerpruefer des Programms fuer den geoeffneten Fall bereithaelt, direkt aus dem " +

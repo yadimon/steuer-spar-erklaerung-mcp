@@ -25,6 +25,7 @@ import { verifyExplanations, verifyWrittenExplanations } from "./live-case-expla
 import { verifyCaseFileStatus } from "./live-case-file-status.mjs";
 import { readContentVersions } from "./live-case-content-versions.mjs";
 import { readCaseFileVersion } from "./live-case-file-version.mjs";
+import { navigationSettings } from "./live-case-navigation-settings.mjs";
 import { verifyActivation } from "./live-case-page-activation.mjs";
 import { verifyFilterDetails } from "./live-case-filter-details.mjs";
 import { verifyPageTopics } from "./live-case-page-topics.mjs";
@@ -299,6 +300,7 @@ await withSample("einur", async (hwnd, token) => {
 
   // Every page the case offers opens by its own path: lists, entries and summaries included.
   const beforeTour = await call("case_outline", { hwnd });
+  const settings = await navigationSettings(call, hwnd);
   const offered = beforeTour.pages.filter(page => !page.gesperrt && page.content !== "none");
   assert(offered.length > 50, "Der Musterfall bietet viele freie Seiten.");
   const beforeVisits = await pageStatus(call, hwnd, offered, beforeTour.current);
@@ -316,6 +318,7 @@ await withSample("einur", async (hwnd, token) => {
   assert.deepEqual(visits, offered.map((page, index) => [page.path, true, shown.get(page.path),
     Number(page.path !== [away.path, ...offered.map(entry => entry.path)][index]), false]));
   const toured = await call("case_outline", { hwnd, under: offered.at(-1).path });
+  assert.deepEqual(await navigationSettings(call, hwnd), settings, "Die Rundreise aendert keine Navigationseinstellungen.");
   assert.equal(toured.current, offered.at(-1).path);
   await verifyVisits(call, refused, hwnd, offered, beforeVisits, toured, outline.pages.find(page => page.gesperrt));
   // The progress display counts the visit of every page.
@@ -358,12 +361,14 @@ await withSample("einur", async (hwnd, token) => {
 
 await withSample("normal", async hwnd => {
   const start = await call("ui_state", { hwnd });
+  const settings = await navigationSettings(call, hwnd);
   const fileVersion = await readCaseFileVersion(call, hwnd);
   assert.equal(fileVersion[0], profile.taxYear, "Der Dateikopf des Musterfalls nennt das Profiljahr.");
   const outline = await call("case_outline", { hwnd });
   await verifyWrittenExplanations(call, refused, hwnd, outline);
   const items = await verifyActivation(call, refused, hwnd, outline);
   await verifyFilterDetails(call, refused, hwnd, outline, items);
+  assert.deepEqual(await navigationSettings(call, hwnd), settings);
   assert.deepEqual(await readCaseFileVersion(call, hwnd), fileVersion);
   const end = await call("ui_state", { hwnd });
   assert.deepEqual([end.heading, end.ungespeichert], [start.heading, false]);
