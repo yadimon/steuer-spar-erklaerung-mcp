@@ -1233,6 +1233,16 @@
         }
       }
     },
+    "case_content_versions": {
+      "offline": {
+        "profiles": [],
+        "fields": {}
+      },
+      "live": {
+        "profiles": [],
+        "fields": {}
+      }
+    },
     "case_create": {
       "offline": {
         "profiles": [],

@@ -809,6 +809,13 @@ Falltitel wird geprüft. Die Abfrage braucht keine Gliederung und fordert
 weder Prüfer noch Rückgängig-Liste an. Die Qt-Reise vergleicht den Zustand
 vor und nach einer ungespeicherten Notiz.
 
+`case_content_versions` verlangt `caseInsightProtocol: 1` und
+`caseContentVersionsProtocol: 1`. Über die konstante Referenz von
+`getSharedSessionData` liest die Brücke ausschließlich `getContentVersion`
+und `getElsterEricVersion`. Jeder Wert ist auf 64 Zeichen begrenzt. Die
+Antwort lässt ausschließlich Versionsziffern mit Punkttrennung zu. Bei
+fehlenden oder ungültigen Werten scheitert die gesamte Abfrage.
+
 `case_checker` und `case_changes` lesen über dasselbe Modellelement zwei
 Objekte der Sitzung: das Prüfermodell und den Rückgängig-Stapel. Die Brücke
 erreicht beide über exportierte Zugriffsfunktionen und lässt sich ihren
@@ -890,7 +897,6 @@ synthetische Gegenfälle und eine Live-Reise.
 | Weg | Beobachtet | Offen |
 | --- | --- | --- |
 | Datenstand der Falldatei | Zusätzlich zu den Kennzeichen von `case_file_status` kennt die Datei einen Datenstand. | Eine belastbare Zuordnung der Zustände fehlt. |
-| Versionen des Inhalts | Das Modell nennt die Version des Steuerinhalts und der eingebundenen Übermittlungsbibliothek. | Abgrenzung zu `product_info`; nur lesend sinnvoll. |
 | Erläuterung schreiben | `case_explanations` liest die Erläuterungen des Falls. | Ein Schreibweg ist nicht untersucht. |
 | Altdaten je Seite | Die Gliederung liefert die Summe in `summary.withOldData`. | Die Bedeutung des Parameters für den einzelnen Knoten ist noch offen. |
 | Seite als fertig oder unfertig markieren | Das Programm führt dafür eigene Befehle für die offene Seite. | Wirkung auf den Fall, Rücknahme und Nachweis über das Modell sind nicht belegt. |

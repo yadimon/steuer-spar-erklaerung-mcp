@@ -679,6 +679,11 @@ try {
   const caseNote = { path: "", text: `Mega-Notiz ${process.pid}\n\tBeleg nachreichen – 12,50 €` };
   let tablePath;
   await phase("case-model", async () => {
+    await read("case_content_versions", { hwnd: currentHwnd }, (result) => {
+      assert.equal(result.backend, "qt");
+      assert.match(result.contentVersion, /^\d+(?:\.\d+)*$/u);
+      assert.match(result.ericVersion, /^\d+(?:\.\d+)+$/u);
+    });
     await read("case_file_status", { hwnd: currentHwnd }, (result) => {
       assert.deepEqual([result.backend, result.newFile, result.importedFile, result.readOnly], ["qt", false, true, false]);
       assert.equal("path" in result || "fileName" in result, false);

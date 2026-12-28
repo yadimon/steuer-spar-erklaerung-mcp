@@ -5,6 +5,7 @@ import { parseApiOperationArgs } from "../dist/operation-catalog.js";
 import { loadProductProfile } from "../dist/product-profiles.js";
 import { executeQtNativeCaseChanges, executeQtNativeCaseChecker } from "../dist/qt-native-case-insight.js";
 import { testCaseFileStatus } from "./qt-native-case-file-status.mjs";
+import { testCaseContentVersions } from "./qt-native-case-content-versions.mjs";
 
 // The projections and both executors run for real; only the Qt transport and the vendor model are synthetic.
 const profile = loadProductProfile("2025");
@@ -101,6 +102,7 @@ for (const broken of [null, [], { Undo: {} }, { Undo: [7] }, { Undo: [{ Descript
 }
 
 await testCaseFileStatus(trial);
+await testCaseContentVersions(trial);
 
 // case_checker: the outline first, then the checker alone; transmission targets are marked.
 const read = await trial(executeQtNativeCaseChecker, {});

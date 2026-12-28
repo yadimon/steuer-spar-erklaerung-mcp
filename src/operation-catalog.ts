@@ -148,6 +148,7 @@ export const SSE_MCP_TOOL_OPERATIONS = {
   "sse_case_page_status": "case_page_status",
   "sse_case_explanations": "case_explanations",
   "sse_case_file_status": "case_file_status",
+  "sse_case_content_versions": "case_content_versions",
   "sse_case_checker": "case_checker",
   "sse_case_note_set": "case_note_set",
   "sse_case_changes": "case_changes",

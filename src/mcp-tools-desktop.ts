@@ -156,6 +156,13 @@ export function registerDesktopTools(registry: McpRegistry): void {
       "noch Inhalt und erteilt keine Schreibfreigabe. Erfordert das Qt-Backend.",
   });
 
+  registerApiTool("sse_case_content_versions", {
+    title: "Versionsstand des Steuerinhalts lesen",
+    description: "Liest die Versionsangaben fuer den Steuerinhalt (contentVersion) und die ERiC-Komponente (ericVersion) " +
+      "aus der offenen Sitzung. Startet keine Uebermittlung und keine Aktualisierung. Die Programmversion liefert " +
+      "sse_product_info. Erfordert das Qt-Backend.",
+  });
+
   registerApiTool("sse_case_checker", {
     title: "Pruefhinweise des Falls lesen",
     description: "Liest die Hinweise, die der Steuerpruefer des Programms fuer den geoeffneten Fall bereithaelt, direkt aus dem " +

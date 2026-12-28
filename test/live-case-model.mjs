@@ -23,6 +23,7 @@ import { profiledTablePage } from "./profiled-table-page.mjs";
 import { pageStatus, verifyVisits } from "./live-case-page-status.mjs";
 import { verifyExplanations } from "./live-case-explanations.mjs";
 import { verifyCaseFileStatus } from "./live-case-file-status.mjs";
+import { readContentVersions } from "./live-case-content-versions.mjs";
 
 assert(process.env.SSE_API_URL && process.env.SSE_TEST_CASE_DIR && process.env.SSE_TEST_NATIVE_PACKAGE,
   "Das Fallmodell braucht die isolierte Test-API und die native Testlaufzeit (SSE_TEST_NATIVE_PACKAGE).");
@@ -78,6 +79,7 @@ try {
   const hwnd = instance.hwnd;
   const startHeading = (await call("ui_state", { hwnd })).heading;
   await verifyCaseFileStatus(call, hwnd, false, startHeading);
+  const versions = await readContentVersions(call, hwnd);
 
   // The whole case at once: every page the program offers, in its own order.
   const outline = await call("case_outline", { hwnd });
@@ -167,6 +169,7 @@ try {
     ["qt", away.path, true, NOTE, false, false]);
   const afterNote = await call("ui_state", { hwnd });
   await verifyCaseFileStatus(call, hwnd, true, away.caption);
+  assert.deepEqual(await readContentVersions(call, hwnd), versions, "Ein Seitenwechsel und eine Notiz lassen die Versionen unveraendert.");
   assert.deepEqual([afterNote.heading, afterNote.ungespeichert], [away.caption, true], "Die Notiz aendert den Fall, nicht die Seite.");
   const marked = await call("case_outline", { hwnd, withNote: true });
   assert.deepEqual([marked.total, marked.pages.map(page => [page.path, page.note]), marked.summary.notes], [outline.total, [[away.path, true]], 1]);

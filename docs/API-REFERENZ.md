@@ -10,14 +10,14 @@ Operationsmerkmale in `src/operation-traits.ts`, das Abdeckungsledger
 
 ## Zahlen
 
-- Operationen insgesamt: **111**
-- davon live belegt: **105**
+- Operationen insgesamt: **112**
+- davon live belegt: **106**
 - davon nur auf dem Fehlerpfad belegt: **6**
 - davon live ungetestet: **0**
-- als MCP-Werkzeug veroeffentlicht: **111**
+- als MCP-Werkzeug veroeffentlicht: **112**
 - zusammengesetzte MCP-Werkzeuge: **1**
 - API-Lebenszykluswerkzeuge: **1**
-- nur lesend: **43**, destruktiv: **33**, Aufraeumen: **7**
+- nur lesend: **43**, destruktiv: **34**, Aufraeumen: **7**
 - nach einem Produktupdate gesperrt, bis der Build neu verifiziert ist: **37**
 
 ## HTTP-Oberflaeche
@@ -30,7 +30,7 @@ OpenAPI 3.1.0, Titel „Unoffizielle lokale SteuerSparErklaerung API“.
 | `/healthz` | GET | Lokale API-Erreichbarkeit und Version |
 | `/v1/operations` | GET | Vollstaendiger API-Katalog mit Schemas und Sicherheitsmerkmalen |
 | `/v1/openapi.json` | GET | Diese generierte OpenAPI-3.1-Beschreibung |
-| `/v1/operations/{operation}` | GET, POST | Schema und Sicherheitsmerkmale lesen beziehungsweise die Operation ausfuehren (222 Pfadeintraege fuer 111 Operationen) |
+| `/v1/operations/{operation}` | GET, POST | Schema und Sicherheitsmerkmale lesen beziehungsweise die Operation ausfuehren (224 Pfadeintraege fuer 112 Operationen) |
 
 ## Operationen
 
@@ -46,6 +46,7 @@ gesperrt sind, bis der neue Build live nachverifiziert wurde.
 | `capabilities` | `sse_capabilities` | lesend | – | live belegt |
 | `case_changes` | `sse_case_changes` | lesend | – | live belegt |
 | `case_checker` | `sse_case_checker` | lesend | – | live belegt |
+| `case_content_versions` | `sse_case_content_versions` | destruktiv | – | live belegt |
 | `case_create` | `sse_case_create` | destruktiv | ja | live belegt |
 | `case_explanations` | `sse_case_explanations` | lesend | – | live belegt |
 | `case_file_status` | `sse_case_file_status` | lesend | – | live belegt |
@@ -154,7 +155,7 @@ gesperrt sind, bis der neue Build live nachverifiziert wurde.
 
 ## MCP-Werkzeuge
 
-Der Server meldet 113 Werkzeuge.
+Der Server meldet 114 Werkzeuge.
 
 ### `sse_accessibility_probe`
 
@@ -211,6 +212,14 @@ Operation: `case_changes` (lesend).
 Liest die Hinweise, die der Steuerpruefer des Programms fuer den geoeffneten Fall bereithaelt, direkt aus dem Datenmodell: Warnungen und Tipps mit vollem Text, Art (warning, info), ob sie als gelesen gelten, und ihren Zielen.
 
 Operation: `case_checker` (lesend).
+
+### `sse_case_content_versions`
+
+**Versionsstand des Steuerinhalts lesen**
+
+Liest die Versionsangaben fuer den Steuerinhalt (contentVersion) und die ERiC-Komponente (ericVersion) aus der offenen Sitzung.
+
+Operation: `case_content_versions` (destruktiv).
 
 ### `sse_case_create`
 

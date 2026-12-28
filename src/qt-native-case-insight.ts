@@ -23,12 +23,15 @@ async function readCaseInsight(read: PageRead, args: Readonly<Record<string, unk
   return { outline, result };
 }
 
-async function requestInsight(read: PageRead, title: string, part: "checker" | "changes" | "fileStatus") {
+const METADATA = { fileStatus: "caseFileStatus", contentVersions: "caseContentVersions" } as const;
+type Metadata = keyof typeof METADATA;
+
+async function requestInsight(read: PageRead, title: string, part: "checker" | "changes" | Metadata) {
   const { client, signal } = read;
   const { pid, hwnd } = client.binding;
   const { result, durationMs } = await client.request("case_insight",
     { expectedRootHwnd: hwnd, expectedPid: pid, title, checker: part === "checker", changes: part === "changes",
-      ...(part === "fileStatus" && { metadata: part }) }, read.budget(), signal);
+      ...(part in METADATA && { metadata: part }) }, read.budget(), signal);
   read.nativeDurationMs += durationMs;
   if (result.ok !== true) {
     throw new QtNativeTransportError(typeof result.error === "string" ? result.error : "Das Fallmodell konnte nicht gelesen werden.",
@@ -39,18 +42,33 @@ async function requestInsight(read: PageRead, title: string, part: "checker" | "
   return result;
 }
 
-// File flags have no page references. The title and window binding suffice.
-export const executeQtNativeCaseFileStatus = pageReader(async (read, args) => {
+// Metadata has no page references. The title and window binding suffice.
+async function readMetadata(read: PageRead, args: Readonly<Record<string, unknown>>, part: Metadata) {
   const { client, signal } = read;
   const offered = client.extensionsAvailable;
-  if (!offered.caseInsight || !offered.caseFileStatus) {
-    throw new QtNativeTransportError("Die geladene Qt-Brücke liest den Dateistatus nicht.", "native-unsupported");
+  if (!offered.caseInsight || !offered[METADATA[part]]) {
+    throw new QtNativeTransportError("Die geladene Qt-Brücke liest die angeforderten Falldaten nicht.", "native-unsupported");
   }
   const context = await verifyQtCaseBinding(client, args, read.budget(), signal, read.profile);
   read.nativeDurationMs += context.nativeDurationMs;
-  const { caseFileStatusProtocol, newFile, importedFile, readOnly } = await requestInsight(read, context.title, "fileStatus");
-  check(caseFileStatusProtocol === 1 && typeof newFile === "boolean" && typeof importedFile === "boolean" && typeof readOnly === "boolean");
+  const result = await requestInsight(read, context.title, part);
+  check(result[METADATA[part] + "Protocol"] === 1);
+  return result;
+}
+
+export const executeQtNativeCaseFileStatus = pageReader(async (read, args) => {
+  const { newFile, importedFile, readOnly } = await readMetadata(read, args, "fileStatus");
+  check(typeof newFile === "boolean" && typeof importedFile === "boolean" && typeof readOnly === "boolean");
   return { ok: true, newFile, importedFile, readOnly };
+});
+
+const isVersion = (value: unknown): value is string =>
+  typeof value === "string" && value.length <= 64 && /^\d+(?:\.\d+)*$/u.test(value);
+
+export const executeQtNativeCaseContentVersions = pageReader(async (read, args) => {
+  const { contentVersion, ericVersion } = await readMetadata(read, args, "contentVersions");
+  check(isVersion(contentVersion) && isVersion(ericVersion));
+  return { ok: true, contentVersion, ericVersion };
 });
 
 function projected<T>(project: () => T): T {

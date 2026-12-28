@@ -258,6 +258,10 @@ export const UTILITY_OPERATION_RESULT_FIELDS = {
     importedFile: OPTIONAL_BOOLEAN,
     readOnly: OPTIONAL_BOOLEAN,
   },
+  case_content_versions: {
+    contentVersion: OPTIONAL_STRING,
+    ericVersion: OPTIONAL_STRING,
+  },
   case_checker: {
     modelVersion: OPTIONAL_STRING,
     state: OPTIONAL_STRING,

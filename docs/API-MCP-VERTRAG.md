@@ -218,6 +218,7 @@ Direktzugriff auf Steuerdaten.
 | Besuch und Bearbeitungsstand einzelner Seiten prüfen | `case_page_status` liest die drei Kennzeichen je Seite ohne Navigation. Nur mit Qt-Backend. |
 | Erläuterung einer Seite lesen | `case_explanations` liest, ob eine Erläuterung möglich ist, ob eine vorliegt und gegebenenfalls ihren Text. Nur mit Qt-Backend. |
 | Zustand der offenen Datei prüfen | `case_file_status` liest die drei Kennzeichen der Datei aus dem Modell. Nur mit Qt-Backend. |
+| Versionen der offenen Sitzung feststellen | `case_content_versions` liefert die Versionsangaben für Steuerinhalt und ERiC. Nur mit Qt-Backend. |
 | Prüfhinweise des Falls lesen oder nachsehen, was in dieser Sitzung geändert wurde | `case_checker` und `case_changes` lesen die Hinweise des Steuerprüfers und die Rückgängig-Liste aus dem Datenmodell, ohne ein Fenster zu öffnen. Nur mit Qt-Backend. |
 | Eine Notiz an einer Seite hinterlassen, lesen oder entfernen | `case_outline` kennzeichnet Seiten mit Notiz, `case_read` liefert den Text, `case_note_set` schreibt oder entfernt die Notiz der offenen Seite ohne Tastatur und Maus. Nur mit Qt-Backend. |
 | Ein Feld kontrolliert ändern | `tracked_set_value`, über MCP `sse_change_field` oder kataloggebunden `sse_change_known_field`: Ziel und Seite binden, Vorwert lesen und prüfen, schreiben, Commit ausführen und zurücklesen. Je nach Auftrag kommen Summen- oder Ergebnisprüfungen hinzu. |
@@ -580,6 +581,15 @@ Dateiname und der Inhalt bleiben außerhalb der Antwort. Ob Änderungen noch
 ungespeichert sind, zeigt `ui_state.ungespeichert`. Für einen Schreibvorgang
 gelten weiterhin die Prüfungen der jeweiligen Operation, auch wenn
 `readOnly` falsch ist.
+
+### Versionsangaben der Sitzung lesen
+
+`case_content_versions` (MCP `sse_case_content_versions`) akzeptiert optional
+`hwnd` und benötigt das Qt-Backend mit geöffnetem Fall. Die Antwort enthält
+die Versionsangaben für den Steuerinhalt (`contentVersion`) und für ERiC
+(`ericVersion`) als Zeichenketten. Sie stammen aus derselben Sitzung. Die
+Programmversion lässt sich mit `product_info` abfragen. Die Versionsabfrage
+löst weder eine Übermittlung noch eine Aktualisierung aus.
 
 ### Prüfhinweise und Rückgängig-Liste lesen
 
@@ -1383,9 +1393,9 @@ mehrdeutige Wahl gesperrt. API-stdio bleibt vollständig vom MCP-stdout getrennt
 - API-Fehlerfelder werden nicht durch eine Fehler-Allowlist abgeschnitten;
   MCP markiert sie mit `isError=true`.
 - Erfolgreiche Antworten bleiben als JSON-Text verfügbar. Einige Werkzeuge
-  erzeugen darin aus Kompatibilitätsgründen eine kompakte Projektion. Alle 113
+  erzeugen darin aus Kompatibilitätsgründen eine kompakte Projektion. Alle 114
   MCP-Werkzeuge veröffentlichen parallel ein vollständiges, redigiertes
-  `structuredContent` mit einem deklarierten `outputSchema`. Bei den 111
+  `structuredContent` mit einem deklarierten `outputSchema`. Bei den 112
   direkten Werkzeugen ist es das API-Ergebnis; `sse_preflight` besitzt einen
   eigenen PC-blinden Kompositionsvertrag. `sse_api_control` ergänzt den
   getrennten API-Lebenszyklusvertrag.
@@ -1402,7 +1412,7 @@ mehrdeutige Wahl gesperrt. API-stdio bleibt vollständig vom MCP-stdout getrennt
   `structuredContent`; die bereits als Bildinhalt übertragenen Base64-Bytes
   (`imageBase64`/`bildBase64`) werden dort nicht dupliziert.
 
-Alle 111 Operationen besitzen ein eigenes `Result_<operation>`-Schema der
+Alle 112 Operationen besitzen ein eigenes `Result_<operation>`-Schema der
 Ergebnisvertragsversion 1. Diese Schemata typisieren die stabile
 Transportfläche und ausgewählte fachliche Kernfelder, bleiben aber mit
 Zusatzfeldern vorwärtskompatibel. Sie sind deshalb ein versionierter

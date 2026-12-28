@@ -1,24 +1,24 @@
 # Native-Abdeckung je API-Operation
 
-Von den **111 API-Operationen** können **68** im normalen Betrieb mindestens
-eine Variante über die Qt-DLL ausführen. Acht davon, `case_outline`,
-`case_read`, `case_file_status`, `case_explanations`, `case_page_status`, `case_checker`, `case_changes` und `case_note_set`, gibt es nur
+Von den **112 API-Operationen** können **69** im normalen Betrieb mindestens
+eine Variante über die Qt-DLL ausführen. Neun davon, `case_outline`,
+`case_read`, `case_content_versions`, `case_file_status`, `case_explanations`, `case_page_status`, `case_checker`, `case_changes` und `case_note_set`, gibt es nur
 mit Qt. Neun weitere Qt-Pfade sind internen
 Belegtests vorbehalten. Für **11 weitere** Operationen gibt es externe
-Windows-Helfer. Das ergibt 88 verschiedene Operationen mit einem nativen Pfad,
-davon 79 im normalen Betrieb. Teilabdeckung zählt mit. Wie oft Aufrufe ohne
+Windows-Helfer. Das ergibt 89 verschiedene Operationen mit einem nativen Pfad,
+davon 80 im normalen Betrieb. Teilabdeckung zählt mit. Wie oft Aufrufe ohne
 Worker auskommen, lässt sich daraus nicht ableiten.
 
 | Kennzahl | Anzahl |
 | --- | ---: |
-| API-Operationen | 111 |
-| Mit Qt-DLL-Pfad, einschließlich 9 interner Testpfade und 8 Operationen nur mit Qt | 77 |
-| Davon im [Qt-Executor](../src/qt-native-executor.ts) registriert | 41 |
+| API-Operationen | 112 |
+| Mit Qt-DLL-Pfad, einschließlich 9 interner Testpfade und 9 Operationen nur mit Qt | 78 |
+| Davon im [Qt-Executor](../src/qt-native-executor.ts) registriert | 42 |
 | Davon weitere [profilierte Operationen und Kompositionen](../src/qt-native-routing.ts) | 36 |
 | Ohne Qt-DLL-Pfad | 34 |
 | Davon mit eigenem Windows-Pfad, teilweise mit UIA | 11 |
 | Davon ohne eigenen nativen Pfad | 23 |
-| Funktional live belegt, unabhängig vom Backend | 105 |
+| Funktional live belegt, unabhängig vom Backend | 106 |
 | Live nur auf dem Fehlerpfad belegt | 6 |
 | Live ungetestet | 0 |
 
@@ -88,6 +88,7 @@ und Transportquittungen sind gemeinsame Infrastruktur.
 | `capabilities` | Dateien und API | Nicht umgestellt | funktional belegt |
 | `case_changes` | Seite und Navigation | **Nur Qt** (Rückgängig-Liste der Sitzung aus dem Datenmodell des Programms) | funktional belegt (eigene Qt-Reise) |
 | `case_checker` | Seite und Navigation | **Nur Qt** (Prüfhinweise mit Zielen aus dem Datenmodell, ohne Prüferfenster) | funktional belegt (eigene Qt-Reise) |
+| `case_content_versions` | Dateien und API | **Nur Qt** (Versionsangaben für Steuerinhalt und ERiC in der offenen Sitzung) | funktional belegt (eigene Qt-Reise) |
 | `case_create` | Programm und Fenster | **Qt optional** (Assistentenschritte, Speicherdialog und neue Datei ohne Mausklick) | funktional belegt |
 | `case_explanations` | Seite und Navigation | **Nur Qt** (Möglichkeit, Vorhandensein und Text einer Erläuterung je Seite ohne Navigation) | funktional belegt (eigene Qt-Reise) |
 | `case_file_status` | Dateien und API | **Nur Qt** (Kennzeichen neu, importiert und schreibgeschützt im offenen Fall) | funktional belegt (eigene Qt-Reise) |

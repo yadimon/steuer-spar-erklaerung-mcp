@@ -32,6 +32,7 @@ export const SSE_API_OPERATIONS = [
   "accessibility_probe",
   "archive_cases",
   "backup_cases",
+  "case_content_versions",
   "case_create",
   "case_changes",
   "case_checker",

@@ -34,6 +34,12 @@
       ],
       "live": "functional"
     },
+    "case_content_versions": {
+      "offline": "untested",
+      "offlineLabels": [],
+      "live": "functional",
+      "liveEvidence": "qt-nativ"
+    },
     "case_create": {
       "offline": "functional",
       "offlineLabels": [

@@ -72,6 +72,7 @@ var init_api_contract = __esm({
       "accessibility_probe",
       "archive_cases",
       "backup_cases",
+      "case_content_versions",
       "case_create",
       "case_changes",
       "case_checker",
@@ -21027,6 +21028,7 @@ var init_mcp_schemas_desktop = __esm({
       "sse_case_page_status": CASE_PAGES,
       "sse_case_explanations": CASE_PAGES,
       "sse_case_file_status": external_exports.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
+      "sse_case_content_versions": external_exports.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
       "sse_case_checker": external_exports.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
       "sse_case_changes": external_exports.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
       "sse_case_note_set": external_exports.object({
@@ -22416,6 +22418,7 @@ var init_operation_catalog = __esm({
       "sse_case_page_status": "case_page_status",
       "sse_case_explanations": "case_explanations",
       "sse_case_file_status": "case_file_status",
+      "sse_case_content_versions": "case_content_versions",
       "sse_case_checker": "case_checker",
       "sse_case_note_set": "case_note_set",
       "sse_case_changes": "case_changes",
@@ -23622,6 +23625,10 @@ var init_result_utility_fields = __esm({
         newFile: OPTIONAL_BOOLEAN,
         importedFile: OPTIONAL_BOOLEAN,
         readOnly: OPTIONAL_BOOLEAN
+      },
+      case_content_versions: {
+        contentVersion: OPTIONAL_STRING,
+        ericVersion: OPTIONAL_STRING
       },
       case_checker: {
         modelVersion: OPTIONAL_STRING,
@@ -43537,6 +43544,7 @@ var init_operation_traits = __esm({
     SSE_DESTRUCTIVE_OPERATIONS = [
       "position_create",
       "archive_cases",
+      "case_content_versions",
       "case_create",
       "case_note_set",
       "click",
@@ -44248,6 +44256,10 @@ function registerDesktopTools(registry2) {
   registerApiTool("sse_case_file_status", {
     title: "Dateistatus des offenen Falls lesen",
     description: "Fragt das Datenmodell, ob die aktuelle Datei neu (newFile), importiert (importedFile) oder schreibgeschuetzt (readOnly) ist. Eine Aenderung seit dem letzten Speichern zeigt sse_ui_state an. Diese Abfrage liefert weder Dateiname noch Inhalt und erteilt keine Schreibfreigabe. Erfordert das Qt-Backend."
+  });
+  registerApiTool("sse_case_content_versions", {
+    title: "Versionsstand des Steuerinhalts lesen",
+    description: "Liest die Versionsangaben fuer den Steuerinhalt (contentVersion) und die ERiC-Komponente (ericVersion) aus der offenen Sitzung. Startet keine Uebermittlung und keine Aktualisierung. Die Programmversion liefert sse_product_info. Erfordert das Qt-Backend."
   });
   registerApiTool("sse_case_checker", {
     title: "Pruefhinweise des Falls lesen",

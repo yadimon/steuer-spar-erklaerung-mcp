@@ -313,13 +313,28 @@ public:
         const void *navigation = required(model, element(first));
         const void *context = required(contextOf, navigation);
         Json out = {{"ok", true}, {"caseInsightProtocol", 1}, {"pid", GetCurrentProcessId()}, {"hwnd", config.window}};
-        if (request.value("metadata", std::string{}) == "fileStatus") {
+        const auto metadata = request.value("metadata", std::string{});
+        if (metadata == "fileStatus") {
             const auto fileOf = method<Getter>("?getDataFile@DMSchemaContext@@QEBAAEBVDataFile@@XZ");
             const void *file = required(fileOf, context);
             out["caseFileStatusProtocol"] = 1;
             out["newFile"] = flag(method<casemodel::Flag>("?isNewFile@DataFile@@QEBA_NXZ"), file);
             out["importedFile"] = flag(method<casemodel::Flag>("?isImportedFile@DataFile@@QEBA_NXZ"), file);
             out["readOnly"] = flag(method<casemodel::Flag>("?isReadOnly@DataFile@@QEBA_NXZ"), file);
+        }
+        if (metadata == "contentVersions") {
+            const auto sharedOf = method<Getter>("?getSharedSessionData@DMSchemaContext@@QEBAAEBVDMSharedSessionData@@XZ");
+            const void *shared = required(sharedOf, context);
+            const auto version = [&](const char *symbol) {
+                const auto value = owned(method<casemodel::ByValue>(symbol), shared, "The vendor model faulted while reading a version");
+                if (value.size() > 64) throw std::runtime_error("A version exceeds the response bound");
+                return casemodel::readableText(value);
+            };
+            out["caseContentVersionsProtocol"] = 1;
+            out["contentVersion"] = version("?getContentVersion@DMSharedSessionData@@QEBA"
+                "?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@XZ");
+            out["ericVersion"] = version("?getElsterEricVersion@DMSharedSessionData@@QEBA"
+                "?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@XZ");
         }
         if (request.at("checker").get<bool>()) {
             const auto sessionOf = method<Getter>("?getSession@DMSchemaContext@@QEBAAEAVDMSession@@XZ");
@@ -477,7 +492,8 @@ static Json caseModel(QWidget *root, const Json &request, CaseModelRequest kind)
             return refuse("window-obstructed", "The bound window is disabled or blocked");
     } else if (kind == CaseModelRequest::Insight) {
         if (!request.at("checker").is_boolean() || !request.at("changes").is_boolean()) return refuse("bad-args", "Invalid case insight request");
-        if (request.contains("metadata") && (request.at("metadata") != "fileStatus" || request.at("checker") == true || request.at("changes") == true))
+        if (request.contains("metadata") && ((request.at("metadata") != "fileStatus" && request.at("metadata") != "contentVersions")
+            || request.at("checker") == true || request.at("changes") == true))
             return refuse("bad-args", "Invalid case metadata request");
     } else {
         const auto &paths = request.at("paths");
