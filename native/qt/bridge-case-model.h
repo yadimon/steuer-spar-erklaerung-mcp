@@ -300,6 +300,18 @@ class CaseModel {
                     {"sectionName", pageText(section, node)}};
             };
         }
+        if (info == "activation") {
+            out["casePageActivationProtocol"] = 1;
+            const auto active = method<casemodel::Flag>("?isActive@DMNavigationModelElement@DMNavigation@@QEBA_NXZ");
+            const auto pathActive = method<casemodel::Flag>("?isPathActive@DMNavigationModelElement@DMNavigation@@QEBA_NXZ");
+            const auto explicitFilterItem = method<casemodel::Flag>("?isExplicitlySetFilterItem@DMNavigationModelElement@DMNavigation@@QEBA_NXZ");
+            const auto deactivatable = method<casemodel::Flag>("?isDeactivatable@DMNavigationModelElement@DMNavigation@@QEBA_NXZ");
+            return [=](const void *node) {
+                return Json{{"active", flag(active, node)}, {"pathActive", flag(pathActive, node)},
+                    {"explicitFilterItem", flag(explicitFilterItem, node)},
+                    {"deactivatable", flag(deactivatable, node)}};
+            };
+        }
         throw std::runtime_error("Unknown page information request");
     }
 
@@ -512,7 +524,7 @@ static Json caseModel(QWidget *root, const Json &request, CaseModelRequest kind)
         const auto &paths = request.at("paths");
         if (!request.at("outline").is_boolean() || !paths.is_array() || paths.size() > 64) return refuse("bad-args", "Invalid case model request");
         if (request.contains("pageInfo") && ((request.at("pageInfo") != "status" && request.at("pageInfo") != "explanations"
-            && request.at("pageInfo") != "topics")
+            && request.at("pageInfo") != "topics" && request.at("pageInfo") != "activation")
             || request.at("outline") != true
             || paths.empty() || paths.size() > 20 || request.contains("summary") || request.contains("notes") || request.contains("text")))
             return refuse("bad-args", "Invalid page information request");

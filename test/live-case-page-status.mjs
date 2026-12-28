@@ -1,20 +1,12 @@
 import assert from "node:assert/strict";
+import { readModelPages } from "./live-case-page-batches.mjs";
 
 // Read the same pages before and after the tour through the program.
 export async function pageStatus(call, hwnd, offered, current) {
-  const states = [];
-  for (let index = 0; index < offered.length; index += 20) {
-    const batch = offered.slice(index, index + 20);
-    const paths = batch.map(page => page.path);
-    const result = await call("case_page_status", { hwnd, paths });
-    assert.deepEqual([result.backend, result.current, result.count], ["qt", current, paths.length]);
-    assert.deepEqual(result.pages.map(({ path, kind, navigationPath }) => [path, kind, navigationPath]),
-      batch.map(({ path, kind, navigationPath }) => [path, kind, navigationPath]));
-    for (const page of result.pages) {
-      assert.deepEqual([typeof page.visited, typeof page.markedReady, typeof page.markedUnready, "content" in page],
-        ["boolean", "boolean", "boolean", false]);
-    }
-    states.push(...result.pages);
+  const states = await readModelPages(call, "case_page_status", hwnd, { current }, offered);
+  for (const page of states) {
+    assert.deepEqual([typeof page.visited, typeof page.markedReady, typeof page.markedUnready, "content" in page],
+      ["boolean", "boolean", "boolean", false]);
   }
   return states;
 }

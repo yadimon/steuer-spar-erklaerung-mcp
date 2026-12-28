@@ -81,6 +81,7 @@ var init_api_contract = __esm({
       "case_hash",
       "case_note_set",
       "case_outline",
+      "case_page_activation",
       "case_page_status",
       "case_page_topics",
       "case_read",
@@ -21031,6 +21032,7 @@ var init_mcp_schemas_desktop = __esm({
       "sse_case_file_status": external_exports.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
       "sse_case_content_versions": external_exports.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
       "sse_case_page_topics": CASE_PAGES,
+      "sse_case_page_activation": CASE_PAGES,
       "sse_case_checker": external_exports.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
       "sse_case_changes": external_exports.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
       "sse_case_note_set": external_exports.object({
@@ -22422,6 +22424,7 @@ var init_operation_catalog = __esm({
       "sse_case_file_status": "case_file_status",
       "sse_case_content_versions": "case_content_versions",
       "sse_case_page_topics": "case_page_topics",
+      "sse_case_page_activation": "case_page_activation",
       "sse_case_checker": "case_checker",
       "sse_case_note_set": "case_note_set",
       "sse_case_changes": "case_changes",
@@ -23634,6 +23637,11 @@ var init_result_utility_fields = __esm({
         ericVersion: OPTIONAL_STRING
       },
       case_page_topics: {
+        current: OPTIONAL_STRING,
+        count: OPTIONAL_NON_NEGATIVE_NUMBER,
+        pages: OPTIONAL_ARRAY
+      },
+      case_page_activation: {
         current: OPTIONAL_STRING,
         count: OPTIONAL_NON_NEGATIVE_NUMBER,
         pages: OPTIONAL_ARRAY
@@ -43513,6 +43521,7 @@ var init_operation_traits = __esm({
       "case_file_status",
       "case_hash",
       "case_outline",
+      "case_page_activation",
       "case_page_status",
       "case_page_topics",
       "case_read",
@@ -44273,6 +44282,10 @@ function registerDesktopTools(registry2) {
   registerApiTool("sse_case_page_topics", {
     title: "Hilfethemen und Abschnitt einer Seite bestimmen",
     description: "Liest zu 1 bis 20 verschiedenen Pfaden aus sse_case_outline die Namen des Hilfethemas (helpTopic), des Roten Fadens (guideTopic) und des Abschnitts (sectionName). Ein leerer Name ist im Modell nicht belegt. Oeffnet keine Hilfe und liefert keine Hilfetexte. Uebermittlungsbereiche bleiben gesperrt. Erfordert das Qt-Backend."
+  });
+  registerApiTool("sse_case_page_activation", {
+    title: "Aktivierung von Seiten im Fallmodell lesen",
+    description: "Liest die Aktivierungsmerkmale zu 1 bis 20 verschiedenen Pfaden aus sse_case_outline. Die Merkmale beziehen sich auf das Modell. Die aktuelle Seite zeigt current. Oeffnet und aktiviert keine Seite. Uebermittlungsbereiche bleiben gesperrt. Erfordert das Qt-Backend."
   });
   registerApiTool("sse_case_checker", {
     title: "Pruefhinweise des Falls lesen",

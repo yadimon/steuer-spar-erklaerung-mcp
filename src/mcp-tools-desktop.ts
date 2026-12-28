@@ -170,6 +170,13 @@ export function registerDesktopTools(registry: McpRegistry): void {
       "liefert keine Hilfetexte. Uebermittlungsbereiche bleiben gesperrt. Erfordert das Qt-Backend.",
   });
 
+  registerApiTool("sse_case_page_activation", {
+    title: "Aktivierung von Seiten im Fallmodell lesen",
+    description: "Liest die Aktivierungsmerkmale zu 1 bis 20 verschiedenen Pfaden aus sse_case_outline. " +
+      "Die Merkmale beziehen sich auf das Modell. Die aktuelle Seite zeigt current. Oeffnet und aktiviert keine Seite. " +
+      "Uebermittlungsbereiche bleiben gesperrt. Erfordert das Qt-Backend.",
+  });
+
   registerApiTool("sse_case_checker", {
     title: "Pruefhinweise des Falls lesen",
     description: "Liest die Hinweise, die der Steuerpruefer des Programms fuer den geoeffneten Fall bereithaelt, direkt aus dem " +

@@ -21,9 +21,10 @@ import { loadProductProfile } from "../dist/product-profiles.js";
 import { formatCents, parseCents } from "./currency-cents.mjs";
 import { profiledTablePage } from "./profiled-table-page.mjs";
 import { pageStatus, verifyVisits } from "./live-case-page-status.mjs";
-import { verifyExplanations } from "./live-case-explanations.mjs";
+import { verifyExplanations, verifyWrittenExplanations } from "./live-case-explanations.mjs";
 import { verifyCaseFileStatus } from "./live-case-file-status.mjs";
 import { readContentVersions } from "./live-case-content-versions.mjs";
+import { verifyActivation } from "./live-case-page-activation.mjs";
 import { verifyPageTopics } from "./live-case-page-topics.mjs";
 
 assert(process.env.SSE_API_URL && process.env.SSE_TEST_CASE_DIR && process.env.SSE_TEST_NATIVE_PACKAGE,
@@ -33,18 +34,8 @@ assert.equal(profile.status, "supported");
 assert.equal(profile.operationAccess, "full");
 const { heading: tableHeading, amountColumn, sumLabel, sumOccurrence } = profiledTablePage(profile.id);
 const expectations = JSON.parse(readFileSync(join(profile.profileDir, "tests", "expectations.json"), "utf8"));
-const definition = expectations.cases.find(entry => entry.mode === "einur");
-assert(definition, "Das Profil nennt keinen Gewinnermittlungs-Musterfall.");
 const sampleDirectory = process.env.SSE_MUSTER_DIR ?? join("C:\\Program Files\\Steuertipps\\SteuerSparErklaerung",
   profile.executable.installationFolderName, expectations.musterDirRelative);
-const original = join(sampleDirectory, definition.file);
-assert(existsSync(original), "Der offizielle Musterfall fehlt.");
-const hash = path => createHash("sha256").update(readFileSync(path)).digest("hex");
-const originalHash = hash(original), suffix = extname(original), token = randomUUID();
-const sourceName = `case-model-source-${token}${suffix}`, caseName = `case-model-${token}${suffix}`;
-const caseRef = `cases:${caseName}`, casePath = join(process.env.SSE_TEST_CASE_DIR, caseName);
-copyFileSync(original, join(process.env.SSE_TEST_CASE_DIR, sourceName));
-
 const client = { baseUrl: process.env.SSE_API_URL };
 client.expectedInstanceId = (await readApiHealthz(client)).instanceId;
 let calls = 0;
@@ -66,18 +57,46 @@ async function refused(operation, args, kind) {
 const ADDED_AMOUNT = "0,17";
 const textCells = row => row.filter(cell => typeof cell === "string");
 
-let cleanup = async () => {};
-let primaryFailure;
-const finalFailures = [];
-try {
-  assert.equal((await call("instances")).count, 0, "Die Reise startet nur ohne laufendes Programm.");
-  const copied = await call("make_working_copy", { sourceRef: `cases:${sourceName}`, targetRef: caseRef, expectedSourceHash: originalHash });
-  assert.equal(copied.verified, true);
-  const launched = await call("launch", { caseRef, mode: definition.mode }, 300_000);
-  assert.deepEqual([launched.ready, launched.blockedByDialog], [true, false]);
-  const instance = { pid: launched.pid, hwnd: launched.instance.hwnd };
-  cleanup = async () => assert.equal((await invoke("close", { ...instance, discardChanges: true, force: true }, 120_000)).ok, true);
-  const hwnd = instance.hwnd;
+async function withSample(mode, verify) {
+  const definition = expectations.cases.find(entry => entry.mode === mode);
+  assert(definition, "Dem Profil fehlt der Musterfall fuer " + mode + ".");
+  const original = join(sampleDirectory, definition.file);
+  assert(existsSync(original), "Der offizielle Musterfall fehlt.");
+  const hash = path => createHash("sha256").update(readFileSync(path)).digest("hex");
+  const originalHash = hash(original), suffix = extname(original), token = randomUUID();
+  const sourceName = `case-model-source-${token}${suffix}`, caseName = `case-model-${token}${suffix}`;
+  const caseRef = `cases:${caseName}`, casePath = join(process.env.SSE_TEST_CASE_DIR, caseName);
+  copyFileSync(original, join(process.env.SSE_TEST_CASE_DIR, sourceName));
+
+  let cleanup = async () => {};
+  let primaryFailure;
+  const finalFailures = [];
+  try {
+    assert.equal((await call("instances")).count, 0, "Die Reise startet nur ohne laufendes Programm.");
+    const copied = await call("make_working_copy", { sourceRef: `cases:${sourceName}`, targetRef: caseRef, expectedSourceHash: originalHash });
+    assert.equal(copied.verified, true);
+    const launched = await call("launch", { caseRef, mode: definition.mode }, 300_000);
+    assert.deepEqual([launched.ready, launched.blockedByDialog], [true, false]);
+    const instance = { pid: launched.pid, hwnd: launched.instance.hwnd };
+    cleanup = async () => assert.equal((await invoke("close", { ...instance, discardChanges: true, force: true }, 120_000)).ok, true);
+    await verify(instance.hwnd, token);
+    await call("close", { ...instance, discardChanges: true });
+    cleanup = async () => {};
+    assert.equal((await call("instances")).count, 0);
+  } catch (error) {
+    primaryFailure = error;
+  } finally {
+    try { await cleanup(); } catch (error) { finalFailures.push(error); }
+    for (const path of [original, casePath]) {
+      try { assert.equal(hash(path), originalHash, "Musterfall und Wegwerfkopie bleiben byteidentisch."); }
+      catch (error) { finalFailures.push(error); }
+    }
+  }
+  assert.deepEqual([primaryFailure, ...finalFailures].filter(Boolean).map(error => error.message), [],
+    "Die Reise durch das Fallmodell ist gescheitert.");
+}
+
+await withSample("einur", async (hwnd, token) => {
   const startHeading = (await call("ui_state", { hwnd })).heading;
   await verifyCaseFileStatus(call, hwnd, false, startHeading);
   const versions = await readContentVersions(call, hwnd);
@@ -330,20 +349,16 @@ try {
   assert.deepEqual((await call("case_checker", { hwnd })).messages.map(message => message.id), before.messages.map(message => message.id),
     "Der Prueflauf im Fenster aendert die Hinweise des Modells nicht.");
   await call("checker_close", { hwnd });
+});
 
-  await call("close", { ...instance, discardChanges: true });
-  cleanup = async () => {};
-  assert.equal((await call("instances")).count, 0);
-} catch (error) {
-  primaryFailure = error;
-} finally {
-  try { await cleanup(); } catch (error) { finalFailures.push(error); }
-  for (const path of [original, casePath]) {
-    try { assert.equal(hash(path), originalHash, "Musterfall und Wegwerfkopie bleiben byteidentisch."); }
-    catch (error) { finalFailures.push(error); }
-  }
-}
-assert.deepEqual([primaryFailure, ...finalFailures].filter(Boolean).map(error => error.message), [],
-  "Die Reise durch das Fallmodell ist gescheitert.");
-process.stdout.write("Fallmodell: Gliederung, Lesen ohne Hinspringen, Seitennotiz, ungespeicherte Zeile, Textsuche, Rueckgaengig-Liste, Pruefhinweise und " +
+await withSample("normal", async hwnd => {
+  const start = await call("ui_state", { hwnd });
+  const outline = await call("case_outline", { hwnd });
+  await verifyWrittenExplanations(call, refused, hwnd, outline);
+  await verifyActivation(call, refused, hwnd, outline);
+  const end = await call("ui_state", { hwnd });
+  assert.deepEqual([end.heading, end.ungespeichert], [start.heading, false]);
+});
+
+process.stdout.write("Fallmodell: Gliederung, Status, Versionen, Themen, Filter, Erlaeuterungen, Seitennotiz, ungespeicherte Zeile, Textsuche, Rueckgaengig-Liste, Pruefhinweise und " +
   `jede freie Seite ueber ihren Pfad bestanden (${calls} API-Aufrufe).\n`);

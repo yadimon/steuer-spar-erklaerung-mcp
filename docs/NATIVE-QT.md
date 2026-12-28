@@ -807,6 +807,11 @@ Modellknoten `getSectionName`, `getHelpTopicName` und
 512 Zeichen. Steuerzeichen und Pfadtrenner führen zur Ablehnung. Die
 Schnittstelle wertet keine Argumente oder Hilfedokumente aus.
 
+`case_page_activation` verlangt `casePageActivationProtocol: 1`. Es liest
+`isActive`, `isPathActive`, `isExplicitlySetFilterItem` und `isDeactivatable`
+am Knoten der aktuellen Gliederung. Die Modellreise vergleicht Aktivierung
+und Deaktivierbarkeit mit den entsprechenden Einträgen der Themenfilter.
+
 `case_file_status` verlangt `caseInsightProtocol: 1` und
 `caseFileStatusProtocol: 1`. Die Brücke liest über den Schemakontext die
 konstante Referenz der Datei und nur die Ergebnisse von `isNewFile`,

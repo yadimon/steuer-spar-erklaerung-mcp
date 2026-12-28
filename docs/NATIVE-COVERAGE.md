@@ -1,24 +1,24 @@
 # Native-Abdeckung je API-Operation
 
-Von den **113 API-Operationen** können **70** im normalen Betrieb mindestens
-eine Variante über die Qt-DLL ausführen. Zehn davon, `case_outline`,
-`case_read`, `case_page_topics`, `case_content_versions`, `case_file_status`, `case_explanations`, `case_page_status`, `case_checker`, `case_changes` und `case_note_set`, gibt es nur
+Von den **114 API-Operationen** können **71** im normalen Betrieb mindestens
+eine Variante über die Qt-DLL ausführen. Elf davon, `case_outline`,
+`case_read`, `case_page_activation`, `case_page_topics`, `case_content_versions`, `case_file_status`, `case_explanations`, `case_page_status`, `case_checker`, `case_changes` und `case_note_set`, gibt es nur
 mit Qt. Neun weitere Qt-Pfade sind internen
 Belegtests vorbehalten. Für **11 weitere** Operationen gibt es externe
-Windows-Helfer. Das ergibt 90 verschiedene Operationen mit einem nativen Pfad,
-davon 81 im normalen Betrieb. Teilabdeckung zählt mit. Wie oft Aufrufe ohne
+Windows-Helfer. Das ergibt 91 verschiedene Operationen mit einem nativen Pfad,
+davon 82 im normalen Betrieb. Teilabdeckung zählt mit. Wie oft Aufrufe ohne
 Worker auskommen, lässt sich daraus nicht ableiten.
 
 | Kennzahl | Anzahl |
 | --- | ---: |
-| API-Operationen | 113 |
-| Mit Qt-DLL-Pfad, einschließlich 9 interner Testpfade und 10 Operationen nur mit Qt | 79 |
-| Davon im [Qt-Executor](../src/qt-native-executor.ts) registriert | 43 |
+| API-Operationen | 114 |
+| Mit Qt-DLL-Pfad, einschließlich 9 interner Testpfade und 11 Operationen nur mit Qt | 80 |
+| Davon im [Qt-Executor](../src/qt-native-executor.ts) registriert | 44 |
 | Davon weitere [profilierte Operationen und Kompositionen](../src/qt-native-routing.ts) | 36 |
 | Ohne Qt-DLL-Pfad | 34 |
 | Davon mit eigenem Windows-Pfad, teilweise mit UIA | 11 |
 | Davon ohne eigenen nativen Pfad | 23 |
-| Funktional live belegt, unabhängig vom Backend | 107 |
+| Funktional live belegt, unabhängig vom Backend | 108 |
 | Live nur auf dem Fehlerpfad belegt | 6 |
 | Live ungetestet | 0 |
 
@@ -95,6 +95,7 @@ und Transportquittungen sind gemeinsame Infrastruktur.
 | `case_hash` | Dateien und API | Nicht umgestellt | funktional belegt |
 | `case_note_set` | Seite und Navigation | **Nur Qt** (Notiz der offenen Seite über das Notizfenster des Programms setzen, ändern oder entfernen, ohne Tastatur und Maus) | funktional belegt (eigene Qt-Reise) |
 | `case_outline` | Seite und Navigation | **Nur Qt** (Gliederung des Falls aus dem Datenmodell des Programms mit Fortschrittszählern und Notizmarken, auf Wunsch gefiltert über dessen Textsuche) | funktional belegt (eigene Qt-Reise) |
+| `case_page_activation` | Seite und Navigation | **Nur Qt** (Aktivierung von Seiten und Pfaden im Fallmodell) | funktional belegt (eigene Qt-Reise) |
 | `case_page_status` | Seite und Navigation | **Nur Qt** (Besuch und Bearbeitungsmarken benannter Seiten ohne Navigation) | funktional belegt (eigene Qt-Reise) |
 | `case_page_topics` | Seite und Navigation | **Nur Qt** (Abschnittsname und Themenbezeichner der Seite ohne Aufruf der Hilfe) | funktional belegt (eigene Qt-Reise) |
 | `case_read` | Seite und Navigation | **Nur Qt** (Felder, Tabellen, Verweise, Warnungen und Notiz benannter Seiten ohne Navigation) | funktional belegt (eigene Qt-Reise) |

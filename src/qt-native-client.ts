@@ -35,6 +35,7 @@ function negotiatedExtensions(offered?: Record<string, unknown>) {
     caseFileStatus: caseModel && offered?.caseFileStatusProtocol === 1,
     caseContentVersions: caseModel && offered?.caseContentVersionsProtocol === 1,
     casePageTopics: caseModel && offered?.casePageTopicsProtocol === 1,
+    casePageActivation: caseModel && offered?.casePageActivationProtocol === 1,
     caseNote: caseModel && offered?.caseNoteProtocol === 1
   });
 }

@@ -737,6 +737,13 @@ try {
       assert(result.pages.some(page => page.helpTopic || page.guideTopic || page.sectionName));
       assert(result.pages.every(page => !("arguments" in page) && !("fields" in page)));
     });
+    await read("case_page_activation", { paths: [tablePage.path, notePage.path], hwnd: currentHwnd }, (result) => {
+      assert.deepEqual([result.current, result.count], [outline.current, 2]);
+      assert.deepEqual(result.pages.map(page => page.path), [tablePage.path, notePage.path]);
+      for (const page of result.pages) {
+        assert.deepEqual([page.active, page.pathActive, page.explicitFilterItem, page.deactivatable], [true, true, false, false]);
+      }
+    });
     await read("case_checker", { hwnd: currentHwnd }, (result) => {
       assert.equal(result.messages.length, result.count);
       const ofType = (type) => result.messages.filter((message) => message.type === type).length;

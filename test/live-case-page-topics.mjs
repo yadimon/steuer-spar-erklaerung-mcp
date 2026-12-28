@@ -1,15 +1,8 @@
 import assert from "node:assert/strict";
+import { readModelPages } from "./live-case-page-batches.mjs";
 
 export async function verifyPageTopics(call, refused, hwnd, outline) {
-  const free = outline.pages.filter(page => !page.gesperrt);
-  const pages = [];
-  for (let i = 0; i < free.length; i += 20) {
-    const paths = free.slice(i, i + 20).map(page => page.path);
-    const batch = await call("case_page_topics", { hwnd, paths });
-    assert.deepEqual([batch.backend, batch.current, batch.count], ["qt", outline.current, paths.length]);
-    assert.deepEqual(batch.pages.map(page => page.path), paths);
-    pages.push(...batch.pages);
-  }
+  const pages = await readModelPages(call, "case_page_topics", hwnd, outline);
   for (const key of ["helpTopic", "guideTopic", "sectionName"]) {
     assert(pages.every(page => typeof page[key] === "string"), key);
     assert(pages.some(page => page[key].length > 0), "Der Musterfall nennt " + key);

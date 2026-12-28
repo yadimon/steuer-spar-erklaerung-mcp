@@ -8,7 +8,9 @@ import { verifyQtCaseBinding } from "./qt-native-ustva-case.js";
 
 /** A reply above this size would not help a caller; fewer pages per call do. */
 const MAX_PAGES_BYTES = 512 * 1024;
-const PAGE_EXTENSIONS = { status: "casePageStatus", explanations: "caseExplanations", topics: "casePageTopics" } as const;
+const PAGE_EXTENSIONS = {
+  status: "casePageStatus", explanations: "caseExplanations", topics: "casePageTopics", activation: "casePageActivation",
+} as const;
 type PageInfo = keyof typeof PAGE_EXTENSIONS;
 
 function check(valid: unknown): asserts valid {
@@ -169,4 +171,12 @@ export const executeQtNativeCasePageTopics = pageReader((read, args) =>
   selectedPages(read, args, "case_page_topics", { pageInfo: "topics" }, ({ helpTopic, guideTopic, sectionName }) => {
     check(isTopic(helpTopic) && isTopic(guideTopic) && isTopic(sectionName));
     return { helpTopic, guideTopic, sectionName };
+  }));
+
+export const executeQtNativeCasePageActivation = pageReader((read, args) =>
+  selectedPages(read, args, "case_page_activation", { pageInfo: "activation" }, (page) => {
+    const { active, pathActive, explicitFilterItem, deactivatable } = page;
+    const flags = { active, pathActive, explicitFilterItem, deactivatable };
+    check(Object.values(flags).every(value => typeof value === "boolean"));
+    return flags;
   }));

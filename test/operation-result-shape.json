@@ -1880,6 +1880,16 @@
         "fields": {}
       }
     },
+    "case_page_activation": {
+      "offline": {
+        "profiles": [],
+        "fields": {}
+      },
+      "live": {
+        "profiles": [],
+        "fields": {}
+      }
+    },
     "case_page_status": {
       "offline": {
         "profiles": [],
