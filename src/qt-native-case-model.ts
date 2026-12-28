@@ -10,6 +10,7 @@ import { verifyQtCaseBinding } from "./qt-native-ustva-case.js";
 const MAX_PAGES_BYTES = 512 * 1024;
 const PAGE_EXTENSIONS = {
   status: "casePageStatus", explanations: "caseExplanations", topics: "casePageTopics", activation: "casePageActivation",
+  filterDetails: "caseFilterDetails",
 } as const;
 type PageInfo = keyof typeof PAGE_EXTENSIONS;
 
@@ -179,4 +180,11 @@ export const executeQtNativeCasePageActivation = pageReader((read, args) =>
     const flags = { active, pathActive, explicitFilterItem, deactivatable };
     check(Object.values(flags).every(value => typeof value === "boolean"));
     return flags;
+  }));
+
+export const executeQtNativeCaseFilterDetails = pageReader((read, args) =>
+  selectedPages(read, args, "case_filter_details", { pageInfo: "filterDetails" }, (page) => {
+    const { filterCaption, filterDescription, interviewQuestion } = page;
+    check(typeof filterCaption === "string" && typeof filterDescription === "string" && typeof interviewQuestion === "string");
+    return { filterCaption, filterDescription, interviewQuestion };
   }));

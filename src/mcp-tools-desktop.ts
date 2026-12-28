@@ -177,6 +177,13 @@ export function registerDesktopTools(registry: McpRegistry): void {
       "Uebermittlungsbereiche bleiben gesperrt. Erfordert das Qt-Backend.",
   });
 
+  registerApiTool("sse_case_filter_details", {
+    title: "Texte des Themenfilters zu einzelnen Seiten lesen",
+    description: "Liest zu 1 bis 20 verschiedenen Pfaden aus sse_case_outline die Beschriftung, Beschreibung und Interviewfrage " +
+      "des Themenfilters. Die Texte koennen leer sein. Oeffnet und aktiviert keine Seite. " +
+      "Uebermittlungsbereiche bleiben gesperrt. Erfordert das Qt-Backend.",
+  });
+
   registerApiTool("sse_case_checker", {
     title: "Pruefhinweise des Falls lesen",
     description: "Liest die Hinweise, die der Steuerpruefer des Programms fuer den geoeffneten Fall bereithaelt, direkt aus dem " +

@@ -78,6 +78,7 @@ var init_api_contract = __esm({
       "case_checker",
       "case_explanations",
       "case_file_status",
+      "case_filter_details",
       "case_hash",
       "case_note_set",
       "case_outline",
@@ -21033,6 +21034,7 @@ var init_mcp_schemas_desktop = __esm({
       "sse_case_content_versions": external_exports.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
       "sse_case_page_topics": CASE_PAGES,
       "sse_case_page_activation": CASE_PAGES,
+      "sse_case_filter_details": CASE_PAGES,
       "sse_case_checker": external_exports.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
       "sse_case_changes": external_exports.object({ hwnd: WINDOW_HANDLE.optional() }).strict(),
       "sse_case_note_set": external_exports.object({
@@ -22425,6 +22427,7 @@ var init_operation_catalog = __esm({
       "sse_case_content_versions": "case_content_versions",
       "sse_case_page_topics": "case_page_topics",
       "sse_case_page_activation": "case_page_activation",
+      "sse_case_filter_details": "case_filter_details",
       "sse_case_checker": "case_checker",
       "sse_case_note_set": "case_note_set",
       "sse_case_changes": "case_changes",
@@ -23642,6 +23645,11 @@ var init_result_utility_fields = __esm({
         pages: OPTIONAL_ARRAY
       },
       case_page_activation: {
+        current: OPTIONAL_STRING,
+        count: OPTIONAL_NON_NEGATIVE_NUMBER,
+        pages: OPTIONAL_ARRAY
+      },
+      case_filter_details: {
         current: OPTIONAL_STRING,
         count: OPTIONAL_NON_NEGATIVE_NUMBER,
         pages: OPTIONAL_ARRAY
@@ -43519,6 +43527,7 @@ var init_operation_traits = __esm({
       "case_checker",
       "case_explanations",
       "case_file_status",
+      "case_filter_details",
       "case_hash",
       "case_outline",
       "case_page_activation",
@@ -44286,6 +44295,10 @@ function registerDesktopTools(registry2) {
   registerApiTool("sse_case_page_activation", {
     title: "Aktivierung von Seiten im Fallmodell lesen",
     description: "Liest die Aktivierungsmerkmale zu 1 bis 20 verschiedenen Pfaden aus sse_case_outline. Die Merkmale beziehen sich auf das Modell. Die aktuelle Seite zeigt current. Oeffnet und aktiviert keine Seite. Uebermittlungsbereiche bleiben gesperrt. Erfordert das Qt-Backend."
+  });
+  registerApiTool("sse_case_filter_details", {
+    title: "Texte des Themenfilters zu einzelnen Seiten lesen",
+    description: "Liest zu 1 bis 20 verschiedenen Pfaden aus sse_case_outline die Beschriftung, Beschreibung und Interviewfrage des Themenfilters. Die Texte koennen leer sein. Oeffnet und aktiviert keine Seite. Uebermittlungsbereiche bleiben gesperrt. Erfordert das Qt-Backend."
   });
   registerApiTool("sse_case_checker", {
     title: "Pruefhinweise des Falls lesen",

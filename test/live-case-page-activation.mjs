@@ -19,4 +19,5 @@ export async function verifyActivation(call, refused, hwnd, outline) {
   const locked = outline.pages.find(page => page.gesperrt);
   await refused("case_page_activation", { hwnd, paths: [flags[0].path, locked.path] }, "blocked");
   await refused("case_page_activation", { hwnd, paths: ["/.tdlNoSuchPageInAnyCase"] }, "not-found");
+  return offered;
 }

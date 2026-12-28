@@ -1629,6 +1629,25 @@ try {
     );
     await maybeDismissStartupDialog("launch-est-startup-dialog", launchEstDialogs, fixtures.est.targetRef, fixtures.est.sourceHash);
     await assertBoundUiState("launch-est");
+    const taxOutline = await read("case_outline", { hwnd: currentHwnd }, result => {
+      assert.equal(result.backend, "qt");
+      assert(result.pages.some(page => !page.gesperrt && page.content === "filter"));
+    }, "case_outline:tax");
+    const openPaths = new Set(taxOutline.pages.filter(page => !page.gesperrt).map(page => page.path));
+    const filters = taxOutline.pages.filter(page => !page.gesperrt && page.content === "filter").map(page => page.path);
+    const filterPages = await read("case_read", { hwnd: currentHwnd, paths: filters }, result => {
+      assert.deepEqual(result.pages.map(page => page.path), filters);
+    }, "case_read:tax-filters");
+    const captions = new Map(filterPages.pages.flatMap(page => page.items).filter(item => openPaths.has(item.path))
+      .map(item => [item.path, item.caption]));
+    const filterPaths = [...captions.keys()].slice(0, 20);
+    assert(filterPaths.length > 0);
+    await read("case_filter_details", { hwnd: currentHwnd, paths: filterPaths }, result => {
+      assert.equal(result.current, taxOutline.current);
+      assert.deepEqual(result.pages.map(page => page.path), filterPaths);
+      assert.deepEqual(result.pages.map(page => page.filterCaption), filterPaths.map(path => captions.get(path)));
+      assert(result.pages.some(page => page.filterDescription.length > 0));
+    });
     const terminalHeading = fixtures.est.terminalCollect?.headingAtLaunch;
     assert.equal(typeof terminalHeading, "string", "ESt-Fixture braucht eine profilierte Collect-Endseite.");
     await read("page", { hwnd: currentHwnd }, (result) => assert.equal(result.ueberschrift, terminalHeading));

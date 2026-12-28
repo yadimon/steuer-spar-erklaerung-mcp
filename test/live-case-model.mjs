@@ -25,6 +25,7 @@ import { verifyExplanations, verifyWrittenExplanations } from "./live-case-expla
 import { verifyCaseFileStatus } from "./live-case-file-status.mjs";
 import { readContentVersions } from "./live-case-content-versions.mjs";
 import { verifyActivation } from "./live-case-page-activation.mjs";
+import { verifyFilterDetails } from "./live-case-filter-details.mjs";
 import { verifyPageTopics } from "./live-case-page-topics.mjs";
 
 assert(process.env.SSE_API_URL && process.env.SSE_TEST_CASE_DIR && process.env.SSE_TEST_NATIVE_PACKAGE,
@@ -355,7 +356,8 @@ await withSample("normal", async hwnd => {
   const start = await call("ui_state", { hwnd });
   const outline = await call("case_outline", { hwnd });
   await verifyWrittenExplanations(call, refused, hwnd, outline);
-  await verifyActivation(call, refused, hwnd, outline);
+  const items = await verifyActivation(call, refused, hwnd, outline);
+  await verifyFilterDetails(call, refused, hwnd, outline, items);
   const end = await call("ui_state", { hwnd });
   assert.deepEqual([end.heading, end.ungespeichert], [start.heading, false]);
 });

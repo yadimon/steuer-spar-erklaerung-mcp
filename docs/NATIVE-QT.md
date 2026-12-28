@@ -812,6 +812,12 @@ Schnittstelle wertet keine Argumente oder Hilfedokumente aus.
 am Knoten der aktuellen Gliederung. Die Modellreise vergleicht Aktivierung
 und Deaktivierbarkeit mit den entsprechenden Einträgen der Themenfilter.
 
+`case_filter_details` verlangt `caseFilterDetailsProtocol: 1`. Es liest
+`getFilterItemCaption`, `getFilterItemDescription` und
+`getFilterItemInterviewQuestion`. Alle drei Texte stammen vom Knoten
+der angefragten Seite. Die Modellreise und API Mega prüfen die Beschriftung
+gegen die Einträge der Filterseiten des Einkommensteuerfalls.
+
 `case_file_status` verlangt `caseInsightProtocol: 1` und
 `caseFileStatusProtocol: 1`. Die Brücke liest über den Schemakontext die
 konstante Referenz der Datei und nur die Ergebnisse von `isNewFile`,

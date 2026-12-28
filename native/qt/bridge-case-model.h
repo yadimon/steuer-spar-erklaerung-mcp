@@ -312,6 +312,19 @@ class CaseModel {
                     {"deactivatable", flag(deactivatable, node)}};
             };
         }
+        if (info == "filterDetails") {
+            out["caseFilterDetailsProtocol"] = 1;
+            const auto caption = method<casemodel::ByValue>("?getFilterItemCaption@DMNavigationModelElement@DMNavigation@@QEBA"
+                "?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@XZ");
+            const auto description = method<casemodel::ByValue>("?getFilterItemDescription@DMNavigationModelElement@DMNavigation@@QEBA"
+                "?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@XZ");
+            const auto question = method<casemodel::ByValue>("?getFilterItemInterviewQuestion@DMNavigationModelElement@DMNavigation@@QEBA"
+                "?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@XZ");
+            return [=](const void *node) {
+                return Json{{"filterCaption", pageText(caption, node)}, {"filterDescription", pageText(description, node)},
+                    {"interviewQuestion", pageText(question, node)}};
+            };
+        }
         throw std::runtime_error("Unknown page information request");
     }
 
@@ -524,7 +537,7 @@ static Json caseModel(QWidget *root, const Json &request, CaseModelRequest kind)
         const auto &paths = request.at("paths");
         if (!request.at("outline").is_boolean() || !paths.is_array() || paths.size() > 64) return refuse("bad-args", "Invalid case model request");
         if (request.contains("pageInfo") && ((request.at("pageInfo") != "status" && request.at("pageInfo") != "explanations"
-            && request.at("pageInfo") != "topics" && request.at("pageInfo") != "activation")
+            && request.at("pageInfo") != "topics" && request.at("pageInfo") != "activation" && request.at("pageInfo") != "filterDetails")
             || request.at("outline") != true
             || paths.empty() || paths.size() > 20 || request.contains("summary") || request.contains("notes") || request.contains("text")))
             return refuse("bad-args", "Invalid page information request");

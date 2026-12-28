@@ -323,6 +323,7 @@ static Json execute(const Json &request) {
                 {"caseInsightProtocol", 1}, {"caseTextProtocol", 2}, {"caseSummaryProtocol", 1}, {"caseNoteProtocol", 1},
                 {"casePageStatusProtocol", 1}, {"caseExplanationsProtocol", 1},
                 {"casePageTopicsProtocol", 1}, {"casePageActivationProtocol", 1},
+                {"caseFilterDetailsProtocol", 1},
                 {"caseFileStatusProtocol", 1}, {"caseContentVersionsProtocol", 1},
                 {"tableFocusOnlyProtocol", 1}, {"tablePositionNumberProtocol", 1},
                 {"profiledRowMutationProtocol", 1}, {"profiledRowAddProtocol", 1}, {"tableTargetIdentityProtocol", 1}}},
