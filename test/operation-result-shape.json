@@ -1611,6 +1611,16 @@
         "fields": {}
       }
     },
+    "case_file_version": {
+      "offline": {
+        "profiles": [],
+        "fields": {}
+      },
+      "live": {
+        "profiles": [],
+        "fields": {}
+      }
+    },
     "case_filter_details": {
       "offline": {
         "profiles": [],

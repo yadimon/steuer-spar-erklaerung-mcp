@@ -23,7 +23,7 @@ async function readCaseInsight(read: PageRead, args: Readonly<Record<string, unk
   return { outline, result };
 }
 
-const METADATA = { fileStatus: "caseFileStatus", contentVersions: "caseContentVersions" } as const;
+const METADATA = { fileStatus: "caseFileStatus", contentVersions: "caseContentVersions", fileVersion: "caseFileVersion" } as const;
 type Metadata = keyof typeof METADATA;
 
 async function requestInsight(read: PageRead, title: string, part: "checker" | "changes" | Metadata) {
@@ -60,6 +60,15 @@ export const executeQtNativeCaseFileStatus = pageReader(async (read, args) => {
   const { newFile, importedFile, readOnly } = await readMetadata(read, args, "fileStatus");
   check(typeof newFile === "boolean" && typeof importedFile === "boolean" && typeof readOnly === "boolean");
   return { ok: true, newFile, importedFile, readOnly };
+});
+
+const isVersionPart = (value: unknown): value is number =>
+  typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 65535;
+
+export const executeQtNativeCaseFileVersion = pageReader(async (read, args) => {
+  const { majorVersion, minorVersion, techVersion } = await readMetadata(read, args, "fileVersion");
+  check(isVersionPart(majorVersion) && isVersionPart(minorVersion) && isVersionPart(techVersion));
+  return { ok: true, majorVersion, minorVersion, techVersion };
 });
 
 const isVersion = (value: unknown): value is string =>

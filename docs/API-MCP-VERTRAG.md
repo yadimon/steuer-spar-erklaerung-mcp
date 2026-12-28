@@ -221,6 +221,7 @@ Direktzugriff auf Steuerdaten.
 | Frage zu einem Thema nachlesen | `case_filter_details` liefert Beschriftung, Beschreibung und Interviewfrage aus dem Themenfilter. Nur mit Qt-Backend. |
 | Erläuterung einer Seite lesen | `case_explanations` liest, ob eine Erläuterung möglich ist, ob eine vorliegt und gegebenenfalls ihren Text. Nur mit Qt-Backend. |
 | Zustand der offenen Datei prüfen | `case_file_status` liest die drei Kennzeichen der Datei aus dem Modell. Nur mit Qt-Backend. |
+| Version im Dateikopf nachsehen | `case_file_version` liest die drei Versionsfelder im offenen Modell. Nur mit Qt-Backend. |
 | Versionen der offenen Sitzung feststellen | `case_content_versions` liefert die Versionsangaben für Steuerinhalt und ERiC. Nur mit Qt-Backend. |
 | Prüfhinweise des Falls lesen oder nachsehen, was in dieser Sitzung geändert wurde | `case_checker` und `case_changes` lesen die Hinweise des Steuerprüfers und die Rückgängig-Liste aus dem Datenmodell, ohne ein Fenster zu öffnen. Nur mit Qt-Backend. |
 | Eine Notiz an einer Seite hinterlassen, lesen oder entfernen | `case_outline` kennzeichnet Seiten mit Notiz, `case_read` liefert den Text, `case_note_set` schreibt oder entfernt die Notiz der offenen Seite ohne Tastatur und Maus. Nur mit Qt-Backend. |
@@ -607,6 +608,13 @@ Dateiname und der Inhalt bleiben außerhalb der Antwort. Ob Änderungen noch
 ungespeichert sind, zeigt `ui_state.ungespeichert`. Für einen Schreibvorgang
 gelten weiterhin die Prüfungen der jeweiligen Operation, auch wenn
 `readOnly` falsch ist.
+
+`case_file_version` (MCP `sse_case_file_version`) akzeptiert ebenfalls
+optional `hwnd` und benötigt das Qt-Backend. Das Modell liefert drei
+ganzzahlige Versionsfelder aus dem Dateikopf, `majorVersion`,
+`minorVersion` und `techVersion`. Sie liegen jeweils zwischen 0 und 65535.
+Weitere Kopfdaten werden nicht gelesen. Die Werte allein belegen keine
+Kompatibilität mit anderen Programmversionen.
 
 ### Versionsangaben der Sitzung lesen
 
@@ -1419,9 +1427,9 @@ mehrdeutige Wahl gesperrt. API-stdio bleibt vollständig vom MCP-stdout getrennt
 - API-Fehlerfelder werden nicht durch eine Fehler-Allowlist abgeschnitten;
   MCP markiert sie mit `isError=true`.
 - Erfolgreiche Antworten bleiben als JSON-Text verfügbar. Einige Werkzeuge
-  erzeugen darin aus Kompatibilitätsgründen eine kompakte Projektion. Alle 117
+  erzeugen darin aus Kompatibilitätsgründen eine kompakte Projektion. Alle 118
   MCP-Werkzeuge veröffentlichen parallel ein vollständiges, redigiertes
-  `structuredContent` mit einem deklarierten `outputSchema`. Bei den 115
+  `structuredContent` mit einem deklarierten `outputSchema`. Bei den 116
   direkten Werkzeugen ist es das API-Ergebnis; `sse_preflight` besitzt einen
   eigenen PC-blinden Kompositionsvertrag. `sse_api_control` ergänzt den
   getrennten API-Lebenszyklusvertrag.
@@ -1438,7 +1446,7 @@ mehrdeutige Wahl gesperrt. API-stdio bleibt vollständig vom MCP-stdout getrennt
   `structuredContent`; die bereits als Bildinhalt übertragenen Base64-Bytes
   (`imageBase64`/`bildBase64`) werden dort nicht dupliziert.
 
-Alle 115 Operationen besitzen ein eigenes `Result_<operation>`-Schema der
+Alle 116 Operationen besitzen ein eigenes `Result_<operation>`-Schema der
 Ergebnisvertragsversion 1. Diese Schemata typisieren die stabile
 Transportfläche und ausgewählte fachliche Kernfelder, bleiben aber mit
 Zusatzfeldern vorwärtskompatibel. Sie sind deshalb ein versionierter

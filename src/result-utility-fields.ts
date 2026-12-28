@@ -13,6 +13,7 @@ import {
 } from "./result-schema-types.js";
 
 const sectionCount = z.number().int().min(0).max(4096);
+const fileVersionPart = z.number().int().min(0).max(65535).optional();
 export const VALIDATION_FIELDS = z.object({
   available: z.boolean().describe("Formular gebunden"),
   dialogContentValid: z.boolean().nullable().describe("Prüfstatus des Dialogs, sonst null"),
@@ -276,6 +277,11 @@ export const UTILITY_OPERATION_RESULT_FIELDS = {
     current: OPTIONAL_STRING,
     count: OPTIONAL_NON_NEGATIVE_NUMBER,
     pages: OPTIONAL_ARRAY,
+  },
+  case_file_version: {
+    majorVersion: fileVersionPart,
+    minorVersion: fileVersionPart,
+    techVersion: fileVersionPart,
   },
   case_checker: {
     modelVersion: OPTIONAL_STRING,

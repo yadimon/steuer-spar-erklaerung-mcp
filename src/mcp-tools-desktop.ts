@@ -184,6 +184,13 @@ export function registerDesktopTools(registry: McpRegistry): void {
       "Uebermittlungsbereiche bleiben gesperrt. Erfordert das Qt-Backend.",
   });
 
+  registerApiTool("sse_case_file_version", {
+    title: "Versionsfelder der offenen Falldatei lesen",
+    description: "Liest die drei Versionsfelder majorVersion, minorVersion und techVersion aus dem Dateikopf im offenen Fallmodell. " +
+      "Liefert keine Pfade, Namen oder weiteren Kopfdaten. Die Programmversion liefert sse_product_info, die Angaben der " +
+      "laufenden Sitzung liefert sse_case_content_versions. Erfordert das Qt-Backend.",
+  });
+
   registerApiTool("sse_case_checker", {
     title: "Pruefhinweise des Falls lesen",
     description: "Liest die Hinweise, die der Steuerpruefer des Programms fuer den geoeffneten Fall bereithaelt, direkt aus dem " +

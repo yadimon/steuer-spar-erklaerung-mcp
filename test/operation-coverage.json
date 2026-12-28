@@ -71,6 +71,12 @@
       "live": "functional",
       "liveEvidence": "qt-nativ"
     },
+    "case_file_version": {
+      "offline": "untested",
+      "offlineLabels": [],
+      "live": "functional",
+      "liveEvidence": "qt-nativ"
+    },
     "case_filter_details": {
       "offline": "untested",
       "offlineLabels": [],

@@ -18,6 +18,7 @@ using Find = const void *(*)(const void *, const void *, const std::string *);
 using ByValueAs = void *(*)(const void *, void *, int);
 using Flag = bool (*)(const void *);
 using Getter = const void *(*)(const void *);
+using VersionPart = std::uint16_t (*)(const void *);
 using Has = bool (*)(const void *, const std::string *);
 using Trigger = bool (*)(void *, const void *, bool);
 using Release = void (*)(void *);
@@ -41,6 +42,10 @@ static bool guarded(ByValueAs call, const void *self, void *storage, int format)
     __except (faultOnly(GetExceptionCode())) { return false; }
 }
 static bool guarded(Getter call, const void *self, const void **value) {
+    __try { *value = call(self); return true; }
+    __except (faultOnly(GetExceptionCode())) { return false; }
+}
+static bool guarded(VersionPart call, const void *self, std::uint16_t *value) {
     __try { *value = call(self); return true; }
     __except (faultOnly(GetExceptionCode())) { return false; }
 }
@@ -249,6 +254,10 @@ class CaseModel {
         return value;
     }
 
+    const void *dataFile(const void *context) const {
+        return required(method<Getter>("?getDataFile@DMSchemaContext@@QEBAAEBVDataFile@@XZ"), context);
+    }
+
     static bool flag(casemodel::Flag getter, const void *object) {
         bool value = false;
         if (!casemodel::guarded(getter, object, &value)) throw casemodel::Fault("The vendor model faulted while reading a flag");
@@ -367,12 +376,25 @@ public:
         Json out = {{"ok", true}, {"caseInsightProtocol", 1}, {"pid", GetCurrentProcessId()}, {"hwnd", config.window}};
         const auto metadata = request.value("metadata", std::string{});
         if (metadata == "fileStatus") {
-            const auto fileOf = method<Getter>("?getDataFile@DMSchemaContext@@QEBAAEBVDataFile@@XZ");
-            const void *file = required(fileOf, context);
+            const void *file = dataFile(context);
             out["caseFileStatusProtocol"] = 1;
             out["newFile"] = flag(method<casemodel::Flag>("?isNewFile@DataFile@@QEBA_NXZ"), file);
             out["importedFile"] = flag(method<casemodel::Flag>("?isImportedFile@DataFile@@QEBA_NXZ"), file);
             out["readOnly"] = flag(method<casemodel::Flag>("?isReadOnly@DataFile@@QEBA_NXZ"), file);
+        }
+        if (metadata == "fileVersion") {
+            const auto headerOf = method<Getter>("?getFileHeader@DataFile@@QEBAAEBVDataFileHeader@@XZ");
+            const void *header = required(headerOf, dataFile(context));
+            const auto part = [&](const char *symbol) {
+                std::uint16_t value = 0;
+                if (!casemodel::guarded(method<casemodel::VersionPart>(symbol), header, &value))
+                    throw casemodel::Fault("The vendor model faulted while reading the file version");
+                return value;
+            };
+            out["caseFileVersionProtocol"] = 1;
+            out["majorVersion"] = part("?getMajorVersion@DataFileHeader@@QEBAGXZ");
+            out["minorVersion"] = part("?getMinorVersion@DataFileHeader@@QEBAGXZ");
+            out["techVersion"] = part("?getTechVersion@DataFileHeader@@QEBAGXZ");
         }
         if (metadata == "contentVersions") {
             const auto sharedOf = method<Getter>("?getSharedSessionData@DMSchemaContext@@QEBAAEBVDMSharedSessionData@@XZ");
@@ -530,7 +552,8 @@ static Json caseModel(QWidget *root, const Json &request, CaseModelRequest kind)
             return refuse("window-obstructed", "The bound window is disabled or blocked");
     } else if (kind == CaseModelRequest::Insight) {
         if (!request.at("checker").is_boolean() || !request.at("changes").is_boolean()) return refuse("bad-args", "Invalid case insight request");
-        if (request.contains("metadata") && ((request.at("metadata") != "fileStatus" && request.at("metadata") != "contentVersions")
+        if (request.contains("metadata") && ((request.at("metadata") != "fileStatus" && request.at("metadata") != "contentVersions"
+            && request.at("metadata") != "fileVersion")
             || request.at("checker") == true || request.at("changes") == true))
             return refuse("bad-args", "Invalid case metadata request");
     } else {

@@ -24,6 +24,7 @@ import { pageStatus, verifyVisits } from "./live-case-page-status.mjs";
 import { verifyExplanations, verifyWrittenExplanations } from "./live-case-explanations.mjs";
 import { verifyCaseFileStatus } from "./live-case-file-status.mjs";
 import { readContentVersions } from "./live-case-content-versions.mjs";
+import { readCaseFileVersion } from "./live-case-file-version.mjs";
 import { verifyActivation } from "./live-case-page-activation.mjs";
 import { verifyFilterDetails } from "./live-case-filter-details.mjs";
 import { verifyPageTopics } from "./live-case-page-topics.mjs";
@@ -101,6 +102,8 @@ await withSample("einur", async (hwnd, token) => {
   const startHeading = (await call("ui_state", { hwnd })).heading;
   await verifyCaseFileStatus(call, hwnd, false, startHeading);
   const versions = await readContentVersions(call, hwnd);
+  const fileVersion = await readCaseFileVersion(call, hwnd);
+  assert.equal(fileVersion[0], profile.taxYear, "Der Dateikopf des Musterfalls nennt das Profiljahr.");
 
   // The whole case at once: every page the program offers, in its own order.
   const outline = await call("case_outline", { hwnd });
@@ -191,6 +194,7 @@ await withSample("einur", async (hwnd, token) => {
     ["qt", away.path, true, NOTE, false, false]);
   const afterNote = await call("ui_state", { hwnd });
   await verifyCaseFileStatus(call, hwnd, true, away.caption);
+  assert.deepEqual(await readCaseFileVersion(call, hwnd), fileVersion);
   assert.deepEqual(await readContentVersions(call, hwnd), versions, "Ein Seitenwechsel und eine Notiz lassen die Versionen unveraendert.");
   assert.deepEqual([afterNote.heading, afterNote.ungespeichert], [away.caption, true], "Die Notiz aendert den Fall, nicht die Seite.");
   const marked = await call("case_outline", { hwnd, withNote: true });
@@ -354,10 +358,13 @@ await withSample("einur", async (hwnd, token) => {
 
 await withSample("normal", async hwnd => {
   const start = await call("ui_state", { hwnd });
+  const fileVersion = await readCaseFileVersion(call, hwnd);
+  assert.equal(fileVersion[0], profile.taxYear, "Der Dateikopf des Musterfalls nennt das Profiljahr.");
   const outline = await call("case_outline", { hwnd });
   await verifyWrittenExplanations(call, refused, hwnd, outline);
   const items = await verifyActivation(call, refused, hwnd, outline);
   await verifyFilterDetails(call, refused, hwnd, outline, items);
+  assert.deepEqual(await readCaseFileVersion(call, hwnd), fileVersion);
   const end = await call("ui_state", { hwnd });
   assert.deepEqual([end.heading, end.ungespeichert], [start.heading, false]);
 });

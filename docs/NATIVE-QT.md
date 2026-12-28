@@ -826,6 +826,11 @@ Falltitel wird geprüft. Die Abfrage braucht keine Gliederung und fordert
 weder Prüfer noch Rückgängig-Liste an. Die Qt-Reise vergleicht den Zustand
 vor und nach einer ungespeicherten Notiz.
 
+`case_file_version` verlangt `caseInsightProtocol: 1` und
+`caseFileVersionProtocol: 1`. Es liest über `getFileHeader` ausschließlich
+die drei vorzeichenlosen 16-Bit-Werte aus `getMajorVersion`,
+`getMinorVersion` und `getTechVersion`. Die Brücke öffnet keine Datei.
+
 `case_content_versions` verlangt `caseInsightProtocol: 1` und
 `caseContentVersionsProtocol: 1`. Über die konstante Referenz von
 `getSharedSessionData` liest die Brücke ausschließlich `getContentVersion`
