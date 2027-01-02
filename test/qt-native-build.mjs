@@ -61,7 +61,7 @@ try {
   assert.equal(new Set(sourceFiles).size, sourceFiles.length);
   const generated = join(temporary, "generated"), identity = generate(generated);
   assert.match(identity, /^[a-f0-9]{64}$/u); assert.equal(identity, sourceIdentity());
-  assert.deepEqual(compatibility().profile, { id: "2025", taxYear: 2025, engineFileMajor: 31, verifiedBuild: "31.0.2.0", qtVersion: "6.9.2" });
+  assert.deepEqual(compatibility().profile, { id: "2025", taxYear: 2025, engineFileMajor: 31, verifiedBuild: "31.0.5.0", qtVersion: "6.9.2" });
   const header = join(generated, "bridge-identity.h"), loader = pe("bridge-load.exe", identity), bridge = pe("sse-qt-read.dll", identity);
   // Multi-configuration generators put C++ and C# outputs in different directories.
   const reader = pe("sse-uia.exe", identity, generated);

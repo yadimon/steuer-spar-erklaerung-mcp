@@ -79,7 +79,7 @@ try {
   const statusMarker = { schemaVersion: 1, owner: "sse", name: "Owned", pid: 99 };
   const statusOptions = { package: nativePackage, profile, timeoutMs: 1000 };
   const rawStatus = { ok: true, desktop: "Owned", pid: 99, reachable: true, additionalInstances: [], loaderBuildIdentity: manifest.buildIdentity, loaderMs: 1,
-    process: { image: "C:\\Product\\Steuerjahr 2025\\SSE.exe", creationTime: "1", fileMajor: 31, fileVersion: "31.0.2.0", productName: "SSE" },
+    process: { image: "C:\\Product\\Steuerjahr 2025\\SSE.exe", creationTime: "1", fileMajor: 31, fileVersion: profile.verifiedBuild, productName: "SSE" },
     windows: [{ hwnd: 42, pid: 99, x: 0, y: 0, w: 1200, h: 800, cls: "Qt692QWindowIcon", title: "Synthetic", hung: false, minimiert: false }] };
   const activeStatus = parseNativeDesktopStatus(rawStatus, statusMarker, statusOptions);
   assert.equal(activeStatus.aktiv, true); assert.equal(activeStatus.sseLaeuft, true); assert.equal(activeStatus.markeVeraltet, false);
