@@ -38,7 +38,7 @@ export async function verifyNativeDesktopStartContract() {
     const result = { ok: true, desktop: "SSEAuto", pid: 99, startPid: 99, wartesekunden: 0.1, kommandozeile: "synthetic",
       fenster: [window], dialogWindows: [], ready: true, blockedByDialog: false,
       instance: { pid: 99, hwnd: 42, title: window.title, bindingMode: "desktop-launch-window" },
-      product: { image: executable, fileMajor: 31, fileVersion: "31.0.2.0", productName: "Synthetic", companyName: "Synthetic" },
+      product: { image: executable, fileMajor: 31, fileVersion: profile.verifiedBuild, productName: "Synthetic", companyName: "Synthetic" },
       loaderBuildIdentity: nativePackage.manifest.buildIdentity, loaderMs: 20 };
     assert.equal(parseNativeDesktopStart(result, prepared, options).product.taxYear, 2025);
     for (const patch of [{ pid: 98 }, { desktop: "Other" }, { ready: false }, { blockedByDialog: true },

@@ -1715,7 +1715,7 @@ Werte des kompatiblen Pakets zu ersetzen:
     "id": "2025",
     "taxYear": 2025,
     "engineFileMajor": 31,
-    "verifiedBuild": "31.0.2.0",
+    "verifiedBuild": "31.0.5.0",
     "qtVersion": "6.9.2"
   },
   "loader": { "file": "bridge-load.exe", "sha256": "<SHA256 des Helfers>" },
